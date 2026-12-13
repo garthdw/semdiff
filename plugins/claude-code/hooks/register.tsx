@@ -22,7 +22,7 @@ const STATUS_COLORS: Record<string, string> = {
   deleted: 'error',
   renamed: 'warning',
 }
-const TILE_COLOR = 'userMessageBackground'
+const TRANSLUCENT = '#80808033'
 const TRANSPARENT = '#0000'
 const SIGN_COLORS: Record<string, string> = { '+': 'success', '-': 'error' }
 
@@ -227,18 +227,18 @@ export const register: Register = (on, { openOnDesktop: opensOnDesktop }) => {
     const changedFiles = count === 1 ? '1 file changed' : `${count} files changed`
     if (e.props.placement === 'widget') return <Text>{changedFiles}</Text>
 
-    // The desktop app rounds only a Box that has a border. In a terminal, it would add two rows.
     const isDesktop = e.surface === 'desktop'
+    const tileColor = isDesktop ? TRANSLUCENT : 'userMessageBackground'
     const tile = (isSelected: boolean) => ({
-      ...(isDesktop && {
-        borderStyle: 'single',
-        borderColor: isSelected ? 'promptBorder' : TRANSPARENT,
-      }),
-      ...(isSelected && { backgroundColor: TILE_COLOR }),
-      hover: { backgroundColor: TILE_COLOR },
-      paddingX: 'sm' as const,
-      paddingY: 'xs' as const,
+      // The desktop app rounds only a Box that has a border, and draws a Button's hover itself.
+      // In a terminal, a border would add two rows.
+      ...(isDesktop
+        ? { borderStyle: 'round', borderColor: isSelected ? 'promptBorder' : TRANSPARENT }
+        : { hover: { backgroundColor: tileColor } }),
+      ...(isSelected && { backgroundColor: tileColor }),
     })
+    // This goes inside a Button, so that its focus ring and hover cover the whole tile.
+    const tilePadding = { paddingX: 'sm', paddingY: 'xs' } as const
 
     const entityRow = ({ sign, name, line, note }: EntityRow) => {
       const [parents, own] = splitLast(name, ' › ')
@@ -266,7 +266,7 @@ export const register: Register = (on, { openOnDesktop: opensOnDesktop }) => {
           plain
           onPress={() => select($, { path: isOpen ? null : file.path })}
         >
-          <Box key="tile" flexDirection="column" {...tile(isOpen)}>
+          <Box key="tile" flexDirection="column" {...tile(isOpen)} {...tilePadding}>
             <Text wrap="truncate-end">
               <Text dimColor>{isOpen ? '▾ ' : '▸ '}</Text>
               <Text weight="semibold">{name}</Text>{' '}
@@ -302,14 +302,14 @@ export const register: Register = (on, { openOnDesktop: opensOnDesktop }) => {
         root === selected.root || (root === null && selected.root === shown?.sessionRoot)
 
       return (
-        <Box key={`tile:${root ?? 'session'}`} alignItems="center" columnGap="sm" {...tile(isSelected)}>
+        <Box key={`tile:${root ?? 'session'}`} padding={0} {...tile(isSelected)}>
           <Button
             key={`tab:${root ?? 'session'}`}
             label={name}
             plain
             onPress={() => select($, { root, path: null })}
           >
-            <Box>
+            <Box {...tilePadding}>
               <Text weight={isSelected ? 'semibold' : 'regular'} dimColor={!isSelected}>
                 {name}
               </Text>
@@ -322,7 +322,7 @@ export const register: Register = (on, { openOnDesktop: opensOnDesktop }) => {
               plain
               onPress={() => closeRepository($, root)}
             >
-              <Box>
+              <Box {...tilePadding}>
                 <Text dimColor>✕</Text>
               </Box>
             </Button>
@@ -383,7 +383,7 @@ export const register: Register = (on, { openOnDesktop: opensOnDesktop }) => {
               onSelect={value => select($, { scope: value === 'branch' ? 'branch' : 'uncommitted' })}
             />
             <Button key="refresh" label="Refresh" plain onPress={() => refresh($)}>
-              <Box key="tile" {...tile(false)}>
+              <Box key="tile" {...tile(false)} {...tilePadding}>
                 <Text dimColor>↻ Refresh</Text>
               </Box>
             </Button>
