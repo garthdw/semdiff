@@ -47,6 +47,7 @@ test-plugin:
     claude plugin validate --strict .
     claude plugin validate --strict plugins/claude-code
     claude plugin test plugins/claude-code
+    scripts/check-plugin-version
 
 # Build a release with symbols, for samply
 profile:

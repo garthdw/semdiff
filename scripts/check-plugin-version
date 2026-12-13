@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Check that a change to the Claude Code plugin raises its version.
+#
+#   scripts/check-plugin-version [base]    compare with base, by default origin/main
+#
+# Claude Code caches a plugin by its version, so without a new one, people who
+# have the plugin keep their old copy.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+plugin=plugins/claude-code
+manifest=$plugin/.claude-plugin/plugin.json
+base=$(git merge-base "${1:-origin/main}" HEAD)
+
+changed=$(git diff --name-only "$base" -- "$plugin" ":!$plugin/tests" ":!$plugin/README.md" ":!$plugin/tsconfig.json")
+[[ -n "$changed" ]] || exit 0
+
+old=$(git show "$base:$manifest" | jq -r .version)
+new=$(jq -r .version "$manifest")
+numbers='split(".") | map(tonumber)'
+
+if ! jq -en --arg old "$old" --arg new "$new" "(\$new | $numbers) > (\$old | $numbers)" >/dev/null; then
+  echo "The plugin changed, but its version went from $old to $new. Raise \"version\" in $manifest." >&2
+  echo "Changed files:" >&2
+  echo "$changed" >&2
+  exit 1
+fi

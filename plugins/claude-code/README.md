@@ -20,4 +20,4 @@ Check a change from the root of the repository with `just test-plugin`. To try i
 claude --plugin-dir plugins/claude-code
 ```
 
-Raise `version` in `.claude-plugin/plugin.json` with each change that users need. Installed copies update only when it changes.
+Raise `version` in `.claude-plugin/plugin.json` with each change to the plugin, or people who have it keep their old copy. CI checks this, except for changes to only the tests, this README or `tsconfig.json`.
