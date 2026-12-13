@@ -49,6 +49,8 @@ cargo test --workspace
 scripts/docs            # if you changed the docs
 ```
 
+With [just](https://just.systems) installed, `just check` runs the first three. `just` lists the other recipes.
+
 For a change to rendering or staging, also [try it in poorgit](docs/contributing/testing.md#try-a-change-in-poorgit).
 
 ## Send it
