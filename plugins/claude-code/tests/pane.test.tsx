@@ -150,7 +150,7 @@ test('lists entities, and opens a file in semdiff’s own colours', async ($, on
   const ui = await $.ui.mount(PANE)
 
   expect((await ui.find({ type: 'Text', text: /Cart/ }))?.text).toBe(
-    '    → Cart › sum → Cart › total L12 (moved)',
+    '→ Cart › sum → Cart › total L12 (moved)',
   )
 
   await ui.press({ key: 'file:src/[id].ts' })

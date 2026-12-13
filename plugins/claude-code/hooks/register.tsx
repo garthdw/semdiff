@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { FileRow, Repository, Scope, Selection, View } from '../types'
+import type { EntityRow, FileRow, Repository, Scope, Selection, View } from '../types'
 import { parseAnsi, splitIndent } from './ansi'
 import type { Span } from './ansi'
 import { expandHome, parentFolder, repositoriesWritten, repositoryRoot } from './repositories'
@@ -22,6 +22,9 @@ const STATUS_COLORS: Record<string, string> = {
   deleted: 'error',
   renamed: 'warning',
 }
+const TILE_COLOR = 'userMessageBackground'
+const TRANSPARENT = '#0000'
+const SIGN_COLORS: Record<string, string> = { '+': 'success', '-': 'error' }
 
 const selection = atom(
   { plugin: 'semdiff', key: 'selection' } as const,
@@ -37,7 +40,14 @@ const repositories = atom({ plugin: 'semdiff', key: 'repositories' } as const, [
   shape: 'repositories-1',
 })
 
-const nameOf = (root: string) => root.split('/').at(-1) ?? root
+function splitLast(text: string, separator: string) {
+  const start = text.lastIndexOf(separator)
+  const end = start === -1 ? 0 : start + separator.length
+
+  return [text.slice(0, end), text.slice(end)] as const
+}
+
+const nameOf = (path: string) => splitLast(path, '/')[1]
 
 let latestRefresh = 0
 
@@ -214,13 +224,40 @@ export const register: Register = (on, { openOnDesktop: opensOnDesktop }) => {
     const count = shown ? shown.files.length + shown.hiddenFiles : 0
 
     const shownScope = shown?.isBaseMissing ? 'uncommitted' : selected.scope
+    const changedFiles = count === 1 ? '1 file changed' : `${count} files changed`
+    if (e.props.placement === 'widget') return <Text>{changedFiles}</Text>
 
-    if (e.props.placement === 'widget') {
-      return <Text>{count === 1 ? '1 file changed' : `${count} files changed`}</Text>
+    // The desktop app rounds only a Box that has a border. In a terminal, it would add two rows.
+    const isDesktop = e.surface === 'desktop'
+    const tile = (isSelected: boolean) => ({
+      ...(isDesktop && {
+        borderStyle: 'single',
+        borderColor: isSelected ? 'promptBorder' : TRANSPARENT,
+      }),
+      ...(isSelected && { backgroundColor: TILE_COLOR }),
+      hover: { backgroundColor: TILE_COLOR },
+      paddingX: 'sm' as const,
+      paddingY: 'xs' as const,
+    })
+
+    const entityRow = ({ sign, name, line, note }: EntityRow) => {
+      const [parents, own] = splitLast(name, ' › ')
+
+      return (
+        <Text wrap="truncate-end">
+          <Text color={SIGN_COLORS[sign] ?? 'warning'}>{sign}</Text> <Text dimColor>{parents}</Text>
+          {own}
+          <Text dimColor>
+            {line === null ? '' : ` L${line}`}
+            {note && ` (${note})`}
+          </Text>
+        </Text>
+      )
     }
 
     const fileCard = (file: FileRow) => {
       const isOpen = file.path === selected.path
+      const [folder, name] = splitLast(file.path, '/')
 
       return (
         <Button
@@ -229,24 +266,23 @@ export const register: Register = (on, { openOnDesktop: opensOnDesktop }) => {
           plain
           onPress={() => select($, { path: isOpen ? null : file.path })}
         >
-          <Box flexDirection="column">
-            <Text wrap="truncate-start">
+          <Box key="tile" flexDirection="column" {...tile(isOpen)}>
+            <Text wrap="truncate-end">
               <Text dimColor>{isOpen ? '▾ ' : '▸ '}</Text>
-              <Text weight="semibold">
-                {file.oldPath ? `${file.oldPath} → ${file.path}` : file.path}
-              </Text>{' '}
-              <Text color={STATUS_COLORS[file.status] ?? 'inactive'}>{file.status}</Text>
+              <Text weight="semibold">{name}</Text>{' '}
+              <Text color={STATUS_COLORS[file.status] ?? 'inactive'}>{file.status}</Text>{' '}
+              <Text dimColor size="footnote">
+                {folder}
+                {file.oldPath && ` from ${file.oldPath}`}
+              </Text>
             </Text>
-            {!isOpen &&
-              file.entities.map(entity => (
-                <Text dimColor wrap="truncate-end">
-                  {`    ${entity.sign} ${entity.name}`}
-                  {entity.line === null ? '' : ` L${entity.line}`}
-                  {entity.note && ` (${entity.note})`}
-                </Text>
-              ))}
-            {!isOpen && file.entityCount > file.entities.length && (
-              <Text dimColor>{`    ${file.entityCount - file.entities.length} more`}</Text>
+            {!isOpen && file.entities.length > 0 && (
+              <Box flexDirection="column" paddingLeft={2}>
+                {file.entities.map(entityRow)}
+                {file.entityCount > file.entities.length && (
+                  <Text dimColor>{`${file.entityCount - file.entities.length} more`}</Text>
+                )}
+              </Box>
             )}
           </Box>
         </Button>
@@ -261,22 +297,50 @@ export const register: Register = (on, { openOnDesktop: opensOnDesktop }) => {
       </Text>
     )
 
-    const tab = (root: string | null, name: string) => (
-      <Button
-        key={`tab:${root ?? 'session'}`}
-        label={name}
-        variant={root === selected.root ? 'primary' : 'secondary'}
-        onPress={() => select($, { root, path: null })}
-      />
-    )
+    const tab = (root: string | null, name: string) => {
+      const isSelected =
+        root === selected.root || (root === null && selected.root === shown?.sessionRoot)
+
+      return (
+        <Box key={`tile:${root ?? 'session'}`} alignItems="center" columnGap="sm" {...tile(isSelected)}>
+          <Button
+            key={`tab:${root ?? 'session'}`}
+            label={name}
+            plain
+            onPress={() => select($, { root, path: null })}
+          >
+            <Box>
+              <Text weight={isSelected ? 'semibold' : 'regular'} dimColor={!isSelected}>
+                {name}
+              </Text>
+            </Box>
+          </Button>
+          {root !== null && (
+            <Button
+              key={`close:${root}`}
+              label={`Close ${name}`}
+              plain
+              onPress={() => closeRepository($, root)}
+            >
+              <Box>
+                <Text dimColor>✕</Text>
+              </Box>
+            </Button>
+          )}
+        </Box>
+      )
+    }
 
     const diff = (file: FileRow) => {
       if (shown?.body?.path !== file.path) return <Text dimColor>Loading…</Text>
 
       return (
         <Box flexDirection="column">
-          <Box>
+          <Box alignItems="center" columnGap="md" paddingX="sm" paddingY="xs">
             <Button key="add-to-chat" label="Add to chat" onPress={() => addToChat($, file, shown)} />
+            <Text dimColor size="footnote">
+              Select lines first to quote them.
+            </Text>
           </Box>
           <Box mono flexDirection="column">
             {parseAnsi(shown.body.text).map(spans => {
@@ -304,39 +368,35 @@ export const register: Register = (on, { openOnDesktop: opensOnDesktop }) => {
     return (
       <Box flexDirection="column" gap={1}>
         {others.length > 0 && (
-          <Box flexWrap="wrap" columnGap={2}>
+          <Box flexWrap="wrap" columnGap="xs" rowGap="xs">
             {tab(null, shown?.sessionRoot ? nameOf(shown.sessionRoot) : 'Session')}
-            {others.map(({ root }) => (
-              <Box>
-                {tab(root, nameOf(root))}
-                <Button
-                  key={`close:${root}`}
-                  label={`Close ${nameOf(root)}`}
-                  plain
-                  dimColor
-                  onPress={() => closeRepository($, root)}
-                >
-                  {' ✕'}
-                </Button>
-              </Box>
-            ))}
+            {others.map(({ root }) => tab(root, nameOf(root)))}
           </Box>
         )}
-        <Box gap={1}>
-          <Box key="root" flexShrink={1} minWidth={0}>
-            <Text dimColor wrap="truncate-start">
-              {shown?.root ?? selected.root ?? ''}
-            </Text>
+        <Box flexDirection="column" rowGap="xs">
+          <Box justifyContent="space-between" alignItems="center" columnGap="md">
+            <Select
+              key="scope"
+              label="Compare with"
+              options={SCOPES.map(({ value, label }) => ({ value, label }))}
+              value={selected.scope}
+              onSelect={value => select($, { scope: value === 'branch' ? 'branch' : 'uncommitted' })}
+            />
+            <Button key="refresh" label="Refresh" plain onPress={() => refresh($)}>
+              <Box key="tile" {...tile(false)}>
+                <Text dimColor>↻ Refresh</Text>
+              </Box>
+            </Button>
           </Box>
-          <Button key="refresh" label="Refresh" dimColor onPress={() => refresh($)} />
+          <Box columnGap="sm">
+            <Text dimColor size="footnote">{`${changedFiles} in`}</Text>
+            <Box key="root" flexShrink={1} minWidth={0}>
+              <Text dimColor size="footnote" wrap="truncate-start">
+                {shown?.root ?? selected.root ?? ''}
+              </Text>
+            </Box>
+          </Box>
         </Box>
-        <Select
-          key="scope"
-          label="Compare with"
-          options={SCOPES.map(({ value, label }) => ({ value, label }))}
-          value={selected.scope}
-          onSelect={value => select($, { scope: value === 'branch' ? 'branch' : 'uncommitted' })}
-        />
         {shown === null && <Text dimColor>Loading…</Text>}
         {shown?.error && <Text color="error">{shown.error}</Text>}
         {shown && shown.unmerged.length > 0 && (
@@ -350,12 +410,14 @@ export const register: Register = (on, { openOnDesktop: opensOnDesktop }) => {
             {`No default branch found, so this shows uncommitted changes. Looked for ${BASE_BRANCHES.join(', ')}.`}
           </Text>
         )}
-        {shown?.files.map(file => (
-          <Box flexDirection="column">
-            {fileCard(file)}
-            {file.path === selected.path && diff(file)}
-          </Box>
-        ))}
+        <Box flexDirection="column" rowGap={isDesktop ? 'xs' : 1}>
+          {shown?.files.map(file => (
+            <Box flexDirection="column">
+              {fileCard(file)}
+              {file.path === selected.path && diff(file)}
+            </Box>
+          ))}
+        </Box>
         {shown && shown.hiddenFiles > 0 && (
           <Text dimColor>{`${shown.hiddenFiles} more files not shown.`}</Text>
         )}
