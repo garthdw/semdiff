@@ -420,7 +420,7 @@ export const register: Register = (on, { openOnDesktop: opensOnDesktop }) => {
           </Box>
         )}
         <Box flexDirection="column" rowGap="xs">
-          <Box justifyContent="space-between" alignItems="center" columnGap="md">
+          <Box alignItems="center" columnGap="xs">
             <Select
               key="scope"
               label="Compare with"
