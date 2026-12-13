@@ -22,6 +22,7 @@ archives:
       - README.md
       - LICENSE-APACHE
       - LICENSE-MIT
+      - THIRD-PARTY-LICENSES
 
 checksum:
   name_template: checksums.txt
@@ -42,5 +43,6 @@ brews:
     license: "MIT OR Apache-2.0"
     install: |
       bin.install "semdiff"
+      prefix.install "THIRD-PARTY-LICENSES"
     test: |
       assert_match version.to_s, shell_output("#{bin}/semdiff --version")
