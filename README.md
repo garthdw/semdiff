@@ -34,7 +34,7 @@ semdiff main...feature    # what a branch changed
 semdiff -- src/           # only some files
 ```
 
-To stage changes from the diff, [set up poorgit](docs/poorgit.md). To get semdiff's output from `git diff` and `git show`, [add two aliases](docs/installation.md#use-semdiff-from-git).
+To stage changes from the diff, [set up poorgit](docs/poorgit.md). To see changes beside the chat in Claude Code, [add the plugin](docs/claude-code.md). To get semdiff's output from `git diff` and `git show`, [add two aliases](docs/installation.md#use-semdiff-from-git).
 
 ## Documentation
 
