@@ -393,7 +393,10 @@ export const register: Register = (on, { openOnDesktop: opensOnDesktop }) => {
                         plain
                         onPress={() => quoteSection($, file, shown, first)}
                       >
-                        <Text color="suggestion">Add to chat</Text>
+                        {/* Around a Box, the desktop app's button takes the diff's font. */}
+                        <Box>
+                          <Text color="suggestion">Add to chat</Text>
+                        </Box>
                       </Button>
                     </Box>
                   </Box>
