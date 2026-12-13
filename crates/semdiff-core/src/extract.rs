@@ -627,7 +627,7 @@ impl<'s> Extractor<'s> {
         }
     }
 
-    pub(crate) fn hash_of<'t>(&self, node: SyntaxNode<'t>) -> Option<String> {
+    pub(crate) fn hash_of(&self, node: SyntaxNode<'_>) -> Option<String> {
         self.source.get(node.byte_range()).map(words_hash)
     }
 }

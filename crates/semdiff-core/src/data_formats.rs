@@ -17,7 +17,7 @@ use crate::extract::{LineIndex, trimmed};
 use crate::syntax::{Syntax, SyntaxNode};
 use crate::tokens::{Leaf, LeafKind};
 
-pub(crate) fn named_children<'t>(node: SyntaxNode<'t>) -> Vec<SyntaxNode<'t>> {
+pub(crate) fn named_children(node: SyntaxNode<'_>) -> Vec<SyntaxNode<'_>> {
     node.named_children().collect()
 }
 
@@ -123,7 +123,7 @@ impl<R: DataRules + ?Sized> Collector<'_, R> {
             self.emit(node, is_name);
             return;
         }
-        let name = self.rules.name_child(node).map(|child| child.id());
+        let name = self.rules.name_child(node).map(SyntaxNode::id);
         let outer = self.inline;
         self.inline |= self.rules.is_inline_value(node, self.source);
         for child in node.children() {
@@ -240,7 +240,7 @@ pub(crate) fn push_words(
 }
 
 /// The statements of `container`, trimmed of trailing whitespace.
-pub(crate) fn statements<'t>(container: SyntaxNode<'t>, source: &str) -> Vec<(Range<usize>, u16)> {
+pub(crate) fn statements(container: SyntaxNode<'_>, source: &str) -> Vec<(Range<usize>, u16)> {
     named_children(container)
         .into_iter()
         .map(|child| statement(child, source))

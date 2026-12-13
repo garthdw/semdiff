@@ -141,28 +141,25 @@ impl Config {
         }
 
         for (table, mut settings) in missing {
-            match table_end(&lines, table) {
-                Some(end) => {
-                    if lines
-                        .get(end)
-                        .is_some_and(|line| table_name(line).is_some())
-                    {
-                        settings.push(String::new());
-                    }
-                    lines.splice(end..end, settings);
+            if let Some(end) = table_end(&lines, table) {
+                if lines
+                    .get(end)
+                    .is_some_and(|line| table_name(line).is_some())
+                {
+                    settings.push(String::new());
                 }
-                None => {
-                    if lines.last().is_some_and(|line| !line.trim().is_empty()) {
-                        lines.push(String::new());
-                    }
-                    lines.extend(
-                        Self::TEMPLATE
-                            .lines()
-                            .find(|line| table_name(line) == table)
-                            .map(str::to_owned),
-                    );
-                    lines.extend(settings);
+                lines.splice(end..end, settings);
+            } else {
+                if lines.last().is_some_and(|line| !line.trim().is_empty()) {
+                    lines.push(String::new());
                 }
+                lines.extend(
+                    Self::TEMPLATE
+                        .lines()
+                        .find(|line| table_name(line) == table)
+                        .map(str::to_owned),
+                );
+                lines.extend(settings);
             }
         }
         let migrated = lines.join("\n") + "\n";
@@ -347,7 +344,7 @@ mod tests {
 
     use super::{Config, TemplateSetting, template_settings};
     use crate::languages::Registry;
-    use crate::render::{Icons, Theme};
+    use crate::render::{Collapse, Icons, Theme};
 
     fn parse(text: &str) -> Result<Config, toml::de::Error> {
         toml::from_str(text)
@@ -382,8 +379,7 @@ mod tests {
         let path = directory.path().join("missing.toml");
         let message = Config::resolve(Some(&path))
             .err()
-            .map(|error| error.to_string())
-            .unwrap_or_default();
+            .map_or_default(|error| error.to_string());
         assert!(message.contains("missing.toml"), "{message}");
         std::fs::write(&path, "context = 1\n")?;
         assert_eq!(Config::resolve(Some(&path))?.context, Some(1));
@@ -454,7 +450,7 @@ mod tests {
         assert!(config.theme.is_some() && config.context.is_some() && config.icons.is_some());
         assert!(config.emphasis.is_some());
         assert!(!config.languages.is_empty() && config.colors.added_emphasis.is_some());
-        assert_eq!(config.collapse, Default::default());
+        assert_eq!(config.collapse, Collapse::default());
         Ok(())
     }
 
@@ -501,8 +497,7 @@ mod tests {
         for replace in [false, true] {
             let message = Config::write_template(directory.path(), replace)
                 .err()
-                .map(|error| format!("{error:#}"))
-                .unwrap_or_default();
+                .map_or_default(|error| format!("{error:#}"));
             assert!(message.contains("is a directory"), "{message}");
         }
         Ok(())
@@ -601,8 +596,7 @@ mod tests {
         let message = config
             .apply_languages()
             .err()
-            .map(|error| error.to_string())
-            .unwrap_or_default();
+            .map_or_default(|error| error.to_string());
         assert!(message.contains("languages.klingon"), "{message}");
         Ok(())
     }

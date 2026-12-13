@@ -13,7 +13,7 @@ use crate::data_formats::Layout;
 use crate::extract::{Entity, LineIndex, scope, trimmed};
 use crate::git::{FileContent, FileInput};
 use crate::images;
-use crate::languages::{Language, Languages};
+use crate::languages::{Language, LanguagePlugin, Languages};
 use crate::model::{
     ChangeKind, ChangedTokens, EntityChange, FileChange, FileStatus, NestedMember, Span, module_id,
 };
@@ -170,7 +170,7 @@ impl Parsed {
         for line in nested {
             match ranges.last_mut() {
                 Some(last) if line <= last.end() + 1 => {
-                    *last = *last.start()..=line.max(*last.end())
+                    *last = *last.start()..=line.max(*last.end());
                 }
                 _ => ranges.push(line..=line),
             }
@@ -566,7 +566,7 @@ pub(crate) fn changed_entity_ids(input: FileInput, split_sides: bool) -> Vec<Str
     if input
         .languages
         .for_path(input.path())
-        .is_none_or(|language| language.is_data())
+        .is_none_or(LanguagePlugin::is_data)
     {
         return Vec::new();
     }
@@ -880,6 +880,7 @@ fn detach_regrouped_comments(old: &mut Parsed, new: &mut Parsed, pairs: &[Pair])
 }
 
 /// `Some(None)` for a side that does not exist.
+#[expect(clippy::option_option)]
 fn parse_side(
     path: Option<String>,
     text: Option<Arc<str>>,
@@ -1015,29 +1016,27 @@ fn changed_entities<'a>(
             let counterpart = new_of_old
                 .get(&index)
                 .and_then(|&new_index| new?.entities.get(new_index));
-            match counterpart {
-                Some(counterpart) => anchor = counterpart.span.start_byte,
-                None => {
-                    let salvaged = new.and_then(|new| {
-                        salvaged_region(old, new, entity, ChangeKind::Deleted, &kept)
-                    });
-                    claimed_new.extend(
-                        salvaged
-                            .as_ref()
-                            .map(|span| span.start_line..=span.end_line),
-                    );
-                    keyed.push((
-                        anchor,
-                        Changed::Lone(LoneChange {
-                            side: old,
-                            entity,
-                            index,
-                            kind: ChangeKind::Deleted,
-                            salvaged,
-                            members: old.paired_descendants(index, &|child| !is_deleted(child)),
-                        }),
-                    ));
-                }
+            if let Some(counterpart) = counterpart {
+                anchor = counterpart.span.start_byte;
+            } else {
+                let salvaged = new
+                    .and_then(|new| salvaged_region(old, new, entity, ChangeKind::Deleted, &kept));
+                claimed_new.extend(
+                    salvaged
+                        .as_ref()
+                        .map(|span| span.start_line..=span.end_line),
+                );
+                keyed.push((
+                    anchor,
+                    Changed::Lone(LoneChange {
+                        side: old,
+                        entity,
+                        index,
+                        kind: ChangeKind::Deleted,
+                        salvaged,
+                        members: old.paired_descendants(index, &|child| !is_deleted(child)),
+                    }),
+                ));
             }
         }
     }
@@ -1440,8 +1439,8 @@ impl PairedChange<'_> {
     }
 }
 
-fn side_of<'a>(parsed: Option<&'a Parsed>) -> Side<'a> {
-    parsed.map(Parsed::side).unwrap_or_default()
+fn side_of(parsed: Option<&Parsed>) -> Side<'_> {
+    parsed.map_or_default(Parsed::side)
 }
 
 fn module_span(side: Option<&Parsed>, leaf_indices: &[usize]) -> Option<Span> {
@@ -1490,10 +1489,8 @@ fn module_change(
     claimed_old: &[RangeInclusive<usize>],
     claimed_new: &[RangeInclusive<usize>],
 ) -> Option<EntityChange> {
-    let module_leaves = |side: Option<&Parsed>, claimed| {
-        side.map(|side| side.module_leaves(claimed))
-            .unwrap_or_default()
-    };
+    let module_leaves =
+        |side: Option<&Parsed>, claimed| side.map_or_default(|side| side.module_leaves(claimed));
     let (old_leaves, new_leaves) = (
         module_leaves(old, claimed_old),
         module_leaves(new, claimed_new),
@@ -1537,12 +1534,8 @@ fn module_change(
                 new: merge_ranges(new_side.leaves, &new_changed),
             }
         },
-        nested_lines: new
-            .map(|side| side.nested_lines(&new_leaves, side.roots()))
-            .unwrap_or_default(),
-        old_nested_lines: old
-            .map(|side| side.nested_lines(&old_leaves, side.roots()))
-            .unwrap_or_default(),
+        nested_lines: new.map_or_default(|side| side.nested_lines(&new_leaves, side.roots())),
+        old_nested_lines: old.map_or_default(|side| side.nested_lines(&old_leaves, side.roots())),
         ..module_entity(path, language, change)
     })
 }

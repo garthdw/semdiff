@@ -14,10 +14,10 @@ use similar::DiffTag;
 use crate::completeness;
 use crate::images::{self, Drawing, ImageMode, Picture};
 use crate::impact::ImpactSummary;
-use crate::languages;
+use crate::languages::{self, LanguagePlugin};
 use crate::model::{
-    ChangeKind, ChangeUnit, EntityChange, FileChange, FileStatus, LinePair, LineRange,
-    NestedMember, Report, Span, TokenRange, UnitKind, module_id,
+    ChangeKind, ChangeUnit, ChangedTokens, EntityChange, FileChange, FileStatus, LinePair,
+    LineRange, NestedMember, Report, Span, TokenRange, UnitKind, module_id,
 };
 use crate::staging::StagePlan;
 use crate::tokens::{is_word, patience};
@@ -1113,7 +1113,7 @@ impl FileLines {
             if new_lines.start > new {
                 break;
             }
-            shift += old_lines.len() as isize - new_lines.len() as isize;
+            shift += old_lines.len().cast_signed() - new_lines.len().cast_signed();
         }
         new.checked_add_signed(shift)
     }
@@ -1129,7 +1129,7 @@ impl FileLines {
             if old_lines.start > old {
                 break;
             }
-            shift += new_lines.len() as isize - old_lines.len() as isize;
+            shift += new_lines.len().cast_signed() - old_lines.len().cast_signed();
         }
         old.checked_add_signed(shift).unwrap_or(old)
     }
@@ -1215,7 +1215,7 @@ struct Run<'a, 'b> {
     number: usize,
 }
 
-impl<'a, 'b> Run<'a, 'b> {
+impl Run<'_, '_> {
     fn slice(self, range: Range<usize>) -> Self {
         Self {
             lines: self.lines.get(range.clone()).unwrap_or_default(),
@@ -1930,8 +1930,7 @@ impl<'a> Renderer<'a> {
             if let Some((scope, shown)) = scopes.get(&index) {
                 let span = shown
                     .as_ref()
-                    .map(|shown| self.paint(DIM, &format!(" {}", span_label(shown))))
-                    .unwrap_or_default();
+                    .map_or_default(|shown| self.paint(DIM, &format!(" {}", span_label(shown))));
                 lines.push(self.breadcrumb(tags.path, scope) + &span);
             }
             lines.push(row);
@@ -1983,13 +1982,13 @@ impl<'a> Renderer<'a> {
             }
             _ => return None,
         };
-        let preview = if self.options.images != ImageMode::Off {
+        let preview = if self.options.images == ImageMode::Off {
+            Vec::new()
+        } else {
             self.preview(
                 old.and_then(|(_, picture)| picture),
                 new.and_then(|(_, picture)| picture),
             )
-        } else {
-            Vec::new()
         };
         Some(ImageView { stats, preview })
     }
@@ -2136,8 +2135,7 @@ impl<'a> Renderer<'a> {
                         .is_none_or(|units| units.iter().any(|unit| unit_contains(unit, old, new)))
             };
             tags.lines
-                .map(|lines| lines.outside(&file.entities, module))
-                .unwrap_or_default()
+                .map_or_default(|lines| lines.outside(&file.entities, module))
                 .into_iter()
                 .flat_map(|(old, new)| {
                     let removed = old
@@ -2302,8 +2300,7 @@ impl<'a> Renderer<'a> {
         let comments = file
             .language
             .and_then(languages::by_name)
-            .map(|language| language.comments())
-            .unwrap_or_default();
+            .map_or_default(LanguagePlugin::comments);
         let new_lines: Vec<&str> = text_lines(new_text).collect();
         let source = FileLines::new(old_text, new_text, file.plan.as_ref().ok(), &file.entities);
         let tags = Tags {
@@ -2348,8 +2345,7 @@ impl<'a> Renderer<'a> {
                 None,
             );
             let (stats, preview) = image
-                .map(|ImageView { stats, preview }| (format!("{stats} · "), preview))
-                .unwrap_or_default();
+                .map_or_default(|ImageView { stats, preview }| (format!("{stats} · "), preview));
             let details = format!(
                 "{stats}{}{}{}",
                 match file.language {
@@ -2371,7 +2367,7 @@ impl<'a> Renderer<'a> {
             let in_data = file
                 .language
                 .and_then(languages::by_name)
-                .is_some_and(|language| language.is_data());
+                .is_some_and(LanguagePlugin::is_data);
             let scoped_rows = if unreliable && in_data {
                 enclose_in_blocks(rows, &old_lines, &new_lines)
             } else {
@@ -2391,7 +2387,7 @@ impl<'a> Renderer<'a> {
         // the other blocks name theirs.
         let mut rowless: Vec<&EntityChange> = Vec::new();
         let plan = file.plan.as_ref().ok();
-        let orphans = plan.map(StagePlan::orphan_lines).unwrap_or_default();
+        let orphans = plan.map_or_default(StagePlan::orphan_lines);
         let module = module_id(&file.path);
         let start = |entity: &EntityChange| {
             entity
@@ -2405,7 +2401,7 @@ impl<'a> Renderer<'a> {
         };
         let language = file.language.and_then(languages::by_name);
         let field_kinds = language.map_or(&[][..], |language| language.field_kinds());
-        let container_key = language.and_then(|language| language.container_key());
+        let container_key = language.and_then(LanguagePlugin::container_key);
         // A move in a list keeps the header that says where it came from.
         let is_field = |entity: &EntityChange| {
             field_kinds.contains(&entity.kind.as_str()) && !moved_in_list(entity, container_key)
@@ -2702,7 +2698,7 @@ impl<'a> Renderer<'a> {
             if claimed.contains(&index) {
                 continue;
             }
-            if !lines.is_empty() && !(previous_collapsed && block.rows.is_empty()) {
+            if !lines.is_empty() && (!previous_collapsed || !block.rows.is_empty()) {
                 lines.push(String::new());
             }
             previous_collapsed = block.rows.is_empty();
@@ -2854,8 +2850,7 @@ impl<'a> Renderer<'a> {
             .impact
             .get(&entity.id)
             .and_then(|summary| summary.badge(entity.change == ChangeKind::Deleted))
-            .map(|text| self.paint(DIM, &format!("  ↳ {text}")))
-            .unwrap_or_default();
+            .map_or_default(|text| self.paint(DIM, &format!("  ↳ {text}")));
         let chain = if named_by_first_row {
             entity
                 .breadcrumb
@@ -3802,7 +3797,7 @@ const DEEP_INDENT: usize = 16;
 /// changes do not start far to the right (nested config); their relative
 /// indentation stays. `forced`: the bytes to strip instead, for a block
 /// composed with others. The shared indentation, `None` with no text.
-fn dedent_deep_rows<'a>(rows: &mut [Row<'a>], forced: Option<usize>) -> Option<String> {
+fn dedent_deep_rows(rows: &mut [Row<'_>], forced: Option<usize>) -> Option<String> {
     let shared = rows
         .iter()
         .filter_map(|row| match row {
@@ -5147,16 +5142,15 @@ fn replaced_row<'a>(
     }
     // The token diff can match a line's last `,` or `;` elsewhere when the
     // value before it was swapped (`context: {+eventContext,+}`).
-    let (pieces, old_spans, new_spans) = match interleaved(old_text, new_text, old_spans, new_spans)
-    {
-        Some(pieces) => (pieces, old_spans.to_vec(), new_spans.to_vec()),
-        None => {
+    let (pieces, old_spans, new_spans) =
+        if let Some(pieces) = interleaved(old_text, new_text, old_spans, new_spans) {
+            (pieces, old_spans.to_vec(), new_spans.to_vec())
+        } else {
             let old_spans = with_trailing_separators(old_text, old_spans, new_text);
             let new_spans = with_trailing_separators(new_text, new_spans, old_text);
             let pieces = interleaved(old_text, new_text, &old_spans, &new_spans)?;
             (pieces, old_spans, new_spans)
-        }
-    };
+        };
     let (old_spans, new_spans) = (&old_spans[..], &new_spans[..]);
     // A `,` or `;` that changed at the end of the line goes with its one
     // replaced span.
@@ -5496,7 +5490,7 @@ fn whitespace_row<'a>(
 /// The last line that gained or lost its line break as one row marking the
 /// break (`⏎`), instead of a removed and an added copy of itself or (in a line
 /// diff, which ignores line breaks) an unchanged line.
-fn mark_relined_end<'a>(mut rows: Vec<Row<'a>>, relined: Option<RelinedEnd>) -> Vec<Row<'a>> {
+fn mark_relined_end(mut rows: Vec<Row<'_>>, relined: Option<RelinedEnd>) -> Vec<Row<'_>> {
     let Some(RelinedEnd {
         old: old_line,
         new: new_line,
@@ -5515,7 +5509,7 @@ fn mark_relined_end<'a>(mut rows: Vec<Row<'a>>, relined: Option<RelinedEnd>) -> 
         old: old_line,
         new: new_line,
     };
-    for row in rows.iter_mut() {
+    for row in &mut rows {
         match row {
             Row::Context {
                 text,
@@ -6339,7 +6333,7 @@ fn field_groups(
                     start_byte: 0,
                     end_byte: 0,
                 }),
-                changed_tokens: Default::default(),
+                changed_tokens: ChangedTokens::default(),
                 nested_lines: Vec::new(),
                 old_nested_lines: Vec::new(),
                 members: Vec::new(),

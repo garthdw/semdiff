@@ -480,7 +480,7 @@ fn imports(statement: Node, source: &str) -> Vec<Import> {
                     .find(|ancestor| {
                         matches!(ancestor.kind(), "function_definition" | "class_definition")
                     })
-                    .map(|scope| scope.byte_range()),
+                    .map(Node::byte_range),
             })
         })
         .collect()
@@ -531,7 +531,7 @@ fn python_definition<'t>(node: Node<'t>, source: &str) -> Option<Found<'t>> {
 /// The text of a string that is the first statement of a module, class or
 /// function body.
 fn is_docstring(content: Node) -> bool {
-    let statement = content.parent().and_then(|string| string.parent());
+    let statement = content.parent().and_then(Node::parent);
     let Some(statement) = statement.filter(|node| node.kind() == "expression_statement") else {
         return false;
     };

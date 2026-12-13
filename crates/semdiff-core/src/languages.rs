@@ -277,7 +277,7 @@ pub(crate) trait LanguagePlugin: Sync {
         Body {
             collection: None,
             head_end: 0,
-            statements: syntax.root().map(statements).unwrap_or_default(),
+            statements: syntax.root().map_or_default(statements),
         }
     }
 
@@ -734,6 +734,7 @@ pub(crate) enum Export {
 pub(crate) type Returned<N> = Vec<(usize, Chain<N>)>;
 
 #[derive(Debug, Default, Serialize, Deserialize)]
+#[expect(clippy::struct_field_names)]
 pub(crate) struct References<N = String> {
     pub references: Vec<Reference<N>>,
     pub imports: Vec<Import>,
@@ -833,6 +834,10 @@ impl References {
     pub(crate) fn intern(self) -> (Names, References<Name>) {
         let mut index: FastMap<String, Name> = FastMap::default();
         let interned = self.map(|text| {
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "a file has fewer names than bytes, and far fewer than 2^32"
+            )]
             let next = Name(index.len() as u32);
             *index.entry(text).or_insert(next)
         });
@@ -1210,7 +1215,7 @@ pub(crate) fn resolve_locals(found: &mut References, start: usize, locals: &Loca
 }
 
 /// Whether the function is declared `async`.
-pub(crate) fn is_async<'t>(function: SyntaxNode<'t>) -> bool {
+pub(crate) fn is_async(function: SyntaxNode<'_>) -> bool {
     function.children().any(|child| {
         child.kind() == "async"
             || child.kind() == "function_modifiers"
@@ -1279,7 +1284,7 @@ pub(crate) struct ChainSyntax {
 }
 
 /// The value `node` stands for as a chain of members and calls.
-pub(crate) fn chain<'t>(node: SyntaxNode<'t>, source: &str, syntax: &ChainSyntax) -> Option<Chain> {
+pub(crate) fn chain(node: SyntaxNode<'_>, source: &str, syntax: &ChainSyntax) -> Option<Chain> {
     let kind = node.kind();
     if syntax.own.contains(&kind) {
         return Some(Chain::from(Start::Own));
@@ -1425,8 +1430,8 @@ pub(crate) fn relative(directory: &str, spec: &str) -> Option<String> {
 
 /// `a.b.c` of an expression that is a path of names: identifiers joined by
 /// nodes of `member_kinds`, whose last name has the field `name_field`.
-pub(crate) fn dotted_path<'t>(
-    node: SyntaxNode<'t>,
+pub(crate) fn dotted_path(
+    node: SyntaxNode<'_>,
     source: &str,
     member_kinds: &[&str],
     name_field: &str,
@@ -1436,8 +1441,8 @@ pub(crate) fn dotted_path<'t>(
     Some(path)
 }
 
-fn push_path<'t>(
-    node: SyntaxNode<'t>,
+fn push_path(
+    node: SyntaxNode<'_>,
     source: &str,
     member_kinds: &[&str],
     name_field: &str,
@@ -1536,7 +1541,7 @@ pub(crate) fn collect_scoped_returning<'s>(
     }
 }
 
-pub(crate) fn node_text<'t, 'a>(node: SyntaxNode<'t>, source: &'a str) -> &'a str {
+pub(crate) fn node_text<'a>(node: SyntaxNode<'_>, source: &'a str) -> &'a str {
     source.get(node.byte_range()).unwrap_or_default()
 }
 
@@ -1681,8 +1686,7 @@ impl Languages {
     pub fn of_directory(directory: &Path) -> Self {
         // Not being in a repository is no error here: what needs one reports it.
         crate::git::open_repository(directory)
-            .map(|(repository, root)| Self::of_repository(&repository, root))
-            .unwrap_or_default()
+            .map_or_default(|(repository, root)| Self::of_repository(&repository, root))
     }
 
     /// Those of the working tree whose top is `root`; for any other
@@ -1691,8 +1695,7 @@ impl Languages {
         git2::Repository::open(root)
             .ok()
             .filter(|repository| repository.workdir().is_some())
-            .map(|repository| Self::of_repository(&repository, root.to_path_buf()))
-            .unwrap_or_default()
+            .map_or_default(|repository| Self::of_repository(&repository, root.to_path_buf()))
     }
 
     /// Those of `repository`, whose working tree is `root`.
@@ -1891,8 +1894,7 @@ impl Attributes {
                             name,
                             git2::AttrCheckFlags::FILE_THEN_INDEX | git2::AttrCheckFlags::NO_SYSTEM,
                         )
-                        .map(git2::AttrValue::from_bytes)
-                        .unwrap_or(git2::AttrValue::Unspecified)
+                        .map_or(git2::AttrValue::Unspecified, git2::AttrValue::from_bytes)
                 };
                 match named.semdiff.then(|| value("semdiff")) {
                     Some(git2::AttrValue::False) => None,
@@ -1963,7 +1965,7 @@ impl Registry {
 
     pub fn disable(name: &str) -> Result<(), UnknownLanguage> {
         let plugin = by_name(name).ok_or_else(|| UnknownLanguage(name.to_owned()))?;
-        let mut disabled = DISABLED.write().unwrap_or_else(|error| error.into_inner());
+        let mut disabled = DISABLED.write().unwrap_or_else(PoisonError::into_inner);
         if !disabled.contains(&plugin.name()) {
             disabled.push(plugin.name());
         }
@@ -1974,7 +1976,7 @@ impl Registry {
         let plugin = by_name(name).ok_or_else(|| UnknownLanguage(name.to_owned()))?;
         DISABLED
             .write()
-            .unwrap_or_else(|error| error.into_inner())
+            .unwrap_or_else(PoisonError::into_inner)
             .retain(|disabled| *disabled != plugin.name());
         Ok(())
     }
@@ -1983,7 +1985,7 @@ impl Registry {
     pub fn disabled() -> Vec<&'static str> {
         let mut disabled = DISABLED
             .read()
-            .unwrap_or_else(|error| error.into_inner())
+            .unwrap_or_else(PoisonError::into_inner)
             .clone();
         disabled.sort_unstable();
         disabled
@@ -1992,14 +1994,14 @@ impl Registry {
     pub fn is_enabled(name: &str) -> bool {
         !DISABLED
             .read()
-            .unwrap_or_else(|error| error.into_inner())
+            .unwrap_or_else(PoisonError::into_inner)
             .contains(&name)
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Chain, Languages, Qualifier, References, Registry, Step, by_name};
+    use super::{Chain, LanguagePlugin, Languages, Qualifier, References, Registry, Step, by_name};
 
     /// `Repository::open` and `Graph::build` take paths relative to their
     /// root, so a root below the working tree's top has no attributes.
@@ -2014,8 +2016,7 @@ mod tests {
         )?;
         let below = directory.path().join("below");
         std::fs::create_dir(&below)?;
-        let name =
-            |languages: Languages| languages.lookup("a.conf").map(|language| language.name());
+        let name = |languages: Languages| languages.lookup("a.conf").map(LanguagePlugin::name);
         assert_eq!(name(Languages::of_root(&below)), None);
         assert_eq!(name(Languages::of_root(directory.path())), Some("json"));
         Ok(())

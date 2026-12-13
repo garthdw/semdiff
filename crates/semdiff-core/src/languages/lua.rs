@@ -239,9 +239,8 @@ fn bound_names<'s>(function: Node, source: &'s str, names: &mut Locals<'s>) {
             _ => (None, 0, None),
         };
         if let Some(variables) = variables {
-            let values: Vec<Node> = values
-                .map(|values| values.named_children().collect())
-                .unwrap_or_default();
+            let values: Vec<Node> =
+                values.map_or_default(|values| values.named_children().collect());
             for (index, name) in variables
                 .named_children()
                 .filter(|name| name.kind() == "identifier")
@@ -409,7 +408,7 @@ fn require(assignment: Node, source: &str) -> Option<Import> {
         .parent()
         .filter(|declaration| declaration.kind() == "variable_declaration");
     let block = declaration
-        .and_then(|declaration| declaration.parent())
+        .and_then(Node::parent)
         .filter(|block| block.kind() == "block");
     let within = declaration
         .zip(block)
@@ -475,7 +474,7 @@ mod tests {
         assert_eq!(
             found,
             [
-                ("".to_owned(), "a"),
+                (String::new(), "a"),
                 ("a".to_owned(), "inner"),
                 ("M".to_owned(), "b"),
                 ("M".to_owned(), "c"),

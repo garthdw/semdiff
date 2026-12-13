@@ -370,7 +370,7 @@ fn walk<'tree>(
                 match body.kind() {
                     "struct_type" => struct_fields(body, source, found),
                     "interface_type" => {
-                        interface_specs(body, &type_parameter_names(node, source), source, found)
+                        interface_specs(body, &type_parameter_names(node, source), source, found);
                     }
                     _ => {
                         if let Some(underlying) = type_path(body, source) {
@@ -435,7 +435,7 @@ fn struct_fields(body: Node, source: &str, found: &mut References) {
 fn type_parameter_names<'s>(spec: Node, source: &'s str) -> Vec<&'s str> {
     spec.child_by_field_name("type_parameters")
         .into_iter()
-        .flat_map(|list| list.named_children())
+        .flat_map(Node::named_children)
         .flat_map(|declaration| {
             declaration
                 .children_by_field_name("name")

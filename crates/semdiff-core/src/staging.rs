@@ -18,6 +18,7 @@ use crate::model::{
 };
 use crate::pairing::Pair;
 use crate::render::FileLines;
+use crate::syntax::SyntaxNode;
 use crate::tokens::{LeafKind, like_pairs, parse_tree, reparse_tree};
 
 type EditId = usize;
@@ -176,7 +177,7 @@ impl SideTree {
         parsed
             .syntax
             .descendant_for_byte_range(span.start, span.end)
-            .and_then(|node| node.parent())
+            .and_then(SyntaxNode::parent)
             .is_some_and(|parent| self.language.lists_members(parent.kind()))
             && self
                 .language
@@ -435,7 +436,7 @@ impl SideTree {
             tail: previous_end..span.end,
             embedded,
             list: List {
-                joint: entries.map(|(_, joint)| joint).unwrap_or_default(),
+                joint: entries.map_or_default(|(_, joint)| joint),
                 ..list
             },
             groups,
@@ -963,7 +964,7 @@ impl fmt::Debug for StagePlan {
             .debug_struct("StagePlan")
             .field("containers", &self.containers.len())
             .field("edits", &self.owners.len())
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 
@@ -1492,7 +1493,7 @@ impl Builder<'_> {
                             // layout, as the renderer lists the entry for it.
                             let language = self.old.language;
                             let rides = open_edit.filter(|_| {
-                                !(language.is_data() && !language.is_prose())
+                                (!language.is_data() || language.is_prose())
                                     && indentation(old_text.get(old_lead.clone()))
                                         == indentation(new_text.get(new_lead.clone()))
                             });
@@ -2438,8 +2439,7 @@ impl StagePlan {
                 .map(|pair| {
                     new.entities()
                         .get(pair.new)
-                        .map(|entity| entity.id.clone())
-                        .unwrap_or_default()
+                        .map_or_default(|entity| entity.id.clone())
                 })
                 .collect(),
             owners: Vec::new(),
@@ -2773,8 +2773,8 @@ impl StagePlan {
             stages_with,
             stages_edits,
             inside_statement,
-            carriers,
             moved_across,
+            carriers,
         };
         // A move that does not change where the entity sits (a Go method
         // whose receiver changed) is no unit.
@@ -3038,7 +3038,7 @@ impl StagePlan {
         self.container_of
             .get(entity)
             .and_then(|&index| self.containers.get(index))
-            .map(|container| {
+            .map_or_default(|container| {
                 container
                     .units
                     .iter()
@@ -3052,7 +3052,6 @@ impl StagePlan {
                     })
                     .collect()
             })
-            .unwrap_or_default()
     }
 
     /// The distinct names of the grammar kinds `kinds`, in order. A kind the
@@ -3129,8 +3128,7 @@ impl StagePlan {
     pub(crate) fn orphan_lines(&self) -> Vec<LinePair> {
         self.containers
             .first()
-            .map(|module| self.change_units(&module.owner))
-            .unwrap_or_default()
+            .map_or_default(|module| self.change_units(&module.owner))
             .iter()
             .filter(|unit| unit.kind == UnitKind::Statements && unit.statement_kinds.is_empty())
             .map(ChangeUnit::lines)
@@ -3444,14 +3442,12 @@ pub(crate) fn staging_file(file: &FileChange) -> StagingFile {
         plan,
         &file.entities,
     );
-    let names = plan.map(StagePlan::names).unwrap_or_default();
+    let names = plan.map_or_default(StagePlan::names);
     let entities = file
         .entities
         .iter()
         .map(|entity| {
-            let units = plan
-                .map(|plan| plan.change_units(&entity.id))
-                .unwrap_or_default();
+            let units = plan.map_or_default(|plan| plan.change_units(&entity.id));
             let unit_lines: Vec<LinePair> = units.iter().map(ChangeUnit::lines).collect();
             StagingEntity {
                 id: entity.id.clone(),
@@ -3460,23 +3456,18 @@ pub(crate) fn staging_file(file: &FileChange) -> StagingFile {
                 breadcrumb: entity.breadcrumb.clone(),
                 old_span: entity.old_span.clone(),
                 new_span: entity.new_span.clone(),
-                lines: lines
-                    .as_ref()
-                    .map(|lines| {
-                        lines
-                            .runs_of(entity, &unit_lines)
-                            .into_iter()
-                            .map(|(old, new)| LineRun {
-                                old: line_range(&old),
-                                new: line_range(&new),
-                            })
-                            .collect()
-                    })
-                    .unwrap_or_default(),
+                lines: lines.as_ref().map_or_default(|lines| {
+                    lines
+                        .runs_of(entity, &unit_lines)
+                        .into_iter()
+                        .map(|(old, new)| LineRun {
+                            old: line_range(&old),
+                            new: line_range(&new),
+                        })
+                        .collect()
+                }),
                 units,
-                warnings: plan
-                    .map(|plan| plan.warnings(&entity.id, &names))
-                    .unwrap_or_default(),
+                warnings: plan.map_or_default(|plan| plan.warnings(&entity.id, &names)),
             }
         })
         .collect();

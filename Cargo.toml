@@ -19,6 +19,32 @@ dbg_macro = "warn"
 unwrap_used = "warn"
 pedantic = { level = "warn", priority = -1 }
 must_use_candidate = "allow"
+# The crates aren't published, so their docs are for readers of the code.
+missing_errors_doc = "allow"
+# `assert!(x.is_empty())` says more than `assert_eq!(x, [] as [T; 0])`.
+assert_is_empty = "allow"
+# Counts of lines, tokens and pixels become ratios, far below 2^52.
+cast_precision_loss = "allow"
+# `old_side` and `new_side` should look alike.
+similar_names = "allow"
+# Options and facts about an entity, set by name.
+struct_excessive_bools = "allow"
+# A helper beside its only use reads better than one above unrelated code.
+items_after_statements = "allow"
+too_many_lines = "allow"
+# Arms that happen to agree are separate cases, some with their own reason.
+match_same_arms = "allow"
+# `write!` to a `String` cannot fail, yet returns a `Result` to deal with.
+format_collect = "allow"
+format_push_string = "allow"
+# `a = b.clone()` reads better than `b.clone_into(&mut a)`.
+assigning_clones = "allow"
+# The tools that read these files match their extensions by case too.
+case_sensitive_file_extension_comparisons = "allow"
+# Ranges and the like are passed by value to keep the calls short.
+needless_pass_by_value = "allow"
+# Git's file modes are written as git prints them: `0o100644`.
+unreadable_literal = "allow"
 
 [workspace.dependencies]
 anyhow = "1"

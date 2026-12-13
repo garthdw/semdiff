@@ -1071,9 +1071,12 @@ fn pager_falls_back_to_the_hunks_when_a_blob_is_missing() -> Result<()> {
     test_repo.commit("after")?;
     let patch = committed_patch(&test_repo)?
         .lines()
-        .map(|line| match line.starts_with("index ") {
-            true => "index deadbee..cafe123 100644".to_owned(),
-            false => line.to_owned(),
+        .map(|line| {
+            if line.starts_with("index ") {
+                "index deadbee..cafe123 100644".to_owned()
+            } else {
+                line.to_owned()
+            }
         })
         .collect::<Vec<_>>()
         .join("\n")
@@ -1330,7 +1333,7 @@ fn a_renamed_entity_states_both_names_in_its_breadcrumb() -> Result<()> {
 fn an_array_reflowed_onto_lines_is_formatting_only() -> Result<()> {
     let report = range_report("json_reflow")?;
     let entities = &report.files.first().context("no file")?.entities;
-    assert_eq!(entities.len(), 1, "{:#?}", entities);
+    assert_eq!(entities.len(), 1, "{entities:#?}");
     assert!(entities.iter().all(|entity| entity.formatting_only));
     Ok(())
 }
@@ -2504,13 +2507,13 @@ fn an_image_too_large_to_hold_is_a_plain_binary_file() -> Result<()> {
 fn each_repository_picks_languages_by_its_own_attributes() -> Result<()> {
     let language_in = |language: &str| -> Result<Option<&'static str>> {
         let test_repo = TestRepo::new()?;
-        std::fs::write(
+        fs::write(
             test_repo.path().join(".gitattributes"),
             format!("*.conf semdiff={language}\n"),
         )?;
-        std::fs::write(test_repo.path().join("a.conf"), "a: 1\n")?;
+        fs::write(test_repo.path().join("a.conf"), "a: 1\n")?;
         test_repo.commit("before")?;
-        std::fs::write(test_repo.path().join("a.conf"), "a: 2\n")?;
+        fs::write(test_repo.path().join("a.conf"), "a: 2\n")?;
         let report = diff(test_repo.path(), &DiffSource::WorkingTreeVsIndex, &[])?;
         Ok(report.files.first().and_then(|file| file.language))
     };
