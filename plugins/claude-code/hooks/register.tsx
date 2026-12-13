@@ -5,7 +5,7 @@ import type { EntityRow, FileRow, Repository, Scope, Selection, View } from '../
 import { parseAnsi, splitIndent } from './ansi'
 import type { Span } from './ansi'
 import { expandHome, parentFolder, repositoriesWritten, repositoryRoot } from './repositories'
-import { BASE_BRANCHES, loadPlainRows, loadView, rowsSelected } from './semdiff'
+import { BASE_BRANCHES, loadPlainRows, loadView, rowsSelected, sectionsOf } from './semdiff'
 
 const PANE = { id: 'semdiff', title: 'semdiff' }
 const SETTLE_MS = 300
@@ -107,20 +107,35 @@ async function addRepositoriesWritten($: EngineInterface, command: string, since
   if (written.length > 0) await addRepositories($, written)
 }
 
-async function addToChat($: EngineInterface, file: FileRow, shown: View) {
-  const path = shown.root === shown.sessionRoot ? file.path : `${shown.root}/${file.path}`
-  const selected = await $.ui.selection()
-  const coloured = parseAnsi(shown.body?.text ?? '').map(spans =>
-    spans.map(span => span.text).join(''),
-  )
-  const range = selected ? rowsSelected(coloured, selected.text) : null
-  // Without colours, a row can't show which words are old, so quote semdiff's plain output.
-  const rows = range
-    ? (await loadPlainRows($, await read($, selection), file)).slice(range.first, range.last + 1)
-    : []
-  const quote = rows.length > 0 ? `:\n\`\`\`diff\n${rows.join('\n')}\n\`\`\`\n` : ' '
+const textOf = (spans: Span[]) => spans.map(span => span.text).join('')
 
-  await $.prompt.fill({ text: `\`${path}\`${quote}`, mode: 'insert' })
+async function fillPrompt($: EngineInterface, file: FileRow, shown: View, rows: string[]) {
+  const path = shown.root === shown.sessionRoot ? file.path : `${shown.root}/${file.path}`
+  const text = rows.join('\n').trimEnd()
+
+  await $.prompt.fill({
+    text: `\`${path}\`${text ? `:\n\`\`\`diff\n${text}\n\`\`\`\n` : ' '}`,
+    mode: 'insert',
+  })
+}
+
+// Without colours, a row can't show which words are old, so quotes use semdiff's plain output.
+async function quoteSelection($: EngineInterface, file: FileRow, shown: View) {
+  const selected = await $.ui.selection()
+  const range = selected
+    ? rowsSelected(parseAnsi(shown.body?.text ?? '').map(textOf), selected.text)
+    : null
+  const rows = range ? await loadPlainRows($, await read($, selection), file) : []
+
+  await fillPrompt($, file, shown, range ? rows.slice(range.first, range.last + 1) : [])
+}
+
+async function quoteSection($: EngineInterface, file: FileRow, shown: View, first: number) {
+  // The pane can cut off a long section's end, so find it again in the full diff.
+  const rows = await loadPlainRows($, await read($, selection), file)
+  const section = sectionsOf(rows).find(one => one.first === first)
+
+  await fillPrompt($, file, shown, rows.slice(first, section?.end))
 }
 
 let pending: { cancel: () => void } | undefined
@@ -336,30 +351,64 @@ export const register: Register = (on, { openOnDesktop: opensOnDesktop }) => {
       )
     }
 
+    const diffRow = (spans: Span[]) => {
+      const [indent, code] = splitIndent(spans, MAX_INDENT)
+
+      return (
+        <Box>
+          {indent.length > 0 && <Box flexShrink={0}>{styled(indent)}</Box>}
+          <Box flexGrow={1} flexShrink={1} minWidth={0}>
+            {styled(code)}
+          </Box>
+        </Box>
+      )
+    }
+
     const diff = (file: FileRow) => {
       if (shown?.body?.path !== file.path) return <Text dimColor>Loading…</Text>
+
+      const rows = parseAnsi(shown.body.text)
 
       return (
         <Box flexDirection="column">
           <Box alignItems="center" columnGap="md" paddingX="sm" paddingY="xs">
-            <Button key="add-to-chat" label="Add to chat" onPress={() => addToChat($, file, shown)} />
+            <Button key="add-to-chat" label="Add to chat" onPress={() => quoteSelection($, file, shown)} />
             <Text dimColor size="footnote">
               Select lines first to quote them.
             </Text>
           </Box>
           <Box mono flexDirection="column">
-            {parseAnsi(shown.body.text).map(spans => {
-              const [indent, code] = splitIndent(spans, MAX_INDENT)
-
-              return (
-                <Box>
-                  {indent.length > 0 && <Box flexShrink={0}>{styled(indent)}</Box>}
-                  <Box flexGrow={1} flexShrink={1} minWidth={0}>
-                    {styled(code)}
+            {sectionsOf(rows.map(textOf)).map(({ first, end, hasHeading }) => (
+              <Box key={`section:${first}`} flexDirection="column">
+                {rows.slice(first, end).map(diffRow)}
+                {hasHeading && (
+                  <Box
+                    position="absolute"
+                    top={0}
+                    right={0}
+                    display="none"
+                    hover={{ display: 'flex' }}
+                  >
+                    <Button
+                      key={`quote:${first}`}
+                      label="Add to chat"
+                      plain
+                      onPress={() => quoteSection($, file, shown, first)}
+                    >
+                      {/* Opaque, as it can cover the end of a long heading. */}
+                      <Box
+                        {...tile(true)}
+                        backgroundColor="userMessageBackground"
+                        paddingX="sm"
+                        paddingY={0}
+                      >
+                        <Text>Add to chat</Text>
+                      </Box>
+                    </Button>
                   </Box>
-                </Box>
-              )
-            })}
+                )}
+              </Box>
+            ))}
           </Box>
           {shown.body.hiddenLines > 0 && (
             <Text dimColor>

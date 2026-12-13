@@ -132,6 +132,18 @@ export async function loadPlainRows($: EngineInterface, selection: Selection, fi
   return rowsOf(await diffText($, file, revision, cwd, 'never'))
 }
 
+/** The rows of each changed entity, from its heading on. A new file's text has no heading. */
+export function sectionsOf(rows: string[]) {
+  const isHeading = (row: string | undefined) => row?.startsWith('── ') ?? false
+  const starts = rows.flatMap((row, index) => (index === 0 || isHeading(row) ? [index] : []))
+
+  return starts.map((first, index) => ({
+    first,
+    end: starts[index + 1] ?? rows.length,
+    hasHeading: isHeading(rows[first]),
+  }))
+}
+
 /** The rows that a selection covers. A surface can break a selection's lines in other places. */
 export function rowsSelected(rows: string[], selection: string) {
   const wanted = selection.replace(/\s/g, '')

@@ -49,10 +49,10 @@ The pane shows up to 150 files, and 800 lines of each diff. To read the rest, ru
 
 ## Ask Claude about a change
 
-1. Open a file's diff, and select the lines that you want to ask about.
-2. Press **Add to chat**. The message box gets the file's path and a quote of those lines.
+1. Open a file's diff, and point at the entity that you want to ask about.
+2. Press **Add to chat** on the entity's heading. The message box gets the file's path and a quote of that entity's changes.
 
-Without a selection, **Add to chat** adds only the path.
+To quote other lines, select them and press **Add to chat** above the diff. Without a selection, that button adds only the path. A new file's diff has no headings, so select the lines there.
 
 ## Work with several repositories
 

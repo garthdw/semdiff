@@ -54,6 +54,7 @@ function world(
     repositories = ['/repo', '/other', '/home/me/shop'],
     written = {} as Record<string, number>,
     selected = undefined as string | undefined,
+    diff = '+ added line',
   } = {},
 ) {
   const ran: Ran[] = []
@@ -117,9 +118,9 @@ function world(
     }
     if (e.argv.includes('--json')) return answer(JSON.stringify(REPORT))
 
-    if (e.argv.includes('--color=never')) return answer('+ added line\n')
+    if (e.argv.includes('--color=never')) return answer(`${diff}\n`)
 
-    return answer('\x1b[38;2;94;255;108m+ added line\x1b[0m\n')
+    return answer(`\x1b[38;2;94;255;108m${diff}\x1b[0m\n`)
   })
 
   return { ran, opened, filled }
@@ -428,6 +429,18 @@ test('adds only the path when the selection is elsewhere', async ($, on) => {
   await ui.press({ key: 'file:src/[id].ts' })
   await ui.press({ key: 'add-to-chat' })
   expect(filled).toEqual(['`/other/src/[id].ts` '])
+  await ui.unmount()
+})
+
+test('adds one changed entity to the chat from its heading', async ($, on) => {
+  const diff = ['── Cart › total L1', '+ a', '', '── Cart › sum L9', '- b', '', '── L20', '~ c']
+  const { filled } = world(on, { diff: diff.join('\n') })
+  await openPane($)
+  const ui = await $.ui.mount(PANE)
+
+  await ui.press({ key: 'file:src/[id].ts' })
+  await ui.press({ key: 'quote:3' })
+  expect(filled).toEqual(['`src/[id].ts`:\n```diff\n── Cart › sum L9\n- b\n```\n'])
   await ui.unmount()
 })
 
