@@ -9,7 +9,33 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      # A test compares docs/configuration.md with the code, so it counts as code.
+      - id: diff
+        env:
+          # A pull request's checkout is its merge into the base branch.
+          BASE: ${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}
+        run: |
+          if git diff --quiet "$BASE" HEAD -- . ':!docs' ':!docs-site' ':!.vale' ':!.vale.ini' ':!.claude' ':(exclude,glob)*.md' &&
+            git diff --quiet "$BASE" HEAD -- docs/configuration.md; then
+            echo code=false
+          else
+            echo code=true
+          fi | tee -a "$GITHUB_OUTPUT"
+
+  # The steps are skipped, not the job: GitHub doesn't expand the matrix of a
+  # skipped job, so the required checks would never report.
   test:
+    needs: changes
     strategy:
       fail-fast: false
       matrix:
@@ -17,16 +43,23 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: needs.changes.outputs.code == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - if: needs.changes.outputs.code == 'true'
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
-      - run: cargo fmt --check
-      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - run: cargo test --workspace --locked
+      - if: needs.changes.outputs.code == 'true'
+        run: cargo fmt --check
+      - if: needs.changes.outputs.code == 'true'
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - if: needs.changes.outputs.code == 'true'
+        run: cargo test --workspace --locked
 
   # Without this, a dependency with a new licence first fails at a release.
   licences:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
