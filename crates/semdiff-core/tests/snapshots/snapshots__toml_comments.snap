@@ -1,0 +1,240 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "app.toml",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "toml",
+      "entities": [
+        {
+          "id": "app.toml::property::name",
+          "kind": "property",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "app.toml",
+            "name"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 2,
+            "startByte": 0,
+            "endByte": 56
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 2,
+            "startByte": 0,
+            "endByte": 54
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 44,
+                "endByte": 51,
+                "startLine": 2,
+                "startColumn": 20,
+                "endLine": 2,
+                "endColumn": 27
+              }
+            ],
+            "new": [
+              {
+                "startByte": 44,
+                "endByte": 49,
+                "startLine": 2,
+                "startColumn": 20,
+                "endLine": 2,
+                "endColumn": 25
+              }
+            ]
+          }
+        },
+        {
+          "id": "app.toml::table::server",
+          "kind": "table",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "app.toml",
+            "server"
+          ],
+          "oldSpan": {
+            "startLine": 4,
+            "endLine": 6,
+            "startByte": 58,
+            "endByte": 97
+          },
+          "newSpan": {
+            "startLine": 4,
+            "endLine": 6,
+            "startByte": 56,
+            "endByte": 108
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 73,
+                "endByte": 86,
+                "startLine": 4,
+                "startColumn": 17,
+                "endLine": 4,
+                "endColumn": 30
+              }
+            ]
+          }
+        },
+        {
+          "id": "app.toml::table::server::port",
+          "kind": "property",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "app.toml",
+            "server",
+            "port"
+          ],
+          "oldSpan": {
+            "startLine": 6,
+            "endLine": 6,
+            "startByte": 86,
+            "endByte": 97
+          },
+          "newSpan": {
+            "startLine": 6,
+            "endLine": 6,
+            "startByte": 97,
+            "endByte": 108
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 93,
+                "endByte": 97,
+                "startLine": 6,
+                "startColumn": 7,
+                "endLine": 6,
+                "endColumn": 11
+              }
+            ],
+            "new": [
+              {
+                "startByte": 104,
+                "endByte": 108,
+                "startLine": 6,
+                "startColumn": 7,
+                "endLine": 6,
+                "endColumn": 11
+              }
+            ]
+          }
+        },
+        {
+          "id": "app.toml::table::log",
+          "kind": "table",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "app.toml",
+            "log"
+          ],
+          "oldSpan": {
+            "startLine": 8,
+            "endLine": 11,
+            "startByte": 99,
+            "endByte": 146
+          },
+          "newSpan": {
+            "startLine": 8,
+            "endLine": 11,
+            "startByte": 110,
+            "endByte": 185
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 123,
+                "endByte": 129,
+                "startLine": 8,
+                "startColumn": 13,
+                "endLine": 8,
+                "endColumn": 19
+              }
+            ]
+          }
+        },
+        {
+          "id": "app.toml::table::log::level",
+          "kind": "property",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "app.toml",
+            "log",
+            "level"
+          ],
+          "oldSpan": {
+            "startLine": 10,
+            "endLine": 11,
+            "startByte": 119,
+            "endByte": 146
+          },
+          "newSpan": {
+            "startLine": 10,
+            "endLine": 11,
+            "startByte": 137,
+            "endByte": 185
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 141,
+                "endByte": 145,
+                "startLine": 11,
+                "startColumn": 9,
+                "endLine": 11,
+                "endColumn": 13
+              }
+            ],
+            "new": [
+              {
+                "startByte": 149,
+                "endByte": 168,
+                "startLine": 10,
+                "startColumn": 12,
+                "endLine": 10,
+                "endColumn": 31
+              },
+              {
+                "startByte": 179,
+                "endByte": 184,
+                "startLine": 11,
+                "startColumn": 9,
+                "endLine": 11,
+                "endColumn": 14
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,79 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/shapes.ts": [
+    {
+      "id": "src/shapes.ts::class::Circle",
+      "kind": "class",
+      "name": "Circle",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 9,
+      "startByte": 0,
+      "endByte": 133,
+      "structuralHash": "e5aa27744e36dadf"
+    },
+    {
+      "id": "src/shapes.ts::class::Circle::area",
+      "kind": "method",
+      "name": "area",
+      "parent": "src/shapes.ts::class::Circle",
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 4,
+      "startByte": 24,
+      "endByte": 83,
+      "structuralHash": "62b2d1184fe7b7a3"
+    },
+    {
+      "id": "src/shapes.ts::class::Circle::describe",
+      "kind": "method",
+      "name": "describe",
+      "parent": "src/shapes.ts::class::Circle",
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 8,
+      "startByte": 87,
+      "endByte": 131,
+      "structuralHash": "c4183dbd5d9ff589"
+    },
+    {
+      "id": "src/shapes.ts::class::Square",
+      "kind": "class",
+      "name": "Square",
+      "parent": null,
+      "receiver": null,
+      "startLine": 11,
+      "endLine": 19,
+      "startByte": 135,
+      "endByte": 272,
+      "structuralHash": "7d13762a0dcac618"
+    },
+    {
+      "id": "src/shapes.ts::class::Square::area",
+      "kind": "method",
+      "name": "area",
+      "parent": "src/shapes.ts::class::Square",
+      "receiver": null,
+      "startLine": 12,
+      "endLine": 14,
+      "startByte": 159,
+      "endByte": 206,
+      "structuralHash": "7e1945d6afae516e"
+    },
+    {
+      "id": "src/shapes.ts::class::Square::scale",
+      "kind": "method",
+      "name": "scale",
+      "parent": "src/shapes.ts::class::Square",
+      "receiver": null,
+      "startLine": 16,
+      "endLine": 18,
+      "startByte": 210,
+      "endByte": 270,
+      "structuralHash": "7c65a88a0d68783b"
+    }
+  ]
+}

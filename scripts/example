@@ -1,0 +1,172 @@
+#!/usr/bin/env bash
+# Build semdiff and run it on a throwaway git repo made from a fixture.
+#
+#   scripts/example                      cart fixture, staged diff
+#   scripts/example reorder --json       any fixture, any semdiff args
+#   scripts/example all                  every fixture, one after another
+#   scripts/example --list               list fixtures
+#   KEEP=1 scripts/example cart          keep the temp repo to poke at
+#
+# The repo has `before` committed and `after` staged, so `--staged` shows
+# every change (renames and new files included). Pass your own args to
+# compare differently, e.g. `HEAD` for worktree vs HEAD.
+#
+#   scripts/example --pager cart         git diff --staged | semdiff --pager
+#   scripts/example --external cart      git diff --staged with GIT_EXTERNAL_DIFF
+#   scripts/example --poorgit cart      poorgit on the repo, isolated config with
+#                                        semdiff (pager and external) and delta
+#
+#   scripts/example --stage cart         `semdiff entities --json` of each changed file
+#   scripts/example --stage cart 'src/cart.ts::class::Cart::addItem' [--unit 2] [--reverse]
+#                                        print the patch for that entity (or units) and
+#                                        apply it with `git apply --cached`. Here `after`
+#                                        is unstaged (new files intent-to-add), so
+#                                        --staged --reverse shows unstaging after a stage
+#
+#   scripts/example --impact consumers   warm the impact cache, then render
+#                                        with the consumer badges
+#   scripts/example --consumers consumers  `semdiff impact --diff --staged --json`
+#   scripts/example --consumers consumers --entity 'src/cart.ts::function::formatPrice' --json
+#                                        impact JSON of one entity (`--depth N`)
+#
+# For --poorgit the history is `before`, `after`, then `reset to before`, and
+# the worktree is `after` again: unstaged (first file) and staged (the rest)
+# changes, like the first two commits, are the fixture change going forward.
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+fixture_dirs=("$root/tests/fixtures/m1" "$root/tests/fixtures/m4")
+
+if [[ "${1:-}" == "--list" ]]; then
+  for dir in "${fixture_dirs[@]}"; do
+    for fixture in "$dir"/*/; do basename "$fixture"; done
+  done
+  exit 0
+fi
+
+# Directory holding the named fixture's before/after trees.
+fixture_dir() {
+  local name="$1" dir
+  for dir in "${fixture_dirs[@]}"; do
+    [[ -d "$dir/$name" ]] && { echo "$dir"; return; }
+  done
+  echo "no fixture '$name' (try --list)" >&2
+  exit 1
+}
+
+mode=cli
+case "${1:-}" in
+  --pager | --external | --poorgit | --stage | --impact | --consumers) mode="${1#--}"; shift ;;
+esac
+# A background warm-up would still be writing to the temp repo as it is removed.
+[[ $mode == impact || $mode == poorgit ]] || export SEMDIFF_NO_WARM=1
+case_name="${1:-cart}"
+shift || true
+args=("$@")
+# Add a mode's default flags only when the user did not pass their own.
+has_arg() { local arg; for arg in ${args[@]+"${args[@]}"}; do [[ $arg == $1 ]] && return 0; done; return 1; }
+if [[ $mode == stage ]]; then
+  :
+elif [[ $mode == consumers ]]; then
+  [[ ${#args[@]} -eq 0 ]] && args=(--diff --staged --json)
+else
+  if [[ $mode == cli || $mode == impact ]]; then
+    # a commit or range argument replaces --staged
+    has_arg '--staged' || has_arg '[!-]*' || args=(--staged ${args[@]+"${args[@]}"})
+  fi
+  if [[ $mode == pager || $mode == external || $mode == poorgit ]]; then
+    has_arg '--color*' || args=(--color=always ${args[@]+"${args[@]}"})
+  fi
+  if [[ $mode == impact ]]; then
+    has_arg '--color*' || args=(--color=always ${args[@]+"${args[@]}"})
+  fi
+fi
+
+cargo build -q --manifest-path "$root/Cargo.toml" -p semdiff
+semdiff="$root/target/debug/semdiff"
+
+# Make the worktree and index match one side of a fixture.
+checkout_side() {
+  local repo="$1" name="$2" side="$3"
+  git -C "$repo" rm -rq --ignore-unmatch .
+  cp -R "$(fixture_dir "$name")/$name/$side/." "$repo/"
+  git -C "$repo" add -A
+}
+
+run_poorgit() {
+  local repo="$1" name="$2" config
+  config="$(mktemp -d "${TMPDIR:-/tmp}/semdiff-poorgit.XXXXXX")"
+  "$root/scripts/poorgit-config" "$semdiff" >"$config/config.yml"
+  git -C "$repo" commit -q --allow-empty -m after
+  checkout_side "$repo" "$name" before
+  git -C "$repo" commit -q --allow-empty -m 'reset to before'
+  checkout_side "$repo" "$name" after
+  local first
+  first="$(git -C "$repo" diff --cached --name-only | head -n 1)"
+  if [[ -n "$first" ]]; then
+    git -C "$repo" reset -q -- "$first"
+  fi
+  (cd "$repo" && "${POORGIT:-poorgit}" --use-config-dir "$config")
+  rm -rf "$config"
+}
+
+run_stage() {
+  local repo="$1"
+  cd "$repo"
+  git reset -q
+  # Intent-to-add for new files only: `git add -N .` would also stage deletions.
+  git ls-files --others --exclude-standard | while IFS= read -r added; do
+    git add -N -- "$added"
+  done
+  if [[ ${#args[@]} -eq 0 ]]; then
+    git diff --name-only | while IFS= read -r changed; do
+      "$semdiff" entities --json -- "$changed"
+    done
+    return
+  fi
+  local id="${args[0]}" patch
+  patch="$("$semdiff" patch --entity "$id" ${args[@]+"${args[@]:1}"} -- "${id%%::*}")"
+  printf '%s\n' "$patch"
+  printf '%s\n' "$patch" | git apply --cached
+  echo '--- git diff --cached'
+  git diff --cached --no-color
+}
+
+run_case() {
+  local name="$1" repo
+  fixture_dir "$name" >/dev/null
+  local tmp_root="${TMPDIR:-/tmp}"
+  repo="$(mktemp -d "${tmp_root%/}/semdiff-example.XXXXXX")"
+  [[ -n "${KEEP:-}" ]] || trap 'rm -rf "$repo"' RETURN
+
+  git -C "$repo" init -q
+  git -C "$repo" config user.name example
+  git -C "$repo" config user.email example@example.invalid
+  checkout_side "$repo" "$name" before
+  git -C "$repo" commit -q --allow-empty -m before
+  checkout_side "$repo" "$name" after
+
+  printf '\033[1m=== %s\033[0m  (%s %s)\n' "$name" "$mode" "${args[*]-}"
+  case "$mode" in
+    cli) (cd "$repo" && "$semdiff" "${args[@]}") ;;
+    pager) (cd "$repo" && git diff --staged --no-color | "$semdiff" --pager "${args[@]}") ;;
+    external) (cd "$repo" && GIT_EXTERNAL_DIFF="$semdiff ${args[*]}" git diff --staged --ext-diff) ;;
+    poorgit) run_poorgit "$repo" "$name" ;;
+    stage) (run_stage "$repo") ;;
+    impact)
+      (cd "$repo" && "$semdiff" impact --warm && "$semdiff" "${args[@]}") ;;
+    consumers) (cd "$repo" && "$semdiff" impact "${args[@]}") ;;
+  esac
+  if [[ -n "${KEEP:-}" ]]; then
+    echo "repo kept at $repo"
+  fi
+  echo
+}
+
+if [[ "$case_name" == all ]]; then
+  for suite in "${fixture_dirs[@]}"; do
+    for dir in "$suite"/*/; do run_case "$(basename "$dir")"; done
+  done
+else
+  run_case "$case_name"
+fi

@@ -1,0 +1,151 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "shapes.go",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "go",
+      "entities": [
+        {
+          "id": "shapes.go::type::Square::Scale",
+          "oldId": "shapes.go::type::Circle::Scale",
+          "kind": "method",
+          "change": "modified",
+          "renamed": false,
+          "moved": true,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "shapes.go",
+            "Square",
+            "Scale"
+          ],
+          "oldBreadcrumb": [
+            "shapes.go",
+            "Circle",
+            "Scale"
+          ],
+          "oldSpan": {
+            "startLine": 11,
+            "endLine": 14,
+            "startByte": 94,
+            "endByte": 171
+          },
+          "newSpan": {
+            "startLine": 11,
+            "endLine": 14,
+            "startByte": 94,
+            "endByte": 167
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 100,
+                "endByte": 101,
+                "startLine": 11,
+                "startColumn": 6,
+                "endLine": 11,
+                "endColumn": 7
+              },
+              {
+                "startByte": 103,
+                "endByte": 109,
+                "startLine": 11,
+                "startColumn": 9,
+                "endLine": 11,
+                "endColumn": 15
+              },
+              {
+                "startByte": 136,
+                "endByte": 137,
+                "startLine": 12,
+                "startColumn": 1,
+                "endLine": 12,
+                "endColumn": 2
+              },
+              {
+                "startByte": 138,
+                "endByte": 144,
+                "startLine": 12,
+                "startColumn": 3,
+                "endLine": 12,
+                "endColumn": 9
+              },
+              {
+                "startByte": 156,
+                "endByte": 157,
+                "startLine": 13,
+                "startColumn": 1,
+                "endLine": 13,
+                "endColumn": 2
+              },
+              {
+                "startByte": 158,
+                "endByte": 164,
+                "startLine": 13,
+                "startColumn": 3,
+                "endLine": 13,
+                "endColumn": 9
+              }
+            ],
+            "new": [
+              {
+                "startByte": 100,
+                "endByte": 101,
+                "startLine": 11,
+                "startColumn": 6,
+                "endLine": 11,
+                "endColumn": 7
+              },
+              {
+                "startByte": 103,
+                "endByte": 109,
+                "startLine": 11,
+                "startColumn": 9,
+                "endLine": 11,
+                "endColumn": 15
+              },
+              {
+                "startByte": 136,
+                "endByte": 137,
+                "startLine": 12,
+                "startColumn": 1,
+                "endLine": 12,
+                "endColumn": 2
+              },
+              {
+                "startByte": 138,
+                "endByte": 142,
+                "startLine": 12,
+                "startColumn": 3,
+                "endLine": 12,
+                "endColumn": 7
+              },
+              {
+                "startByte": 154,
+                "endByte": 155,
+                "startLine": 13,
+                "startColumn": 1,
+                "endLine": 13,
+                "endColumn": 2
+              },
+              {
+                "startByte": 156,
+                "endByte": 160,
+                "startLine": 13,
+                "startColumn": 3,
+                "endLine": 13,
+                "endColumn": 7
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

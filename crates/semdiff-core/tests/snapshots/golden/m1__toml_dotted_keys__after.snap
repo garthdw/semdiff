@@ -1,0 +1,103 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "config.toml": [
+    {
+      "id": "config.toml::property::title",
+      "kind": "property",
+      "name": "title",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 1,
+      "startByte": 0,
+      "endByte": 14,
+      "structuralHash": "7e9dcbf53e0a28fc"
+    },
+    {
+      "id": "config.toml::property::server.host",
+      "kind": "property",
+      "name": "server.host",
+      "parent": null,
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 2,
+      "startByte": 15,
+      "endByte": 40,
+      "structuralHash": "841e979ae2e33dfa"
+    },
+    {
+      "id": "config.toml::property::server.port",
+      "kind": "property",
+      "name": "server.port",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 3,
+      "startByte": 41,
+      "endByte": 59,
+      "structuralHash": "3db20628ec6884cd"
+    },
+    {
+      "id": "config.toml::property::cache.ttl",
+      "kind": "property",
+      "name": "cache.ttl",
+      "parent": null,
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 4,
+      "startByte": 60,
+      "endByte": 77,
+      "structuralHash": "6b2b8abf7520fc8a"
+    },
+    {
+      "id": "config.toml::property::server.tls",
+      "kind": "property",
+      "name": "server.tls",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 5,
+      "startByte": 78,
+      "endByte": 95,
+      "structuralHash": "204879162dc9215a"
+    },
+    {
+      "id": "config.toml::table::logging",
+      "kind": "table",
+      "name": "logging",
+      "parent": null,
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 9,
+      "startByte": 97,
+      "endByte": 149,
+      "structuralHash": "9fe033702ed7fcd9"
+    },
+    {
+      "id": "config.toml::table::logging::level.default",
+      "kind": "property",
+      "name": "level.default",
+      "parent": "config.toml::table::logging",
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 8,
+      "startByte": 107,
+      "endByte": 130,
+      "structuralHash": "50886bdc7fa78d4f"
+    },
+    {
+      "id": "config.toml::table::logging::level.sql",
+      "kind": "property",
+      "name": "level.sql",
+      "parent": "config.toml::table::logging",
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 9,
+      "startByte": 131,
+      "endByte": 149,
+      "structuralHash": "45660c9e1ebfec6d"
+    }
+  ]
+}

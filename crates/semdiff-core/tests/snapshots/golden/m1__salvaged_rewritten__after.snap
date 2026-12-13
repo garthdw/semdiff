@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "cart.ts": [
+    {
+      "id": "cart.ts::function::total",
+      "kind": "function",
+      "name": "total",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 5,
+      "startByte": 34,
+      "endByte": 182,
+      "structuralHash": "0934de627094acbe"
+    }
+  ]
+}

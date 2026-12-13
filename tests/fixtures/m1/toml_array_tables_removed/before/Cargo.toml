@@ -1,0 +1,21 @@
+[package]
+name = "shop"
+
+[[bin]]
+name = "server"
+path = "src/server.rs"
+
+[[bin]]
+name = "legacy"
+path = "src/legacy.rs"
+
+[[bin]]
+name = "worker"
+path = "src/worker.rs"
+
+[[test]]
+name = "api"
+
+[[test]]
+name = "slow"
+harness = false

@@ -1,0 +1,31 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "config.go": [
+    {
+      "id": "config.go::variable::Timeout",
+      "kind": "variable",
+      "name": "Timeout",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 3,
+      "startByte": 16,
+      "endByte": 32,
+      "structuralHash": "22bd9d034878e6a8"
+    },
+    {
+      "id": "config.go::function::Retries",
+      "kind": "function",
+      "name": "Retries",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 5,
+      "startByte": 34,
+      "endByte": 65,
+      "structuralHash": "58ec9d221639e532"
+    }
+  ]
+}

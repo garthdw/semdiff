@@ -1,0 +1,43 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/point.rs": [
+    {
+      "id": "src/point.rs::struct::Point",
+      "kind": "struct",
+      "name": "Point",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 4,
+      "startByte": 0,
+      "endByte": 52,
+      "structuralHash": "61e12a8d7d61c499"
+    },
+    {
+      "id": "src/point.rs::function::add",
+      "kind": "function",
+      "name": "add",
+      "parent": null,
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 8,
+      "startByte": 54,
+      "endByte": 138,
+      "structuralHash": "4aca7d2c498e4fcb"
+    },
+    {
+      "id": "src/point.rs::function::origin",
+      "kind": "function",
+      "name": "origin",
+      "parent": null,
+      "receiver": null,
+      "startLine": 10,
+      "endLine": 12,
+      "startByte": 140,
+      "endByte": 193,
+      "structuralHash": "625e3b256254b0db"
+    }
+  ]
+}

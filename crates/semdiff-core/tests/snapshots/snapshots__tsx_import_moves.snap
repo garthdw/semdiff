@@ -1,0 +1,64 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/a.tsx",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "tsx",
+      "entities": [
+        {
+          "id": "src/a.tsx::module::imports",
+          "kind": "module",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/a.tsx",
+            "module"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 2,
+            "startByte": 0,
+            "endByte": 61
+          },
+          "newSpan": {
+            "startLine": 4,
+            "endLine": 6,
+            "startByte": 93,
+            "endByte": 155
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 27,
+                "endByte": 61,
+                "startLine": 2,
+                "startColumn": 0,
+                "endLine": 2,
+                "endColumn": 34
+              }
+            ],
+            "new": [
+              {
+                "startByte": 93,
+                "endByte": 127,
+                "startLine": 4,
+                "startColumn": 0,
+                "endLine": 4,
+                "endColumn": 34
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

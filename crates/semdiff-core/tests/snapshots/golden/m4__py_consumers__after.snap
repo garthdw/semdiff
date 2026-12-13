@@ -1,0 +1,217 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "cart/__init__.py": [],
+  "cart/cart.py": [
+    {
+      "id": "cart/cart.py::class::Item",
+      "kind": "class",
+      "name": "Item",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 5,
+      "startByte": 0,
+      "endByte": 145,
+      "structuralHash": "e5833b4c05c02fde"
+    },
+    {
+      "id": "cart/cart.py::class::Item::__init__",
+      "kind": "method",
+      "name": "__init__",
+      "parent": "cart/cart.py::class::Item",
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 5,
+      "startByte": 16,
+      "endByte": 145,
+      "structuralHash": "83a019fd4ce3e01f"
+    },
+    {
+      "id": "cart/cart.py::function::format_price",
+      "kind": "function",
+      "name": "format_price",
+      "parent": null,
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 9,
+      "startByte": 148,
+      "endByte": 202,
+      "structuralHash": "978f9d6e499f1e01"
+    },
+    {
+      "id": "cart/cart.py::class::Cart",
+      "kind": "class",
+      "name": "Cart",
+      "parent": null,
+      "receiver": null,
+      "startLine": 12,
+      "endLine": 23,
+      "startByte": 205,
+      "endByte": 488,
+      "structuralHash": "797661fb30cf5574"
+    },
+    {
+      "id": "cart/cart.py::class::Cart::__init__",
+      "kind": "method",
+      "name": "__init__",
+      "parent": "cart/cart.py::class::Cart",
+      "receiver": null,
+      "startLine": 13,
+      "endLine": 14,
+      "startByte": 221,
+      "endByte": 264,
+      "structuralHash": "e9abf8bdb0f7c4a0"
+    },
+    {
+      "id": "cart/cart.py::class::Cart::add",
+      "kind": "method",
+      "name": "add",
+      "parent": "cart/cart.py::class::Cart",
+      "receiver": null,
+      "startLine": 16,
+      "endLine": 17,
+      "startByte": 270,
+      "endByte": 322,
+      "structuralHash": "e7af6d95a951ae16"
+    },
+    {
+      "id": "cart/cart.py::class::Cart::total",
+      "kind": "method",
+      "name": "total",
+      "parent": "cart/cart.py::class::Cart",
+      "receiver": null,
+      "startLine": 19,
+      "endLine": 20,
+      "startByte": 328,
+      "endByte": 424,
+      "structuralHash": "c1b35bb4036cf37c"
+    },
+    {
+      "id": "cart/cart.py::class::Cart::label",
+      "kind": "method",
+      "name": "label",
+      "parent": "cart/cart.py::class::Cart",
+      "receiver": null,
+      "startLine": 22,
+      "endLine": 23,
+      "startByte": 430,
+      "endByte": 488,
+      "structuralHash": "3753ebc77a21d39c"
+    }
+  ],
+  "checkout/__init__.py": [],
+  "checkout/checkout.py": [
+    {
+      "id": "checkout/checkout.py::function::receipt",
+      "kind": "function",
+      "name": "receipt",
+      "parent": null,
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 5,
+      "startByte": 43,
+      "endByte": 117,
+      "structuralHash": "d42c7151bfc2f547"
+    },
+    {
+      "id": "checkout/checkout.py::function::tally",
+      "kind": "function",
+      "name": "tally",
+      "parent": null,
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 9,
+      "startByte": 120,
+      "endByte": 164,
+      "structuralHash": "f7e9208ad9acb66d"
+    }
+  ],
+  "tests/test_cart.py": [
+    {
+      "id": "tests/test_cart.py::function::test_format_price",
+      "kind": "function",
+      "name": "test_format_price",
+      "parent": null,
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 7,
+      "startByte": 66,
+      "endByte": 128,
+      "structuralHash": "c1e7799138378df7"
+    },
+    {
+      "id": "tests/test_cart.py::function::helper_for_tests",
+      "kind": "function",
+      "name": "helper_for_tests",
+      "parent": null,
+      "receiver": null,
+      "startLine": 10,
+      "endLine": 11,
+      "startByte": 131,
+      "endByte": 181,
+      "structuralHash": "13ba97770289e569"
+    },
+    {
+      "id": "tests/test_cart.py::class::TestCart",
+      "kind": "class",
+      "name": "TestCart",
+      "parent": null,
+      "receiver": null,
+      "startLine": 14,
+      "endLine": 21,
+      "startByte": 184,
+      "endByte": 380,
+      "structuralHash": "979e4851b0c8178b"
+    },
+    {
+      "id": "tests/test_cart.py::class::TestCart::test_total",
+      "kind": "method",
+      "name": "test_total",
+      "parent": "tests/test_cart.py::class::TestCart",
+      "receiver": null,
+      "startLine": 15,
+      "endLine": 18,
+      "startByte": 204,
+      "endByte": 311,
+      "structuralHash": "5bfcbbf5a483e4fb"
+    },
+    {
+      "id": "tests/test_cart.py::class::TestCart::test_label",
+      "kind": "method",
+      "name": "test_label",
+      "parent": "tests/test_cart.py::class::TestCart",
+      "receiver": null,
+      "startLine": 20,
+      "endLine": 21,
+      "startByte": 317,
+      "endByte": 380,
+      "structuralHash": "343d3694868004eb"
+    },
+    {
+      "id": "tests/test_cart.py::class::CartCase",
+      "kind": "class",
+      "name": "CartCase",
+      "parent": null,
+      "receiver": null,
+      "startLine": 24,
+      "endLine": 26,
+      "startByte": 383,
+      "endByte": 494,
+      "structuralHash": "c273c5bbcb54aa48"
+    },
+    {
+      "id": "tests/test_cart.py::class::CartCase::test_price",
+      "kind": "method",
+      "name": "test_price",
+      "parent": "tests/test_cart.py::class::CartCase",
+      "receiver": null,
+      "startLine": 25,
+      "endLine": 26,
+      "startByte": 422,
+      "endByte": 494,
+      "structuralHash": "b2e6351239c80a51"
+    }
+  ]
+}

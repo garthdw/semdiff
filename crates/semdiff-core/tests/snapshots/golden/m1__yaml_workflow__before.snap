@@ -1,0 +1,223 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  ".github/workflows/ci.yml": [
+    {
+      "id": ".github/workflows/ci.yml::property::name",
+      "kind": "property",
+      "name": "name",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 1,
+      "startByte": 0,
+      "endByte": 8,
+      "structuralHash": "2e0e7be8c731738c"
+    },
+    {
+      "id": ".github/workflows/ci.yml::property::on",
+      "kind": "property",
+      "name": "on",
+      "parent": null,
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 4,
+      "startByte": 9,
+      "endByte": 41,
+      "structuralHash": "24ed680b3cdc089a"
+    },
+    {
+      "id": ".github/workflows/ci.yml::property::on::push",
+      "kind": "property",
+      "name": "push",
+      "parent": ".github/workflows/ci.yml::property::on",
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 4,
+      "startByte": 15,
+      "endByte": 41,
+      "structuralHash": "fb5ba2d5f9a954ef"
+    },
+    {
+      "id": ".github/workflows/ci.yml::property::on::push::branches",
+      "kind": "property",
+      "name": "branches",
+      "parent": ".github/workflows/ci.yml::property::on::push",
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 4,
+      "startByte": 25,
+      "endByte": 41,
+      "structuralHash": "c1c1804c61929ee1"
+    },
+    {
+      "id": ".github/workflows/ci.yml::property::jobs",
+      "kind": "property",
+      "name": "jobs",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 16,
+      "startByte": 42,
+      "endByte": 281,
+      "structuralHash": "472f103158a93bfe"
+    },
+    {
+      "id": ".github/workflows/ci.yml::property::jobs::test",
+      "kind": "property",
+      "name": "test",
+      "parent": ".github/workflows/ci.yml::property::jobs",
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 16,
+      "startByte": 50,
+      "endByte": 281,
+      "structuralHash": "7d29c86e130a94aa"
+    },
+    {
+      "id": ".github/workflows/ci.yml::property::jobs::test::runs-on",
+      "kind": "property",
+      "name": "runs-on",
+      "parent": ".github/workflows/ci.yml::property::jobs::test",
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 7,
+      "startByte": 60,
+      "endByte": 82,
+      "structuralHash": "a14f3a19bf9a3167"
+    },
+    {
+      "id": ".github/workflows/ci.yml::property::jobs::test::steps",
+      "kind": "property",
+      "name": "steps",
+      "parent": ".github/workflows/ci.yml::property::jobs::test",
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 16,
+      "startByte": 87,
+      "endByte": 281,
+      "structuralHash": "e1106736c5245ac8"
+    },
+    {
+      "id": ".github/workflows/ci.yml::property::jobs::test::steps::1928d500",
+      "kind": "item",
+      "name": "0",
+      "parent": ".github/workflows/ci.yml::property::jobs::test::steps",
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 9,
+      "startByte": 100,
+      "endByte": 127,
+      "structuralHash": "1928d500f2b90409"
+    },
+    {
+      "id": ".github/workflows/ci.yml::property::jobs::test::steps::1928d500::uses",
+      "kind": "property",
+      "name": "uses",
+      "parent": ".github/workflows/ci.yml::property::jobs::test::steps::1928d500",
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 9,
+      "startByte": 102,
+      "endByte": 127,
+      "structuralHash": "cb59fb9346b908f9"
+    },
+    {
+      "id": ".github/workflows/ci.yml::property::jobs::test::steps::01c21766",
+      "kind": "item",
+      "name": "1",
+      "parent": ".github/workflows/ci.yml::property::jobs::test::steps",
+      "receiver": null,
+      "startLine": 10,
+      "endLine": 12,
+      "startByte": 134,
+      "endByte": 204,
+      "structuralHash": "01c21766dd3c16d1"
+    },
+    {
+      "id": ".github/workflows/ci.yml::property::jobs::test::steps::01c21766::uses",
+      "kind": "property",
+      "name": "uses",
+      "parent": ".github/workflows/ci.yml::property::jobs::test::steps::01c21766",
+      "receiver": null,
+      "startLine": 10,
+      "endLine": 10,
+      "startByte": 136,
+      "endByte": 163,
+      "structuralHash": "8278969c8c5f1ec4"
+    },
+    {
+      "id": ".github/workflows/ci.yml::property::jobs::test::steps::01c21766::with",
+      "kind": "property",
+      "name": "with",
+      "parent": ".github/workflows/ci.yml::property::jobs::test::steps::01c21766",
+      "receiver": null,
+      "startLine": 11,
+      "endLine": 12,
+      "startByte": 172,
+      "endByte": 204,
+      "structuralHash": "47cb3d763d5655e3"
+    },
+    {
+      "id": ".github/workflows/ci.yml::property::jobs::test::steps::01c21766::with::node-version",
+      "kind": "property",
+      "name": "node-version",
+      "parent": ".github/workflows/ci.yml::property::jobs::test::steps::01c21766::with",
+      "receiver": null,
+      "startLine": 12,
+      "endLine": 12,
+      "startByte": 188,
+      "endByte": 204,
+      "structuralHash": "17667eafcf6d5d67"
+    },
+    {
+      "id": ".github/workflows/ci.yml::property::jobs::test::steps::9cdfff29",
+      "kind": "item",
+      "name": "2",
+      "parent": ".github/workflows/ci.yml::property::jobs::test::steps",
+      "receiver": null,
+      "startLine": 13,
+      "endLine": 13,
+      "startByte": 211,
+      "endByte": 224,
+      "structuralHash": "9cdfff2998a41e07"
+    },
+    {
+      "id": ".github/workflows/ci.yml::property::jobs::test::steps::9cdfff29::run",
+      "kind": "property",
+      "name": "run",
+      "parent": ".github/workflows/ci.yml::property::jobs::test::steps::9cdfff29",
+      "receiver": null,
+      "startLine": 13,
+      "endLine": 13,
+      "startByte": 213,
+      "endByte": 224,
+      "structuralHash": "5e2f34679b8821d4"
+    },
+    {
+      "id": ".github/workflows/ci.yml::property::jobs::test::steps::4a92442f",
+      "kind": "item",
+      "name": "3",
+      "parent": ".github/workflows/ci.yml::property::jobs::test::steps",
+      "receiver": null,
+      "startLine": 14,
+      "endLine": 16,
+      "startByte": 231,
+      "endByte": 281,
+      "structuralHash": "4a92442fa22de7c4"
+    },
+    {
+      "id": ".github/workflows/ci.yml::property::jobs::test::steps::4a92442f::run",
+      "kind": "property",
+      "name": "run",
+      "parent": ".github/workflows/ci.yml::property::jobs::test::steps::4a92442f",
+      "receiver": null,
+      "startLine": 14,
+      "endLine": 16,
+      "startByte": 233,
+      "endByte": 281,
+      "structuralHash": "3311e2424bc50460"
+    }
+  ]
+}

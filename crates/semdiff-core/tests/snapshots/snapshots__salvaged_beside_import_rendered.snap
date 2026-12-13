@@ -1,0 +1,13 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+cart.ts · TypeScript · 2 entities
+
+── module L1 syntax error, line diff
+~ import { price{+, tax+} } from "./price";
+
+── L2–4 syntax error, line diff
+~ export {+function+}[-functon-] total(items: Item[]): number {
+    return items.reduce((sum, item) => sum + price(item), 0);
+  }

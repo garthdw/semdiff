@@ -1,0 +1,21 @@
+{
+  "os": ["linux", "macos", "windows"],
+  "include": [
+    {
+      "name": "lint",
+      "run": "npm run lint"
+    },
+    {
+      "name": "types",
+      "run": "npm run typecheck"
+    },
+    {
+      "name": "unit",
+      "run": "npm test -- --coverage"
+    },
+    {
+      "name": "e2e",
+      "run": "npm run e2e"
+    }
+  ]
+}

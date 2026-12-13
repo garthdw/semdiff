@@ -1,0 +1,16 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+.github/workflows/ci.yml · YAML · 3 entities
+
+── jobs › test › steps[1] › with L12
+~           node-version: {+22+}[-20-]
+
+── jobs › test › steps[3] L14–16
+        - run: |
+            npm run lint
+~           npm test{+ -- --coverage+}
+
+── jobs › test › steps[4] L17 added
++       - run: npm run build

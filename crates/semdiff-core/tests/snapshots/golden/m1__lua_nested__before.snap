@@ -1,0 +1,43 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "lua/nested.lua": [
+    {
+      "id": "lua/nested.lua::function::M.sub.parse",
+      "kind": "function",
+      "name": "parse",
+      "parent": null,
+      "receiver": "M › sub",
+      "startLine": 3,
+      "endLine": 5,
+      "startByte": 24,
+      "endByte": 78,
+      "structuralHash": "a3720fafc0cb600a"
+    },
+    {
+      "id": "lua/nested.lua::function::M.sub:render",
+      "kind": "function",
+      "name": "render",
+      "parent": null,
+      "receiver": "M › sub",
+      "startLine": 7,
+      "endLine": 9,
+      "startByte": 80,
+      "endByte": 137,
+      "structuralHash": "b9e9041f5292665c"
+    },
+    {
+      "id": "lua/nested.lua::function::M.top",
+      "kind": "function",
+      "name": "top",
+      "parent": null,
+      "receiver": "M",
+      "startLine": 11,
+      "endLine": 13,
+      "startByte": 139,
+      "endByte": 185,
+      "structuralHash": "599fed72c8e1da3f"
+    }
+  ]
+}

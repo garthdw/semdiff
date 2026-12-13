@@ -1,0 +1,31 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "model.go": [
+    {
+      "id": "model.go::type::User",
+      "kind": "type",
+      "name": "User",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 7,
+      "startByte": 15,
+      "endByte": 74,
+      "structuralHash": "869bb8b0570dfbf6"
+    },
+    {
+      "id": "model.go::type::Store",
+      "kind": "type",
+      "name": "Store",
+      "parent": null,
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 12,
+      "startByte": 76,
+      "endByte": 151,
+      "structuralHash": "446385d45b9ec3f4"
+    }
+  ]
+}

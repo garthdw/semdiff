@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "lua/inline.lua": [
+    {
+      "id": "lua/inline.lua::function::M.greet",
+      "kind": "function",
+      "name": "greet",
+      "parent": null,
+      "receiver": "M",
+      "startLine": 3,
+      "endLine": 5,
+      "startByte": 14,
+      "endByte": 107,
+      "structuralHash": "f9e4f5c76b4534ee"
+    }
+  ]
+}

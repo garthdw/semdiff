@@ -1,0 +1,31 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "config.py": [
+    {
+      "id": "config.py::function::connect",
+      "kind": "function",
+      "name": "connect",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 2,
+      "startByte": 0,
+      "endByte": 73,
+      "structuralHash": "3e318790f646305b"
+    },
+    {
+      "id": "config.py::function::other",
+      "kind": "function",
+      "name": "other",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 6,
+      "startByte": 76,
+      "endByte": 101,
+      "structuralHash": "1c60ebb09b1a5e8f"
+    }
+  ]
+}

@@ -1,0 +1,528 @@
+//! `semdiff impact` on tests/fixtures/m4.
+#![cfg_attr(not(feature = "lang-typescript"), allow(dead_code, unused_imports))]
+
+use std::collections::BTreeSet;
+
+use anyhow::Result;
+use semdiff_core::repository::Repository;
+use semdiff_core::{
+    DiffSource, ImpactReport, ImpactSummary, RenderOptions, diff, impact_diff, impact_entity,
+    render,
+};
+
+#[path = "support/harness.rs"]
+mod harness;
+use harness::TestRepo;
+
+const FORMAT_PRICE: &str = "src/cart.ts::function::formatPrice";
+const ADD_ITEM: &str = "src/cart.ts::class::Cart::addItem";
+const LEGACY_TOTAL: &str = "src/cart.ts::function::legacyTotal";
+
+fn ids(items: &[semdiff_core::ImpactItem]) -> BTreeSet<&str> {
+    items.iter().map(|item| item.id.as_str()).collect()
+}
+
+fn consumers(case: &TestRepo, id: &str, depth: usize) -> Result<ImpactReport> {
+    impact_entity(&Repository::discover(case.path())?, id, depth)
+}
+
+#[cfg(feature = "lang-typescript")]
+#[test]
+fn direct_consumers_tests_and_possible_callers() -> Result<()> {
+    let case = TestRepo::unstaged("consumers")?;
+    let report = consumers(&case, FORMAT_PRICE, 1)?;
+    assert_eq!(
+        ids(&report.dependents),
+        BTreeSet::from([
+            "src/checkout.ts::function::onAdd",
+            "src/events.ts::function::lazyFormat",
+            "src/quick-add.ts::function::submit",
+        ])
+    );
+    assert!(report.dependents.iter().all(|item| item.depth == Some(1)));
+    assert_eq!(
+        ids(&report.tests),
+        BTreeSet::from([
+            "src/cart.spec.ts::test_suite::cart::formats prices",
+            "src/checkout.spec.ts::test::renders",
+        ])
+    );
+    assert!(!report.complete);
+    assert_eq!(report.incomplete_reasons[0].code, "value_refs");
+    assert_eq!(report.possible_callers.len(), 1);
+    let possible = &report.possible_callers[0];
+    assert_eq!(
+        (possible.name.as_str(), possible.file.as_str()),
+        ("register", "src/events.ts")
+    );
+    assert_eq!(possible.sites[0].line, 9);
+
+    let on_add = report
+        .dependents
+        .iter()
+        .find(|item| item.name == "onAdd")
+        .expect("onAdd");
+    assert_eq!(on_add.breadcrumb, ["src/checkout.ts", "onAdd"]);
+    assert_eq!((on_add.file.as_str(), on_add.line), ("src/checkout.ts", 3));
+    Ok(())
+}
+
+#[cfg(feature = "lang-typescript")]
+#[test]
+fn depth_adds_transitive_dependents() -> Result<()> {
+    let case = TestRepo::unstaged("consumers")?;
+    let deeper = consumers(&case, FORMAT_PRICE, 2)?;
+    let render = deeper
+        .dependents
+        .iter()
+        .find(|item| item.name == "render")
+        .expect("render");
+    assert_eq!(render.depth, Some(2));
+    assert_eq!(deeper.dependents.len(), 4);
+    Ok(())
+}
+
+#[cfg(feature = "lang-typescript")]
+#[test]
+fn deleted_entity_lists_what_still_mentions_it() -> Result<()> {
+    let case = TestRepo::unstaged("consumers")?;
+    let report = consumers(&case, LEGACY_TOTAL, 1)?;
+    assert_eq!(
+        ids(&report.dependents),
+        BTreeSet::from(["src/checkout.ts::function::summary"])
+    );
+    assert_eq!(report.dependents[0].line, 8);
+    assert_eq!(report.basis, semdiff_core::ImpactBasis::Textual);
+    assert!(report.tests.is_empty());
+    Ok(())
+}
+
+#[cfg(feature = "lang-typescript")]
+#[test]
+fn a_deleted_repeat_or_accessor_is_searched_by_its_name_not_its_id_suffix() -> Result<()> {
+    let case = TestRepo::unstaged("consumers")?;
+    for suffix in ["#2", ".static", ".setter", ".static.setter#3"] {
+        let report = consumers(&case, &format!("{LEGACY_TOTAL}{suffix}"), 1)?;
+        assert_eq!(
+            ids(&report.dependents),
+            BTreeSet::from(["src/checkout.ts::function::summary"]),
+            "{suffix}"
+        );
+    }
+    Ok(())
+}
+
+#[cfg(feature = "lang-typescript")]
+#[test]
+fn diff_gives_one_report_per_changed_entity() -> Result<()> {
+    let case = TestRepo::unstaged("consumers")?;
+    let report = impact_diff(
+        &Repository::discover(case.path())?,
+        case.path(),
+        &DiffSource::WorkingTreeVsIndex,
+        1,
+    )?;
+    let targets: Vec<&str> = report
+        .reports
+        .iter()
+        .map(|report| report.entity.id.as_str())
+        .collect();
+    assert_eq!(targets, [FORMAT_PRICE, LEGACY_TOTAL, ADD_ITEM]);
+    insta::assert_json_snapshot!("impact_consumers_diff", report);
+    Ok(())
+}
+
+#[test]
+fn badge_wording() {
+    let badge = |consumers, tests, possible, approximate, deleted| {
+        ImpactSummary {
+            consumers,
+            tests,
+            possible,
+            approximate,
+        }
+        .badge(deleted)
+    };
+    assert_eq!(badge(4, 0, 0, false, false).as_deref(), Some("4 consumers"));
+    assert_eq!(
+        badge(2, 1, 0, false, false).as_deref(),
+        Some("2 consumers · 1 test")
+    );
+    assert_eq!(
+        badge(3, 2, 1, false, false).as_deref(),
+        Some("3 consumers · 2 tests · 1 possible")
+    );
+    assert_eq!(
+        badge(1, 0, 99, false, false).as_deref(),
+        Some("1 consumer · 99 possible")
+    );
+    assert_eq!(
+        badge(1, 0, 380, false, false).as_deref(),
+        Some("1 consumer · 99+ possible")
+    );
+    assert_eq!(badge(0, 2, 0, false, false).as_deref(), Some("2 tests"));
+    assert_eq!(
+        badge(1, 0, 0, true, true).as_deref(),
+        Some("~1 consumer still references it")
+    );
+    assert_eq!(
+        badge(2, 0, 0, true, true).as_deref(),
+        Some("~2 consumers still reference it")
+    );
+    assert_eq!(badge(0, 0, 0, false, false), None);
+}
+
+#[cfg(feature = "lang-typescript")]
+#[test]
+fn tests_say_whether_they_are_direct() -> Result<()> {
+    let case = TestRepo::unstaged("consumers")?;
+    let report = consumers(&case, FORMAT_PRICE, 1)?;
+    let direct = |name: &str| {
+        report
+            .tests
+            .iter()
+            .find(|test| test.name == name)
+            .and_then(|test| test.direct)
+    };
+    assert_eq!(direct("formats prices"), Some(true));
+    assert_eq!(direct("renders"), Some(false));
+    Ok(())
+}
+
+#[cfg(feature = "lang-typescript")]
+#[test]
+fn headers_carry_the_badge_of_a_warm_summary() -> Result<()> {
+    let case = TestRepo::unstaged("consumers")?;
+    let source = DiffSource::WorkingTreeVsIndex;
+    let impact = impact_diff(&Repository::discover(case.path())?, case.path(), &source, 1)?
+        .reports
+        .into_iter()
+        .map(|report| (report.entity.id.clone(), report.summary()))
+        .collect();
+    let report = diff(case.path(), &source, &[])?;
+    let rendered = render(
+        &report,
+        &RenderOptions {
+            impact,
+            ..RenderOptions::default()
+        },
+    );
+    let headers: Vec<&str> = rendered
+        .lines()
+        .filter(|line| line.starts_with("── "))
+        .collect();
+    assert_eq!(
+        headers,
+        [
+            "── L1–3  ↳ 3 consumers · 1 test · 1 possible",
+            "── L5–7 deleted  ↳ ~1 consumer still references it",
+            "── Cart L8–10  ↳ 1 consumer",
+        ]
+    );
+    assert!(!render(&report, &RenderOptions::default()).contains('↳'));
+    Ok(())
+}
+
+#[cfg(feature = "lang-rust")]
+#[test]
+fn rust_test_functions_count_as_tests_not_consumers() -> Result<()> {
+    let case = TestRepo::unstaged("rust_consumers")?;
+    let report = consumers(&case, "src/cart.rs::function::format_price", 1)?;
+    assert_eq!(
+        ids(&report.dependents),
+        BTreeSet::from([
+            "src/cart.rs::impl::std::fmt::Display for Cart::fmt",
+            "src/cart.rs::module::tests::helper",
+            "src/checkout.rs::function::on_add",
+        ])
+    );
+    assert_eq!(
+        ids(&report.tests),
+        BTreeSet::from([
+            "src/cart.rs::module::tests::formats_two_decimals",
+            "src/cart.rs::module::tests::uses_the_helper",
+            "tests/checkout.rs::function::prices_render",
+        ])
+    );
+    assert!(report.complete);
+    assert_eq!(report.summary().tests, 2);
+    Ok(())
+}
+
+#[cfg(feature = "lang-rust")]
+#[test]
+fn rust_entity_breadcrumbs_keep_paths_in_impl_names_whole() -> Result<()> {
+    let case = TestRepo::unstaged("rust_consumers")?;
+    let report = consumers(&case, "src/cart.rs::function::format_price", 1)?;
+    let display = report
+        .dependents
+        .iter()
+        .find(|item| item.name == "fmt")
+        .expect("fmt");
+    assert_eq!(
+        display.breadcrumb,
+        ["src/cart.rs", "std::fmt::Display for Cart", "fmt"]
+    );
+    Ok(())
+}
+
+#[cfg(feature = "lang-go")]
+#[test]
+fn go_test_benchmark_and_example_functions_count_as_tests() -> Result<()> {
+    let case = TestRepo::unstaged("go_consumers")?;
+    let report = consumers(&case, "cart/cart.go::function::FormatPrice", 1)?;
+    assert_eq!(
+        ids(&report.dependents),
+        BTreeSet::from([
+            "cart/cart.go::type::Cart::Label",
+            "checkout/checkout.go::function::Receipt",
+        ])
+    );
+    assert_eq!(
+        ids(&report.tests),
+        BTreeSet::from([
+            "cart/cart_test.go::function::BenchmarkFormatPrice",
+            "cart/cart_test.go::function::ExampleFormatPrice",
+            "cart/cart_test.go::function::TestFormatPrice",
+        ])
+    );
+    assert!(report.tests.iter().all(|test| test.direct == Some(true)));
+    assert_eq!(report.summary().tests, 3);
+    Ok(())
+}
+
+#[cfg(feature = "lang-go")]
+#[test]
+fn go_interface_method_calls_are_resolved_through_the_interface() -> Result<()> {
+    let case = TestRepo::unstaged("go_consumers")?;
+    let report = consumers(&case, "cart/cart.go::type::Cart::Total", 1)?;
+    assert!(report.complete);
+    assert!(report.possible_callers.is_empty());
+    assert!(
+        report
+            .dependents
+            .iter()
+            .any(|item| item.id == "checkout/checkout.go::function::Sum")
+    );
+    assert_eq!(report.summary().possible, 0);
+    assert_eq!(report.entity.breadcrumb, ["cart/cart.go", "Cart", "Total"]);
+    Ok(())
+}
+
+#[cfg(feature = "lang-go")]
+#[test]
+fn go_headers_carry_test_and_possible_badges() -> Result<()> {
+    let case = TestRepo::unstaged("go_consumers")?;
+    let source = DiffSource::WorkingTreeVsIndex;
+    let impact = impact_diff(&Repository::discover(case.path())?, case.path(), &source, 1)?
+        .reports
+        .into_iter()
+        .map(|report| (report.entity.id.clone(), report.summary()))
+        .collect();
+    let report = diff(case.path(), &source, &[])?;
+    let options = RenderOptions {
+        impact,
+        ..RenderOptions::default()
+    };
+    let rendered = render(&report, &options);
+    let headers: Vec<&str> = rendered
+        .lines()
+        .filter(|line| line.starts_with("── "))
+        .collect();
+    assert_eq!(
+        headers,
+        [
+            "── L13–15  ↳ 2 consumers · 3 tests",
+            "── Cart L21–27  ↳ 3 consumers",
+            "── L33 deleted",
+        ]
+    );
+    Ok(())
+}
+
+/// Reports name a method declared outside its type's file by the id that
+/// extracting its own file gives, for the target and its dependents alike.
+#[cfg(feature = "lang-go")]
+#[test]
+fn go_methods_outside_their_type_file_have_consumers() -> Result<()> {
+    let case = TestRepo::new()?;
+    std::fs::write(
+        case.path().join("state.go"),
+        "package app\n\ntype State struct{}\n",
+    )?;
+    std::fs::write(
+        case.path().join("vouch.go"),
+        "package app\n\nfunc (s *State) Vouch() int {\n\treturn 1\n}\n\nfunc (s *State) Page() int {\n\treturn s.Vouch()\n}\n",
+    )?;
+    let report = consumers(&case, "vouch.go::type::State::Vouch", 1)?;
+    assert_eq!(report.entity.breadcrumb, ["vouch.go", "State", "Vouch"]);
+    let page = report.dependents.first().expect("Page");
+    assert_eq!(page.id, "vouch.go::type::State::Page");
+    assert_eq!(page.name, "Page");
+    assert_eq!(page.file, "vouch.go");
+    assert_eq!(page.breadcrumb, ["vouch.go", "State", "Page"]);
+    Ok(())
+}
+
+#[cfg(feature = "lang-python")]
+#[test]
+fn python_test_functions_and_testcase_methods_count_as_tests() -> Result<()> {
+    let case = TestRepo::unstaged("py_consumers")?;
+    let report = consumers(&case, "cart/cart.py::function::format_price", 1)?;
+    assert_eq!(
+        ids(&report.dependents),
+        BTreeSet::from([
+            "cart/cart.py::class::Cart::label",
+            "checkout/checkout.py::function::receipt",
+            "tests/test_cart.py::function::helper_for_tests",
+        ])
+    );
+    assert_eq!(
+        ids(&report.tests),
+        BTreeSet::from([
+            "tests/test_cart.py::class::CartCase::test_price",
+            "tests/test_cart.py::class::TestCart::test_label",
+            "tests/test_cart.py::function::test_format_price",
+        ])
+    );
+    assert!(report.tests.iter().all(|test| test.direct == Some(true)));
+    assert_eq!(report.summary().tests, 3);
+    Ok(())
+}
+
+#[cfg(feature = "lang-python")]
+#[test]
+fn python_calls_on_an_untyped_receiver_are_possible_callers() -> Result<()> {
+    let case = TestRepo::unstaged("py_consumers")?;
+    let report = consumers(&case, "cart/cart.py::class::Cart::total", 1)?;
+    assert!(!report.complete);
+    assert_eq!(report.possible_callers[0].name, "tally");
+    assert_eq!(
+        ids(&report.tests),
+        BTreeSet::from(["tests/test_cart.py::class::TestCart::test_total"])
+    );
+    assert_eq!(report.entity.breadcrumb, ["cart/cart.py", "Cart", "total"]);
+    Ok(())
+}
+
+#[cfg(feature = "lang-python")]
+#[test]
+fn python_headers_carry_test_and_possible_badges() -> Result<()> {
+    let case = TestRepo::unstaged("py_consumers")?;
+    let source = DiffSource::WorkingTreeVsIndex;
+    let impact = impact_diff(&Repository::discover(case.path())?, case.path(), &source, 1)?
+        .reports
+        .into_iter()
+        .map(|report| (report.entity.id.clone(), report.summary()))
+        .collect();
+    let report = diff(case.path(), &source, &[])?;
+    let options = RenderOptions {
+        impact,
+        ..RenderOptions::default()
+    };
+    let rendered = render(&report, &options);
+    let headers: Vec<&str> = rendered
+        .lines()
+        .filter(|line| line.starts_with("── "))
+        .collect();
+    assert_eq!(
+        headers,
+        [
+            "── L8–9  ↳ 3 consumers · 3 tests",
+            "── Cart L19–20  ↳ 2 consumers · 1 test · 1 possible",
+            "── L26–27 deleted",
+        ]
+    );
+    Ok(())
+}
+
+#[cfg(feature = "lang-lua")]
+#[test]
+fn lua_callers_through_required_tables_are_consumers_and_never_complete() -> Result<()> {
+    let case = TestRepo::unstaged("lua_consumers")?;
+    let report = consumers(&case, "lua/cart/init.lua::function::M.format_price", 1)?;
+    assert!(!report.complete);
+    assert_eq!(report.incomplete_reasons[0].code, "untyped_member_calls");
+    assert_eq!(report.incomplete_reasons[1].code, "name_search");
+    let possible: BTreeSet<_> = report
+        .possible_callers
+        .iter()
+        .map(|caller| (caller.file.as_str(), caller.name.as_str()))
+        .collect();
+    assert_eq!(
+        possible,
+        BTreeSet::from([("spec/cart_spec.lua", "<module level>")])
+    );
+    assert_eq!(
+        ids(&report.dependents),
+        BTreeSet::from(["lua/checkout/init.lua::function::M.receipt"])
+    );
+    assert_eq!(
+        ids(&report.tests),
+        BTreeSet::from([
+            "spec/cart_spec.lua::function::helper",
+            "spec/cart_spec.lua::module::imports",
+        ])
+    );
+    assert!(report.tests.iter().all(|test| test.direct == Some(true)));
+    assert_eq!(
+        report.entity.breadcrumb,
+        ["lua/cart/init.lua", "M", "format_price"]
+    );
+    Ok(())
+}
+
+#[cfg(feature = "lang-lua")]
+#[test]
+fn lua_calls_sem_resolves_stay_consumers_and_the_report_stays_incomplete() -> Result<()> {
+    let case = TestRepo::unstaged("lua_consumers")?;
+    let report = consumers(&case, "lua/cart/init.lua::function::round", 1)?;
+    assert_eq!(
+        ids(&report.dependents),
+        BTreeSet::from(["lua/cart/init.lua::function::M:total"])
+    );
+    assert!(!report.complete);
+    assert!(report.possible_callers.is_empty());
+    Ok(())
+}
+
+#[cfg(feature = "lang-lua")]
+#[test]
+fn lua_headers_carry_possible_badges() -> Result<()> {
+    let case = TestRepo::unstaged("lua_consumers")?;
+    let source = DiffSource::WorkingTreeVsIndex;
+    let impact = impact_diff(&Repository::discover(case.path())?, case.path(), &source, 1)?
+        .reports
+        .into_iter()
+        .map(|report| (report.entity.id.clone(), report.summary()))
+        .collect();
+    let report = diff(case.path(), &source, &[])?;
+    let options = RenderOptions {
+        impact,
+        ..RenderOptions::default()
+    };
+    let rendered = render(&report, &options);
+    let headers: Vec<&str> = rendered
+        .lines()
+        .filter(|line| line.starts_with("── "))
+        .collect();
+    assert_eq!(
+        headers,
+        [
+            "── M L7–9  ↳ 1 consumer · 2 tests · 1 possible",
+            "── M › total L11–17  ↳ 1 consumer · 2 possible",
+            "── M L19–21 deleted",
+        ]
+    );
+    Ok(())
+}
+
+#[cfg(feature = "lang-go")]
+#[test]
+fn a_deleted_entity_nothing_mentions_has_no_dependents() -> Result<()> {
+    let case = TestRepo::unstaged("go_consumers")?;
+    let report = consumers(&case, "cart/cart.go::function::Unused", 1)?;
+    assert_eq!(report.basis, semdiff_core::ImpactBasis::Textual);
+    assert!(report.dependents.is_empty());
+    Ok(())
+}

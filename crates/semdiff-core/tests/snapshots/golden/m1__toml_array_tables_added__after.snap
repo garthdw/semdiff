@@ -1,0 +1,175 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "Cargo.toml": [
+    {
+      "id": "Cargo.toml::table::package",
+      "kind": "table",
+      "name": "package",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 2,
+      "startByte": 0,
+      "endByte": 23,
+      "structuralHash": "342676cefa17651d"
+    },
+    {
+      "id": "Cargo.toml::table::package::name",
+      "kind": "property",
+      "name": "name",
+      "parent": "Cargo.toml::table::package",
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 2,
+      "startByte": 10,
+      "endByte": 23,
+      "structuralHash": "d77c775fa3f30521"
+    },
+    {
+      "id": "Cargo.toml::item::8e6d3cd0",
+      "kind": "item",
+      "name": "bin[0]",
+      "parent": null,
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 6,
+      "startByte": 25,
+      "endByte": 71,
+      "structuralHash": "8e6d3cd0c319a4ba"
+    },
+    {
+      "id": "Cargo.toml::item::8e6d3cd0::name",
+      "kind": "property",
+      "name": "name",
+      "parent": "Cargo.toml::item::8e6d3cd0",
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 5,
+      "startByte": 33,
+      "endByte": 48,
+      "structuralHash": "8a755adffc5b03a7"
+    },
+    {
+      "id": "Cargo.toml::item::8e6d3cd0::path",
+      "kind": "property",
+      "name": "path",
+      "parent": "Cargo.toml::item::8e6d3cd0",
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 6,
+      "startByte": 49,
+      "endByte": 71,
+      "structuralHash": "0bedaf3618e8f8a9"
+    },
+    {
+      "id": "Cargo.toml::item::f1403f17",
+      "kind": "item",
+      "name": "bin[1]",
+      "parent": null,
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 11,
+      "startByte": 73,
+      "endByte": 141,
+      "structuralHash": "f1403f170d90e5d2"
+    },
+    {
+      "id": "Cargo.toml::item::f1403f17::name",
+      "kind": "property",
+      "name": "name",
+      "parent": "Cargo.toml::item::f1403f17",
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 9,
+      "startByte": 81,
+      "endByte": 93,
+      "structuralHash": "dca376717d645605"
+    },
+    {
+      "id": "Cargo.toml::item::f1403f17::path",
+      "kind": "property",
+      "name": "path",
+      "parent": "Cargo.toml::item::f1403f17",
+      "receiver": null,
+      "startLine": 10,
+      "endLine": 10,
+      "startByte": 94,
+      "endByte": 113,
+      "structuralHash": "ffe074b7e7f70241"
+    },
+    {
+      "id": "Cargo.toml::item::f1403f17::required-features",
+      "kind": "property",
+      "name": "required-features",
+      "parent": "Cargo.toml::item::f1403f17",
+      "receiver": null,
+      "startLine": 11,
+      "endLine": 11,
+      "startByte": 114,
+      "endByte": 141,
+      "structuralHash": "d9a5b5b25a1541f2"
+    },
+    {
+      "id": "Cargo.toml::item::f5621c0e",
+      "kind": "item",
+      "name": "bin[2]",
+      "parent": null,
+      "receiver": null,
+      "startLine": 13,
+      "endLine": 15,
+      "startByte": 143,
+      "endByte": 189,
+      "structuralHash": "f5621c0e5d3838df"
+    },
+    {
+      "id": "Cargo.toml::item::f5621c0e::name",
+      "kind": "property",
+      "name": "name",
+      "parent": "Cargo.toml::item::f5621c0e",
+      "receiver": null,
+      "startLine": 14,
+      "endLine": 14,
+      "startByte": 151,
+      "endByte": 166,
+      "structuralHash": "67a27241cc4b98e5"
+    },
+    {
+      "id": "Cargo.toml::item::f5621c0e::path",
+      "kind": "property",
+      "name": "path",
+      "parent": "Cargo.toml::item::f5621c0e",
+      "receiver": null,
+      "startLine": 15,
+      "endLine": 15,
+      "startByte": 167,
+      "endByte": 189,
+      "structuralHash": "96cb9d11d12f78cd"
+    },
+    {
+      "id": "Cargo.toml::item::7402de4e",
+      "kind": "item",
+      "name": "test[0]",
+      "parent": null,
+      "receiver": null,
+      "startLine": 17,
+      "endLine": 18,
+      "startByte": 191,
+      "endByte": 212,
+      "structuralHash": "7402de4e766939a9"
+    },
+    {
+      "id": "Cargo.toml::item::7402de4e::name",
+      "kind": "property",
+      "name": "name",
+      "parent": "Cargo.toml::item::7402de4e",
+      "receiver": null,
+      "startLine": 18,
+      "endLine": 18,
+      "startByte": 200,
+      "endByte": 212,
+      "structuralHash": "fe0ec0a64e59312a"
+    }
+  ]
+}

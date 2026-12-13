@@ -1,0 +1,388 @@
+---
+source: crates/semdiff-core/tests/graph_golden.rs
+---
+{
+  "grep": {
+    "\\bformat_price\\b": [
+      "src/cart.rs:1",
+      "src/cart.rs:9",
+      "src/cart.rs:19",
+      "src/cart.rs:23",
+      "src/checkout.rs:1",
+      "src/checkout.rs:4",
+      "tests/checkout.rs:1",
+      "tests/checkout.rs:5"
+    ],
+    "\\bprices_render\\b": [
+      "tests/checkout.rs:4"
+    ]
+  },
+  "impacts": {
+    "src/cart.rs::function::format_price": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [
+          "1 src/cart.rs::impl::std::fmt::Display for Cart::fmt method fmt src/cart.rs:8-10",
+          "1 src/cart.rs::module::tests::helper function helper src/cart.rs:22-24",
+          "1 src/checkout.rs::function::on_add function on_add src/checkout.rs:3-5"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "direct src/cart.rs::module::tests::formats_two_decimals function formats_two_decimals src/cart.rs:17-20",
+          "direct tests/checkout.rs::function::prices_render function prices_render tests/checkout.rs:3-6",
+          "indirect src/cart.rs::module::tests::uses_the_helper function uses_the_helper src/cart.rs:26-29"
+        ]
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [
+          "1 src/cart.rs::impl::std::fmt::Display for Cart::fmt method fmt src/cart.rs:8-10",
+          "1 src/cart.rs::module::tests::helper function helper src/cart.rs:22-24",
+          "1 src/checkout.rs::function::on_add function on_add src/checkout.rs:3-5"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "direct src/cart.rs::module::tests::formats_two_decimals function formats_two_decimals src/cart.rs:17-20",
+          "direct tests/checkout.rs::function::prices_render function prices_render tests/checkout.rs:3-6",
+          "indirect src/cart.rs::module::tests::uses_the_helper function uses_the_helper src/cart.rs:26-29"
+        ]
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [
+          "1 src/cart.rs::impl::std::fmt::Display for Cart::fmt method fmt src/cart.rs:8-10",
+          "1 src/cart.rs::module::tests::helper function helper src/cart.rs:22-24",
+          "1 src/checkout.rs::function::on_add function on_add src/checkout.rs:3-5"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "direct src/cart.rs::module::tests::formats_two_decimals function formats_two_decimals src/cart.rs:17-20",
+          "direct tests/checkout.rs::function::prices_render function prices_render tests/checkout.rs:3-6",
+          "indirect src/cart.rs::module::tests::uses_the_helper function uses_the_helper src/cart.rs:26-29"
+        ]
+      }
+    },
+    "src/cart.rs::impl::std::fmt::Display for Cart": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "src/cart.rs::impl::std::fmt::Display for Cart::fmt": {
+      "depth 0": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "value_refs",
+            "detail": "1 name used as a value (callback, registry, attribute access)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "src/cart.rs",
+            "kind": "impl",
+            "line": 7,
+            "name": "std::fmt::Display for Cart",
+            "sites": [
+              {
+                "kind": "value_ref",
+                "line": 7
+              }
+            ]
+          }
+        ],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "value_refs",
+            "detail": "1 name used as a value (callback, registry, attribute access)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "src/cart.rs",
+            "kind": "impl",
+            "line": 7,
+            "name": "std::fmt::Display for Cart",
+            "sites": [
+              {
+                "kind": "value_ref",
+                "line": 7
+              }
+            ]
+          }
+        ],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "value_refs",
+            "detail": "1 name used as a value (callback, registry, attribute access)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "src/cart.rs",
+            "kind": "impl",
+            "line": 7,
+            "name": "std::fmt::Display for Cart",
+            "sites": [
+              {
+                "kind": "value_ref",
+                "line": 7
+              }
+            ]
+          }
+        ],
+        "tests": []
+      }
+    },
+    "src/cart.rs::module::tests": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "src/cart.rs::module::tests::formats_two_decimals": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "src/cart.rs::module::tests::helper": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "direct src/cart.rs::module::tests::uses_the_helper function uses_the_helper src/cart.rs:26-29"
+        ]
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "direct src/cart.rs::module::tests::uses_the_helper function uses_the_helper src/cart.rs:26-29"
+        ]
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "direct src/cart.rs::module::tests::uses_the_helper function uses_the_helper src/cart.rs:26-29"
+        ]
+      }
+    },
+    "src/cart.rs::module::tests::uses_the_helper": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "src/cart.rs::struct::Cart": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [
+          "1 src/cart.rs::impl::std::fmt::Display for Cart impl std::fmt::Display for Cart src/cart.rs:7-11"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [
+          "1 src/cart.rs::impl::std::fmt::Display for Cart impl std::fmt::Display for Cart src/cart.rs:7-11"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [
+          "1 src/cart.rs::impl::std::fmt::Display for Cart impl std::fmt::Display for Cart src/cart.rs:7-11"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "src/checkout.rs::function::on_add": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "src/lib.rs::module::cart": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "src/lib.rs::module::checkout": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "tests/checkout.rs::function::prices_render": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  // compiler settings
+  "compilerOptions": {
+    "target": "es2022", // modern target
+    "strict": true,
+    "noEmit": true
+  }
+}

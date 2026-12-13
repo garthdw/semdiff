@@ -1,0 +1,15 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+assertion_line: 111
+expression: "render(& report, & plain())"
+---
+src/shapes.ts · TypeScript · 1 entity
+
+── L5–11 added
++ export class Circle {
++   radius = 1;
++ 
++   diameter(): number {
++     return this.radius * 2;
++   }
++ }

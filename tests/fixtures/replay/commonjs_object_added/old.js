@@ -1,0 +1,1 @@
+const rate = 2;

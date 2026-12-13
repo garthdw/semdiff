@@ -1,0 +1,67 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/lawn.test.ts": [
+    {
+      "id": "src/lawn.test.ts::variable::ENV",
+      "kind": "variable",
+      "name": "ENV",
+      "parent": null,
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 4,
+      "startByte": 87,
+      "endByte": 137,
+      "structuralHash": "622c8b824640991f"
+    },
+    {
+      "id": "src/lawn.test.ts::function::buildLawnTemplates",
+      "kind": "function",
+      "name": "buildLawnTemplates",
+      "parent": null,
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 14,
+      "startByte": 139,
+      "endByte": 434,
+      "structuralHash": "a2a7fa70df0f1788"
+    },
+    {
+      "id": "src/lawn.test.ts::variable::cached",
+      "kind": "variable",
+      "name": "cached",
+      "parent": null,
+      "receiver": null,
+      "startLine": 16,
+      "endLine": 17,
+      "startByte": 436,
+      "endByte": 579,
+      "structuralHash": "814d6f85e3662ead"
+    },
+    {
+      "id": "src/lawn.test.ts::function::lawnTemplates",
+      "kind": "function",
+      "name": "lawnTemplates",
+      "parent": null,
+      "receiver": null,
+      "startLine": 18,
+      "endLine": 18,
+      "startByte": 580,
+      "endByte": 642,
+      "structuralHash": "968f7b1618e7c84f"
+    },
+    {
+      "id": "src/lawn.test.ts::function::frontFence",
+      "kind": "function",
+      "name": "frontFence",
+      "parent": null,
+      "receiver": null,
+      "startLine": 20,
+      "endLine": 22,
+      "startByte": 644,
+      "endByte": 746,
+      "structuralHash": "69934275ea3f36d4"
+    }
+  ]
+}

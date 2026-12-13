@@ -1,0 +1,43 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/lib.rs": [
+    {
+      "id": "src/lib.rs::function::double",
+      "kind": "function",
+      "name": "double",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 5,
+      "startByte": 0,
+      "endByte": 102,
+      "structuralHash": "d8b0ebe9cc786465"
+    },
+    {
+      "id": "src/lib.rs::function::triple",
+      "kind": "function",
+      "name": "triple",
+      "parent": null,
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 10,
+      "startByte": 104,
+      "endByte": 173,
+      "structuralHash": "0c0f6d5db58df2bd"
+    },
+    {
+      "id": "src/lib.rs::function::quad",
+      "kind": "function",
+      "name": "quad",
+      "parent": null,
+      "receiver": null,
+      "startLine": 14,
+      "endLine": 16,
+      "startByte": 192,
+      "endByte": 240,
+      "structuralHash": "bcf1b19d0e3cf4c1"
+    }
+  ]
+}

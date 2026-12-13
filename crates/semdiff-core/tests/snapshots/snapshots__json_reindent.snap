@@ -1,0 +1,103 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "data.json",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "json",
+      "entities": [
+        {
+          "id": "data.json::property::a",
+          "kind": "property",
+          "change": "formattingOnly",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": true,
+          "breadcrumb": [
+            "data.json",
+            "a"
+          ],
+          "oldSpan": {
+            "startLine": 2,
+            "endLine": 2,
+            "startByte": 4,
+            "endByte": 10
+          },
+          "newSpan": {
+            "startLine": 2,
+            "endLine": 2,
+            "startByte": 6,
+            "endByte": 12
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "data.json::property::b",
+          "kind": "property",
+          "change": "formattingOnly",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": true,
+          "breadcrumb": [
+            "data.json",
+            "b"
+          ],
+          "oldSpan": {
+            "startLine": 3,
+            "endLine": 5,
+            "startByte": 14,
+            "endByte": 40
+          },
+          "newSpan": {
+            "startLine": 3,
+            "endLine": 5,
+            "startByte": 18,
+            "endByte": 50
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "data.json::property::b::c",
+          "kind": "property",
+          "change": "formattingOnly",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": true,
+          "breadcrumb": [
+            "data.json",
+            "b",
+            "c"
+          ],
+          "oldSpan": {
+            "startLine": 4,
+            "endLine": 4,
+            "startByte": 25,
+            "endByte": 36
+          },
+          "newSpan": {
+            "startLine": 4,
+            "endLine": 4,
+            "startByte": 33,
+            "endByte": 44
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+[package]
+name = "semdiff"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Diff viewer for git that shows changed functions, classes and keys"
+
+[[bin]]
+name = "semdiff"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+osc1717e.workspace = true
+semdiff-core = { path = "../semdiff-core", default-features = false }
+serde.workspace = true
+serde_json.workspace = true
+
+[features]
+default = [
+  "lang-typescript",
+  "lang-rust",
+  "lang-go",
+  "lang-python",
+  "lang-json",
+  "lang-yaml",
+  "lang-markdown",
+  "lang-lua",
+  "lang-ferric-content",
+  "lang-toml",
+]
+lang-typescript = ["semdiff-core/lang-typescript"]
+lang-rust = ["semdiff-core/lang-rust"]
+lang-go = ["semdiff-core/lang-go"]
+lang-python = ["semdiff-core/lang-python"]
+lang-json = ["semdiff-core/lang-json"]
+lang-yaml = ["semdiff-core/lang-yaml"]
+lang-markdown = ["semdiff-core/lang-markdown"]
+lang-lua = ["semdiff-core/lang-lua"]
+lang-ferric-content = ["semdiff-core/lang-ferric-content"]
+lang-toml = ["semdiff-core/lang-toml"]
+
+[dev-dependencies]
+git2.workspace = true
+tempfile.workspace = true

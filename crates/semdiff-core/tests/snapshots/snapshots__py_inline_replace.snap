@@ -1,0 +1,64 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "config.py",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "python",
+      "entities": [
+        {
+          "id": "config.py::function::connect",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "config.py",
+            "connect"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 2,
+            "startByte": 0,
+            "endByte": 73
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 2,
+            "startByte": 0,
+            "endByte": 73
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 56,
+                "endByte": 60,
+                "startLine": 2,
+                "startColumn": 41,
+                "endLine": 2,
+                "endColumn": 45
+              }
+            ],
+            "new": [
+              {
+                "startByte": 56,
+                "endByte": 60,
+                "startLine": 2,
+                "startColumn": 41,
+                "endLine": 2,
+                "endColumn": 45
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

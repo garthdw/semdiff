@@ -1,0 +1,55 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "x.js": [
+    {
+      "id": "x.js::variable::PENDING",
+      "kind": "variable",
+      "name": "PENDING",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 1,
+      "startByte": 0,
+      "endByte": 26,
+      "structuralHash": "f26db12f9c5dea70"
+    },
+    {
+      "id": "x.js::variable::RESOLVED",
+      "kind": "variable",
+      "name": "RESOLVED",
+      "parent": null,
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 2,
+      "startByte": 27,
+      "endByte": 55,
+      "structuralHash": "d6e65676fac579ed"
+    },
+    {
+      "id": "x.js::variable::REJECTED",
+      "kind": "variable",
+      "name": "REJECTED",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 3,
+      "startByte": 56,
+      "endByte": 84,
+      "structuralHash": "4994e8adabe783c4"
+    },
+    {
+      "id": "x.js::function::resolve",
+      "kind": "function",
+      "name": "resolve",
+      "parent": null,
+      "receiver": null,
+      "startLine": 10,
+      "endLine": 12,
+      "startByte": 138,
+      "endByte": 191,
+      "structuralHash": "01393018854e61eb"
+    }
+  ]
+}

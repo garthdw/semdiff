@@ -1,0 +1,55 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/t.ts": [
+    {
+      "id": "src/t.ts::class::a#1",
+      "kind": "class",
+      "name": "a",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 3,
+      "startByte": 0,
+      "endByte": 27,
+      "structuralHash": "6a99cb1ce2958813"
+    },
+    {
+      "id": "src/t.ts::class::a#1::a",
+      "kind": "field",
+      "name": "a",
+      "parent": "src/t.ts::class::a#1",
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 2,
+      "startByte": 19,
+      "endByte": 24,
+      "structuralHash": "d8e2b4c3388bc4ff"
+    },
+    {
+      "id": "src/t.ts::class::a#2",
+      "kind": "class",
+      "name": "a",
+      "parent": null,
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 6,
+      "startByte": 28,
+      "endByte": 55,
+      "structuralHash": "6a99cb1ce2958813"
+    },
+    {
+      "id": "src/t.ts::class::a#2::a",
+      "kind": "field",
+      "name": "a",
+      "parent": "src/t.ts::class::a#2",
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 5,
+      "startByte": 47,
+      "endByte": 52,
+      "structuralHash": "d8e2b4c3388bc4ff"
+    }
+  ]
+}

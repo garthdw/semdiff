@@ -1,0 +1,67 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "cart.ts": [
+    {
+      "id": "cart.ts::interface::Item",
+      "kind": "interface",
+      "name": "Item",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 4,
+      "startByte": 0,
+      "endByte": 58,
+      "structuralHash": "fe93cda20843cf13"
+    },
+    {
+      "id": "cart.ts::interface::Item::name",
+      "kind": "property",
+      "name": "name",
+      "parent": "cart.ts::interface::Item",
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 2,
+      "startByte": 26,
+      "endByte": 38,
+      "structuralHash": "a17c59fa21558290"
+    },
+    {
+      "id": "cart.ts::interface::Item::price",
+      "kind": "property",
+      "name": "price",
+      "parent": "cart.ts::interface::Item",
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 3,
+      "startByte": 42,
+      "endByte": 55,
+      "structuralHash": "a9d78127601dd205"
+    },
+    {
+      "id": "cart.ts::function::count",
+      "kind": "function",
+      "name": "count",
+      "parent": null,
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 8,
+      "startByte": 60,
+      "endByte": 131,
+      "structuralHash": "a399b2cfc0e256dd"
+    },
+    {
+      "id": "cart.ts::function::total",
+      "kind": "function",
+      "name": "total",
+      "parent": null,
+      "receiver": null,
+      "startLine": 10,
+      "endLine": 12,
+      "startByte": 133,
+      "endByte": 240,
+      "structuralHash": "5b147b8ecee18cf7"
+    }
+  ]
+}

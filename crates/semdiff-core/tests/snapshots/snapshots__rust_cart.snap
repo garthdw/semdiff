@@ -1,0 +1,456 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/cart.rs",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "rust",
+      "entities": [
+        {
+          "id": "src/cart.rs::module::imports",
+          "kind": "module",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/cart.rs",
+            "module"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 2,
+            "startByte": 0,
+            "endByte": 44
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 2,
+            "startByte": 0,
+            "endByte": 45
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 22,
+                "endByte": 29,
+                "startLine": 1,
+                "startColumn": 22,
+                "endLine": 1,
+                "endColumn": 29
+              }
+            ],
+            "new": [
+              {
+                "startByte": 22,
+                "endByte": 30,
+                "startLine": 1,
+                "startColumn": 22,
+                "endLine": 1,
+                "endColumn": 30
+              }
+            ]
+          }
+        },
+        {
+          "id": "src/cart.rs::struct::Cart",
+          "kind": "struct",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/cart.rs",
+            "Cart"
+          ],
+          "oldSpan": {
+            "startLine": 4,
+            "endLine": 7,
+            "startByte": 46,
+            "endByte": 124
+          },
+          "newSpan": {
+            "startLine": 4,
+            "endLine": 8,
+            "startByte": 47,
+            "endByte": 154
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 101,
+                "endByte": 108,
+                "startLine": 6,
+                "startColumn": 15,
+                "endLine": 6,
+                "endColumn": 22
+              }
+            ],
+            "new": [
+              {
+                "startByte": 102,
+                "endByte": 110,
+                "startLine": 6,
+                "startColumn": 15,
+                "endLine": 6,
+                "endColumn": 23
+              },
+              {
+                "startByte": 129,
+                "endByte": 152,
+                "startLine": 7,
+                "startColumn": 4,
+                "endLine": 7,
+                "endColumn": 27
+              }
+            ]
+          }
+        },
+        {
+          "id": "src/cart.rs::enum::Currency",
+          "kind": "enum",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/cart.rs",
+            "Currency"
+          ],
+          "oldSpan": {
+            "startLine": 9,
+            "endLine": 12,
+            "startByte": 126,
+            "endByte": 165
+          },
+          "newSpan": {
+            "startLine": 10,
+            "endLine": 14,
+            "startByte": 156,
+            "endByte": 204
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 198,
+                "endByte": 202,
+                "startLine": 13,
+                "startColumn": 4,
+                "endLine": 13,
+                "endColumn": 8
+              }
+            ]
+          }
+        },
+        {
+          "id": "src/cart.rs::impl::Cart::new",
+          "kind": "method",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/cart.rs",
+            "Cart",
+            "new"
+          ],
+          "oldSpan": {
+            "startLine": 19,
+            "endLine": 24,
+            "startByte": 233,
+            "endByte": 356
+          },
+          "newSpan": {
+            "startLine": 21,
+            "endLine": 27,
+            "startByte": 272,
+            "endByte": 422
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 325,
+                "endByte": 332,
+                "startLine": 22,
+                "startColumn": 23,
+                "endLine": 22,
+                "endColumn": 30
+              }
+            ],
+            "new": [
+              {
+                "startByte": 364,
+                "endByte": 372,
+                "startLine": 24,
+                "startColumn": 23,
+                "endLine": 24,
+                "endColumn": 31
+              },
+              {
+                "startByte": 393,
+                "endByte": 406,
+                "startLine": 25,
+                "startColumn": 12,
+                "endLine": 25,
+                "endColumn": 25
+              }
+            ]
+          }
+        },
+        {
+          "id": "src/cart.rs::impl::Cart::add_item",
+          "kind": "method",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/cart.rs",
+            "Cart",
+            "add_item"
+          ],
+          "oldSpan": {
+            "startLine": 26,
+            "endLine": 28,
+            "startByte": 362,
+            "endByte": 439
+          },
+          "newSpan": {
+            "startLine": 29,
+            "endLine": 33,
+            "startByte": 428,
+            "endByte": 573
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 465,
+                "endByte": 480,
+                "startLine": 29,
+                "startColumn": 41,
+                "endLine": 29,
+                "endColumn": 56
+              },
+              {
+                "startByte": 492,
+                "endByte": 514,
+                "startLine": 30,
+                "startColumn": 8,
+                "endLine": 30,
+                "endColumn": 30
+              },
+              {
+                "startByte": 547,
+                "endByte": 555,
+                "startLine": 31,
+                "startColumn": 32,
+                "endLine": 31,
+                "endColumn": 40
+              },
+              {
+                "startByte": 566,
+                "endByte": 567,
+                "startLine": 32,
+                "startColumn": 8,
+                "endLine": 32,
+                "endColumn": 9
+              }
+            ]
+          }
+        },
+        {
+          "id": "src/cart.rs::impl::Cart::total",
+          "kind": "method",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/cart.rs",
+            "Cart",
+            "total"
+          ],
+          "oldSpan": {
+            "startLine": 30,
+            "endLine": 36,
+            "startByte": 445,
+            "endByte": 616
+          },
+          "newSpan": {
+            "startLine": 35,
+            "endLine": 41,
+            "startByte": 579,
+            "endByte": 772
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 722,
+                "endByte": 743,
+                "startLine": 38,
+                "startColumn": 53,
+                "endLine": 38,
+                "endColumn": 74
+              }
+            ]
+          }
+        },
+        {
+          "id": "src/cart.rs::impl::Cart::current_total",
+          "oldId": "src/cart.rs::impl::Cart::legacy_total",
+          "kind": "method",
+          "change": "renamed",
+          "renamed": true,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/cart.rs",
+            "Cart",
+            "current_total"
+          ],
+          "oldBreadcrumb": [
+            "src/cart.rs",
+            "Cart",
+            "legacy_total"
+          ],
+          "oldSpan": {
+            "startLine": 38,
+            "endLine": 40,
+            "startByte": 622,
+            "endByte": 684
+          },
+          "newSpan": {
+            "startLine": 43,
+            "endLine": 45,
+            "startByte": 778,
+            "endByte": 841
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 629,
+                "endByte": 641,
+                "startLine": 38,
+                "startColumn": 11,
+                "endLine": 38,
+                "endColumn": 23
+              }
+            ],
+            "new": [
+              {
+                "startByte": 785,
+                "endByte": 798,
+                "startLine": 43,
+                "startColumn": 11,
+                "endLine": 43,
+                "endColumn": 24
+              }
+            ]
+          }
+        },
+        {
+          "id": "src/cart.rs::impl::fmt::Display for Cart::fmt",
+          "kind": "method",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/cart.rs",
+            "fmt::Display for Cart",
+            "fmt"
+          ],
+          "oldSpan": {
+            "startLine": 44,
+            "endLine": 46,
+            "startByte": 721,
+            "endByte": 829
+          },
+          "newSpan": {
+            "startLine": 49,
+            "endLine": 51,
+            "startByte": 878,
+            "endByte": 1018
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 960,
+                "endByte": 964,
+                "startLine": 50,
+                "startColumn": 27,
+                "endLine": 50,
+                "endColumn": 31
+              },
+              {
+                "startByte": 983,
+                "endByte": 1011,
+                "startLine": 50,
+                "startColumn": 50,
+                "endLine": 50,
+                "endColumn": 78
+              }
+            ]
+          }
+        },
+        {
+          "id": "src/cart.rs::module::tax::rate",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/cart.rs",
+            "tax",
+            "rate"
+          ],
+          "oldSpan": {
+            "startLine": 54,
+            "endLine": 56,
+            "startByte": 929,
+            "endByte": 969
+          },
+          "newSpan": {
+            "startLine": 59,
+            "endLine": 61,
+            "startByte": 1118,
+            "endByte": 1159
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 960,
+                "endByte": 963,
+                "startLine": 55,
+                "startColumn": 8,
+                "endLine": 55,
+                "endColumn": 11
+              }
+            ],
+            "new": [
+              {
+                "startByte": 1149,
+                "endByte": 1153,
+                "startLine": 60,
+                "startColumn": 8,
+                "endLine": 60,
+                "endColumn": 12
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

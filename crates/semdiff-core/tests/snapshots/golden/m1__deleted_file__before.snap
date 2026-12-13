@@ -1,0 +1,45 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/greeter.ts": [
+    {
+      "id": "src/greeter.ts::class::Greeter",
+      "kind": "class",
+      "name": "Greeter",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 7,
+      "startByte": 32,
+      "endByte": 127,
+      "structuralHash": "38b4a443ebd3fe47"
+    },
+    {
+      "id": "src/greeter.ts::class::Greeter::greet",
+      "kind": "method",
+      "name": "greet",
+      "parent": "src/greeter.ts::class::Greeter",
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 6,
+      "startByte": 57,
+      "endByte": 125,
+      "structuralHash": "c3d2c6a1ec5223e7"
+    }
+  ],
+  "src/keep.ts": [
+    {
+      "id": "src/keep.ts::variable::keep",
+      "kind": "variable",
+      "name": "keep",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 1,
+      "startByte": 0,
+      "endByte": 22,
+      "structuralHash": "7a7b3c3eb75d2042"
+    }
+  ]
+}

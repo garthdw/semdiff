@@ -1,0 +1,93 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "cart.ts",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "parseErrors": true,
+      "language": "typescript",
+      "entities": [
+        {
+          "id": "cart.ts::module::imports",
+          "kind": "module",
+          "change": "added",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "parseError": true,
+          "breadcrumb": [
+            "cart.ts",
+            "module"
+          ],
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 1,
+            "startByte": 0,
+            "endByte": 32
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "cart.ts::function::total",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "parseError": true,
+          "breadcrumb": [
+            "cart.ts",
+            "total"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 3,
+            "startByte": 0,
+            "endByte": 108
+          },
+          "newSpan": {
+            "startLine": 2,
+            "endLine": 4,
+            "startByte": 33,
+            "endByte": 141
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "cart.ts::variable::rate",
+          "kind": "variable",
+          "change": "added",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "cart.ts",
+            "rate"
+          ],
+          "newSpan": {
+            "startLine": 5,
+            "endLine": 5,
+            "startByte": 141,
+            "endByte": 163
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

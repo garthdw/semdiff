@@ -1,0 +1,431 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/cart.ts",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "typescript",
+      "entities": [
+        {
+          "id": "src/cart.ts::module::imports",
+          "kind": "module",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/cart.ts",
+            "module"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 2,
+            "startByte": 0,
+            "endByte": 59
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 2,
+            "startByte": 0,
+            "endByte": 65
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 43,
+                "endByte": 49,
+                "startLine": 2,
+                "startColumn": 12,
+                "endLine": 2,
+                "endColumn": 18
+              }
+            ]
+          }
+        },
+        {
+          "id": "src/cart.ts::function::formatPrice",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/cart.ts",
+            "formatPrice"
+          ],
+          "oldSpan": {
+            "startLine": 4,
+            "endLine": 6,
+            "startByte": 61,
+            "endByte": 156
+          },
+          "newSpan": {
+            "startLine": 4,
+            "endLine": 6,
+            "startByte": 67,
+            "endByte": 183
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 123,
+                "endByte": 126,
+                "startLine": 5,
+                "startColumn": 9,
+                "endLine": 5,
+                "endColumn": 12
+              }
+            ],
+            "new": [
+              {
+                "startByte": 108,
+                "endByte": 124,
+                "startLine": 4,
+                "startColumn": 41,
+                "endLine": 4,
+                "endColumn": 57
+              },
+              {
+                "startByte": 145,
+                "endByte": 153,
+                "startLine": 5,
+                "startColumn": 9,
+                "endLine": 5,
+                "endColumn": 17
+              }
+            ]
+          }
+        },
+        {
+          "id": "src/cart.ts::function::legacyTotal",
+          "kind": "function",
+          "change": "deleted",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/cart.ts",
+            "legacyTotal"
+          ],
+          "oldSpan": {
+            "startLine": 8,
+            "endLine": 10,
+            "startByte": 158,
+            "endByte": 271
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "src/cart.ts::class::Cart::clear",
+          "kind": "method",
+          "change": "moved",
+          "renamed": false,
+          "moved": true,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/cart.ts",
+            "Cart",
+            "clear"
+          ],
+          "oldSpan": {
+            "startLine": 35,
+            "endLine": 37,
+            "startByte": 746,
+            "endByte": 786
+          },
+          "newSpan": {
+            "startLine": 11,
+            "endLine": 13,
+            "startByte": 238,
+            "endByte": 278
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "src/cart.ts::class::Cart::addItem",
+          "kind": "method",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/cart.ts",
+            "Cart",
+            "addItem"
+          ],
+          "oldSpan": {
+            "startLine": 15,
+            "endLine": 21,
+            "startByte": 326,
+            "endByte": 494
+          },
+          "newSpan": {
+            "startLine": 15,
+            "endLine": 22,
+            "startByte": 282,
+            "endByte": 484
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 362,
+                "endByte": 375,
+                "startLine": 16,
+                "startColumn": 8,
+                "endLine": 16,
+                "endColumn": 21
+              },
+              {
+                "startByte": 390,
+                "endByte": 405,
+                "startLine": 17,
+                "startColumn": 6,
+                "endLine": 17,
+                "endColumn": 21
+              },
+              {
+                "startByte": 477,
+                "endByte": 488,
+                "startLine": 20,
+                "startColumn": 17,
+                "endLine": 20,
+                "endColumn": 28
+              }
+            ],
+            "new": [
+              {
+                "startByte": 300,
+                "endByte": 314,
+                "startLine": 15,
+                "startColumn": 20,
+                "endLine": 15,
+                "endColumn": 34
+              },
+              {
+                "startByte": 332,
+                "endByte": 340,
+                "startLine": 16,
+                "startColumn": 8,
+                "endLine": 16,
+                "endColumn": 16
+              },
+              {
+                "startByte": 355,
+                "endByte": 359,
+                "startLine": 17,
+                "startColumn": 6,
+                "endLine": 17,
+                "endColumn": 10
+              },
+              {
+                "startByte": 377,
+                "endByte": 382,
+                "startLine": 17,
+                "startColumn": 28,
+                "endLine": 17,
+                "endColumn": 33
+              },
+              {
+                "startByte": 384,
+                "endByte": 395,
+                "startLine": 17,
+                "startColumn": 35,
+                "endLine": 17,
+                "endColumn": 46
+              },
+              {
+                "startByte": 404,
+                "endByte": 411,
+                "startLine": 18,
+                "startColumn": 6,
+                "endLine": 18,
+                "endColumn": 13
+              },
+              {
+                "startByte": 438,
+                "endByte": 443,
+                "startLine": 20,
+                "startColumn": 20,
+                "endLine": 20,
+                "endColumn": 25
+              },
+              {
+                "startByte": 447,
+                "endByte": 459,
+                "startLine": 20,
+                "startColumn": 29,
+                "endLine": 20,
+                "endColumn": 41
+              }
+            ]
+          }
+        },
+        {
+          "id": "src/cart.ts::class::Cart::deleteItem",
+          "oldId": "src/cart.ts::class::Cart::removeItem",
+          "kind": "method",
+          "change": "renamed",
+          "renamed": true,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/cart.ts",
+            "Cart",
+            "deleteItem"
+          ],
+          "oldBreadcrumb": [
+            "src/cart.ts",
+            "Cart",
+            "removeItem"
+          ],
+          "oldSpan": {
+            "startLine": 23,
+            "endLine": 25,
+            "startByte": 498,
+            "endByte": 600
+          },
+          "newSpan": {
+            "startLine": 24,
+            "endLine": 26,
+            "startByte": 488,
+            "endByte": 590
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 498,
+                "endByte": 508,
+                "startLine": 23,
+                "startColumn": 2,
+                "endLine": 23,
+                "endColumn": 12
+              }
+            ],
+            "new": [
+              {
+                "startByte": 488,
+                "endByte": 498,
+                "startLine": 24,
+                "startColumn": 2,
+                "endLine": 24,
+                "endColumn": 12
+              }
+            ]
+          }
+        },
+        {
+          "id": "src/cart.ts::class::Cart::total",
+          "kind": "method",
+          "change": "formattingOnly",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": true,
+          "breadcrumb": [
+            "src/cart.ts",
+            "Cart",
+            "total"
+          ],
+          "oldSpan": {
+            "startLine": 27,
+            "endLine": 33,
+            "startByte": 604,
+            "endByte": 742
+          },
+          "newSpan": {
+            "startLine": 28,
+            "endLine": 32,
+            "startByte": 594,
+            "endByte": 722
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "src/cart.ts::class::Cart::summary",
+          "kind": "method",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/cart.ts",
+            "Cart",
+            "summary"
+          ],
+          "oldSpan": {
+            "startLine": 39,
+            "endLine": 45,
+            "startByte": 790,
+            "endByte": 960
+          },
+          "newSpan": {
+            "startLine": 34,
+            "endLine": 40,
+            "startByte": 726,
+            "endByte": 896
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 814,
+                "endByte": 864,
+                "startLine": 40,
+                "startColumn": 4,
+                "endLine": 40,
+                "endColumn": 54
+              }
+            ],
+            "new": [
+              {
+                "startByte": 813,
+                "endByte": 863,
+                "startLine": 38,
+                "startColumn": 4,
+                "endLine": 38,
+                "endColumn": 54
+              }
+            ]
+          }
+        },
+        {
+          "id": "src/cart.ts::class::Cart::isEmpty",
+          "kind": "method",
+          "change": "added",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/cart.ts",
+            "Cart",
+            "isEmpty"
+          ],
+          "newSpan": {
+            "startLine": 42,
+            "endLine": 44,
+            "startByte": 900,
+            "endByte": 960
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

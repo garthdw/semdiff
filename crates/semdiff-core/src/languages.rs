@@ -1,0 +1,2057 @@
+//! Language plugins. Everything that is specific to a language (extensions,
+//! grammar, how entities are found, tokenised and split for staging, what a
+//! test is) lives in `languages/<name>.rs` behind the Cargo feature
+//! `lang-<name>`; the rest of the crate talks to a language only through
+//! `LanguagePlugin`.
+//!
+//! To add a language: write `languages/<name>.rs` with a unit struct
+//! implementing `LanguagePlugin`, add the `lang-<name>` feature to
+//! `Cargo.toml` (and to `default`, and the CLI's list; the grammar is a
+//! workspace dependency), and add one line to `PLUGINS` below.
+
+#![cfg_attr(not(feature = "any-language"), allow(dead_code))]
+
+use std::borrow::Cow;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::ops::Range;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
+use std::thread;
+use std::{fs, io};
+
+use serde::{Deserialize, Serialize};
+use tree_sitter::{Language as Grammar, Tree};
+
+use crate::data_formats::Layout;
+use xxhash_rust::xxh3::xxh3_64;
+
+use crate::extract::{Entity, compute_hashes};
+use crate::syntax::{Syntax, SyntaxNode};
+use crate::tokens::{self, Leaf, LeafKind};
+
+#[cfg(feature = "lang-ferric-content")]
+mod ferric_content;
+#[cfg(feature = "lang-go")]
+mod go;
+#[cfg(feature = "lang-json")]
+mod json;
+#[cfg(feature = "lang-lua")]
+mod lua;
+#[cfg(feature = "lang-markdown")]
+mod markdown;
+#[cfg(feature = "lang-python")]
+mod python;
+#[cfg(feature = "lang-rust")]
+mod rust;
+#[cfg(feature = "lang-toml")]
+mod toml;
+#[cfg(feature = "lang-typescript")]
+mod typescript;
+#[cfg(feature = "lang-yaml")]
+mod yaml;
+
+const MAX_WORKERS: usize = 8;
+
+/// `work` over `items` on a few threads, results in the order of `items`.
+pub(crate) fn map_in_parallel<'a, T: Sync, R: Send>(
+    items: &'a [T],
+    work: impl Fn(&'a T) -> R + Sync,
+) -> Vec<R> {
+    let workers = thread::available_parallelism()
+        .map_or(1, usize::from)
+        .min(MAX_WORKERS)
+        .min(items.len());
+    let next = AtomicUsize::new(0);
+    let mut results: Vec<(usize, R)> = thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut done = Vec::new();
+                    loop {
+                        let index = next.fetch_add(1, Ordering::Relaxed);
+                        let Some(item) = items.get(index) else { break };
+                        done.push((index, work(item)));
+                    }
+                    done
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .flat_map(|handle| {
+                handle
+                    .join()
+                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+            })
+            .collect()
+    });
+    results.sort_by_key(|(index, _)| *index);
+    results.into_iter().map(|(_, result)| result).collect()
+}
+
+/// One slice of plugins per module (TypeScript, TSX and JavaScript share
+/// one). Only descriptors live here: a plugin's grammar is built the first
+/// time a file of its language is parsed.
+static PLUGINS: &[&[&dyn LanguagePlugin]] = &[
+    #[cfg(feature = "lang-typescript")]
+    typescript::PLUGINS,
+    #[cfg(feature = "lang-rust")]
+    rust::PLUGINS,
+    #[cfg(feature = "lang-go")]
+    go::PLUGINS,
+    #[cfg(feature = "lang-python")]
+    python::PLUGINS,
+    #[cfg(feature = "lang-json")]
+    json::PLUGINS,
+    #[cfg(feature = "lang-yaml")]
+    yaml::PLUGINS,
+    #[cfg(feature = "lang-markdown")]
+    markdown::PLUGINS,
+    #[cfg(feature = "lang-lua")]
+    lua::PLUGINS,
+    #[cfg(feature = "lang-ferric-content")]
+    ferric_content::PLUGINS,
+    #[cfg(feature = "lang-toml")]
+    toml::PLUGINS,
+];
+
+/// A language semdiff can diff structurally. Every method but the identity
+/// ones and `extract_entities` has a default that suits a braced language.
+pub(crate) trait LanguagePlugin: Sync {
+    /// Lower-case id: the `language` of a file in the JSON report, and the
+    /// name `Registry::disable` takes.
+    fn name(&self) -> &'static str;
+
+    /// How the file header spells the language.
+    fn label(&self) -> &'static str;
+
+    /// File extensions, without the dot.
+    fn extensions(&self) -> &'static [&'static str];
+
+    fn grammar(&self) -> &'static Grammar;
+
+    /// The language a file of this one's extensions is written in when its
+    /// text says so (Flow in a JavaScript file); `None` keeps this one.
+    fn dialect(&self, _source: &str) -> Option<Language> {
+        None
+    }
+
+    // Entities
+
+    /// Entities in document order. A code entity's hash is deferred to
+    /// `syntax` (see `extract::compute_hashes`).
+    fn extract_entities(&self, path: &str, syntax: &Syntax, source: &str) -> Option<Vec<Entity>>;
+
+    /// Line comments directly above an entity belong to it.
+    fn comments(&self) -> Comments {
+        Comments::default()
+    }
+
+    /// What the synthetic entity for text outside every entity is called.
+    fn module_name(&self) -> &'static str {
+        "module"
+    }
+
+    /// Config and prose: entities nest by the document's structure and are
+    /// paired top-down, replaced lines are paired by likeness, and the layout
+    /// in front of an entity is part of it.
+    fn is_data(&self) -> bool {
+        false
+    }
+
+    /// The key of a block that only holds its parent's nested entities
+    /// (ferric content's `children`): breadcrumbs leave it out and mark the
+    /// parent `{}` instead.
+    fn container_key(&self) -> Option<&'static str> {
+        None
+    }
+
+    /// The kinds of a record's fields, whose changes are drawn as rows of
+    /// their parent's block, with no header of their own: the order of a
+    /// record's fields rarely matters, so a block per field only splits the
+    /// record up. Entities and staging are unchanged.
+    fn field_kinds(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    /// What joins the entries of a data format's container of grammar kind
+    /// `collection` (JSON's `,`): staging composes it between whichever
+    /// entries it puts together.
+    fn entry_separator(&self, _collection: Option<u16>) -> Option<&'static str> {
+        None
+    }
+
+    /// The whitespace around an entity, for languages where layout is part
+    /// of an entity (`is_data`).
+    fn layout_of<'a>(
+        &self,
+        _syntax: &Syntax,
+        _source: &'a str,
+        _span: &Range<usize>,
+    ) -> Option<Layout<'a>> {
+        None
+    }
+
+    // Tokens
+
+    /// Leaf tokens in document order, and the byte ranges of syntax errors
+    /// (ERROR and MISSING nodes).
+    fn leaves(&self, syntax: &Syntax, source: &str) -> (Vec<Leaf>, Vec<Range<usize>>) {
+        tokens::code_leaves(self, syntax, source)
+    }
+
+    /// The text of `node` that is diffed by word and punctuation instead of as
+    /// one token (docstrings, JSX text); an empty range drops the node.
+    fn words(&self, _node: SyntaxNode, _source: &str) -> Option<Range<usize>> {
+        None
+    }
+
+    /// Kinds of node holding the text of a string, which is diffed by word,
+    /// so that an edit inside a string marks only what it changed.
+    fn string_text_kinds(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    /// The kind of node whose statements' first tokens carry the block depth,
+    /// for languages where indentation is syntax: a dedented statement is a
+    /// change, a uniformly reindented block is not.
+    fn indented_block(&self) -> Option<&'static str> {
+        None
+    }
+
+    /// Kinds of node whose text tree-sitter leaves (partly) in no child; the
+    /// gaps become leaves of that kind.
+    fn text_gap_kinds(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    /// The field of a declaration of `kind` that holds its name.
+    fn name_field(&self, _kind: &str) -> &'static str {
+        "name"
+    }
+
+    /// Fields of a qualified name whose child names the entity too, as its
+    /// last part (Lua's `M.format_price`).
+    fn qualified_name_fields(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    /// The kind a leaf is compared by, when it depends on where it sits
+    /// (`item.quantity`'s `quantity` is not the variable `quantity`).
+    fn leaf_kind(&self, node: SyntaxNode) -> LeafKind {
+        LeafKind::Grammar(node.kind_id())
+    }
+
+    /// The ids of the children of `node` that may be reordered freely, when it
+    /// is such a list of at least two.
+    fn unordered_members(&self, _node: SyntaxNode) -> Vec<usize> {
+        Vec::new()
+    }
+
+    /// Leaf kinds that name a variable, parameter or type. Property and field
+    /// names after a `.` are a different kind, so `item.quantity` does not
+    /// count as `quantity`.
+    fn identifier_kinds(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    // Staging
+
+    /// Whether a node of `kind` lists members that keep their own change
+    /// units when they have a body of their own, though the list is inside
+    /// a statement (Go's `type ( … )`, an object literal). Several
+    /// declarators of one statement are no such list.
+    fn lists_members(&self, _kind: &str) -> bool {
+        false
+    }
+
+    /// Whether a statement of `kind` has to end its block (Lua's `return`, a
+    /// Rust tail expression): a statement staged after it breaks the block.
+    fn ends_block(&self, _kind: &str) -> bool {
+        false
+    }
+
+    /// The statements of the whole file, which has no delimiters.
+    fn file_body(&self, syntax: &Syntax, _source: &str) -> Body {
+        Body {
+            collection: None,
+            head_end: 0,
+            statements: syntax.root().map(statements).unwrap_or_default(),
+        }
+    }
+
+    /// The delimited body of the declaration at `span`; `None` when it has
+    /// none to split.
+    fn declaration_body(&self, syntax: &Syntax, span: &Range<usize>, text: &str) -> Option<Body> {
+        let node = syntax.descendant_for_byte_range(span.start, span.end)?;
+        let body = body_within(self, node, span, text)?;
+        self.declaration_parts(body, text)
+    }
+
+    /// The body of the declaration `node` itself, if it has one. It must be
+    /// `node` or a descendant: `body_within` skips children outside the span.
+    fn own_body<'t>(&self, node: SyntaxNode<'t>) -> Option<SyntaxNode<'t>> {
+        node.child_by_field_name("body")
+    }
+
+    /// Whether `body` has delimiters whose statements can be split. An
+    /// expression body (`=> x + 1`) has none, and looking further would find a
+    /// nested function's body.
+    fn is_delimited(&self, body: SyntaxNode, text: &str) -> bool {
+        is_braced(body, text)
+    }
+
+    /// The head and statements of the declaration owning `body`.
+    fn declaration_parts(&self, body: SyntaxNode, _text: &str) -> Option<Body> {
+        let opening = body.children().find(|child| child.kind() == "{")?;
+        Some(Body {
+            collection: None,
+            head_end: opening.end_byte(),
+            statements: self.body_statements(body),
+        })
+    }
+
+    /// The statements of the braced `body`. Only the default
+    /// `declaration_parts` asks.
+    fn body_statements(&self, body: SyntaxNode) -> Vec<(Range<usize>, u16)> {
+        statements(body)
+    }
+
+    /// Whether `source` does not parse. tree-sitter's own errors, plus what
+    /// its grammar accepts but the language rejects.
+    fn has_syntax_error(&self, tree: &Tree, _source: &str) -> bool {
+        tree.root_node().has_error()
+    }
+
+    // Impact
+
+    /// Prose, not config: no name in it is a use of code.
+    fn is_prose(&self) -> bool {
+        false
+    }
+
+    /// Whether `candidate` is a test by this language's own conventions, beyond
+    /// the ones `analysis` knows for every language.
+    fn is_test(&self, _candidate: &TestCandidate) -> bool {
+        false
+    }
+
+    /// Whether the graph finds every caller of an entity. When it does not
+    /// (Lua calls from module-level code), the report is incomplete and the
+    /// places that mention the name are possible callers.
+    fn resolves_calls(&self) -> bool {
+        true
+    }
+
+    // Graph
+
+    /// The names the file uses, and what it imports, for the impact graph.
+    /// What binds a name (a declaration, a parameter) is not a use of it.
+    fn references(&self, _syntax: &Syntax, _source: &str) -> References {
+        References::default()
+    }
+
+    /// Whether an entity of `kind` with the source `text` in an entity of
+    /// `parent_kind` is only declared, without a body (an interface's
+    /// member): a mention of its name there declares, it does not call.
+    fn declares_only(&self, _parent_kind: &str, _kind: &str, _text: &str) -> bool {
+        false
+    }
+
+    /// The scope of the module `module` names as imported from `from`, among
+    /// `files`. `None` when it is not in the tree (a standard library).
+    fn resolve_module<'a>(
+        &self,
+        _from: &str,
+        _module: &str,
+        _files: &FileIndex<'a>,
+    ) -> Option<&'a str> {
+        None
+    }
+
+    /// The scope of the module that the top-level `module` entity `name` of
+    /// `file` declares, when that is a file of its own (Rust `mod cart;`), so
+    /// that a path can step into it (`shop::cart`).
+    fn submodule<'a>(&self, _file: &str, _name: &str, _files: &FileIndex<'a>) -> Option<&'a str> {
+        None
+    }
+
+    /// The unit whose top-level symbols a file shares without importing
+    /// them: the file itself, or all the files of a directory.
+    fn scope_of<'p>(&self, path: &'p str) -> &'p str {
+        path
+    }
+
+    /// The name other files give the module of this file when they import it
+    /// without an alias, if the file declares one.
+    fn declared_name(&self, _syntax: &Syntax, _source: &str) -> Option<String> {
+        None
+    }
+
+    /// How this language's modules and imports behave.
+    fn module_rules(&self) -> ModuleRules {
+        ModuleRules::default()
+    }
+
+    /// Whether the file `name` says where code lives and what it is called
+    /// (not code itself), to be read by `parse_manifest`.
+    fn is_manifest_name(&self, _name: &str) -> bool {
+        false
+    }
+
+    /// What the manifest file `name` with `text` declares, if it is valid.
+    fn parse_manifest(&self, _name: &str, _text: &str) -> Option<Manifest> {
+        None
+    }
+
+    /// Kinds of entity that a call builds a value of (a class called like a
+    /// function).
+    fn constructor_kinds(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    /// Names of the members that create or initialise a value of their
+    /// owner (`__init__`): one is no override of a supertype's.
+    fn constructor_members(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    /// Whether `super` stands for the supertypes of the class it is written
+    /// in, so a call through it names one method, rather than for what comes
+    /// after that class in the method resolution order of the instance.
+    fn lexical_super(&self) -> bool {
+        false
+    }
+
+    /// Kinds of entity whose direct children are their members, reached
+    /// through `self`/`this` or by naming the owner.
+    fn owner_kinds(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    /// Kinds of entity whose children are reached only through the entity,
+    /// never by a bare name from a sibling. Others (a function) leave their
+    /// nested functions visible to each other.
+    fn member_only_kinds(&self) -> &'static [&'static str] {
+        self.owner_kinds()
+    }
+
+    /// How a qualifier spells the owner `path` names (the names of the
+    /// owners holding a member, outermost first, or its receiver).
+    fn owner_key(&self, path: &[&str]) -> String {
+        path.join(".")
+    }
+}
+
+/// The statements of a container (the file, or a declaration with a body) and
+/// where its header ends (after `{`, or after the `:` of a Python `def`); the
+/// text before is its head. Whatever follows the last statement is the tail:
+/// a closing `}`, or nothing for an indented body.
+pub(crate) struct Body {
+    /// The grammar kind of a data format's collection (a JSON object or
+    /// array, a YAML mapping or sequence): entries of another kind do not
+    /// fit its brackets or markers.
+    pub collection: Option<u16>,
+    pub head_end: usize,
+    /// Byte range and tree-sitter kind id of each statement.
+    pub statements: Vec<(Range<usize>, u16)>,
+}
+
+/// How comments attach to the entity below them.
+#[derive(Clone, Copy)]
+pub(crate) struct Comments {
+    pub line: &'static str,
+    /// A line comment that documents the enclosing item, not the one below.
+    pub inner_doc: Option<&'static str>,
+    /// Opening and closing delimiter of a comment that spans lines.
+    pub block: Option<(&'static str, &'static str)>,
+    /// Repeated any number of times between the brackets of a block
+    /// delimiter, as in Lua's `--[==[ ]==]`.
+    pub block_level: Option<char>,
+}
+
+impl Comments {
+    /// Whether `text` starts with the opener of a block comment, at any
+    /// level (Lua's `--[==[`).
+    pub(crate) fn opens_block(self, text: &str) -> bool {
+        let Some((opening, _)) = self.block else {
+            return false;
+        };
+        match (self.block_level, opening.chars().last()) {
+            (Some(level), Some(bracket)) => opening.strip_suffix(bracket).is_some_and(|prefix| {
+                text.strip_prefix(prefix)
+                    .is_some_and(|rest| rest.trim_start_matches(level).starts_with(bracket))
+            }),
+            _ => text.starts_with(opening),
+        }
+    }
+
+    /// Whether `text` ends with the closer of a block comment, at any level.
+    pub(crate) fn closes_block(self, text: &str) -> bool {
+        let Some((_, closing)) = self.block else {
+            return false;
+        };
+        match (self.block_level, closing.chars().next()) {
+            (Some(level), Some(bracket)) => closing.strip_prefix(bracket).is_some_and(|suffix| {
+                text.strip_suffix(suffix)
+                    .is_some_and(|rest| rest.trim_end_matches(level).ends_with(bracket))
+            }),
+            _ => text.ends_with(closing),
+        }
+    }
+
+    /// `#` line comments only.
+    pub const HASH: Self = Self {
+        line: "#",
+        inner_doc: None,
+        block: None,
+        block_level: None,
+    };
+    /// `//` and `/* */`, with no inner doc comments.
+    pub const SLASH: Self = Self {
+        line: "//",
+        inner_doc: None,
+        block: Some(("/*", "*/")),
+        block_level: None,
+    };
+}
+
+impl Default for Comments {
+    fn default() -> Self {
+        Self {
+            inner_doc: Some("//!"),
+            ..Self::SLASH
+        }
+    }
+}
+
+/// A use of a name at a byte offset of the file; the graph attributes it to
+/// the innermost entity holding that offset.
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Reference<N = String> {
+    pub offset: usize,
+    pub name: N,
+    pub qualifier: Qualifier<N>,
+}
+
+impl<N> Reference<N> {
+    pub(crate) fn map<M>(self, mut change: impl FnMut(N) -> M) -> Reference<M> {
+        Reference {
+            offset: self.offset,
+            name: change(self.name),
+            qualifier: self.qualifier.map(change),
+        }
+    }
+}
+
+/// Deterministic and quick: the lookups are keyed by short strings.
+pub(crate) type FastMap<K, V> = HashMap<K, V, foldhash::fast::FixedState>;
+
+/// A name of the `Names` of the file it was found in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Name(u32);
+
+/// The names the references of a file use. The same names recur across a
+/// file's references (`new`, `len`, its types), so each is kept once.
+#[derive(Debug, Serialize, Deserialize)]
+pub(crate) struct Names(Vec<String>);
+
+impl Names {
+    pub(crate) fn get(&self, name: Name) -> &str {
+        self.0.get(name.0 as usize).map_or("", String::as_str)
+    }
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum Qualifier<N = String> {
+    /// A bare name.
+    None,
+    /// Like a chain from a named start, for a path whose names are never a
+    /// local's: local names are not looked up for it, and it can name a
+    /// module of the tree.
+    Path(N),
+    /// `name` of what the chain leads to.
+    Chain(Chain<N>),
+}
+
+/// Where a chain of members starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum Start<N = String> {
+    /// `self` or `this`: the entity's owner.
+    Own,
+    /// `super`: what the entity's owner inherits, without its own members;
+    /// with a type (`super(T, self)`), only what comes after that type in the
+    /// owner's method resolution order.
+    Super(Option<N>),
+    /// A name, a local or an entity, spelled as `owner_key` spells an owner,
+    /// or as the path of an imported module.
+    Named(N),
+    /// A value of the type the path names.
+    Type(N),
+    /// What the function the path names returns.
+    Returned(N),
+    /// The module a call loads by its spelling (`require("m")`), as an
+    /// import of it binds.
+    Module(N),
+}
+
+/// A step from a value to one of its members.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub(crate) enum Step<N = String> {
+    Field(N),
+    /// The result of the method.
+    Call(N),
+    /// An element of an array or a slice.
+    Element,
+    /// What awaiting a promise or a future leaves.
+    Awaited,
+}
+
+/// A value reached from a start through fields and method results.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Chain<N = String> {
+    pub start: Start<N>,
+    pub steps: Vec<Step<N>>,
+}
+
+impl<N> Start<N> {
+    pub(crate) fn map<M>(self, change: impl FnOnce(N) -> M) -> Start<M> {
+        match self {
+            Self::Own => Start::Own,
+            Self::Super(after) => Start::Super(after.map(change)),
+            Self::Named(name) => Start::Named(change(name)),
+            Self::Type(name) => Start::Type(change(name)),
+            Self::Returned(name) => Start::Returned(change(name)),
+            Self::Module(spelled) => Start::Module(change(spelled)),
+        }
+    }
+}
+
+impl<N> Step<N> {
+    pub(crate) fn map<M>(self, change: impl FnOnce(N) -> M) -> Step<M> {
+        match self {
+            Self::Field(name) => Step::Field(change(name)),
+            Self::Call(name) => Step::Call(change(name)),
+            Self::Element => Step::Element,
+            Self::Awaited => Step::Awaited,
+        }
+    }
+}
+
+impl<N> Chain<N> {
+    pub(crate) fn from(start: Start<N>) -> Self {
+        Self {
+            start,
+            steps: Vec::new(),
+        }
+    }
+
+    pub(crate) fn then(mut self, step: Step<N>) -> Self {
+        self.steps.push(step);
+        self
+    }
+
+    pub(crate) fn map<M>(self, mut change: impl FnMut(N) -> M) -> Chain<M> {
+        Chain {
+            start: self.start.map(&mut change),
+            steps: self
+                .steps
+                .into_iter()
+                .map(|step| step.map(&mut change))
+                .collect(),
+        }
+    }
+}
+
+impl Chain {
+    pub(crate) fn typed(path: impl Into<String>) -> Self {
+        Self::from(Start::Type(path.into()))
+    }
+}
+
+impl<N> Qualifier<N> {
+    pub(crate) fn map<M>(self, mut change: impl FnMut(N) -> M) -> Qualifier<M> {
+        match self {
+            Self::None => Qualifier::None,
+            Self::Path(path) => Qualifier::Path(change(path)),
+            Self::Chain(chain) => Qualifier::Chain(chain.map(change)),
+        }
+    }
+}
+
+impl Qualifier {
+    pub(crate) fn own() -> Self {
+        Self::Chain(Chain::from(Start::Own))
+    }
+
+    pub(crate) fn named(path: impl Into<String>) -> Self {
+        Self::Chain(Chain::from(Start::Named(path.into())))
+    }
+}
+
+/// A name the file brings in from another module.
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Import {
+    /// `None` when the module is bound by the name it declares.
+    pub local: Option<String>,
+    pub module: String,
+    /// The name taken from `module` (`from module import member`), which is
+    /// also the module `module.member` when it is one; `None` when the local
+    /// name is the module itself.
+    pub member: Option<String>,
+    /// The byte range of the function (or Rust inline module) the import is
+    /// made in, when it binds the name there only.
+    pub within: Option<Range<usize>>,
+}
+
+/// A name a module offers that it does not declare under that name.
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum Export {
+    /// `name` is `member` of `module` (of this module when `None`), or
+    /// `module` itself when there is no member.
+    Alias {
+        name: String,
+        module: Option<String>,
+        member: Option<String>,
+        /// Where an entity of the file stands for the alias (a re-export
+        /// specifier): it uses what the alias names, and is no declaration.
+        offset: Option<usize>,
+    },
+    /// `name` is the file's own entity `member`, never an import of that
+    /// name (`exports.a = exports.b = function () {}`: `a` is the function
+    /// `b`, whatever `b` the file imports).
+    Own { name: String, member: String },
+    /// Every name `module` offers.
+    All { module: String },
+    /// This module's members are those of `local`, a declaration or import
+    /// of the file (CommonJS `module.exports = local`), or of what it offers
+    /// as `default` (`module.exports = require("m").a`).
+    Members { local: String },
+}
+
+/// What the `return`s of a function hand back, by offset.
+pub(crate) type Returned<N> = Vec<(usize, Chain<N>)>;
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+pub(crate) struct References<N = String> {
+    pub references: Vec<Reference<N>>,
+    pub imports: Vec<Import>,
+    /// The modules whose names the file takes all of (`use a::*`), each
+    /// with the byte range it holds in, when not the whole file.
+    pub globs: Vec<(String, Option<Range<usize>>)>,
+    /// The names this module offers that it does not declare under that name.
+    pub exports: Vec<Export>,
+    /// The type, as a path, whose members the owner holding the offset
+    /// declares, where the owner's name does not spell it (a Rust impl).
+    pub owner_types: Vec<(usize, String)>,
+    /// The type, as a path, a function returns, by an offset in the function.
+    pub returns: Vec<(usize, String)>,
+    /// Functions whose call is a promise or a future of what they return, by
+    /// an offset in the function.
+    pub promised: Vec<usize>,
+    /// What each `return` of a function that declares no return type hands
+    /// back, by offset, for the offset of its name; known only when every
+    /// `return` is.
+    pub returned: Vec<(usize, Returned<N>)>,
+    /// The type, as a path, a variable holds, by an offset in its declaration.
+    pub value_types: Vec<(usize, String)>,
+    /// The fields of the types declared in the file.
+    pub fields: Vec<Field>,
+    /// The types the types declared in the file are subtypes of.
+    pub implements: Vec<Implements>,
+    /// The members of interfaces declared without an entity.
+    pub specs: Vec<Spec>,
+    /// The interfaces declared in the file, by an offset in each.
+    pub interfaces: Vec<usize>,
+    /// The type, as a path, each other type declared in the file is defined
+    /// as (Go's `type Count int`), by an offset in the type.
+    pub underlying: Vec<(usize, String)>,
+    /// The type elements of interfaces (Go's `Circle`, `~int | Square`).
+    pub type_elements: Vec<TypeElement>,
+}
+
+/// A type element of an interface, by an offset in the interface: a type
+/// satisfies it when one of `terms` names it or names an interface it
+/// satisfies, or when its underlying type is one of `approximations` or a
+/// slice at least as deep as one of `parameter_slices`.
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct TypeElement {
+    pub offset: usize,
+    /// The types, as paths, the element unites.
+    pub terms: Vec<String>,
+    /// The `T` of each `~T` the element unites.
+    pub approximations: Vec<String>,
+    /// How many `[]` each `~[]E` the element unites has before `E`, a type
+    /// parameter of the interface, which may itself be a slice.
+    pub parameter_slices: Vec<usize>,
+}
+
+/// The entity holding the offset is a subtype of the type `supertype` spells
+/// (a path): its members stand in for the supertype's.
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Implements {
+    pub offset: usize,
+    pub supertype: String,
+    /// The subtype has the supertype's members it does not declare: a base
+    /// class, an extended interface, a trait's default methods; not an
+    /// interface a class implements, which must declare them itself.
+    pub inherits: bool,
+}
+
+/// A member an interface declares, which is no entity.
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Spec {
+    /// An offset in the interface.
+    pub offset: usize,
+    pub span: Range<usize>,
+    pub name: String,
+    /// The type, as a path, it returns.
+    pub returns: Option<String>,
+}
+
+/// A field of a struct or class, by an offset in its type.
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Field {
+    pub offset: usize,
+    /// `None` for an embedded type, whose members the type takes on.
+    pub name: Option<String>,
+    pub declared: String,
+}
+
+impl References {
+    pub(crate) fn push(&mut self, offset: usize, name: &str, qualifier: Qualifier) {
+        self.references.push(Reference {
+            offset,
+            name: name.to_owned(),
+            qualifier,
+        });
+    }
+
+    /// The same, with the names of the references and of the returned
+    /// chains kept once each in the `Names` that comes with it.
+    pub(crate) fn intern(self) -> (Names, References<Name>) {
+        let mut index: FastMap<String, Name> = FastMap::default();
+        let interned = self.map(|text| {
+            let next = Name(index.len() as u32);
+            *index.entry(text).or_insert(next)
+        });
+        let mut names: Vec<_> = index.into_iter().collect();
+        names.sort_unstable_by_key(|(_, name)| name.0);
+        let names = names.into_iter().map(|(text, _)| text).collect();
+        (Names(names), interned)
+    }
+}
+
+impl<N> References<N> {
+    pub(crate) fn map<M>(self, mut change: impl FnMut(N) -> M) -> References<M> {
+        let Self {
+            references,
+            imports,
+            globs,
+            exports,
+            owner_types,
+            returns,
+            promised,
+            returned,
+            value_types,
+            fields,
+            implements,
+            specs,
+            interfaces,
+            underlying,
+            type_elements,
+        } = self;
+        let references = references
+            .into_iter()
+            .map(|reference| reference.map(&mut change))
+            .collect();
+        let returned = returned
+            .into_iter()
+            .map(|(offset, values)| {
+                let values = values
+                    .into_iter()
+                    .map(|(value_offset, chain)| (value_offset, chain.map(&mut change)))
+                    .collect();
+                (offset, values)
+            })
+            .collect();
+        References {
+            references,
+            imports,
+            globs,
+            exports,
+            owner_types,
+            returns,
+            promised,
+            returned,
+            value_types,
+            fields,
+            implements,
+            specs,
+            interfaces,
+            underlying,
+            type_elements,
+        }
+    }
+}
+
+/// How a language's modules and imports behave.
+#[derive(Clone, Copy)]
+pub(crate) struct ModuleRules {
+    /// `import a.b` can name a module below the module `a`, when `b` is not
+    /// one of its names.
+    pub imports_submodules: bool,
+    /// `use a::b` is the submodule `a.b` before it is a symbol `b` of `a`, and
+    /// brings in both when a module and a symbol share a name.
+    pub submodules_first: bool,
+    /// `export *` offers the default export too.
+    pub star_exports_default: bool,
+    /// An imported module offers the functions stored in a table (entities
+    /// with a receiver) rather than its top-level functions.
+    pub exports_by_receiver: bool,
+    /// A type has the members of an interface when it has a method of each of
+    /// its names, without saying so.
+    pub structural_interfaces: bool,
+}
+
+impl Default for ModuleRules {
+    fn default() -> Self {
+        Self {
+            imports_submodules: true,
+            submodules_first: false,
+            star_exports_default: true,
+            exports_by_receiver: false,
+            structural_interfaces: false,
+        }
+    }
+}
+
+/// What a manifest declares of a package.
+#[derive(Default)]
+pub(crate) struct Manifest {
+    /// What other code imports the package as.
+    pub name: String,
+    /// The path of the package's root file below the manifest's directory.
+    pub root: Option<String>,
+    /// Set for a `tsconfig.json`: the `PathMap`s it gives, each for the files
+    /// below its directory, computed on first use.
+    pub aliases: Option<OnceLock<Vec<(String, PathMap)>>>,
+    /// Set for a `package.json`.
+    pub package: Option<Package>,
+    /// Set for a `Cargo.toml`: by the name code uses, the package each
+    /// dependency renamed with `package = "..."` stands for, those of
+    /// `[workspace.dependencies]` included.
+    pub renamed: HashMap<String, String>,
+}
+
+/// The entry points of a `package.json`, as paths below its directory.
+#[derive(Default)]
+pub(crate) struct Package {
+    /// `exports` by its keys as written (`.`, `./sub`, `./*`), with every
+    /// condition's targets.
+    pub exports: PathMap,
+    /// `types`, `typings` and `main`, in that order.
+    pub entries: Vec<String>,
+}
+
+/// What a `tsconfig.json` maps to tree paths (`*` kept in the targets).
+#[derive(Default)]
+pub(crate) struct PathMap {
+    pub base_url: Option<String>,
+    pub exact: HashMap<String, Vec<String>>,
+    /// `(prefix, suffix, targets)`, longest prefix first, then longest key.
+    pub wildcards: Vec<(String, String, Vec<String>)>,
+}
+
+/// The files of the tree, for resolving a module path.
+pub(crate) struct FileIndex<'a> {
+    /// The scope of each file.
+    files: HashMap<&'a str, &'a str>,
+    scopes: HashSet<&'a str>,
+    /// By directory and file name.
+    manifests: HashMap<&'a str, HashMap<&'a str, Manifest>>,
+    /// By manifest file name, the directory of each manifest by the package
+    /// name it declares, `None` when several declare it.
+    packages: HashMap<&'a str, HashMap<String, Option<&'a str>>>,
+    sources: &'a BTreeMap<String, String>,
+    /// The worktree the sources come from, if any.
+    root: Option<&'a Path>,
+    /// What `text` read from the worktree, by path.
+    worktree_reads: Mutex<BTreeMap<String, Option<Vec<u8>>>>,
+    /// Each file by every tail of its path that starts after a `/`.
+    tails: HashMap<&'a str, Vec<&'a str>>,
+}
+
+impl<'a> FileIndex<'a> {
+    /// `files` are paths with their scopes, `sources` the tree's texts by
+    /// path, the manifests among them included.
+    pub(crate) fn new(
+        files: impl Iterator<Item = (&'a str, &'a str)>,
+        sources: &'a BTreeMap<String, String>,
+        root: Option<&'a Path>,
+    ) -> Self {
+        let mut index = Self {
+            files: HashMap::new(),
+            scopes: HashSet::new(),
+            manifests: HashMap::new(),
+            packages: HashMap::new(),
+            sources,
+            root,
+            worktree_reads: Mutex::default(),
+            tails: HashMap::new(),
+        };
+        let manifests = sources
+            .iter()
+            .filter(|(path, _)| is_manifest(path))
+            .filter_map(|(path, text)| Some((path.as_str(), parse_manifest(path, text)?)));
+        for (path, manifest) in manifests {
+            let directory = directory_of(path);
+            if !manifest.name.is_empty() {
+                index
+                    .packages
+                    .entry(file_name(path))
+                    .or_default()
+                    .entry(manifest.name.clone())
+                    .and_modify(|only| *only = None)
+                    .or_insert(Some(directory));
+            }
+            index
+                .manifests
+                .entry(directory)
+                .or_default()
+                .insert(file_name(path), manifest);
+        }
+        for (path, scope) in files {
+            index.files.insert(path, scope);
+            index.scopes.insert(scope);
+            for (slash, _) in path.match_indices('/') {
+                if let Some(tail) = path.get(slash + 1..) {
+                    index.tails.entry(tail).or_default().push(path);
+                }
+            }
+        }
+        index
+    }
+
+    /// The scope of the file at `path`.
+    pub(crate) fn get(&self, path: &str) -> Option<&'a str> {
+        self.files.get(path).copied()
+    }
+
+    /// `scope` if some file has it.
+    pub(crate) fn scope(&self, scope: &str) -> Option<&'a str> {
+        self.scopes.get(scope).copied()
+    }
+
+    /// The nearest manifest called `name` in the directory of `from` or above
+    /// it, with its directory.
+    pub(crate) fn manifest<'f>(
+        &'f self,
+        from: &'f str,
+        name: &'f str,
+    ) -> Option<(&'f str, &'f Manifest)> {
+        ancestors(directory_of(from))
+            .find_map(|directory| Some((directory, self.manifests.get(directory)?.get(name)?)))
+    }
+
+    /// The one `package.json` that declares the package `name`, with its
+    /// directory; `None` when none or several do.
+    pub(crate) fn package(&self, name: &str) -> Option<(&'a str, &Package)> {
+        let (directory, manifest) = self.declaring_manifest("package.json", name)?;
+        Some((directory, manifest.package.as_ref()?))
+    }
+
+    /// The one manifest called `file` that declares the package `name`, with
+    /// its directory; `None` when none or several do.
+    pub(crate) fn declaring_manifest(
+        &self,
+        file: &str,
+        name: &str,
+    ) -> Option<(&'a str, &Manifest)> {
+        let directory = (*self.packages.get(file)?.get(name)?)?;
+        Some((directory, self.manifests.get(directory)?.get(file)?))
+    }
+
+    /// The text of the file at the tree path `path`. A manifest may name any
+    /// file (a config it extends), also one the sources leave out (hidden,
+    /// ignored, or of a language turned off): that is read from the worktree,
+    /// once, so that what `into_worktree_reads` records is what was used.
+    pub(crate) fn text(&self, path: &str) -> Option<Cow<'a, str>> {
+        if let Some(text) = self.sources.get(path) {
+            return Some(Cow::Borrowed(text));
+        }
+        let root = self.root?;
+        let mut reads = self
+            .worktree_reads
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let bytes = reads.entry(path.to_owned()).or_insert_with(|| {
+            read_regular_file(&root.join(path))
+                .inspect_err(|error| eprintln!("semdiff: cannot read {path}: {error}"))
+                .ok()
+                .flatten()
+        });
+        String::from_utf8(bytes.clone()?).ok().map(Cow::Owned)
+    }
+
+    /// The files `text` read from the worktree, each with the hash of its
+    /// bytes, `None` when there was none to read.
+    pub(crate) fn into_worktree_reads(self) -> BTreeMap<String, Option<u64>> {
+        self.worktree_reads
+            .into_inner()
+            .unwrap_or_else(PoisonError::into_inner)
+            .into_iter()
+            .map(|(path, bytes)| (path, bytes.as_deref().map(xxh3_64)))
+            .collect()
+    }
+
+    /// The scope of the first of `candidates` beside `from`, else the first at
+    /// the root, else the one file that ends with a candidate below an unnamed
+    /// source root (`lua/`, `src/`): with several, the module is not known.
+    pub(crate) fn find_module(&self, from: &str, candidates: &[String]) -> Option<&'a str> {
+        let directory = directory_of(from);
+        candidates
+            .iter()
+            .map(|candidate| join(directory, candidate))
+            .chain(candidates.iter().cloned())
+            .find_map(|path| self.get(&path))
+            .or_else(|| {
+                let mut tails = candidates
+                    .iter()
+                    .filter_map(|candidate| self.tails.get(candidate.as_str()))
+                    .flatten();
+                let only = tails.next()?;
+                tails.next().is_none().then(|| self.get(only))?
+            })
+    }
+}
+
+/// The names a function binds, with the value of each when it is told and the
+/// offset from which each holds.
+pub(crate) type Locals<'s> = HashMap<&'s str, (Option<Chain>, usize)>;
+
+/// Binds `name` for the uses from the offset `from` on (a `let` binds after
+/// its own value), with its value if one is known and none is yet.
+pub(crate) fn bind_local<'s>(
+    locals: &mut Locals<'s>,
+    name: &'s str,
+    declared: Option<Chain>,
+    from: usize,
+) {
+    let slot = locals.entry(name).or_insert((None, from));
+    if slot.0.is_none() {
+        slot.0 = declared;
+    }
+    slot.1 = slot.1.min(from);
+}
+
+/// Whether `name` is a local at `offset`.
+fn is_local(locals: &Locals, name: &str, offset: usize) -> bool {
+    locals.get(name).is_some_and(|(_, from)| *from <= offset)
+}
+
+/// What the local `name` stands for at `offset`: its value, with a start that
+/// names another local replaced by that one's. `None` when it is a local of no
+/// known value, or when the locals lead into each other.
+fn local_value(name: &str, locals: &Locals, offset: usize, depth: usize) -> Option<Chain> {
+    let (declared, _) = locals.get(name).filter(|(_, from)| *from <= offset)?;
+    let declared = declared.clone()?;
+    let Start::Named(root) = &declared.start else {
+        return Some(declared);
+    };
+    let root = root.split('.').next().unwrap_or_default();
+    if !is_local(locals, root, offset) {
+        return Some(declared);
+    }
+    let mut value = local_value(root, locals, offset, depth.checked_sub(1)?)?;
+    value.steps.extend(declared.steps);
+    Some(value)
+}
+
+/// `chain` with a start that names a local replaced by that local's value.
+/// `None` when the local has no known value.
+fn resolve_chain(mut chain: Chain, locals: &Locals, offset: usize) -> Option<Chain> {
+    let Start::Named(path) = &chain.start else {
+        return Some(chain);
+    };
+    let mut segments = path.split('.');
+    let root = segments.next().unwrap_or_default();
+    if !is_local(locals, root, offset) {
+        return Some(chain);
+    }
+    let mut resolved = local_value(root, locals, offset, 3)?;
+    resolved
+        .steps
+        .extend(segments.map(|name| Step::Field(name.to_owned())));
+    resolved.steps.append(&mut chain.steps);
+    Some(resolved)
+}
+
+/// Of the uses since `start`, drops those that name a local of no known
+/// value, and replaces a local by its value at the start of a chain.
+pub(crate) fn resolve_locals(found: &mut References, start: usize, locals: &Locals) {
+    let uses = found.references.split_off(start);
+    found
+        .references
+        .extend(uses.into_iter().filter_map(|mut reference| {
+            let offset = reference.offset;
+            match reference.qualifier {
+                Qualifier::None => {
+                    (!is_local(locals, &reference.name, offset)).then_some(reference)
+                }
+                Qualifier::Path(_) => Some(reference),
+                Qualifier::Chain(chain) => {
+                    reference.qualifier = Qualifier::Chain(resolve_chain(chain, locals, offset)?);
+                    Some(reference)
+                }
+            }
+        }));
+}
+
+/// Whether the function is declared `async`.
+pub(crate) fn is_async<'t>(function: SyntaxNode<'t>) -> bool {
+    function.children().any(|child| {
+        child.kind() == "async"
+            || child.kind() == "function_modifiers"
+                && child.children().any(|modifier| modifier.kind() == "async")
+    })
+}
+
+/// What the `return` statements of `function`, not those of the functions in
+/// it, hand back, each by the chain `value` makes of its expression, with the
+/// offset of the function's `name`. `None` when a return has no value or no
+/// chain, when there is none, and for a generator: what its caller gets is no
+/// such value.
+pub(crate) fn returned_values<'t>(
+    function: SyntaxNode<'t>,
+    name: SyntaxNode<'t>,
+    functions: &[&str],
+    value: impl Fn(SyntaxNode<'t>) -> Option<Chain>,
+) -> Option<(usize, Vec<(usize, Chain)>)> {
+    let mut found = Vec::new();
+    let mut pending = vec![function];
+    while let Some(node) = pending.pop() {
+        for child in node.named_children() {
+            match child.kind() {
+                kind if functions.contains(&kind) => {}
+                "yield" | "yield_expression" => return None,
+                "return_statement" => {
+                    found.push((child.start_byte(), value(child.named_child(0)?)?));
+                }
+                _ => pending.push(child),
+            }
+        }
+    }
+    (!found.is_empty()).then_some((name.start_byte(), found))
+}
+
+/// The node and field names that make a chain of members and calls in a
+/// language's syntax.
+pub(crate) struct ChainSyntax {
+    /// `self` or `this`.
+    pub own: &'static [&'static str],
+    pub names: &'static [&'static str],
+    /// Names of `names` that stand for the owner (`self`).
+    pub own_names: &'static [&'static str],
+    /// Kinds that stand for what the owner inherits (`super`).
+    pub supers: &'static [&'static str],
+    /// Functions whose call stands for what the owner inherits (`super()`).
+    pub super_calls: &'static [&'static str],
+    /// (kind, object field, property field) of a member access.
+    pub members: &'static [(&'static str, &'static str, &'static str)],
+    pub calls: &'static [&'static str],
+    /// Kinds of callee spelled as a path (`a::b`), and the separator.
+    pub paths: &'static [&'static str],
+    pub separator: &'static str,
+    /// Kinds that stand for their first child (`?`, `(..)`).
+    pub through: &'static [&'static str],
+    /// Kinds that await their first child.
+    pub awaits: &'static [&'static str],
+    /// Kinds that are an element of their first child (`a[i]`).
+    pub elements: &'static [&'static str],
+    /// `new C(..)`: kinds of construction, whose `constructor` is the type.
+    pub constructions: &'static [&'static str],
+    /// Methods whose result is the receiver (`unwrap`).
+    pub passing: &'static [&'static str],
+    /// The spelling of the module a call loads (`require("m")`).
+    pub loads: Option<for<'s> fn(SyntaxNode<'_>, &'s str) -> Option<&'s str>>,
+}
+
+/// The value `node` stands for as a chain of members and calls.
+pub(crate) fn chain<'t>(node: SyntaxNode<'t>, source: &str, syntax: &ChainSyntax) -> Option<Chain> {
+    let kind = node.kind();
+    if syntax.own.contains(&kind) {
+        return Some(Chain::from(Start::Own));
+    }
+    if syntax.supers.contains(&kind) {
+        return Some(Chain::from(Start::Super(None)));
+    }
+    if syntax.names.contains(&kind) {
+        let name = node_text(node, source);
+        return Some(Chain::from(if syntax.own_names.contains(&name) {
+            Start::Own
+        } else {
+            Start::Named(name.to_owned())
+        }));
+    }
+    if syntax.through.contains(&kind) {
+        return chain(node.named_child(0)?, source, syntax);
+    }
+    if syntax.elements.contains(&kind) {
+        return Some(chain(node.named_child(0)?, source, syntax)?.then(Step::Element));
+    }
+    if syntax.awaits.contains(&kind) {
+        return Some(chain(node.named_child(0)?, source, syntax)?.then(Step::Awaited));
+    }
+    if syntax.constructions.contains(&kind) {
+        let built = node.child_by_field_name("constructor")?;
+        return Some(Chain::typed(node_text(built, source)));
+    }
+    if let Some((_, object, property)) =
+        syntax.members.iter().find(|(member, _, _)| *member == kind)
+    {
+        let property = node_text(node.child_by_field_name(property)?, source);
+        let base = chain(node.child_by_field_name(object)?, source, syntax)?;
+        return Some(base.then(Step::Field(property.to_owned())));
+    }
+    if !syntax.calls.contains(&kind) {
+        return None;
+    }
+    if let Some(module) = syntax.loads.and_then(|loads| loads(node, source)) {
+        return Some(Chain::from(Start::Module(module.to_owned())));
+    }
+    let function = node.child_by_field_name("function")?;
+    let function_kind = function.kind();
+    let spelled = node_text(function, source);
+    // A local named like a super call shadows it, but that is rare and names
+    // are not looked up in their scopes here: the call is taken as `super`.
+    if syntax.names.contains(&function_kind) && syntax.super_calls.contains(&spelled) {
+        let after =
+            match node
+                .child_by_field_name("arguments")
+                .and_then(|arguments| arguments.named_child(0))
+            {
+                // A type that is no path (`type(self)`) cannot be followed.
+                Some(after) => Some(syntax.members.iter().find_map(|&(kind, _, property)| {
+                    dotted_path(after, source, &[kind], property)
+                })?),
+                None => None,
+            };
+        return Some(Chain::from(Start::Super(after)));
+    }
+    if syntax.names.contains(&function_kind) {
+        return Some(Chain::from(Start::Returned(spelled.to_owned())));
+    }
+    if syntax.paths.contains(&function_kind) && !spelled.contains(['<', ' ']) {
+        let path = spelled.replace(syntax.separator, ".");
+        return Some(Chain::from(Start::Returned(path)));
+    }
+    let (_, object, property) = syntax
+        .members
+        .iter()
+        .find(|(member, _, _)| *member == function_kind)?;
+    let method = node_text(function.child_by_field_name(property)?, source);
+    let base = chain(function.child_by_field_name(object)?, source, syntax)?;
+    Some(if syntax.passing.contains(&method) {
+        base
+    } else {
+        base.then(Step::Call(method.to_owned()))
+    })
+}
+
+/// The type argument of `node` when it is a generic of one of `wrappers`
+/// (`Option<T>`, `Promise<T>`): the type that `?` or `await` leaves.
+pub(crate) fn unwrap_generic<'t>(
+    node: SyntaxNode<'t>,
+    source: &str,
+    wrappers: &[&str],
+    base_field: &str,
+    arguments_field: &str,
+) -> Option<SyntaxNode<'t>> {
+    let base = node.child_by_field_name(base_field)?;
+    wrappers
+        .contains(&node_text(base, source))
+        .then(|| node.child_by_field_name(arguments_field)?.named_child(0))?
+}
+
+/// The bytes of `file` when it is a regular file, `None` when there is none:
+/// a pipe or a device could block or never end.
+pub(crate) fn read_regular_file(file: &Path) -> io::Result<Option<Vec<u8>>> {
+    match fs::metadata(file) {
+        Ok(metadata) if metadata.is_file() => fs::read(file).map(Some),
+        Ok(_) => Ok(None),
+        Err(error)
+            if matches!(
+                error.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+            ) =>
+        {
+            Ok(None)
+        }
+        Err(error) => Err(error),
+    }
+}
+
+/// The directory of a path, `""` at the root.
+pub(crate) fn directory_of(path: &str) -> &str {
+    path.rsplit_once('/').map_or("", |(directory, _)| directory)
+}
+
+pub(crate) fn join(directory: &str, name: &str) -> String {
+    match (directory.is_empty(), name.is_empty()) {
+        (true, _) => name.to_owned(),
+        (false, true) => directory.to_owned(),
+        (false, false) => format!("{directory}/{name}"),
+    }
+}
+
+/// The path that `spec` (`./a`, `../b/c`) names from `directory`; `None` when
+/// it leaves the tree.
+pub(crate) fn relative(directory: &str, spec: &str) -> Option<String> {
+    let mut segments: Vec<&str> = directory.split('/').collect();
+    segments.retain(|segment| !segment.is_empty());
+    for segment in spec.split('/') {
+        match segment {
+            "." | "" => {}
+            ".." => {
+                segments.pop()?;
+            }
+            name => segments.push(name),
+        }
+    }
+    Some(segments.join("/"))
+}
+
+/// `a.b.c` of an expression that is a path of names: identifiers joined by
+/// nodes of `member_kinds`, whose last name has the field `name_field`.
+pub(crate) fn dotted_path<'t>(
+    node: SyntaxNode<'t>,
+    source: &str,
+    member_kinds: &[&str],
+    name_field: &str,
+) -> Option<String> {
+    let mut path = String::new();
+    push_path(node, source, member_kinds, name_field, &mut path)?;
+    Some(path)
+}
+
+fn push_path<'t>(
+    node: SyntaxNode<'t>,
+    source: &str,
+    member_kinds: &[&str],
+    name_field: &str,
+    path: &mut String,
+) -> Option<()> {
+    if node.kind() == "identifier" {
+        path.push_str(node_text(node, source));
+        return Some(());
+    }
+    if !member_kinds.contains(&node.kind()) {
+        return None;
+    }
+    push_path(
+        node.child_by_field_name("object")?,
+        source,
+        member_kinds,
+        name_field,
+        path,
+    )?;
+    path.push('.');
+    path.push_str(node_text(node.child_by_field_name(name_field)?, source));
+    Some(())
+}
+
+pub(crate) fn file_name(path: &str) -> &str {
+    path.rsplit('/').next().unwrap_or(path)
+}
+
+/// `directory` and each directory above it, ending with the root `""`.
+pub(crate) fn ancestors(directory: &str) -> impl Iterator<Item = &str> {
+    std::iter::successors(Some(directory), |directory| {
+        (!directory.is_empty()).then(|| directory_of(directory))
+    })
+}
+
+/// Whether a plugin reads the file as a manifest.
+pub(crate) fn is_manifest(path: &str) -> bool {
+    let name = file_name(path);
+    find(|plugin| plugin.is_manifest_name(name)).is_some()
+}
+
+/// What the manifest at `path` declares.
+pub(crate) fn parse_manifest(path: &str, text: &str) -> Option<Manifest> {
+    let name = file_name(path);
+    PLUGINS
+        .iter()
+        .flat_map(|group| group.iter())
+        .filter(|plugin| plugin.is_manifest_name(name))
+        .find_map(|plugin| plugin.parse_manifest(name, text))
+}
+
+/// What a node is to its parent: the parent's kind and the field it fills.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Slot<'tree> {
+    /// The parent's kind, not a node.
+    pub parent: &'tree str,
+    pub field: Option<&'tree str>,
+}
+
+/// Walks a node of `kind` with `walk`, then, if that is one of `functions`, resolves
+/// the uses found against the names `bind` collects for it.
+pub(crate) fn collect_scoped<'s>(
+    kind: &str,
+    found: &mut References,
+    functions: &[&str],
+    walk: impl FnOnce(&mut References),
+    bind: impl FnOnce(&mut Locals<'s>),
+) {
+    collect_scoped_returning(kind, found, functions, walk, bind, |_| None);
+}
+
+/// `collect_scoped`, which also resolves what `returned` lists for the
+/// function against its names.
+pub(crate) fn collect_scoped_returning<'s>(
+    kind: &str,
+    found: &mut References,
+    functions: &[&str],
+    walk: impl FnOnce(&mut References),
+    bind: impl FnOnce(&mut Locals<'s>),
+    returned: impl FnOnce(&Locals<'s>) -> Option<(usize, Vec<(usize, Chain)>)>,
+) {
+    let start = found.references.len();
+    walk(found);
+    if functions.contains(&kind) {
+        let mut locals = Locals::new();
+        bind(&mut locals);
+        resolve_locals(found, start, &locals);
+        let resolved = returned(&locals).and_then(|(name, values)| {
+            let values = values
+                .into_iter()
+                .map(|(offset, value)| Some((offset, resolve_chain(value, &locals, offset)?)))
+                .collect::<Option<_>>()?;
+            Some((name, values))
+        });
+        found.returned.extend(resolved);
+    }
+}
+
+pub(crate) fn node_text<'t, 'a>(node: SyntaxNode<'t>, source: &'a str) -> &'a str {
+    source.get(node.byte_range()).unwrap_or_default()
+}
+
+/// An entity, to decide whether it is a test.
+pub(crate) struct TestCandidate<'a> {
+    pub file: &'a str,
+    pub kind: &'a str,
+    pub name: &'a str,
+    /// The entity's source text.
+    pub declaration: &'a str,
+}
+
+impl<'a> TestCandidate<'a> {
+    pub(crate) fn of(file: &'a str, entity: &'a Entity, source: &'a str) -> Self {
+        Self {
+            file,
+            kind: &entity.kind,
+            name: &entity.name,
+            declaration: source
+                .get(entity.span.start_byte..entity.span.end_byte)
+                .unwrap_or_default(),
+        }
+    }
+}
+
+pub(crate) type Language = &'static dyn LanguagePlugin;
+
+/// The grammar ids of `identifier_kinds`, resolved once per language.
+pub(crate) fn identifier_kind_ids(language: Language) -> &'static [u16] {
+    static IDS: Mutex<Vec<(&str, &[u16])>> = Mutex::new(Vec::new());
+    let mut known = IDS.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some((_, ids)) = known.iter().find(|(name, _)| *name == language.name()) {
+        return ids;
+    }
+    let grammar = language.grammar();
+    let ids: &'static [u16] = Box::leak(
+        language
+            .identifier_kinds()
+            .iter()
+            .map(|kind| grammar.id_for_node_kind(kind, true))
+            .collect(),
+    );
+    known.push((language.name(), ids));
+    ids
+}
+
+/// The names of the grammar kinds of `body`'s statements.
+#[cfg(test)]
+pub(crate) fn statement_kind_names<'g>(grammar: &'g Grammar, body: &Body) -> Vec<&'g str> {
+    body.statements
+        .iter()
+        .map(|(_, kind)| {
+            grammar
+                .node_kind_for_id(*kind)
+                .expect("statement kind known to its grammar")
+        })
+        .collect()
+}
+
+pub(crate) fn statements(container: SyntaxNode) -> Vec<(Range<usize>, u16)> {
+    container
+        .children()
+        .filter(|node| node.is_named() || is_stray_semicolon(*node))
+        .map(|node| (node.byte_range(), node.kind_id()))
+        .collect()
+}
+
+/// A `;` that ends nothing (a class body's empty member): left out, it would
+/// be layout in front of the next item, while the diff counts it as the
+/// container's own change.
+fn is_stray_semicolon(node: SyntaxNode) -> bool {
+    node.kind() == ";"
+        && node
+            .prev_sibling()
+            .is_none_or(|previous| !previous.is_named() || previous.end_byte() != node.start_byte())
+}
+
+/// Whether no line break separates the bytes `from` and `to` of `text`: the
+/// arena has no rows to compare.
+pub(crate) fn same_line(text: &str, from: usize, to: usize) -> bool {
+    text.get(from..to)
+        .is_some_and(|between| !between.contains('\n'))
+}
+
+pub(crate) fn is_braced(body: SyntaxNode, text: &str) -> bool {
+    text.get(body.byte_range())
+        .is_some_and(|body| body.starts_with('{') && body.ends_with('}'))
+}
+
+fn body_within<'t, L: LanguagePlugin + ?Sized>(
+    language: &L,
+    node: SyntaxNode<'t>,
+    span: &Range<usize>,
+    text: &str,
+) -> Option<SyntaxNode<'t>> {
+    // A node that starts above the span encloses the entity (comments
+    // above a first Python method sit in the class, outside its block),
+    // so its body is not the entity's.
+    let body = if node.start_byte() < span.start {
+        None
+    } else {
+        language.own_body(node)
+    };
+    if let Some(body) = body {
+        let range = body.byte_range();
+        return (language.is_delimited(body, text)
+            && span.start <= range.start
+            && range.end <= span.end)
+            .then_some(body);
+    }
+    // A body inside the span can only sit in a child overlapping it; the
+    // node enclosing a doc-comment-widened span may be the whole file.
+    node.named_children()
+        .filter(|child| child.start_byte() < span.end && span.start < child.end_byte())
+        .find_map(|child| body_within(language, child, span, text))
+}
+
+fn find(mut matches: impl FnMut(&'static dyn LanguagePlugin) -> bool) -> Option<Language> {
+    PLUGINS
+        .iter()
+        .flat_map(|group| group.iter().copied())
+        .find(|plugin| matches(*plugin))
+}
+
+/// How a run picks each file's language: by the `.gitattributes` of the
+/// repository its paths are relative to, else by extension. The default
+/// knows no repository.
+#[derive(Clone, Default)]
+pub struct Languages {
+    attributes: Option<Arc<Attributes>>,
+}
+
+impl std::fmt::Debug for Languages {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_struct("Languages").finish_non_exhaustive()
+    }
+}
+
+impl Languages {
+    /// Those of the repository containing `directory`; outside one,
+    /// extensions alone choose.
+    pub fn of_directory(directory: &Path) -> Self {
+        // Not being in a repository is no error here: what needs one reports it.
+        crate::git::open_repository(directory)
+            .map(|(repository, root)| Self::of_repository(&repository, root))
+            .unwrap_or_default()
+    }
+
+    /// Those of the working tree whose top is `root`; for any other
+    /// directory, extensions alone choose.
+    pub(crate) fn of_root(root: &Path) -> Self {
+        git2::Repository::open(root)
+            .ok()
+            .filter(|repository| repository.workdir().is_some())
+            .map(|repository| Self::of_repository(&repository, root.to_path_buf()))
+            .unwrap_or_default()
+    }
+
+    /// Those of `repository`, whose working tree is `root`.
+    pub(crate) fn of_repository(repository: &git2::Repository, root: PathBuf) -> Self {
+        Self {
+            attributes: Some(Arc::new(Attributes::new(repository, root))),
+        }
+    }
+
+    /// The language of a file, enabled or not.
+    pub(crate) fn lookup(&self, path: &str) -> Option<Language> {
+        self.attributes
+            .as_ref()
+            .and_then(|attributes| attributes.language_of(path))
+            .or_else(|| {
+                let extension = path.rsplit_once('.')?.1;
+                find(|plugin| plugin.extensions().contains(&extension))
+            })
+    }
+
+    /// The enabled language of a file.
+    pub(crate) fn for_path(&self, path: &str) -> Option<Language> {
+        self.lookup(path)
+            .filter(|plugin| Registry::is_enabled(plugin.name()))
+    }
+
+    /// The enabled language of a file, or the enabled dialect its `source`
+    /// declares.
+    pub(crate) fn for_file(&self, path: &str, source: &str) -> Option<Language> {
+        let language = self.for_path(path)?;
+        Some(
+            language
+                .dialect(source)
+                .filter(|dialect| Registry::is_enabled(dialect.name()))
+                .unwrap_or(language),
+        )
+    }
+
+    /// The entities of a file in document order; `None` when no enabled
+    /// language takes the file or it does not parse.
+    pub(crate) fn extract_entities(&self, path: &str, source: &str) -> Option<Vec<Entity>> {
+        let language = self.for_file(path, source)?;
+        let syntax = Syntax::new(
+            tokens::parse_tree_in_full(language, source)?,
+            language.grammar(),
+        );
+        let mut entities = language.extract_entities(path, &syntax, source)?;
+        compute_hashes(&mut entities, &syntax, source);
+        Some(entities)
+    }
+}
+
+/// The `.gitattributes` of the repository being diffed, which choose the
+/// language of paths in it (relative to its root). libgit2 pays a
+/// `realpath` and a stat of every attributes file on the way for each path
+/// and attribute, so it is only asked about an attribute that a file that
+/// could apply to the path names. The files are the working tree's: reading
+/// the index for a `.gitattributes` deleted from it would cost most of the
+/// setup of every external diff call. System-wide attributes are not read.
+struct Attributes {
+    root: PathBuf,
+    /// What the global and `info/attributes` files name: they apply anywhere.
+    everywhere: Named,
+    directories: RwLock<HashMap<String, Named>>,
+    asked: RwLock<HashMap<String, Option<Language>>>,
+    /// Handles to ask libgit2 through, one per thread asking at once, so
+    /// that parallel lookups never wait on each other: a handle is not
+    /// `Sync`.
+    handles: Mutex<Vec<git2::Repository>>,
+}
+
+/// The unknown `semdiff` attribute values already reported.
+static REPORTED: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+
+/// The attributes files outside the working tree that git reads (but the
+/// system-wide one): `core.attributesFile`, by default
+/// `$XDG_CONFIG_HOME/git/attributes`, and `info/attributes`.
+pub(crate) fn attribute_files(repository: &git2::Repository) -> Vec<PathBuf> {
+    let global = repository
+        .config()
+        .and_then(|config| config.get_path("core.attributesFile"))
+        .ok()
+        .or_else(|| {
+            crate::config::config_home(
+                std::env::var_os("XDG_CONFIG_HOME"),
+                std::env::var_os("HOME"),
+            )
+            .map(|directory| directory.join("git").join("attributes"))
+        });
+    global
+        .into_iter()
+        .chain([repository.commondir().join("info").join("attributes")])
+        .collect()
+}
+
+fn cached<T: Copy>(map: &RwLock<HashMap<String, T>>, key: &str, compute: impl FnOnce() -> T) -> T {
+    if let Some(value) = map.read().unwrap_or_else(PoisonError::into_inner).get(key) {
+        return *value;
+    }
+    let value = compute();
+    map.write()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(key.to_owned(), value);
+    value
+}
+
+/// Which of our attributes an attributes file could set: `semdiff` at all,
+/// `linguist-language` to the label of one of our languages.
+#[derive(Clone, Copy, Default)]
+struct Named {
+    semdiff: bool,
+    linguist: bool,
+}
+
+impl Named {
+    fn in_text(text: &[u8]) -> Self {
+        let text = String::from_utf8_lossy(text);
+        Self {
+            semdiff: text.contains("semdiff"),
+            linguist: text
+                .split("linguist-language=")
+                .skip(1)
+                .any(|rest| by_label(rest.split_whitespace().next().unwrap_or_default()).is_some()),
+        }
+    }
+
+    fn or(self, other: Self) -> Self {
+        Self {
+            semdiff: self.semdiff || other.semdiff,
+            linguist: self.linguist || other.linguist,
+        }
+    }
+}
+
+impl Attributes {
+    fn new(repository: &git2::Repository, root: PathBuf) -> Self {
+        let everywhere = attribute_files(repository)
+            .into_iter()
+            .filter_map(|file| fs::read(file).ok())
+            .fold(Named::default(), |named, text| {
+                named.or(Named::in_text(&text))
+            });
+        Self {
+            root,
+            everywhere,
+            directories: RwLock::default(),
+            asked: RwLock::default(),
+            handles: Mutex::default(),
+        }
+    }
+
+    /// `semdiff=<name>` names a language; unset (`-semdiff`) it leaves the
+    /// file to its extension. Otherwise `linguist-language`, GitHub's, counts
+    /// when it is the label of one of ours: other values describe GitHub's
+    /// languages, not a mistake.
+    fn language_of(&self, path: &str) -> Option<Language> {
+        // Only a path relative to the root has attributes here: any other
+        // would read attributes files outside the repository.
+        if Path::new(path)
+            .components()
+            .any(|component| !matches!(component, std::path::Component::Normal(_)))
+        {
+            return None;
+        }
+        let named = std::iter::once("")
+            .chain(
+                path.match_indices('/')
+                    .filter_map(|(end, _)| path.get(..end)),
+            )
+            .fold(self.everywhere, |named, directory| {
+                named.or(cached(&self.directories, directory, || {
+                    match fs::read(self.root.join(directory).join(".gitattributes")) {
+                        Ok(text) => Named::in_text(&text),
+                        Err(error) if error.kind() == io::ErrorKind::NotFound => Named::default(),
+                        // Unreadable here, so leave it to libgit2.
+                        Err(_) => Named {
+                            semdiff: true,
+                            linguist: true,
+                        },
+                    }
+                }))
+            });
+        if !named.semdiff && !named.linguist {
+            return None;
+        }
+        cached(&self.asked, path, || {
+            let handles = || self.handles.lock().unwrap_or_else(PoisonError::into_inner);
+            let repository = handles()
+                .pop()
+                .or_else(|| git2::Repository::open(&self.root).ok())?;
+            let language = {
+                let value = |name: &str| {
+                    repository
+                        .get_attr_bytes(
+                            Path::new(path),
+                            name,
+                            git2::AttrCheckFlags::FILE_THEN_INDEX | git2::AttrCheckFlags::NO_SYSTEM,
+                        )
+                        .map(git2::AttrValue::from_bytes)
+                        .unwrap_or(git2::AttrValue::Unspecified)
+                };
+                match named.semdiff.then(|| value("semdiff")) {
+                    Some(git2::AttrValue::False) => None,
+                    Some(git2::AttrValue::String(name)) => {
+                        let language = by_name(name);
+                        if language.is_none()
+                            && REPORTED
+                                .lock()
+                                .unwrap_or_else(PoisonError::into_inner)
+                                .get_or_insert_default()
+                                .insert(name.to_owned())
+                        {
+                            eprintln!(
+                                "semdiff: unknown language in .gitattributes: `semdiff={name}`"
+                            );
+                        }
+                        language
+                    }
+                    _ => match named.linguist.then(|| value("linguist-language")) {
+                        Some(git2::AttrValue::String(label)) => by_label(label),
+                        _ => None,
+                    },
+                }
+            };
+            handles().push(repository);
+            language
+        })
+    }
+}
+
+/// A language by `LanguagePlugin::name`, enabled or not.
+pub(crate) fn by_name(name: &str) -> Option<Language> {
+    find(|plugin| plugin.name() == name)
+}
+
+/// A language by `LanguagePlugin::label`, case ignored, enabled or not.
+fn by_label(label: &str) -> Option<Language> {
+    find(|plugin| plugin.label().eq_ignore_ascii_case(label))
+}
+
+static DISABLED: RwLock<Vec<&'static str>> = RwLock::new(Vec::new());
+
+/// A language name that no compiled-in plugin has.
+#[derive(Debug, PartialEq, Eq)]
+pub struct UnknownLanguage(pub String);
+
+impl std::fmt::Display for UnknownLanguage {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "unknown language `{}`", self.0)
+    }
+}
+
+impl std::error::Error for UnknownLanguage {}
+
+/// Which of the compiled-in languages are on. A disabled language is treated
+/// like any unsupported file: no entities, a line diff. The state is
+/// process-wide, set once at startup (from the config file).
+pub struct Registry;
+
+impl Registry {
+    /// The names of the compiled-in languages (`typescript`, `rust`, ...).
+    pub fn names() -> Vec<&'static str> {
+        PLUGINS
+            .iter()
+            .flat_map(|group| group.iter().map(|plugin| plugin.name()))
+            .collect()
+    }
+
+    pub fn disable(name: &str) -> Result<(), UnknownLanguage> {
+        let plugin = by_name(name).ok_or_else(|| UnknownLanguage(name.to_owned()))?;
+        let mut disabled = DISABLED.write().unwrap_or_else(|error| error.into_inner());
+        if !disabled.contains(&plugin.name()) {
+            disabled.push(plugin.name());
+        }
+        Ok(())
+    }
+
+    pub fn enable(name: &str) -> Result<(), UnknownLanguage> {
+        let plugin = by_name(name).ok_or_else(|| UnknownLanguage(name.to_owned()))?;
+        DISABLED
+            .write()
+            .unwrap_or_else(|error| error.into_inner())
+            .retain(|disabled| *disabled != plugin.name());
+        Ok(())
+    }
+
+    /// The names of the disabled languages, sorted.
+    pub fn disabled() -> Vec<&'static str> {
+        let mut disabled = DISABLED
+            .read()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone();
+        disabled.sort_unstable();
+        disabled
+    }
+
+    pub fn is_enabled(name: &str) -> bool {
+        !DISABLED
+            .read()
+            .unwrap_or_else(|error| error.into_inner())
+            .contains(&name)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Chain, Languages, Qualifier, References, Registry, Step, by_name};
+
+    /// `Repository::open` and `Graph::build` take paths relative to their
+    /// root, so a root below the working tree's top has no attributes.
+    #[cfg(feature = "lang-json")]
+    #[test]
+    fn a_root_below_the_working_tree_has_no_attributes() -> anyhow::Result<()> {
+        let directory = tempfile::TempDir::new()?;
+        git2::Repository::init(directory.path())?;
+        std::fs::write(
+            directory.path().join(".gitattributes"),
+            "/a.conf semdiff=json\n",
+        )?;
+        let below = directory.path().join("below");
+        std::fs::create_dir(&below)?;
+        let name =
+            |languages: Languages| languages.lookup("a.conf").map(|language| language.name());
+        assert_eq!(name(Languages::of_root(&below)), None);
+        assert_eq!(name(Languages::of_root(directory.path())), Some("json"));
+        Ok(())
+    }
+
+    #[test]
+    fn interned_names_read_back() {
+        let file = || {
+            let mut found = References::default();
+            found.push(0, "new", Qualifier::None);
+            found.push(1, "len", Qualifier::named("new"));
+            found.push(2, "new", Qualifier::Path("len".to_owned()));
+            let chain = Chain::typed("len").then(Step::Call("new".to_owned()));
+            found.returned.push((3, vec![(4, chain)]));
+            found
+        };
+        let (names, interned) = file().intern();
+        assert_eq!(names.0.len(), 2, "each name once");
+        let read = interned.map(|name| names.get(name).to_owned());
+        let expected = file();
+        assert_eq!(read.references, expected.references);
+        assert_eq!(read.returned, expected.returned);
+    }
+
+    #[test]
+    fn names_and_extensions_are_unique_and_resolve_to_their_plugin() {
+        let names = Registry::names();
+        for name in &names {
+            assert_eq!(names.iter().filter(|other| *other == name).count(), 1);
+            let plugin = by_name(name).expect("by name");
+            for extension in plugin.extensions() {
+                let found = Languages::default()
+                    .for_path(&format!("a.{extension}"))
+                    .expect("by path");
+                assert_eq!(found.name(), *name, "{extension}");
+            }
+        }
+    }
+}

@@ -1,0 +1,67 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "tsconfig.json": [
+    {
+      "id": "tsconfig.json::property::compilerOptions",
+      "kind": "property",
+      "name": "compilerOptions",
+      "parent": null,
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 8,
+      "startByte": 4,
+      "endByte": 111,
+      "structuralHash": "fd9c3aefda397871"
+    },
+    {
+      "id": "tsconfig.json::property::compilerOptions::target",
+      "kind": "property",
+      "name": "target",
+      "parent": "tsconfig.json::property::compilerOptions",
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 3,
+      "startByte": 29,
+      "endByte": 47,
+      "structuralHash": "cfeb38f2e07181e3"
+    },
+    {
+      "id": "tsconfig.json::property::compilerOptions::strict",
+      "kind": "property",
+      "name": "strict",
+      "parent": "tsconfig.json::property::compilerOptions",
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 4,
+      "startByte": 53,
+      "endByte": 67,
+      "structuralHash": "204879162dc9215a"
+    },
+    {
+      "id": "tsconfig.json::property::compilerOptions::paths",
+      "kind": "property",
+      "name": "paths",
+      "parent": "tsconfig.json::property::compilerOptions",
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 6,
+      "startByte": 73,
+      "endByte": 87,
+      "structuralHash": "8ae2bc6cca96f6e6"
+    },
+    {
+      "id": "tsconfig.json::property::compilerOptions::include",
+      "kind": "property",
+      "name": "include",
+      "parent": "tsconfig.json::property::compilerOptions",
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 7,
+      "startByte": 91,
+      "endByte": 109,
+      "structuralHash": "6e3583e5fd762e82"
+    }
+  ]
+}

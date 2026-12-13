@@ -1,0 +1,7 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "assets/badge.svg": null,
+  "assets/shapes.png": null
+}

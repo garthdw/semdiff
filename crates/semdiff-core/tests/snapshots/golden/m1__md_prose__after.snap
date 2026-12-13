@@ -1,0 +1,43 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "README.md": [
+    {
+      "id": "README.md::section::poorgit",
+      "kind": "section",
+      "name": "poorgit",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 17,
+      "startByte": 0,
+      "endByte": 279,
+      "structuralHash": "ffee2393f7d68e7f"
+    },
+    {
+      "id": "README.md::section::poorgit::Staging",
+      "kind": "section",
+      "name": "Staging",
+      "parent": "README.md::section::poorgit",
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 13,
+      "startByte": 71,
+      "endByte": 238,
+      "structuralHash": "c015e63d9493449f"
+    },
+    {
+      "id": "README.md::section::poorgit::Install",
+      "kind": "section",
+      "name": "Install",
+      "parent": "README.md::section::poorgit",
+      "receiver": null,
+      "startLine": 15,
+      "endLine": 17,
+      "startByte": 240,
+      "endByte": 279,
+      "structuralHash": "08a4c690cf324274"
+    }
+  ]
+}

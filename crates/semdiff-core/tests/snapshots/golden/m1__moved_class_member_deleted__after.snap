@@ -1,0 +1,43 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/box.ts": [
+    {
+      "id": "src/box.ts::class::Lid",
+      "kind": "class",
+      "name": "Lid",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 5,
+      "startByte": 0,
+      "endByte": 58,
+      "structuralHash": "fc7cab9f27245a7f"
+    },
+    {
+      "id": "src/box.ts::class::Lid::close",
+      "kind": "method",
+      "name": "close",
+      "parent": "src/box.ts::class::Lid",
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 4,
+      "startByte": 21,
+      "endByte": 56,
+      "structuralHash": "8ffccc7bba517413"
+    },
+    {
+      "id": "src/box.ts::class::Box",
+      "kind": "class",
+      "name": "Box",
+      "parent": null,
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 9,
+      "startByte": 60,
+      "endByte": 82,
+      "structuralHash": "4aa5d5ef85530690"
+    }
+  ]
+}

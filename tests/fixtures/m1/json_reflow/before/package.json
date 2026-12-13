@@ -1,0 +1,6 @@
+{
+  "name": "app",
+  "msw": {
+    "workerDirectory": ["public"]
+  }
+}

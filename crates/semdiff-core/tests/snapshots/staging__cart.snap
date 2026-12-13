@@ -1,0 +1,520 @@
+---
+source: crates/semdiff-core/tests/staging.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/cart.ts",
+      "status": "modified",
+      "stageable": true,
+      "warnings": [],
+      "entities": [
+        {
+          "id": "src/cart.ts::module::imports",
+          "kind": "module",
+          "change": "modified",
+          "breadcrumb": [
+            "src/cart.ts",
+            "module"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 2,
+            "startByte": 0,
+            "endByte": 59
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 2,
+            "startByte": 0,
+            "endByte": 65
+          },
+          "lines": [
+            {
+              "old": {
+                "startLine": 2,
+                "endLine": 2
+              },
+              "new": {
+                "startLine": 2,
+                "endLine": 2
+              }
+            }
+          ],
+          "units": [
+            {
+              "index": 1,
+              "kind": "statements",
+              "oldLines": {
+                "startLine": 2,
+                "endLine": 2
+              },
+              "newLines": {
+                "startLine": 2,
+                "endLine": 2
+              },
+              "statementKinds": [
+                "import_statement"
+              ]
+            }
+          ],
+          "warnings": []
+        },
+        {
+          "id": "src/cart.ts::function::formatPrice",
+          "kind": "function",
+          "change": "modified",
+          "breadcrumb": [
+            "src/cart.ts",
+            "formatPrice"
+          ],
+          "oldSpan": {
+            "startLine": 4,
+            "endLine": 6,
+            "startByte": 61,
+            "endByte": 156
+          },
+          "newSpan": {
+            "startLine": 4,
+            "endLine": 6,
+            "startByte": 67,
+            "endByte": 183
+          },
+          "lines": [
+            {
+              "old": {
+                "startLine": 4,
+                "endLine": 5
+              },
+              "new": {
+                "startLine": 4,
+                "endLine": 5
+              }
+            }
+          ],
+          "units": [
+            {
+              "index": 1,
+              "kind": "header",
+              "oldLines": {
+                "startLine": 4,
+                "endLine": 4
+              },
+              "newLines": {
+                "startLine": 4,
+                "endLine": 4
+              },
+              "statementKinds": []
+            },
+            {
+              "index": 2,
+              "kind": "statements",
+              "oldLines": {
+                "startLine": 5,
+                "endLine": 5
+              },
+              "newLines": {
+                "startLine": 5,
+                "endLine": 5
+              },
+              "statementKinds": [
+                "return_statement"
+              ]
+            }
+          ],
+          "warnings": [
+            {
+              "kind": "usesIntroduced",
+              "unit": 2,
+              "relatedUnit": 1,
+              "identifier": "currency",
+              "message": "u2 uses `currency`, introduced in u1"
+            }
+          ]
+        },
+        {
+          "id": "src/cart.ts::function::legacyTotal",
+          "kind": "function",
+          "change": "deleted",
+          "breadcrumb": [
+            "src/cart.ts",
+            "legacyTotal"
+          ],
+          "oldSpan": {
+            "startLine": 8,
+            "endLine": 10,
+            "startByte": 158,
+            "endByte": 271
+          },
+          "lines": [
+            {
+              "old": {
+                "startLine": 7,
+                "endLine": 9
+              }
+            }
+          ],
+          "units": [],
+          "warnings": []
+        },
+        {
+          "id": "src/cart.ts::class::Cart::clear",
+          "kind": "method",
+          "change": "moved",
+          "breadcrumb": [
+            "src/cart.ts",
+            "Cart",
+            "clear"
+          ],
+          "oldSpan": {
+            "startLine": 35,
+            "endLine": 37,
+            "startByte": 746,
+            "endByte": 786
+          },
+          "newSpan": {
+            "startLine": 11,
+            "endLine": 13,
+            "startByte": 238,
+            "endByte": 278
+          },
+          "lines": [
+            {
+              "new": {
+                "startLine": 11,
+                "endLine": 14
+              }
+            },
+            {
+              "old": {
+                "startLine": 35,
+                "endLine": 38
+              }
+            }
+          ],
+          "units": [],
+          "warnings": []
+        },
+        {
+          "id": "src/cart.ts::class::Cart::addItem",
+          "kind": "method",
+          "change": "modified",
+          "breadcrumb": [
+            "src/cart.ts",
+            "Cart",
+            "addItem"
+          ],
+          "oldSpan": {
+            "startLine": 15,
+            "endLine": 21,
+            "startByte": 326,
+            "endByte": 494
+          },
+          "newSpan": {
+            "startLine": 15,
+            "endLine": 22,
+            "startByte": 282,
+            "endByte": 484
+          },
+          "lines": [
+            {
+              "old": {
+                "startLine": 15,
+                "endLine": 17
+              },
+              "new": {
+                "startLine": 15,
+                "endLine": 18
+              }
+            },
+            {
+              "old": {
+                "startLine": 19,
+                "endLine": 20
+              },
+              "new": {
+                "startLine": 20,
+                "endLine": 21
+              }
+            }
+          ],
+          "units": [
+            {
+              "index": 1,
+              "kind": "header",
+              "oldLines": {
+                "startLine": 15,
+                "endLine": 15
+              },
+              "newLines": {
+                "startLine": 15,
+                "endLine": 15
+              },
+              "statementKinds": []
+            },
+            {
+              "index": 2,
+              "kind": "statements",
+              "oldLines": {
+                "startLine": 16,
+                "endLine": 18
+              },
+              "newLines": {
+                "startLine": 16,
+                "endLine": 19
+              },
+              "statementKinds": [
+                "if_statement"
+              ]
+            },
+            {
+              "index": 3,
+              "kind": "statements",
+              "oldLines": {
+                "startLine": 19,
+                "endLine": 19
+              },
+              "newLines": {
+                "startLine": 20,
+                "endLine": 20
+              },
+              "statementKinds": [
+                "expression_statement"
+              ]
+            },
+            {
+              "index": 4,
+              "kind": "statements",
+              "oldLines": {
+                "startLine": 20,
+                "endLine": 20
+              },
+              "newLines": {
+                "startLine": 21,
+                "endLine": 21
+              },
+              "statementKinds": [
+                "expression_statement"
+              ]
+            }
+          ],
+          "warnings": [
+            {
+              "kind": "usesIntroduced",
+              "unit": 2,
+              "relatedUnit": 1,
+              "identifier": "quantity",
+              "message": "u2 uses `quantity`, introduced in u1"
+            },
+            {
+              "kind": "usesIntroduced",
+              "unit": 3,
+              "relatedUnit": 1,
+              "identifier": "quantity",
+              "message": "u3 uses `quantity`, introduced in u1"
+            },
+            {
+              "kind": "usesIntroduced",
+              "unit": 2,
+              "relatedUnit": 1,
+              "relatedEntity": "src/cart.ts::module::imports",
+              "identifier": "warn",
+              "message": "u2 uses `warn`, introduced in u1 of module"
+            }
+          ]
+        },
+        {
+          "id": "src/cart.ts::class::Cart::deleteItem",
+          "kind": "method",
+          "change": "renamed",
+          "breadcrumb": [
+            "src/cart.ts",
+            "Cart",
+            "deleteItem"
+          ],
+          "oldSpan": {
+            "startLine": 23,
+            "endLine": 25,
+            "startByte": 498,
+            "endByte": 600
+          },
+          "newSpan": {
+            "startLine": 24,
+            "endLine": 26,
+            "startByte": 488,
+            "endByte": 590
+          },
+          "lines": [
+            {
+              "old": {
+                "startLine": 23,
+                "endLine": 23
+              },
+              "new": {
+                "startLine": 24,
+                "endLine": 24
+              }
+            }
+          ],
+          "units": [
+            {
+              "index": 1,
+              "kind": "header",
+              "oldLines": {
+                "startLine": 23,
+                "endLine": 23
+              },
+              "newLines": {
+                "startLine": 24,
+                "endLine": 24
+              },
+              "statementKinds": []
+            }
+          ],
+          "warnings": []
+        },
+        {
+          "id": "src/cart.ts::class::Cart::total",
+          "kind": "method",
+          "change": "formattingOnly",
+          "breadcrumb": [
+            "src/cart.ts",
+            "Cart",
+            "total"
+          ],
+          "oldSpan": {
+            "startLine": 27,
+            "endLine": 33,
+            "startByte": 604,
+            "endByte": 742
+          },
+          "newSpan": {
+            "startLine": 28,
+            "endLine": 32,
+            "startByte": 594,
+            "endByte": 722
+          },
+          "lines": [
+            {
+              "old": {
+                "startLine": 29,
+                "endLine": 31
+              },
+              "new": {
+                "startLine": 30,
+                "endLine": 30
+              }
+            }
+          ],
+          "units": [
+            {
+              "index": 1,
+              "kind": "statements",
+              "oldLines": {
+                "startLine": 29,
+                "endLine": 31
+              },
+              "newLines": {
+                "startLine": 30,
+                "endLine": 30
+              },
+              "statementKinds": [
+                "for_in_statement"
+              ]
+            }
+          ],
+          "warnings": []
+        },
+        {
+          "id": "src/cart.ts::class::Cart::summary",
+          "kind": "method",
+          "change": "modified",
+          "breadcrumb": [
+            "src/cart.ts",
+            "Cart",
+            "summary"
+          ],
+          "oldSpan": {
+            "startLine": 39,
+            "endLine": 45,
+            "startByte": 790,
+            "endByte": 960
+          },
+          "newSpan": {
+            "startLine": 34,
+            "endLine": 40,
+            "startByte": 726,
+            "endByte": 896
+          },
+          "lines": [
+            {
+              "old": {
+                "startLine": 40,
+                "endLine": 40
+              }
+            },
+            {
+              "new": {
+                "startLine": 38,
+                "endLine": 38
+              }
+            }
+          ],
+          "units": [
+            {
+              "index": 1,
+              "kind": "statements",
+              "oldLines": {
+                "startLine": 40,
+                "endLine": 40
+              },
+              "statementKinds": [
+                "lexical_declaration"
+              ]
+            },
+            {
+              "index": 2,
+              "kind": "statements",
+              "newLines": {
+                "startLine": 38,
+                "endLine": 38
+              },
+              "statementKinds": [
+                "lexical_declaration"
+              ]
+            }
+          ],
+          "warnings": []
+        },
+        {
+          "id": "src/cart.ts::class::Cart::isEmpty",
+          "kind": "method",
+          "change": "added",
+          "breadcrumb": [
+            "src/cart.ts",
+            "Cart",
+            "isEmpty"
+          ],
+          "newSpan": {
+            "startLine": 42,
+            "endLine": 44,
+            "startByte": 900,
+            "endByte": 960
+          },
+          "lines": [
+            {
+              "new": {
+                "startLine": 41,
+                "endLine": 44
+              }
+            }
+          ],
+          "units": [],
+          "warnings": []
+        }
+      ]
+    }
+  ]
+}

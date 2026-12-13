@@ -1,0 +1,151 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "compose.yml": [
+    {
+      "id": "compose.yml::property::x-defaults",
+      "kind": "property",
+      "name": "x-defaults",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 4,
+      "startByte": 0,
+      "endByte": 82,
+      "structuralHash": "04d428a7c2c233f8"
+    },
+    {
+      "id": "compose.yml::property::x-defaults::restart",
+      "kind": "property",
+      "name": "restart",
+      "parent": "compose.yml::property::x-defaults",
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 2,
+      "startByte": 24,
+      "endByte": 47,
+      "structuralHash": "8060450906cacf19"
+    },
+    {
+      "id": "compose.yml::property::x-defaults::environment",
+      "kind": "property",
+      "name": "environment",
+      "parent": "compose.yml::property::x-defaults",
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 4,
+      "startByte": 50,
+      "endByte": 82,
+      "structuralHash": "4797302bacad70ec"
+    },
+    {
+      "id": "compose.yml::property::x-defaults::environment::LOG_LEVEL",
+      "kind": "property",
+      "name": "LOG_LEVEL",
+      "parent": "compose.yml::property::x-defaults::environment",
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 4,
+      "startByte": 67,
+      "endByte": 82,
+      "structuralHash": "32fa6ef039368175"
+    },
+    {
+      "id": "compose.yml::property::services",
+      "kind": "property",
+      "name": "services",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 12,
+      "startByte": 83,
+      "endByte": 208,
+      "structuralHash": "acf88ad38208d587"
+    },
+    {
+      "id": "compose.yml::property::services::web",
+      "kind": "property",
+      "name": "web",
+      "parent": "compose.yml::property::services",
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 8,
+      "startByte": 95,
+      "endByte": 136,
+      "structuralHash": "22e66d430b31f85b"
+    },
+    {
+      "id": "compose.yml::property::services::web::<<",
+      "kind": "property",
+      "name": "<<",
+      "parent": "compose.yml::property::services::web",
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 7,
+      "startByte": 104,
+      "endByte": 117,
+      "structuralHash": "630bcb3c49db1911"
+    },
+    {
+      "id": "compose.yml::property::services::web::image",
+      "kind": "property",
+      "name": "image",
+      "parent": "compose.yml::property::services::web",
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 8,
+      "startByte": 122,
+      "endByte": 136,
+      "structuralHash": "f6d1b79c51b6bcf3"
+    },
+    {
+      "id": "compose.yml::property::services::worker",
+      "kind": "property",
+      "name": "worker",
+      "parent": "compose.yml::property::services",
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 12,
+      "startByte": 139,
+      "endByte": 208,
+      "structuralHash": "1a1d2ae30514b827"
+    },
+    {
+      "id": "compose.yml::property::services::worker::<<",
+      "kind": "property",
+      "name": "<<",
+      "parent": "compose.yml::property::services::worker",
+      "receiver": null,
+      "startLine": 10,
+      "endLine": 10,
+      "startByte": 151,
+      "endByte": 164,
+      "structuralHash": "630bcb3c49db1911"
+    },
+    {
+      "id": "compose.yml::property::services::worker::image",
+      "kind": "property",
+      "name": "image",
+      "parent": "compose.yml::property::services::worker",
+      "receiver": null,
+      "startLine": 11,
+      "endLine": 11,
+      "startByte": 169,
+      "endByte": 186,
+      "structuralHash": "224d3218b1de2bcf"
+    },
+    {
+      "id": "compose.yml::property::services::worker::depends_on",
+      "kind": "property",
+      "name": "depends_on",
+      "parent": "compose.yml::property::services::worker",
+      "receiver": null,
+      "startLine": 12,
+      "endLine": 12,
+      "startByte": 191,
+      "endByte": 208,
+      "structuralHash": "9bc528e5ec7a4230"
+    }
+  ]
+}

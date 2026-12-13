@@ -1,0 +1,20 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+fresh.go · Go · new file
+
++ package files
++ 
++ // Fresh is new.
++ func Fresh() int {
++ 	return 2
++ }
+
+old.go · Go · deleted file
+
+- package files
+- 
+- func Old() int {
+- 	return 1
+- }

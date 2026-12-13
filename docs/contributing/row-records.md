@@ -1,0 +1,76 @@
+---
+title: Row records
+description: The escape sequences that tell a program which lines, entity and change unit each row of semdiff's output shows.
+page_type: reference
+weight: 20
+---
+
+# Row records
+
+A program that displays semdiff's output can ask for a record in front of each row. With the records, it can stage what the user selects, or open the right line in an editor. poorgit works this way.
+
+The records extend [OSC 1717](https://github.com/stefanhaller/diff-line-metadata-spec), a convention for diff tools. The `e`, `s` and `b` records are [extensions](https://github.com/garthdw/osc1717e/blob/main/docs/extensions.md) to it. Terminals ignore them all.
+
+## Asking for records
+
+Set `OSC1717=V1` in semdiff's environment. A program that also reads other versions can list them, as in `OSC1717=V1,V2`. The output then starts with a handshake, even when there is nothing to show:
+
+```text
+ESC ] 1717 ; 1 BEL
+```
+
+The handshake lets a program run semdiff on empty input to find out whether it sends records. semdiff also adds the margin with [change units](rendering-rows.md#change-units).
+
+## Format
+
+```text
+ESC ] 1717 ; 1 ; <type> ; <field> ; <field> ; <file> BEL
+```
+
+There are no spaces in the actual record. `<file>` is the path from the root of the repository. It comes last, because it can contain `;`. A row can have several records.
+
+| Type | Fields | The row shows |
+|------|--------|---------------|
+| `f` | both empty | The header of a file. |
+| `c` | new line, empty | An unchanged line. |
+| `a` | new line, empty | An added line. |
+| `d` | new line, old line | A deleted line. |
+| `e` | new range, old range | A range of changed lines. |
+| `s` | unit, entity ID | Part of an entity. |
+| `b` | entity ID, breadcrumb | The heading of an entity. |
+
+Skip records of a type you don't know.
+
+### Deleted lines
+
+The new line of a `d` record is the place in the new file where the line would be, as git's hunk header gives it. Use it to open an editor, and use the old line to stage.
+
+### Ranges
+
+An `e` record stands for changes that the row covers together, such as `24-26`. Ranges count from 1 and include their last line. Either range can be empty.
+
+- A `~` row covers its old and its new line.
+- A heading covers every changed line of its entity, with one record for each run of changes in git's diff.
+
+The line numbers are git's. Git can match the closing brace of one function with that of another, so staging the lines of an `e` record can leave a stray brace. To stage an entity or a unit, use the `s` record and `semdiff patch` instead.
+
+### Entities and units
+
+An `s` record comes first among the records of its row. It appears on every row of an entity's block, except `⋯` rows.
+
+- The unit is empty for a row outside every unit. On a heading, a number means that the heading stands for that unit, such as a move.
+- The entity ID is percent-encoded. Decode it before you pass it to `semdiff patch --entity`.
+- A file that doesn't support staging by entity has no `s` records.
+
+### Breadcrumbs
+
+A `b` record follows the `s` record of a heading. It holds the names in the heading, such as `Cart › addItem`, percent-encoded. Use it as a title. Don't split the entity ID instead, because names can contain `::`.
+
+## Staging a selection
+
+1. Find the `s` record of the selected row, and decode the entity ID.
+2. Run [`semdiff patch`](../command-line.md#semdiff-patch) with the ID, and with the units if the user selected units.
+3. Pipe the patch to `git apply --cached`.
+4. Render again. IDs and unit numbers can differ after each patch.
+
+If `semdiff patch` fails, show its message instead of staging something else.

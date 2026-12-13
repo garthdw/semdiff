@@ -1,0 +1,67 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "app.toml": [
+    {
+      "id": "app.toml::property::name",
+      "kind": "property",
+      "name": "name",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 2,
+      "startByte": 0,
+      "endByte": 54,
+      "structuralHash": "d77c775fa3f30521"
+    },
+    {
+      "id": "app.toml::table::server",
+      "kind": "table",
+      "name": "server",
+      "parent": null,
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 6,
+      "startByte": 56,
+      "endByte": 108,
+      "structuralHash": "d7e81d4fadb44783"
+    },
+    {
+      "id": "app.toml::table::server::port",
+      "kind": "property",
+      "name": "port",
+      "parent": "app.toml::table::server",
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 6,
+      "startByte": 97,
+      "endByte": 108,
+      "structuralHash": "6aafa7fcd111729b"
+    },
+    {
+      "id": "app.toml::table::log",
+      "kind": "table",
+      "name": "log",
+      "parent": null,
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 11,
+      "startByte": 110,
+      "endByte": 185,
+      "structuralHash": "9b2d464e8beb38bd"
+    },
+    {
+      "id": "app.toml::table::log::level",
+      "kind": "property",
+      "name": "level",
+      "parent": "app.toml::table::log",
+      "receiver": null,
+      "startLine": 10,
+      "endLine": 11,
+      "startByte": 137,
+      "endByte": 185,
+      "structuralHash": "50886bdc7fa78d4f"
+    }
+  ]
+}

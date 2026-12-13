@@ -1,0 +1,18 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+assertion_line: 438
+expression: "render(& report, & plain())"
+---
+src/flow.ts · TypeScript · 1 entity
+
+── L1–9
+  export function flow(a: boolean, b: boolean) {
+    if (a) {
+      start();
+‹     record(a);
+    }
+    if (b) {
+›     record(a);
+      finish();
+    }
+  }

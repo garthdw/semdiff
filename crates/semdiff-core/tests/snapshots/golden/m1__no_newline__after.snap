@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/tail.ts": [
+    {
+      "id": "src/tail.ts::function::used",
+      "kind": "function",
+      "name": "used",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 5,
+      "startByte": 29,
+      "endByte": 79,
+      "structuralHash": "cac1a5bed841faec"
+    }
+  ]
+}

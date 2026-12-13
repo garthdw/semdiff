@@ -1,0 +1,67 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/shapes.ts": [
+    {
+      "id": "src/shapes.ts::class::Circle",
+      "kind": "class",
+      "name": "Circle",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 5,
+      "startByte": 0,
+      "endByte": 63,
+      "structuralHash": "a3f408c3bb64f15f"
+    },
+    {
+      "id": "src/shapes.ts::class::Circle::describe",
+      "kind": "method",
+      "name": "describe",
+      "parent": "src/shapes.ts::class::Circle",
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 4,
+      "startByte": 24,
+      "endByte": 61,
+      "structuralHash": "13ba371d74391d54"
+    },
+    {
+      "id": "src/shapes.ts::class::Square",
+      "kind": "class",
+      "name": "Square",
+      "parent": null,
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 11,
+      "startByte": 65,
+      "endByte": 130,
+      "structuralHash": "f0d97579e860e374"
+    },
+    {
+      "id": "src/shapes.ts::class::Square::describe",
+      "kind": "method",
+      "name": "describe",
+      "parent": "src/shapes.ts::class::Square",
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 10,
+      "startByte": 89,
+      "endByte": 128,
+      "structuralHash": "917ccd315877106d"
+    },
+    {
+      "id": "src/shapes.ts::variable::broken",
+      "kind": "variable",
+      "name": "broken",
+      "parent": null,
+      "receiver": null,
+      "startLine": 13,
+      "endLine": 13,
+      "startByte": 132,
+      "endByte": 155,
+      "structuralHash": "47952cb79b400534"
+    }
+  ]
+}

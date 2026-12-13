@@ -1,0 +1,7 @@
+title = "Shop"
+server.host = "localhost"
+server.port = 8080
+"cache.ttl" = 60
+
+[logging]
+level.default = "info"

@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/wrap.ts": [
+    {
+      "id": "src/wrap.ts::function::a",
+      "kind": "function",
+      "name": "a",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 3,
+      "startByte": 0,
+      "endByte": 38,
+      "structuralHash": "7e24abeef71f00d6"
+    }
+  ]
+}

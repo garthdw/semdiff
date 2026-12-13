@@ -1,0 +1,127 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "settings.json": [
+    {
+      "id": "settings.json::property::editor",
+      "kind": "property",
+      "name": "editor",
+      "parent": null,
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 9,
+      "startByte": 4,
+      "endByte": 133,
+      "structuralHash": "1b587083226fe1af"
+    },
+    {
+      "id": "settings.json::property::editor::tabSize",
+      "kind": "property",
+      "name": "tabSize",
+      "parent": "settings.json::property::editor",
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 3,
+      "startByte": 20,
+      "endByte": 32,
+      "structuralHash": "90a1a3236a9c37d7"
+    },
+    {
+      "id": "settings.json::property::editor::wordWrap",
+      "kind": "property",
+      "name": "wordWrap",
+      "parent": "settings.json::property::editor",
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 4,
+      "startByte": 38,
+      "endByte": 54,
+      "structuralHash": "bccf755cb77fc79b"
+    },
+    {
+      "id": "settings.json::property::editor::colorTheme",
+      "kind": "property",
+      "name": "colorTheme",
+      "parent": "settings.json::property::editor",
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 8,
+      "startByte": 60,
+      "endByte": 129,
+      "structuralHash": "229aae82d32d49c4"
+    },
+    {
+      "id": "settings.json::property::editor::colorTheme::name",
+      "kind": "property",
+      "name": "name",
+      "parent": "settings.json::property::editor::colorTheme",
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 6,
+      "startByte": 82,
+      "endByte": 96,
+      "structuralHash": "0197f17e07b6624f"
+    },
+    {
+      "id": "settings.json::property::editor::colorTheme::accent",
+      "kind": "property",
+      "name": "accent",
+      "parent": "settings.json::property::editor::colorTheme",
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 7,
+      "startByte": 104,
+      "endByte": 123,
+      "structuralHash": "26ab2ca7d6e29319"
+    },
+    {
+      "id": "settings.json::property::files",
+      "kind": "property",
+      "name": "files",
+      "parent": null,
+      "receiver": null,
+      "startLine": 10,
+      "endLine": 14,
+      "startByte": 137,
+      "endByte": 231,
+      "structuralHash": "b38d2c7c4a643652"
+    },
+    {
+      "id": "settings.json::property::files::eol",
+      "kind": "property",
+      "name": "eol",
+      "parent": "settings.json::property::files",
+      "receiver": null,
+      "startLine": 11,
+      "endLine": 11,
+      "startByte": 152,
+      "endByte": 163,
+      "structuralHash": "ac7ca80f2246bb55"
+    },
+    {
+      "id": "settings.json::property::files::exclude",
+      "kind": "property",
+      "name": "exclude",
+      "parent": "settings.json::property::files",
+      "receiver": null,
+      "startLine": 12,
+      "endLine": 12,
+      "startByte": 169,
+      "endByte": 204,
+      "structuralHash": "b844bafcf69476e6"
+    },
+    {
+      "id": "settings.json::property::files::autoSave",
+      "kind": "property",
+      "name": "autoSave",
+      "parent": "settings.json::property::files",
+      "receiver": null,
+      "startLine": 13,
+      "endLine": 13,
+      "startByte": 210,
+      "endByte": 227,
+      "structuralHash": "58c70da0b0b27ab6"
+    }
+  ]
+}

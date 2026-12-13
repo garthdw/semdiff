@@ -1,0 +1,11 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+assertion_line: 213
+expression: "render(& report, & plain())"
+---
+src/calc.ts · TypeScript · 1 entity
+
+── L2–4 deleted
+- export function double(value: number): number {
+-   return value * 2;
+- }

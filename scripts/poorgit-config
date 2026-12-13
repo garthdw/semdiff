@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Print a poorgit config.yml that renders and stages with the given semdiff.
+#
+#   scripts/poorgit-config <semdiff binary> > <dir>/config.yml
+#   poorgit --use-config-dir <dir>
+set -euo pipefail
+
+semdiff="$1"
+consumers="$semdiff impact --entity {{ entity }} --depth {{ depth }} --json"
+entity_patch="$semdiff patch --entity {{ entity }} {% if units %}--unit {{ units }}{% endif %} {% if staged %}--staged --reverse{% endif %} -- {{ path }} {{ oldPath }}"
+cat <<YAML
+git:
+  diffRenderers:
+    - name: semdiff
+      colorArg: never
+      command: '$semdiff --pager --color=always --theme={{ colorScheme }} --width={{ width }}'
+      entityPatchCommand: '$entity_patch'
+      consumersCommand: '$consumers'
+    - name: semdiff-ext
+      type: extDiff
+      command: '$semdiff --color=always --theme={{ colorScheme }} --width={{ width }} --context={{ diffContext }}'
+      entityPatchCommand: '$entity_patch'
+      consumersCommand: '$consumers'
+    - name: delta
+      command: delta --{{ colorScheme }} --paging=never --tabs=2 -n
+YAML

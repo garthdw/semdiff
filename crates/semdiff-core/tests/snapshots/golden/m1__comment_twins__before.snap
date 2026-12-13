@@ -1,0 +1,31 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/c.ts": [
+    {
+      "id": "src/c.ts::variable::a",
+      "kind": "variable",
+      "name": "a",
+      "parent": null,
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 4,
+      "startByte": 55,
+      "endByte": 74,
+      "structuralHash": "bd24cd12e67a5a5a"
+    },
+    {
+      "id": "src/c.ts::variable::b",
+      "kind": "variable",
+      "name": "b",
+      "parent": null,
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 7,
+      "startByte": 81,
+      "endByte": 100,
+      "structuralHash": "bd24cd12e67a5a5a"
+    }
+  ]
+}

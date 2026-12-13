@@ -1,0 +1,22 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "broken.ts": [
+    {
+      "id": "broken.ts::function::ok",
+      "kind": "function",
+      "name": "ok",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 3,
+      "startByte": 0,
+      "endByte": 36,
+      "structuralHash": "4e0b42733996acf7"
+    }
+  ],
+  "logo.bin": null,
+  "notes.txt": null,
+  "script.rb": null
+}

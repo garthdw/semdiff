@@ -1,0 +1,12 @@
+x-defaults: &defaults
+  restart: unless-stopped
+  environment:
+    LOG_LEVEL: info
+services:
+  web:
+    <<: *defaults
+    image: web:1.1
+  worker:
+    <<: *defaults
+    image: worker:1.0
+    depends_on: [web]

@@ -1,0 +1,325 @@
+---
+source: crates/semdiff-core/tests/graph_golden.rs
+---
+{
+  "grep": {
+    "\\bPriced\\b": [
+      "cart/cart.go:5",
+      "checkout/checkout.go:9"
+    ],
+    "\\bSum\\b": [
+      "checkout/checkout.go:9"
+    ]
+  },
+  "impacts": {
+    "cart/cart.go::function::FormatPrice": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [
+          "1 cart/cart.go::type::Cart::Label method Label cart/cart.go:29-31",
+          "1 checkout/checkout.go::function::Receipt function Receipt checkout/checkout.go:5-7"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "direct cart/cart_test.go::function::TestFormatPrice function TestFormatPrice cart/cart_test.go:5-9",
+          "direct cart/cart_test.go::function::BenchmarkFormatPrice function BenchmarkFormatPrice cart/cart_test.go:11-15",
+          "direct cart/cart_test.go::function::ExampleFormatPrice function ExampleFormatPrice cart/cart_test.go:17-19"
+        ]
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [
+          "1 cart/cart.go::type::Cart::Label method Label cart/cart.go:29-31",
+          "1 checkout/checkout.go::function::Receipt function Receipt checkout/checkout.go:5-7"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "direct cart/cart_test.go::function::TestFormatPrice function TestFormatPrice cart/cart_test.go:5-9",
+          "direct cart/cart_test.go::function::BenchmarkFormatPrice function BenchmarkFormatPrice cart/cart_test.go:11-15",
+          "direct cart/cart_test.go::function::ExampleFormatPrice function ExampleFormatPrice cart/cart_test.go:17-19"
+        ]
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [
+          "1 cart/cart.go::type::Cart::Label method Label cart/cart.go:29-31",
+          "1 checkout/checkout.go::function::Receipt function Receipt checkout/checkout.go:5-7"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "direct cart/cart_test.go::function::TestFormatPrice function TestFormatPrice cart/cart_test.go:5-9",
+          "direct cart/cart_test.go::function::BenchmarkFormatPrice function BenchmarkFormatPrice cart/cart_test.go:11-15",
+          "direct cart/cart_test.go::function::ExampleFormatPrice function ExampleFormatPrice cart/cart_test.go:17-19"
+        ]
+      }
+    },
+    "cart/cart.go::type::Cart": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [
+          "1 cart/cart.go::type::Cart::Add method Add cart/cart.go:17-19",
+          "1 cart/cart.go::type::Cart::Total method Total cart/cart.go:21-27",
+          "1 cart/cart.go::type::Cart::Label method Label cart/cart.go:29-31",
+          "1 checkout/checkout.go::function::Receipt function Receipt checkout/checkout.go:5-7",
+          "2 checkout/checkout.go::function::Sum function Sum checkout/checkout.go:9-11"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [
+          "1 cart/cart.go::type::Cart::Add method Add cart/cart.go:17-19",
+          "1 cart/cart.go::type::Cart::Total method Total cart/cart.go:21-27",
+          "1 cart/cart.go::type::Cart::Label method Label cart/cart.go:29-31",
+          "1 checkout/checkout.go::function::Receipt function Receipt checkout/checkout.go:5-7"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [
+          "1 cart/cart.go::type::Cart::Add method Add cart/cart.go:17-19",
+          "1 cart/cart.go::type::Cart::Total method Total cart/cart.go:21-27",
+          "1 cart/cart.go::type::Cart::Label method Label cart/cart.go:29-31",
+          "1 checkout/checkout.go::function::Receipt function Receipt checkout/checkout.go:5-7",
+          "2 checkout/checkout.go::function::Sum function Sum checkout/checkout.go:9-11"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "cart/cart.go::type::Cart::Add": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "cart/cart.go::type::Cart::Label": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "cart/cart.go::type::Cart::Total": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [
+          "1 cart/cart.go::type::Cart::Label method Label cart/cart.go:29-31",
+          "1 checkout/checkout.go::function::Receipt function Receipt checkout/checkout.go:5-7",
+          "1 checkout/checkout.go::function::Sum function Sum checkout/checkout.go:9-11"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [
+          "1 cart/cart.go::type::Cart::Label method Label cart/cart.go:29-31",
+          "1 checkout/checkout.go::function::Receipt function Receipt checkout/checkout.go:5-7",
+          "1 checkout/checkout.go::function::Sum function Sum checkout/checkout.go:9-11"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [
+          "1 cart/cart.go::type::Cart::Label method Label cart/cart.go:29-31",
+          "1 checkout/checkout.go::function::Receipt function Receipt checkout/checkout.go:5-7",
+          "1 checkout/checkout.go::function::Sum function Sum checkout/checkout.go:9-11"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "cart/cart.go::type::Priced": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [
+          "1 checkout/checkout.go::function::Sum function Sum checkout/checkout.go:9-11"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [
+          "1 checkout/checkout.go::function::Sum function Sum checkout/checkout.go:9-11"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [
+          "1 checkout/checkout.go::function::Sum function Sum checkout/checkout.go:9-11"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "cart/cart_test.go::function::BenchmarkFormatPrice": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "cart/cart_test.go::function::ExampleFormatPrice": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "cart/cart_test.go::function::TestFormatPrice": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "checkout/checkout.go::function::Receipt": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "checkout/checkout.go::function::Sum": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    }
+  }
+}

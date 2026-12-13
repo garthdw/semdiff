@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/queue.ts": [
+    {
+      "id": "src/queue.ts::function::drain",
+      "kind": "function",
+      "name": "drain",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 6,
+      "startByte": 0,
+      "endByte": 143,
+      "structuralHash": "cc4bac7d85727440"
+    }
+  ]
+}

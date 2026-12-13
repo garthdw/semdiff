@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/limits.ts": [
+    {
+      "id": "src/limits.ts::function::total",
+      "kind": "function",
+      "name": "total",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 6,
+      "startByte": 30,
+      "endByte": 117,
+      "structuralHash": "7a98ff1f02e5c95f"
+    }
+  ]
+}

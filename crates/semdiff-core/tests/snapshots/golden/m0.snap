@@ -1,0 +1,225 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "cart_new.ts": [
+    {
+      "id": "cart_new.ts::function::formatPrice",
+      "kind": "function",
+      "name": "formatPrice",
+      "parent": null,
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 6,
+      "startByte": 67,
+      "endByte": 183,
+      "structuralHash": "2d2bc7c225c9a701"
+    },
+    {
+      "id": "cart_new.ts::class::Cart",
+      "kind": "class",
+      "name": "Cart",
+      "parent": null,
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 41,
+      "startByte": 185,
+      "endByte": 886,
+      "structuralHash": "23d37eb8c2cd0925"
+    },
+    {
+      "id": "cart_new.ts::class::Cart::items",
+      "kind": "field",
+      "name": "items",
+      "parent": "cart_new.ts::class::Cart",
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 9,
+      "startByte": 207,
+      "endByte": 233,
+      "structuralHash": "a1eae41846aada2f"
+    },
+    {
+      "id": "cart_new.ts::class::Cart::clear",
+      "kind": "method",
+      "name": "clear",
+      "parent": "cart_new.ts::class::Cart",
+      "receiver": null,
+      "startLine": 11,
+      "endLine": 13,
+      "startByte": 238,
+      "endByte": 278,
+      "structuralHash": "eb5298b51b9a25d6"
+    },
+    {
+      "id": "cart_new.ts::class::Cart::addItem",
+      "kind": "method",
+      "name": "addItem",
+      "parent": "cart_new.ts::class::Cart",
+      "receiver": null,
+      "startLine": 15,
+      "endLine": 22,
+      "startByte": 282,
+      "endByte": 496,
+      "structuralHash": "eca3875b1ee7a623"
+    },
+    {
+      "id": "cart_new.ts::class::Cart::deleteItem",
+      "kind": "method",
+      "name": "deleteItem",
+      "parent": "cart_new.ts::class::Cart",
+      "receiver": null,
+      "startLine": 24,
+      "endLine": 26,
+      "startByte": 500,
+      "endByte": 602,
+      "structuralHash": "d6f44b7cde88ab6b"
+    },
+    {
+      "id": "cart_new.ts::class::Cart::total",
+      "kind": "method",
+      "name": "total",
+      "parent": "cart_new.ts::class::Cart",
+      "receiver": null,
+      "startLine": 28,
+      "endLine": 32,
+      "startByte": 606,
+      "endByte": 734,
+      "structuralHash": "9477fd52b9cc6293"
+    },
+    {
+      "id": "cart_new.ts::class::Cart::summary",
+      "kind": "method",
+      "name": "summary",
+      "parent": "cart_new.ts::class::Cart",
+      "receiver": null,
+      "startLine": 34,
+      "endLine": 36,
+      "startByte": 738,
+      "endByte": 820,
+      "structuralHash": "25160b2ca8527d7b"
+    },
+    {
+      "id": "cart_new.ts::class::Cart::isEmpty",
+      "kind": "method",
+      "name": "isEmpty",
+      "parent": "cart_new.ts::class::Cart",
+      "receiver": null,
+      "startLine": 38,
+      "endLine": 40,
+      "startByte": 824,
+      "endByte": 884,
+      "structuralHash": "7b1789650daac2d8"
+    }
+  ],
+  "cart_old.ts": [
+    {
+      "id": "cart_old.ts::function::formatPrice",
+      "kind": "function",
+      "name": "formatPrice",
+      "parent": null,
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 6,
+      "startByte": 61,
+      "endByte": 156,
+      "structuralHash": "d2a1006d1374c429"
+    },
+    {
+      "id": "cart_old.ts::function::legacyTotal",
+      "kind": "function",
+      "name": "legacyTotal",
+      "parent": null,
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 10,
+      "startByte": 158,
+      "endByte": 271,
+      "structuralHash": "5b147b8ecee18cf7"
+    },
+    {
+      "id": "cart_old.ts::class::Cart",
+      "kind": "class",
+      "name": "Cart",
+      "parent": null,
+      "receiver": null,
+      "startLine": 12,
+      "endLine": 42,
+      "startByte": 273,
+      "endByte": 874,
+      "structuralHash": "b52bf733b90cb5ea"
+    },
+    {
+      "id": "cart_old.ts::class::Cart::items",
+      "kind": "field",
+      "name": "items",
+      "parent": "cart_old.ts::class::Cart",
+      "receiver": null,
+      "startLine": 13,
+      "endLine": 13,
+      "startByte": 295,
+      "endByte": 321,
+      "structuralHash": "a1eae41846aada2f"
+    },
+    {
+      "id": "cart_old.ts::class::Cart::addItem",
+      "kind": "method",
+      "name": "addItem",
+      "parent": "cart_old.ts::class::Cart",
+      "receiver": null,
+      "startLine": 15,
+      "endLine": 21,
+      "startByte": 326,
+      "endByte": 494,
+      "structuralHash": "7484e215311020fd"
+    },
+    {
+      "id": "cart_old.ts::class::Cart::removeItem",
+      "kind": "method",
+      "name": "removeItem",
+      "parent": "cart_old.ts::class::Cart",
+      "receiver": null,
+      "startLine": 23,
+      "endLine": 25,
+      "startByte": 498,
+      "endByte": 600,
+      "structuralHash": "d6f44b7cde88ab6b"
+    },
+    {
+      "id": "cart_old.ts::class::Cart::total",
+      "kind": "method",
+      "name": "total",
+      "parent": "cart_old.ts::class::Cart",
+      "receiver": null,
+      "startLine": 27,
+      "endLine": 33,
+      "startByte": 604,
+      "endByte": 742,
+      "structuralHash": "9477fd52b9cc6293"
+    },
+    {
+      "id": "cart_old.ts::class::Cart::clear",
+      "kind": "method",
+      "name": "clear",
+      "parent": "cart_old.ts::class::Cart",
+      "receiver": null,
+      "startLine": 35,
+      "endLine": 37,
+      "startByte": 746,
+      "endByte": 786,
+      "structuralHash": "eb5298b51b9a25d6"
+    },
+    {
+      "id": "cart_old.ts::class::Cart::summary",
+      "kind": "method",
+      "name": "summary",
+      "parent": "cart_old.ts::class::Cart",
+      "receiver": null,
+      "startLine": 39,
+      "endLine": 41,
+      "startByte": 790,
+      "endByte": 872,
+      "structuralHash": "25160b2ca8527d7b"
+    }
+  ]
+}

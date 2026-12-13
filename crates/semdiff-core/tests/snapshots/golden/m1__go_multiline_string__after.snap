@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "query.go": [
+    {
+      "id": "query.go::constant::ordersQuery",
+      "kind": "constant",
+      "name": "ordersQuery",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 9,
+      "startByte": 15,
+      "endByte": 131,
+      "structuralHash": "46d48ead7e0666d9"
+    }
+  ]
+}

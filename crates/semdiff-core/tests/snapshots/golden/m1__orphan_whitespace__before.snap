@@ -1,0 +1,79 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/shapes.ts": [
+    {
+      "id": "src/shapes.ts::function::area",
+      "kind": "function",
+      "name": "area",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 3,
+      "startByte": 0,
+      "endByte": 70,
+      "structuralHash": "903bd5004bcdeb97"
+    },
+    {
+      "id": "src/shapes.ts::function::perimeter",
+      "kind": "function",
+      "name": "perimeter",
+      "parent": null,
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 6,
+      "startByte": 71,
+      "endByte": 152,
+      "structuralHash": "46eebe1f46938d34"
+    },
+    {
+      "id": "src/shapes.ts::function::diagonal",
+      "kind": "function",
+      "name": "diagonal",
+      "parent": null,
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 10,
+      "startByte": 154,
+      "endByte": 247,
+      "structuralHash": "13a8da97a0c148c9"
+    },
+    {
+      "id": "src/shapes.ts::class::Box",
+      "kind": "class",
+      "name": "Box",
+      "parent": null,
+      "receiver": null,
+      "startLine": 12,
+      "endLine": 15,
+      "startByte": 249,
+      "endByte": 306,
+      "structuralHash": "4a42ed57341e541c"
+    },
+    {
+      "id": "src/shapes.ts::class::Box::open",
+      "kind": "method",
+      "name": "open",
+      "parent": "src/shapes.ts::class::Box",
+      "receiver": null,
+      "startLine": 13,
+      "endLine": 13,
+      "startByte": 270,
+      "endByte": 285,
+      "structuralHash": "b60b3a6dc11ed325"
+    },
+    {
+      "id": "src/shapes.ts::class::Box::close",
+      "kind": "method",
+      "name": "close",
+      "parent": "src/shapes.ts::class::Box",
+      "receiver": null,
+      "startLine": 14,
+      "endLine": 14,
+      "startByte": 288,
+      "endByte": 304,
+      "structuralHash": "b60b3a6dc11ed325"
+    }
+  ]
+}

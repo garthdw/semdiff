@@ -1,0 +1,17 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+text.py · Python · 3 entities
+
+── L1–2
+  def message(name):
+~     return "hello{+ there+}\n" + name
+
+── L5–6
+  def price(amount):
+~     return f"{amount:{+,+}.2f}"
+
+── L9–10
+  def banner(width):
+~     return f"{'-' * width:>{width}}\t| {+fine+}[-ok-]"

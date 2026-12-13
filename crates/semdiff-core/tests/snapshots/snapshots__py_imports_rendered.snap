@@ -1,0 +1,13 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+assertion_line: 285
+expression: "render(& report, & plain())"
+---
+main.py · Python · 1 entity
+
+── module L1–5
+  import os
+  import sys
+~ from typing import {+Dict,+} List
+  
+~ from .util import helper{+, other+}

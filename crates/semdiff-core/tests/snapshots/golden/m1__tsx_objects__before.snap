@@ -1,0 +1,55 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/Theme.tsx": [
+    {
+      "id": "src/Theme.tsx::variable::base",
+      "kind": "variable",
+      "name": "base",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 1,
+      "startByte": 0,
+      "endByte": 62,
+      "structuralHash": "4dc80a2166c25900"
+    },
+    {
+      "id": "src/Theme.tsx::variable::merged",
+      "kind": "variable",
+      "name": "merged",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 3,
+      "startByte": 64,
+      "endByte": 122,
+      "structuralHash": "0be498729a5714d3"
+    },
+    {
+      "id": "src/Theme.tsx::variable::config",
+      "kind": "variable",
+      "name": "config",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 5,
+      "startByte": 124,
+      "endByte": 177,
+      "structuralHash": "c970e3d9d2052a4e"
+    },
+    {
+      "id": "src/Theme.tsx::function::Chip",
+      "kind": "function",
+      "name": "Chip",
+      "parent": null,
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 9,
+      "startByte": 179,
+      "endByte": 276,
+      "structuralHash": "580cf3d4f3f74c6a"
+    }
+  ]
+}

@@ -1,0 +1,3 @@
+struct Cursor {
+    allow: bool,
+}

@@ -1,0 +1,11 @@
+x-defaults: &defaults
+  restart: always
+  environment:
+    LOG_LEVEL: info
+services:
+  web:
+    <<: *defaults
+    image: web:1.0
+  worker:
+    <<: *defaults
+    image: worker:1.0

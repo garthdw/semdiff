@@ -1,0 +1,140 @@
+#!/usr/bin/env bash
+# Before/after screenshots of poorgit, in colour, for a PR.
+#
+#   scripts/screenshot <old file> <new file> [--keys 's Tab'] [--base REF] [--head REF] [--config FILE] [--attributes FILE] [--out DIR]
+#       Builds semdiff at --base (default origin/main) for "before" and at
+#       --head (default the working tree) for "after", commits <old file> to a scratch repo and puts
+#       <new file> in its worktree (named like <new file>; an <old file> of
+#       /dev/null leaves it untracked, a new file), opens poorgit on it
+#       in tmux once per build, focuses the diff and sends each of --keys (e.g. `s Tab`: stage the entity under
+#       the cursor and show the staged pane), and writes DIR/before.png and
+#       DIR/after.png (default target/screenshots). --config is the semdiff
+#       config of "after" only, to show an opt-in setting the base lacks.
+#       --attributes FILE is committed as the scratch repo's .gitattributes.
+#
+#   scripts/screenshot publish <pr> [DIR] [CAPTION]
+#       Uploads DIR's PNGs with `gh pr edit --attach` (gh >= 2.106) and puts
+#       them, after CAPTION, under `## In poorgit` in the PR description,
+#       replacing any earlier section of that name.
+#
+# Use a small generic example that shows the change (a cart, shapes), not the
+# minimal fuzz case an issue quotes.
+#
+# Needs tmux, python3, rsvg-convert (`brew install librsvg`) and poorgit:
+# POORGIT=<binary> (default the one on PATH).
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+poorgit="${POORGIT:-poorgit}"
+
+publish() {
+  local pr="$1" dir="${2:-$root/target/screenshots}" caption="${3:-}" base
+  dir="$(cd "$dir" && pwd)"
+  base="$(cat "$dir/base" 2>/dev/null || echo main)"
+  # Republishing replaces the section, which runs to the next heading. The
+  # body file sits beside the PNGs because gh resolves `./before.png` against
+  # the body file's directory when rewriting references to uploaded assets.
+  gh pr view "$pr" --json body --jq .body |
+    awk '/^## In poorgit$/ { skip = 1; next } skip && /^## / { skip = 0 } !skip' >"$dir/body.md"
+  printf '\n## In poorgit\n\n' >>"$dir/body.md"
+  if [[ -n "$caption" ]]; then printf '%s\n\n' "$caption" >>"$dir/body.md"; fi
+  cat >>"$dir/body.md" <<MARKDOWN
+**Before** (\`$base\`)
+
+![before](./before.png)
+
+**After**
+
+![after](./after.png)
+MARKDOWN
+  gh pr edit "$pr" --body-file "$dir/body.md" --attach "$dir/before.png" --attach "$dir/after.png"
+}
+
+if [[ "${1:-}" == publish ]]; then
+  shift
+  publish "$@"
+  exit 0
+fi
+
+old_file="$1" new_file="$2"
+shift 2
+keys="" base="origin/main" head="" config="" attributes="" out="$root/target/screenshots"
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --keys) keys="$2"; shift 2 ;;
+    --base) base="$2"; shift 2 ;;
+    --head) head="$2"; shift 2 ;;
+    --config) config="$(cd "$(dirname "$2")" && pwd)/$(basename "$2")"; shift 2 ;;
+    --attributes) attributes="$2"; shift 2 ;;
+    --out) out="$2"; shift 2 ;;
+    *) echo "unknown argument $1" >&2; exit 1 ;;
+  esac
+done
+mkdir -p "$out"
+echo "$base" >"$out/base"
+work="$(mktemp -d "${TMPDIR:-/tmp}/semdiff-screenshot.XXXXXX")"
+trap 'rm -rf "$work"' EXIT
+
+# One semdiff binary per side, a ref's built in a worktree kept under target/
+# so later runs rebuild incrementally.
+git -C "$root" fetch -q origin
+build_ref() {
+  local ref="$1" side="$2" tree="$root/target/screenshot-$2"
+  if [[ -d "$tree" ]]; then
+    git -C "$tree" checkout -q --detach "$ref"
+  else
+    git -C "$root" worktree add -q --detach "$tree" "$ref"
+  fi
+  CARGO_TARGET_DIR="$root/target/screenshot-$side-build" \
+    cargo build -q --manifest-path "$tree/Cargo.toml" -p semdiff
+  cp "$root/target/screenshot-$side-build/debug/semdiff" "$work/$side/semdiff"
+}
+mkdir -p "$work/before" "$work/after"
+build_ref "$base" before
+if [[ -n "$head" ]]; then
+  build_ref "$head" after
+else
+  cargo build -q --manifest-path "$root/Cargo.toml" -p semdiff
+  cp "$root/target/debug/semdiff" "$work/after/semdiff"
+fi
+
+for side in before after; do
+  repo="$work/repo-$side"
+  name="$(basename "$new_file")"
+  mkdir -p "$repo"
+  git -C "$repo" init -q
+  if [[ "$old_file" != /dev/null ]]; then
+    cp "$old_file" "$repo/$name"
+    git -C "$repo" add "$name"
+  fi
+  if [[ -n "$attributes" ]]; then
+    cp "$attributes" "$repo/.gitattributes"
+    git -C "$repo" add .gitattributes
+  fi
+  git -C "$repo" -c user.name=screenshot -c user.email=screenshot@localhost commit -q --allow-empty -m before
+  cp "$new_file" "$repo/$name"
+  {
+    "$root/scripts/poorgit-config" "$work/$side/semdiff"
+    printf 'gui:\n  showCommandLog: false\n  showRandomTip: false\n'
+  } >"$work/$side/config.yml"
+  session="semdiff-screenshot-$$-$side"
+  environment=()
+  if [[ $side == after && -n "$config" ]]; then environment=(-e "SEMDIFF_CONFIG=$config"); fi
+  tmux new-session -d -s "$session" -x 150 -y 30 ${environment[@]+"${environment[@]}"} \
+    "cd '$repo' && '$poorgit' --use-config-dir '$work/$side'"
+  sleep 3
+  # `0` focuses the diff, where `s` stages the entity under the cursor.
+  tmux send-keys -t "$session" 0
+  sleep 2
+  for key in $keys; do
+    tmux send-keys -t "$session" "$key"
+    sleep 2
+  done
+  tmux capture-pane -p -e -t "$session" >"$work/$side.txt"
+  tmux kill-session -t "$session"
+  if [[ $side == before ]]; then label="before ($base)"; else label="after (${head:-this branch})"; fi
+  python3 -I "$root/scripts/ansi2svg.py" "$work/$side.txt" "$work/$side.svg" "$label"
+  rsvg-convert -z 2 "$work/$side.svg" -o "$out/$side.png"
+done
+echo "$out/before.png"
+echo "$out/after.png"

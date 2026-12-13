@@ -1,0 +1,79 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/Actions.tsx": [
+    {
+      "id": "src/Actions.tsx::function::Save",
+      "kind": "function",
+      "name": "Save",
+      "parent": null,
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 6,
+      "startByte": 63,
+      "endByte": 203,
+      "structuralHash": "6796cc87072952ba"
+    },
+    {
+      "id": "src/Actions.tsx::function::Cancel",
+      "kind": "function",
+      "name": "Cancel",
+      "parent": null,
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 18,
+      "startByte": 205,
+      "endByte": 383,
+      "structuralHash": "c328e5e2bbd8b369"
+    },
+    {
+      "id": "src/Actions.tsx::function::Delete",
+      "kind": "function",
+      "name": "Delete",
+      "parent": null,
+      "receiver": null,
+      "startLine": 20,
+      "endLine": 31,
+      "startByte": 385,
+      "endByte": 591,
+      "structuralHash": "b77a26d5f86c34d3"
+    },
+    {
+      "id": "src/Actions.tsx::function::Add",
+      "kind": "function",
+      "name": "Add",
+      "parent": null,
+      "receiver": null,
+      "startLine": 33,
+      "endLine": 43,
+      "startByte": 593,
+      "endByte": 760,
+      "structuralHash": "2cc26fa79f69c3ea"
+    },
+    {
+      "id": "src/Actions.tsx::function::Label",
+      "kind": "function",
+      "name": "Label",
+      "parent": null,
+      "receiver": null,
+      "startLine": 45,
+      "endLine": 47,
+      "startByte": 762,
+      "endByte": 862,
+      "structuralHash": "fde263d935cf53ac"
+    },
+    {
+      "id": "src/Actions.tsx::function::Field",
+      "kind": "function",
+      "name": "Field",
+      "parent": null,
+      "receiver": null,
+      "startLine": 49,
+      "endLine": 51,
+      "startByte": 864,
+      "endByte": 969,
+      "structuralHash": "573d45833e4d5c9e"
+    }
+  ]
+}

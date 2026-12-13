@@ -1,0 +1,31 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/config.js": [
+    {
+      "id": "src/config.js::variable::limit",
+      "kind": "variable",
+      "name": "limit",
+      "parent": null,
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 4,
+      "startByte": 65,
+      "endByte": 82,
+      "structuralHash": "735ac06ec34bdf31"
+    },
+    {
+      "id": "src/config.js::function::load",
+      "kind": "function",
+      "name": "load",
+      "parent": null,
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 8,
+      "startByte": 84,
+      "endByte": 151,
+      "structuralHash": "be73a1e7dc6c4c04"
+    }
+  ]
+}

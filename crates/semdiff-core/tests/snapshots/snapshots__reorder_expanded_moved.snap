@@ -1,0 +1,13 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(&range_report(case)?, &options)"
+---
+src/util.ts · TypeScript · 2 entities
+
+── delta moved L13 → L1, unchanged
+  ⋯ 3 unchanged lines
+
+── L9–11
+  export function beta(value: number): number {
+~   return value + {+2+}[-1-];
+  }

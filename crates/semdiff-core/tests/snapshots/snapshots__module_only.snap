@@ -1,0 +1,109 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/config.js",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "javascript",
+      "entities": [
+        {
+          "id": "src/config.js::module::imports",
+          "kind": "module",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/config.js",
+            "module"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 9,
+            "startByte": 0,
+            "endByte": 131
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 10,
+            "startByte": 0,
+            "endByte": 161
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 35,
+                "endByte": 63,
+                "startLine": 2,
+                "startColumn": 0,
+                "endLine": 2,
+                "endColumn": 28
+              },
+              {
+                "startByte": 158,
+                "endByte": 159,
+                "startLine": 10,
+                "startColumn": 5,
+                "endLine": 10,
+                "endColumn": 6
+              }
+            ]
+          }
+        },
+        {
+          "id": "src/config.js::variable::limit",
+          "kind": "variable",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/config.js",
+            "limit"
+          ],
+          "oldSpan": {
+            "startLine": 3,
+            "endLine": 3,
+            "startByte": 36,
+            "endByte": 53
+          },
+          "newSpan": {
+            "startLine": 4,
+            "endLine": 4,
+            "startByte": 65,
+            "endByte": 82
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 50,
+                "endByte": 52,
+                "startLine": 3,
+                "startColumn": 14,
+                "endLine": 3,
+                "endColumn": 16
+              }
+            ],
+            "new": [
+              {
+                "startByte": 79,
+                "endByte": 81,
+                "startLine": 4,
+                "startColumn": 14,
+                "endLine": 4,
+                "endColumn": 16
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

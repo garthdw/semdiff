@@ -1,0 +1,55 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "outer.py": [
+    {
+      "id": "outer.py::function::outer",
+      "kind": "function",
+      "name": "outer",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 9,
+      "startByte": 0,
+      "endByte": 174,
+      "structuralHash": "4584c0ebd5224118"
+    },
+    {
+      "id": "outer.py::function::outer::inner",
+      "kind": "function",
+      "name": "inner",
+      "parent": "outer.py::function::outer",
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 3,
+      "startByte": 23,
+      "endByte": 65,
+      "structuralHash": "ef64dbafd8ec9a02"
+    },
+    {
+      "id": "outer.py::function::outer::Local",
+      "kind": "class",
+      "name": "Local",
+      "parent": "outer.py::function::outer",
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 7,
+      "startByte": 71,
+      "endByte": 127,
+      "structuralHash": "162a2dbe0e48c0d3"
+    },
+    {
+      "id": "outer.py::function::outer::Local::run",
+      "kind": "method",
+      "name": "run",
+      "parent": "outer.py::function::outer::Local",
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 7,
+      "startByte": 92,
+      "endByte": 127,
+      "structuralHash": "38ed6d083f19a2e0"
+    }
+  ]
+}

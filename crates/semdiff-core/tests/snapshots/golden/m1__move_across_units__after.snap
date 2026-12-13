@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/flow.ts": [
+    {
+      "id": "src/flow.ts::function::flow",
+      "kind": "function",
+      "name": "flow",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 9,
+      "startByte": 0,
+      "endByte": 120,
+      "structuralHash": "315e005ac066ea4e"
+    }
+  ]
+}

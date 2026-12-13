@@ -1,0 +1,451 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "package.json",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "json",
+      "entities": [
+        {
+          "id": "package.json::property::version",
+          "kind": "property",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "package.json",
+            "version"
+          ],
+          "oldSpan": {
+            "startLine": 3,
+            "endLine": 3,
+            "startByte": 28,
+            "endByte": 46
+          },
+          "newSpan": {
+            "startLine": 3,
+            "endLine": 3,
+            "startByte": 28,
+            "endByte": 46
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 42,
+                "endByte": 43,
+                "startLine": 3,
+                "startColumn": 16,
+                "endLine": 3,
+                "endColumn": 17
+              }
+            ],
+            "new": [
+              {
+                "startByte": 42,
+                "endByte": 43,
+                "startLine": 3,
+                "startColumn": 16,
+                "endLine": 3,
+                "endColumn": 17
+              }
+            ]
+          }
+        },
+        {
+          "id": "package.json::property::dependencies::lodash",
+          "kind": "property",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "package.json",
+            "dependencies",
+            "lodash"
+          ],
+          "oldSpan": {
+            "startLine": 6,
+            "endLine": 6,
+            "startByte": 98,
+            "endByte": 118
+          },
+          "newSpan": {
+            "startLine": 6,
+            "endLine": 6,
+            "startByte": 98,
+            "endByte": 118
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 115,
+                "endByte": 117,
+                "startLine": 6,
+                "startColumn": 21,
+                "endLine": 6,
+                "endColumn": 23
+              }
+            ],
+            "new": [
+              {
+                "startByte": 115,
+                "endByte": 117,
+                "startLine": 6,
+                "startColumn": 21,
+                "endLine": 6,
+                "endColumn": 23
+              }
+            ]
+          }
+        },
+        {
+          "id": "package.json::property::dependencies::react",
+          "kind": "property",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "package.json",
+            "dependencies",
+            "react"
+          ],
+          "oldSpan": {
+            "startLine": 7,
+            "endLine": 7,
+            "startByte": 124,
+            "endByte": 142
+          },
+          "newSpan": {
+            "startLine": 7,
+            "endLine": 7,
+            "startByte": 124,
+            "endByte": 142
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 135,
+                "endByte": 137,
+                "startLine": 7,
+                "startColumn": 15,
+                "endLine": 7,
+                "endColumn": 17
+              },
+              {
+                "startByte": 139,
+                "endByte": 141,
+                "startLine": 7,
+                "startColumn": 19,
+                "endLine": 7,
+                "endColumn": 21
+              }
+            ],
+            "new": [
+              {
+                "startByte": 135,
+                "endByte": 139,
+                "startLine": 7,
+                "startColumn": 15,
+                "endLine": 7,
+                "endColumn": 19
+              }
+            ]
+          }
+        },
+        {
+          "id": "package.json::property::dependencies::zod",
+          "kind": "property",
+          "change": "deleted",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "package.json",
+            "dependencies",
+            "zod"
+          ],
+          "oldSpan": {
+            "startLine": 9,
+            "endLine": 9,
+            "startByte": 169,
+            "endByte": 185
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "package.json::property::dependencies::axios",
+          "kind": "property",
+          "change": "added",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "package.json",
+            "dependencies",
+            "axios"
+          ],
+          "newSpan": {
+            "startLine": 9,
+            "endLine": 9,
+            "startByte": 169,
+            "endByte": 186
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "package.json::property::scripts::check",
+          "oldId": "package.json::property::scripts::lint",
+          "kind": "property",
+          "change": "renamed",
+          "renamed": true,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "package.json",
+            "scripts",
+            "check"
+          ],
+          "oldBreadcrumb": [
+            "package.json",
+            "scripts",
+            "lint"
+          ],
+          "oldSpan": {
+            "startLine": 13,
+            "endLine": 13,
+            "startByte": 237,
+            "endByte": 255
+          },
+          "newSpan": {
+            "startLine": 13,
+            "endLine": 13,
+            "startByte": 238,
+            "endByte": 257
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 238,
+                "endByte": 242,
+                "startLine": 13,
+                "startColumn": 5,
+                "endLine": 13,
+                "endColumn": 9
+              }
+            ],
+            "new": [
+              {
+                "startByte": 239,
+                "endByte": 244,
+                "startLine": 13,
+                "startColumn": 5,
+                "endLine": 13,
+                "endColumn": 10
+              }
+            ]
+          }
+        },
+        {
+          "id": "package.json::property::engines::node",
+          "kind": "property",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "package.json",
+            "engines",
+            "node"
+          ],
+          "oldSpan": {
+            "startLine": 17,
+            "endLine": 17,
+            "startByte": 306,
+            "endByte": 320
+          },
+          "newSpan": {
+            "startLine": 17,
+            "endLine": 17,
+            "startByte": 308,
+            "endByte": 322
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 317,
+                "endByte": 319,
+                "startLine": 17,
+                "startColumn": 15,
+                "endLine": 17,
+                "endColumn": 17
+              }
+            ],
+            "new": [
+              {
+                "startByte": 319,
+                "endByte": 321,
+                "startLine": 17,
+                "startColumn": 15,
+                "endLine": 17,
+                "endColumn": 17
+              }
+            ]
+          }
+        },
+        {
+          "id": "package.json::property::files::603e660e",
+          "kind": "item",
+          "change": "added",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "package.json",
+            "files[2]"
+          ],
+          "newSpan": {
+            "startLine": 23,
+            "endLine": 23,
+            "startByte": 386,
+            "endByte": 393
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "package.json::property::jest::preset",
+          "kind": "property",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "package.json",
+            "jest",
+            "preset"
+          ],
+          "oldSpan": {
+            "startLine": 26,
+            "endLine": 26,
+            "startByte": 429,
+            "endByte": 448
+          },
+          "newSpan": {
+            "startLine": 27,
+            "endLine": 27,
+            "startByte": 444,
+            "endByte": 466
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 440,
+                "endByte": 442,
+                "startLine": 26,
+                "startColumn": 15,
+                "endLine": 26,
+                "endColumn": 17
+              }
+            ],
+            "new": [
+              {
+                "startByte": 455,
+                "endByte": 460,
+                "startLine": 27,
+                "startColumn": 15,
+                "endLine": 27,
+                "endColumn": 20
+              }
+            ]
+          }
+        },
+        {
+          "id": "package.json::property::jest::coverage::threshold",
+          "kind": "property",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "package.json",
+            "jest",
+            "coverage",
+            "threshold"
+          ],
+          "oldSpan": {
+            "startLine": 28,
+            "endLine": 28,
+            "startByte": 474,
+            "endByte": 489
+          },
+          "newSpan": {
+            "startLine": 29,
+            "endLine": 29,
+            "startByte": 492,
+            "endByte": 507
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 487,
+                "endByte": 489,
+                "startLine": 28,
+                "startColumn": 19,
+                "endLine": 28,
+                "endColumn": 21
+              }
+            ],
+            "new": [
+              {
+                "startByte": 505,
+                "endByte": 507,
+                "startLine": 29,
+                "startColumn": 19,
+                "endLine": 29,
+                "endColumn": 21
+              }
+            ]
+          }
+        },
+        {
+          "id": "package.json::property::repository",
+          "kind": "property",
+          "change": "added",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "package.json",
+            "repository"
+          ],
+          "newSpan": {
+            "startLine": 33,
+            "endLine": 36,
+            "startByte": 543,
+            "endByte": 629
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

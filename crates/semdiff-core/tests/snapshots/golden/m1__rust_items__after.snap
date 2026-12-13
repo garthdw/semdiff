@@ -1,0 +1,115 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/items.rs": [
+    {
+      "id": "src/items.rs::constant::LIMIT",
+      "kind": "constant",
+      "name": "LIMIT",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 1,
+      "startByte": 0,
+      "endByte": 28,
+      "structuralHash": "5952212cf7ab0ca9"
+    },
+    {
+      "id": "src/items.rs::static::NAME",
+      "kind": "static",
+      "name": "NAME",
+      "parent": null,
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 2,
+      "startByte": 29,
+      "endByte": 62,
+      "structuralHash": "833fbc2d1b97b51a"
+    },
+    {
+      "id": "src/items.rs::type::Id",
+      "kind": "type",
+      "name": "Id",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 3,
+      "startByte": 63,
+      "endByte": 81,
+      "structuralHash": "08a92544fa2f1b24"
+    },
+    {
+      "id": "src/items.rs::trait::Shape",
+      "kind": "trait",
+      "name": "Shape",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 13,
+      "startByte": 83,
+      "endByte": 227,
+      "structuralHash": "b431a165f5c4841d"
+    },
+    {
+      "id": "src/items.rs::trait::Shape::area",
+      "kind": "method",
+      "name": "area",
+      "parent": "src/items.rs::trait::Shape",
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 6,
+      "startByte": 105,
+      "endByte": 127,
+      "structuralHash": "77a53adfafcb4a5d"
+    },
+    {
+      "id": "src/items.rs::trait::Shape::name",
+      "kind": "method",
+      "name": "name",
+      "parent": "src/items.rs::trait::Shape",
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 10,
+      "startByte": 133,
+      "endByte": 192,
+      "structuralHash": "15c913efca89e40f"
+    },
+    {
+      "id": "src/items.rs::trait::Shape::perimeter",
+      "kind": "method",
+      "name": "perimeter",
+      "parent": "src/items.rs::trait::Shape",
+      "receiver": null,
+      "startLine": 12,
+      "endLine": 12,
+      "startByte": 198,
+      "endByte": 225,
+      "structuralHash": "77a53adfafcb4a5d"
+    },
+    {
+      "id": "src/items.rs::enum::Event",
+      "kind": "enum",
+      "name": "Event",
+      "parent": null,
+      "receiver": null,
+      "startLine": 15,
+      "endLine": 19,
+      "startByte": 229,
+      "endByte": 326,
+      "structuralHash": "5cd644eeae9ce8b8"
+    },
+    {
+      "id": "src/items.rs::function::clamp",
+      "kind": "function",
+      "name": "clamp",
+      "parent": null,
+      "receiver": null,
+      "startLine": 21,
+      "endLine": 24,
+      "startByte": 328,
+      "endByte": 423,
+      "structuralHash": "7e9eea8ef78ac32a"
+    }
+  ]
+}

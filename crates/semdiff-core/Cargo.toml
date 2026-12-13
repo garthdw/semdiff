@@ -1,0 +1,74 @@
+[package]
+name = "semdiff-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Entity-aware diffs, staging patches and impact analysis, the library behind semdiff"
+
+[lib]
+path = "src/semdiff_core.rs"
+
+[features]
+default = [
+  "lang-typescript",
+  "lang-rust",
+  "lang-go",
+  "lang-python",
+  "lang-json",
+  "lang-yaml",
+  "lang-markdown",
+  "lang-lua",
+  "lang-ferric-content",
+  "lang-toml",
+]
+lang-typescript = ["dep:tree-sitter-typescript", "dep:tree-sitter-javascript", "any-language"]
+lang-rust = ["dep:tree-sitter-rust", "any-language"]
+lang-go = ["dep:tree-sitter-go", "any-language"]
+lang-python = ["dep:tree-sitter-python", "any-language"]
+lang-json = ["dep:tree-sitter-json", "any-language"]
+lang-yaml = ["dep:tree-sitter-yaml", "any-language"]
+lang-markdown = ["dep:tree-sitter-md", "any-language"]
+lang-lua = ["dep:tree-sitter-lua", "any-language"]
+lang-ferric-content = ["dep:tree-sitter-ferric-content", "any-language"]
+lang-toml = ["dep:tree-sitter-toml-ng", "any-language"]
+# Set by every language: code that only languages use is dead without one.
+any-language = []
+
+[dependencies]
+anyhow.workspace = true
+base64.workspace = true
+git2.workspace = true
+ignore.workspace = true
+image.workspace = true
+memchr.workspace = true
+osc1717e.workspace = true
+postcard.workspace = true
+regex.workspace = true
+resvg.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+similar.workspace = true
+toml.workspace = true
+tree-sitter.workspace = true
+tree-sitter-go = { workspace = true, optional = true }
+tree-sitter-javascript = { workspace = true, optional = true }
+tree-sitter-json = { workspace = true, optional = true }
+tree-sitter-lua = { workspace = true, optional = true }
+tree-sitter-ferric-content = { workspace = true, optional = true }
+tree-sitter-md = { workspace = true, optional = true }
+tree-sitter-python = { workspace = true, optional = true }
+tree-sitter-rust = { workspace = true, optional = true }
+tree-sitter-toml-ng = { workspace = true, optional = true }
+tree-sitter-typescript = { workspace = true, optional = true }
+tree-sitter-yaml = { workspace = true, optional = true }
+foldhash.workspace = true
+xxhash-rust.workspace = true
+
+[build-dependencies]
+xxhash-rust.workspace = true
+
+[dev-dependencies]
+insta.workspace = true
+proptest.workspace = true
+tempfile.workspace = true

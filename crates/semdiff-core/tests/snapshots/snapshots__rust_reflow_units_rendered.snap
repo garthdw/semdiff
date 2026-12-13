@@ -1,0 +1,24 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "stitch(& report, & plain())"
+---
+src/bookbinder.rs · Rust · 1 entity
+
+── Bookbinder for HardbackBookbinder L2–7
+      fn stitch(&mut self, cover: &mut Cover) {
+-         let (thread, paper, size, cloth) = (
+-             cover.thread,
+-             cover.paper,
+-             cover.size,
+-             cover.cloth_shade(),
+-         );
+-         cover.ui.prepare(
+-             thread,
+-             paper,
+-             size,
+-         );
++         cover.prepare_ui();
++         let (thread, paper, cloth) = (cover.thread, cover.paper, cover.cloth_shade());
+          let needles = cover.needles();
+          self.glue(thread, paper, cloth, needles);
+      }

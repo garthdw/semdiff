@@ -1,0 +1,91 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "shapes.py": [
+    {
+      "id": "shapes.py::class::Circle",
+      "kind": "class",
+      "name": "Circle",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 9,
+      "startByte": 0,
+      "endByte": 209,
+      "structuralHash": "f43822f49f3f945e"
+    },
+    {
+      "id": "shapes.py::class::Circle::__init__",
+      "kind": "method",
+      "name": "__init__",
+      "parent": "shapes.py::class::Circle",
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 3,
+      "startByte": 18,
+      "endByte": 74,
+      "structuralHash": "343a888be7cc86c4"
+    },
+    {
+      "id": "shapes.py::class::Circle::area",
+      "kind": "method",
+      "name": "area",
+      "parent": "shapes.py::class::Circle",
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 6,
+      "startByte": 80,
+      "endByte": 134,
+      "structuralHash": "6761e153fd212be8"
+    },
+    {
+      "id": "shapes.py::class::Circle::describe",
+      "kind": "method",
+      "name": "describe",
+      "parent": "shapes.py::class::Circle",
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 9,
+      "startByte": 140,
+      "endByte": 209,
+      "structuralHash": "fe14645231301009"
+    },
+    {
+      "id": "shapes.py::class::Square",
+      "kind": "class",
+      "name": "Square",
+      "parent": null,
+      "receiver": null,
+      "startLine": 12,
+      "endLine": 17,
+      "startByte": 212,
+      "endByte": 331,
+      "structuralHash": "dc384bc40ae12425"
+    },
+    {
+      "id": "shapes.py::class::Square::__init__",
+      "kind": "method",
+      "name": "__init__",
+      "parent": "shapes.py::class::Square",
+      "receiver": null,
+      "startLine": 13,
+      "endLine": 14,
+      "startByte": 230,
+      "endByte": 280,
+      "structuralHash": "4a0df36cc6fc7fd5"
+    },
+    {
+      "id": "shapes.py::class::Square::area",
+      "kind": "method",
+      "name": "area",
+      "parent": "shapes.py::class::Square",
+      "receiver": null,
+      "startLine": 16,
+      "endLine": 17,
+      "startByte": 286,
+      "endByte": 331,
+      "structuralHash": "d367874b8f549291"
+    }
+  ]
+}

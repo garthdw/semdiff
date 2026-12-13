@@ -1,0 +1,31 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "broken.toml": [
+    {
+      "id": "broken.toml::table::package",
+      "kind": "table",
+      "name": "package",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 5,
+      "startByte": 0,
+      "endByte": 36,
+      "structuralHash": "f119bfb3eede62fa"
+    },
+    {
+      "id": "broken.toml::table::package::a",
+      "kind": "property",
+      "name": "a",
+      "parent": "broken.toml::table::package",
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 5,
+      "startByte": 31,
+      "endByte": 36,
+      "structuralHash": "90a1a3236a9c37d7"
+    }
+  ]
+}

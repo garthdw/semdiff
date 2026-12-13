@@ -1,0 +1,17 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+assertion_line: 329
+expression: "render(& report, & plain())"
+---
+lua/nested.lua · Lua · 2 entities
+
+── M › sub L3–5
+  function M.sub.parse(text)
+~   return tonumber(text{+, 10+})
+  end
+
+── M › sub L7–9
+  function M.sub:render(value)
+-   return tostring(value)
++   return string.format('%s', value)
+  end

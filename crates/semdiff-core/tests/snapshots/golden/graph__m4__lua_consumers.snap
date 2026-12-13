@@ -1,0 +1,288 @@
+---
+source: crates/semdiff-core/tests/graph_golden.rs
+---
+{
+  "grep": {
+    "\\bhelper\\b": [
+      "spec/cart_spec.lua:3"
+    ],
+    "\\bround\\b": [
+      "lua/cart/init.lua:3",
+      "lua/cart/init.lua:16"
+    ]
+  },
+  "impacts": {
+    "lua/cart/init.lua::function::M.format_price": {
+      "depth 0": {
+        "complete": false,
+        "dependents": [
+          "1 lua/checkout/init.lua::function::M.receipt function receipt lua/checkout/init.lua:5-7"
+        ],
+        "incompleteBecause": [
+          {
+            "code": "untyped_member_calls",
+            "detail": "1 member call with an untyped receiver (may be another class's member)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "spec/cart_spec.lua",
+            "kind": "module",
+            "line": 0,
+            "name": "<module level>",
+            "sites": [
+              {
+                "kind": "member_call",
+                "line": 9
+              }
+            ]
+          }
+        ],
+        "tests": [
+          "direct spec/cart_spec.lua::function::helper function helper spec/cart_spec.lua:3-5"
+        ]
+      },
+      "depth 1": {
+        "complete": false,
+        "dependents": [
+          "1 lua/checkout/init.lua::function::M.receipt function receipt lua/checkout/init.lua:5-7"
+        ],
+        "incompleteBecause": [
+          {
+            "code": "untyped_member_calls",
+            "detail": "1 member call with an untyped receiver (may be another class's member)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "spec/cart_spec.lua",
+            "kind": "module",
+            "line": 0,
+            "name": "<module level>",
+            "sites": [
+              {
+                "kind": "member_call",
+                "line": 9
+              }
+            ]
+          }
+        ],
+        "tests": [
+          "direct spec/cart_spec.lua::function::helper function helper spec/cart_spec.lua:3-5"
+        ]
+      },
+      "depth 2": {
+        "complete": false,
+        "dependents": [
+          "1 lua/checkout/init.lua::function::M.receipt function receipt lua/checkout/init.lua:5-7"
+        ],
+        "incompleteBecause": [
+          {
+            "code": "untyped_member_calls",
+            "detail": "1 member call with an untyped receiver (may be another class's member)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "spec/cart_spec.lua",
+            "kind": "module",
+            "line": 0,
+            "name": "<module level>",
+            "sites": [
+              {
+                "kind": "member_call",
+                "line": 9
+              }
+            ]
+          }
+        ],
+        "tests": [
+          "direct spec/cart_spec.lua::function::helper function helper spec/cart_spec.lua:3-5"
+        ]
+      }
+    },
+    "lua/cart/init.lua::function::M.tally": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "lua/cart/init.lua::function::M:total": {
+      "depth 0": {
+        "complete": false,
+        "dependents": [
+          "1 lua/cart/init.lua::function::M.tally function tally lua/cart/init.lua:19-21"
+        ],
+        "incompleteBecause": [
+          {
+            "code": "value_refs",
+            "detail": "1 name used as a value (callback, registry, attribute access)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "lua/checkout/init.lua",
+            "kind": "function",
+            "line": 5,
+            "name": "M.receipt",
+            "sites": [
+              {
+                "kind": "value_ref",
+                "line": 6
+              }
+            ]
+          }
+        ],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": false,
+        "dependents": [
+          "1 lua/cart/init.lua::function::M.tally function tally lua/cart/init.lua:19-21"
+        ],
+        "incompleteBecause": [
+          {
+            "code": "value_refs",
+            "detail": "1 name used as a value (callback, registry, attribute access)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "lua/checkout/init.lua",
+            "kind": "function",
+            "line": 5,
+            "name": "M.receipt",
+            "sites": [
+              {
+                "kind": "value_ref",
+                "line": 6
+              }
+            ]
+          }
+        ],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": false,
+        "dependents": [
+          "1 lua/cart/init.lua::function::M.tally function tally lua/cart/init.lua:19-21"
+        ],
+        "incompleteBecause": [
+          {
+            "code": "value_refs",
+            "detail": "1 name used as a value (callback, registry, attribute access)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "lua/checkout/init.lua",
+            "kind": "function",
+            "line": 5,
+            "name": "M.receipt",
+            "sites": [
+              {
+                "kind": "value_ref",
+                "line": 6
+              }
+            ]
+          }
+        ],
+        "tests": []
+      }
+    },
+    "lua/cart/init.lua::function::round": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [
+          "1 lua/cart/init.lua::function::M:total function total lua/cart/init.lua:11-17",
+          "2 lua/cart/init.lua::function::M.tally function tally lua/cart/init.lua:19-21"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [
+          "1 lua/cart/init.lua::function::M:total function total lua/cart/init.lua:11-17"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [
+          "1 lua/cart/init.lua::function::M:total function total lua/cart/init.lua:11-17",
+          "2 lua/cart/init.lua::function::M.tally function tally lua/cart/init.lua:19-21"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "lua/checkout/init.lua::function::M.receipt": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "spec/cart_spec.lua::function::helper": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    }
+  }
+}

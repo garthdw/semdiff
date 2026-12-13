@@ -1,0 +1,151 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "pyproject.toml": [
+    {
+      "id": "pyproject.toml::table::project",
+      "kind": "table",
+      "name": "project",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 3,
+      "startByte": 0,
+      "endByte": 39,
+      "structuralHash": "604c0b6695412c21"
+    },
+    {
+      "id": "pyproject.toml::table::project::name",
+      "kind": "property",
+      "name": "name",
+      "parent": "pyproject.toml::table::project",
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 2,
+      "startByte": 10,
+      "endByte": 23,
+      "structuralHash": "d77c775fa3f30521"
+    },
+    {
+      "id": "pyproject.toml::table::project::version",
+      "kind": "property",
+      "name": "version",
+      "parent": "pyproject.toml::table::project",
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 3,
+      "startByte": 24,
+      "endByte": 39,
+      "structuralHash": "91dd974959161fd1"
+    },
+    {
+      "id": "pyproject.toml::table::tool.black",
+      "kind": "table",
+      "name": "tool.black",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 6,
+      "startByte": 41,
+      "endByte": 70,
+      "structuralHash": "a7abf19454debedc"
+    },
+    {
+      "id": "pyproject.toml::table::tool.black::line-length",
+      "kind": "property",
+      "name": "line-length",
+      "parent": "pyproject.toml::table::tool.black",
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 6,
+      "startByte": 54,
+      "endByte": 70,
+      "structuralHash": "a251fca66c50c3c9"
+    },
+    {
+      "id": "pyproject.toml::table::tool.ruff",
+      "kind": "table",
+      "name": "tool.ruff",
+      "parent": null,
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 10,
+      "startByte": 72,
+      "endByte": 121,
+      "structuralHash": "fa92c41a700ed49a"
+    },
+    {
+      "id": "pyproject.toml::table::tool.ruff::line-length",
+      "kind": "property",
+      "name": "line-length",
+      "parent": "pyproject.toml::table::tool.ruff",
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 9,
+      "startByte": 84,
+      "endByte": 101,
+      "structuralHash": "16dd08352e5e96f8"
+    },
+    {
+      "id": "pyproject.toml::table::tool.ruff::select",
+      "kind": "property",
+      "name": "select",
+      "parent": "pyproject.toml::table::tool.ruff",
+      "receiver": null,
+      "startLine": 10,
+      "endLine": 10,
+      "startByte": 102,
+      "endByte": 121,
+      "structuralHash": "5938ed497d91653a"
+    },
+    {
+      "id": "pyproject.toml::table::tool.pytest.ini_options",
+      "kind": "table",
+      "name": "tool.pytest.ini_options",
+      "parent": null,
+      "receiver": null,
+      "startLine": 12,
+      "endLine": 13,
+      "startByte": 123,
+      "endByte": 163,
+      "structuralHash": "c95300940bbf6d9d"
+    },
+    {
+      "id": "pyproject.toml::table::tool.pytest.ini_options::addopts",
+      "kind": "property",
+      "name": "addopts",
+      "parent": "pyproject.toml::table::tool.pytest.ini_options",
+      "receiver": null,
+      "startLine": 13,
+      "endLine": 13,
+      "startByte": 149,
+      "endByte": 163,
+      "structuralHash": "8f9ac470add767be"
+    },
+    {
+      "id": "pyproject.toml::table::tool.mypy",
+      "kind": "table",
+      "name": "tool.mypy",
+      "parent": null,
+      "receiver": null,
+      "startLine": 15,
+      "endLine": 16,
+      "startByte": 165,
+      "endByte": 190,
+      "structuralHash": "4d91a7e0bb60fecf"
+    },
+    {
+      "id": "pyproject.toml::table::tool.mypy::strict",
+      "kind": "property",
+      "name": "strict",
+      "parent": "pyproject.toml::table::tool.mypy",
+      "receiver": null,
+      "startLine": 16,
+      "endLine": 16,
+      "startByte": 177,
+      "endByte": 190,
+      "structuralHash": "204879162dc9215a"
+    }
+  ]
+}

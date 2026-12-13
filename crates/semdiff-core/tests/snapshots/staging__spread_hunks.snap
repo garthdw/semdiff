@@ -1,0 +1,114 @@
+---
+source: crates/semdiff-core/tests/staging.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/report.ts",
+      "status": "modified",
+      "stageable": true,
+      "warnings": [],
+      "entities": [
+        {
+          "id": "src/report.ts::function::report",
+          "kind": "function",
+          "change": "modified",
+          "breadcrumb": [
+            "src/report.ts",
+            "report"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 14,
+            "startByte": 0,
+            "endByte": 434
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 14,
+            "startByte": 0,
+            "endByte": 455
+          },
+          "lines": [
+            {
+              "old": {
+                "startLine": 1,
+                "endLine": 2
+              },
+              "new": {
+                "startLine": 1,
+                "endLine": 2
+              }
+            },
+            {
+              "old": {
+                "startLine": 13,
+                "endLine": 13
+              },
+              "new": {
+                "startLine": 13,
+                "endLine": 13
+              }
+            }
+          ],
+          "units": [
+            {
+              "index": 1,
+              "kind": "header",
+              "oldLines": {
+                "startLine": 1,
+                "endLine": 1
+              },
+              "newLines": {
+                "startLine": 1,
+                "endLine": 1
+              },
+              "statementKinds": []
+            },
+            {
+              "index": 2,
+              "kind": "statements",
+              "oldLines": {
+                "startLine": 2,
+                "endLine": 2
+              },
+              "newLines": {
+                "startLine": 2,
+                "endLine": 2
+              },
+              "statementKinds": [
+                "lexical_declaration"
+              ]
+            },
+            {
+              "index": 3,
+              "kind": "statements",
+              "oldLines": {
+                "startLine": 13,
+                "endLine": 13
+              },
+              "newLines": {
+                "startLine": 13,
+                "endLine": 13
+              },
+              "statementKinds": [
+                "return_statement"
+              ]
+            }
+          ],
+          "warnings": [
+            {
+              "kind": "usesIntroduced",
+              "unit": 2,
+              "relatedUnit": 1,
+              "identifier": "title",
+              "message": "u2 uses `title`, introduced in u1"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

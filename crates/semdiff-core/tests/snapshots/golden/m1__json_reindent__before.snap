@@ -1,0 +1,43 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "data.json": [
+    {
+      "id": "data.json::property::a",
+      "kind": "property",
+      "name": "a",
+      "parent": null,
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 2,
+      "startByte": 4,
+      "endByte": 10,
+      "structuralHash": "e5f32291f16ad397"
+    },
+    {
+      "id": "data.json::property::b",
+      "kind": "property",
+      "name": "b",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 5,
+      "startByte": 14,
+      "endByte": 40,
+      "structuralHash": "82c21d01932a5c86"
+    },
+    {
+      "id": "data.json::property::b::c",
+      "kind": "property",
+      "name": "c",
+      "parent": "data.json::property::b",
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 4,
+      "startByte": 25,
+      "endByte": 36,
+      "structuralHash": "5fdbef7a2c5added"
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+lua/cart.lua · Lua · 3 entities
+
+── module L1
+~ local {+Cart+}[-M-] = {}
+
+── Cart L3–5
+~ function {+Cart+}[-M-].total(items)
+    return #items
+  end
+
+── Cart L7–9
+~ function {+Cart+}[-M-]:name()
+    return "cart"
+  end
+
+── module L11
+~ return {+Cart+}[-M-]

@@ -1,0 +1,146 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "orders.ts",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "typescript",
+      "entities": [
+        {
+          "id": "orders.ts::variable::ordersQuery",
+          "kind": "variable",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "orders.ts",
+            "ordersQuery"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 5,
+            "startByte": 0,
+            "endByte": 89
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 6,
+            "startByte": 0,
+            "endByte": 132
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 86,
+                "endByte": 129,
+                "startLine": 4,
+                "startColumn": 24,
+                "endLine": 5,
+                "endColumn": 26
+              }
+            ]
+          }
+        },
+        {
+          "id": "orders.ts::function::greeting",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "orders.ts",
+            "greeting"
+          ],
+          "oldSpan": {
+            "startLine": 7,
+            "endLine": 11,
+            "startByte": 91,
+            "endByte": 211
+          },
+          "newSpan": {
+            "startLine": 8,
+            "endLine": 12,
+            "startByte": 134,
+            "endByte": 264
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 201,
+                "endByte": 206,
+                "startLine": 10,
+                "startColumn": 11,
+                "endLine": 10,
+                "endColumn": 16
+              }
+            ],
+            "new": [
+              {
+                "startByte": 205,
+                "endByte": 212,
+                "startLine": 9,
+                "startColumn": 22,
+                "endLine": 9,
+                "endColumn": 29
+              },
+              {
+                "startByte": 251,
+                "endByte": 259,
+                "startLine": 11,
+                "startColumn": 11,
+                "endLine": 11,
+                "endColumn": 19
+              }
+            ]
+          }
+        },
+        {
+          "id": "orders.ts::variable::label",
+          "kind": "variable",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "orders.ts",
+            "label"
+          ],
+          "oldSpan": {
+            "startLine": 13,
+            "endLine": 13,
+            "startByte": 213,
+            "endByte": 246
+          },
+          "newSpan": {
+            "startLine": 14,
+            "endLine": 14,
+            "startByte": 266,
+            "endByte": 306
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 294,
+                "endByte": 301,
+                "startLine": 14,
+                "startColumn": 28,
+                "endLine": 14,
+                "endColumn": 35
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

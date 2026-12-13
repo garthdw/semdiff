@@ -1,0 +1,11 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+broken.toml · TOML · syntax error, line diff
+
+  [package]
+~ name = "shop[-"-]
+  
+  [deps]
+~ a = {+2+}[-1-]

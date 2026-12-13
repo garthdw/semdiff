@@ -1,0 +1,10 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+pyproject.toml · TOML · 2 entities
+
+  ↕ tool.black   → tool.pytest.ini_options⇢tool.pytest
+
+── tool.black moved L5 → L9, unchanged
+── tool.pytest.ini_options → tool.pytest renamed, moved L12 → L15, body unchanged

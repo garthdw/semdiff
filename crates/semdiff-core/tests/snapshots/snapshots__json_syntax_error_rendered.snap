@@ -1,0 +1,13 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+tsconfig.json · JSON · syntax error, line diff
+
+── compilerOptions L2–7
+    "compilerOptions": {
+      "target": "es2022",
+~     "strict": true{+,+}
++     "paths": {
+    },
+    "include": ["src"]

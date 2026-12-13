@@ -1,0 +1,37 @@
+{
+  "name": "playground",
+  "version": "1.5.0",
+  "dependencies": {
+    "left-pad": "^1.3.0",
+    "lodash": "^4.17.21",
+    "react": "^18.2.0",
+    "vue": "^3.4.0",
+    "axios": "^1.6.0"
+  },
+  "scripts": {
+    "build": "vite build",
+    "check": "eslint .",
+    "test": "vitest run"
+  },
+  "engines": {
+    "node": ">=20",
+    "npm": ">=9"
+  },
+  "files": [
+    "dist",
+    "src",
+    "types"
+  ],
+  "keywords": ["ui", "vue"],
+  "jest": {
+    "preset": "babel-jest",
+    "coverage": {
+      "threshold": 90,
+      "reporters": 2
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://example.com/playground.git"
+  }
+}

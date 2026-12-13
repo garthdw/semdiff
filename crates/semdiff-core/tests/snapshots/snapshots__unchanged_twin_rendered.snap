@@ -1,0 +1,10 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+assertion_line: 187
+expression: "render(& report, & plain())"
+---
+src/t.ts · TypeScript · 1 entity
+
+── L1–2 added
++ export class load {
++ }

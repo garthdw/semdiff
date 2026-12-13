@@ -1,0 +1,86 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/shapes.ts",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "parseErrors": true,
+      "language": "typescript",
+      "entities": [
+        {
+          "id": "src/shapes.ts::class::Square::describe",
+          "kind": "method",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/shapes.ts",
+            "Square",
+            "describe"
+          ],
+          "oldSpan": {
+            "startLine": 8,
+            "endLine": 10,
+            "startByte": 89,
+            "endByte": 126
+          },
+          "newSpan": {
+            "startLine": 8,
+            "endLine": 10,
+            "startByte": 89,
+            "endByte": 128
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 114,
+                "endByte": 116,
+                "startLine": 9,
+                "startColumn": 12,
+                "endLine": 9,
+                "endColumn": 14
+              }
+            ]
+          }
+        },
+        {
+          "id": "src/shapes.ts::variable::broken",
+          "kind": "variable",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "parseError": true,
+          "breadcrumb": [
+            "src/shapes.ts",
+            "broken"
+          ],
+          "oldSpan": {
+            "startLine": 13,
+            "endLine": 13,
+            "startByte": 130,
+            "endByte": 154
+          },
+          "newSpan": {
+            "startLine": 13,
+            "endLine": 13,
+            "startByte": 132,
+            "endByte": 155
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

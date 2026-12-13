@@ -1,0 +1,79 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "config.toml": [
+    {
+      "id": "config.toml::property::title",
+      "kind": "property",
+      "name": "title",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 1,
+      "startByte": 0,
+      "endByte": 14,
+      "structuralHash": "7e9dcbf53e0a28fc"
+    },
+    {
+      "id": "config.toml::property::server.host",
+      "kind": "property",
+      "name": "server.host",
+      "parent": null,
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 2,
+      "startByte": 15,
+      "endByte": 40,
+      "structuralHash": "0e752913ed0cd161"
+    },
+    {
+      "id": "config.toml::property::server.port",
+      "kind": "property",
+      "name": "server.port",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 3,
+      "startByte": 41,
+      "endByte": 59,
+      "structuralHash": "3db20628ec6884cd"
+    },
+    {
+      "id": "config.toml::property::cache.ttl",
+      "kind": "property",
+      "name": "cache.ttl",
+      "parent": null,
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 4,
+      "startByte": 60,
+      "endByte": 76,
+      "structuralHash": "cd63fce97d7e4f63"
+    },
+    {
+      "id": "config.toml::table::logging",
+      "kind": "table",
+      "name": "logging",
+      "parent": null,
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 7,
+      "startByte": 78,
+      "endByte": 110,
+      "structuralHash": "4f9ce8cfdb244264"
+    },
+    {
+      "id": "config.toml::table::logging::level.default",
+      "kind": "property",
+      "name": "level.default",
+      "parent": "config.toml::table::logging",
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 7,
+      "startByte": 88,
+      "endByte": 110,
+      "structuralHash": "338fe64b5ca93c8d"
+    }
+  ]
+}

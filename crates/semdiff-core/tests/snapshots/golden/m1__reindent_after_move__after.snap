@@ -1,0 +1,55 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/s.ts": [
+    {
+      "id": "src/s.ts::class::Square",
+      "kind": "class",
+      "name": "Square",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 5,
+      "startByte": 2,
+      "endByte": 70,
+      "structuralHash": "4044029742bf0f14"
+    },
+    {
+      "id": "src/s.ts::class::Square::area",
+      "kind": "method",
+      "name": "area",
+      "parent": "src/s.ts::class::Square",
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 4,
+      "startByte": 28,
+      "endByte": 66,
+      "structuralHash": "e872fc54ea9a258a"
+    },
+    {
+      "id": "src/s.ts::class::Circle",
+      "kind": "class",
+      "name": "Circle",
+      "parent": null,
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 11,
+      "startByte": 72,
+      "endByte": 132,
+      "structuralHash": "e0a702bc7b2caa62"
+    },
+    {
+      "id": "src/s.ts::class::Circle::area",
+      "kind": "method",
+      "name": "area",
+      "parent": "src/s.ts::class::Circle",
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 10,
+      "startByte": 96,
+      "endByte": 130,
+      "structuralHash": "8ffccc7bba517413"
+    }
+  ]
+}

@@ -1,0 +1,153 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/Panel.tsx",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "tsx",
+      "entities": [
+        {
+          "id": "src/Panel.tsx::function::Panel",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/Panel.tsx",
+            "Panel"
+          ],
+          "oldSpan": {
+            "startLine": 3,
+            "endLine": 15,
+            "startByte": 28,
+            "endByte": 306
+          },
+          "newSpan": {
+            "startLine": 3,
+            "endLine": 17,
+            "startByte": 28,
+            "endByte": 347
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 97,
+                "endByte": 103,
+                "startLine": 5,
+                "startColumn": 4,
+                "endLine": 5,
+                "endColumn": 10
+              },
+              {
+                "startByte": 333,
+                "endByte": 340,
+                "startLine": 15,
+                "startColumn": 4,
+                "endLine": 15,
+                "endColumn": 11
+              }
+            ]
+          }
+        },
+        {
+          "id": "src/Panel.tsx::function::Banner",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/Panel.tsx",
+            "Banner"
+          ],
+          "oldSpan": {
+            "startLine": 17,
+            "endLine": 24,
+            "startByte": 308,
+            "endByte": 456
+          },
+          "newSpan": {
+            "startLine": 19,
+            "endLine": 30,
+            "startByte": 349,
+            "endByte": 555
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 438,
+                "endByte": 460,
+                "startLine": 22,
+                "startColumn": 6,
+                "endLine": 23,
+                "endColumn": 10
+              },
+              {
+                "startByte": 525,
+                "endByte": 537,
+                "startLine": 26,
+                "startColumn": 8,
+                "endLine": 27,
+                "endColumn": 8
+              }
+            ]
+          }
+        },
+        {
+          "id": "src/Panel.tsx::function::Toolbar",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/Panel.tsx",
+            "Toolbar"
+          ],
+          "oldSpan": {
+            "startLine": 26,
+            "endLine": 33,
+            "startByte": 458,
+            "endByte": 573
+          },
+          "newSpan": {
+            "startLine": 32,
+            "endLine": 39,
+            "startByte": 557,
+            "endByte": 685
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 630,
+                "endByte": 641,
+                "startLine": 35,
+                "startColumn": 6,
+                "endLine": 35,
+                "endColumn": 17
+              },
+              {
+                "startByte": 650,
+                "endByte": 651,
+                "startLine": 35,
+                "startColumn": 26,
+                "endLine": 35,
+                "endColumn": 27
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

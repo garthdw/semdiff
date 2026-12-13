@@ -1,0 +1,66 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: range_report(stringify! (file_rename))?
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/new_name.ts",
+      "oldPath": "src/old_name.ts",
+      "status": "renamed",
+      "binary": false,
+      "supported": true,
+      "language": "typescript",
+      "entities": [
+        {
+          "id": "src/new_name.ts::function::three",
+          "oldId": "src/old_name.ts::function::three",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/new_name.ts",
+            "three"
+          ],
+          "oldSpan": {
+            "startLine": 9,
+            "endLine": 11,
+            "startByte": 94,
+            "endByte": 141
+          },
+          "newSpan": {
+            "startLine": 9,
+            "endLine": 11,
+            "startByte": 94,
+            "endByte": 142
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 137,
+                "endByte": 138,
+                "startLine": 10,
+                "startColumn": 9,
+                "endLine": 10,
+                "endColumn": 10
+              }
+            ],
+            "new": [
+              {
+                "startByte": 137,
+                "endByte": 139,
+                "startLine": 10,
+                "startColumn": 9,
+                "endLine": 10,
+                "endColumn": 11
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

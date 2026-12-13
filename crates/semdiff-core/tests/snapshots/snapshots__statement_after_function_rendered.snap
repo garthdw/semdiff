@@ -1,0 +1,17 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+src/limits.ts · TypeScript · 2 entities
+
+── module L1
+~ import { log{+, warn+} } from "./log";
+
+── L3–6
+  export function total(a: number, b: number): number {
+    log("total");
+~   return a + b{+ + 1+};
+  }
+
+── module L8
+~ register(total, {+20+}[-10-]);

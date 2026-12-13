@@ -1,0 +1,55 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "greet.go": [
+    {
+      "id": "greet.go::type::Greeter",
+      "kind": "type",
+      "name": "Greeter",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 7,
+      "startByte": 29,
+      "endByte": 65,
+      "structuralHash": "f6c7540f37e59727"
+    },
+    {
+      "id": "greet.go::type::Greeter::Hello",
+      "kind": "method",
+      "name": "Hello",
+      "parent": null,
+      "receiver": "Greeter",
+      "startLine": 9,
+      "endLine": 11,
+      "startByte": 67,
+      "endByte": 166,
+      "structuralHash": "f88d5701a4f76084"
+    },
+    {
+      "id": "greet.go::function::Shout",
+      "kind": "function",
+      "name": "Shout",
+      "parent": null,
+      "receiver": null,
+      "startLine": 13,
+      "endLine": 15,
+      "startByte": 168,
+      "endByte": 221,
+      "structuralHash": "a37986daad58597f"
+    },
+    {
+      "id": "greet.go::function::Whisper",
+      "kind": "function",
+      "name": "Whisper",
+      "parent": null,
+      "receiver": null,
+      "startLine": 17,
+      "endLine": 19,
+      "startByte": 223,
+      "endByte": 280,
+      "structuralHash": "fbdbffc5adaaef93"
+    }
+  ]
+}

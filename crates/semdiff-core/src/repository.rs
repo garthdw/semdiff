@@ -1,0 +1,837 @@
+//! Who depends on an entity of a working tree, which tests reach it, and
+//! whether that caller set is complete; plus a regex search over the tree's
+//! text files. Ported from sem-cli 0.30.1 (Ataraxy Labs, MIT OR Apache-2.0,
+//! licences in `third-party/`): `sem impact --entity-id ID --json --depth N`
+//! and `sem grep --json` (its full scan). sem-cli's printing, index and disk
+//! caches are left out: a `Repository` builds the graph once and answers
+//! every entity from it. Unlike the CLI, tests are innermost and not among
+//! the dependents.
+
+use std::collections::{BTreeMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+use anyhow::{Result, anyhow};
+use regex::Regex;
+use regex::bytes::Regex as BytesRegex;
+
+use crate::completeness::{
+    DYNAMIC_PATTERN, DynamicPrefix, Enclosing, Mention, Target, Words, alias_hop, assess,
+    decorators, dynamic_prefixes, is_identifier, scan_file,
+};
+pub use crate::completeness::{Kind, PossibleCaller, Reason, Site, Verdict};
+use crate::git::open_repository;
+use crate::graph::{Graph, Node, find_files};
+use crate::languages::{Languages, map_in_parallel};
+
+/// More files than this mentioning a name are not all classified.
+const MAX_SCANNED_FILES: usize = 4000;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Entity {
+    /// The file, then the names of what the entity sits in, then its own.
+    pub breadcrumb: Vec<String>,
+    pub id: String,
+    pub name: String,
+    pub kind: String,
+    pub file: String,
+    pub start_line: usize,
+    pub end_line: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Dependent {
+    pub entity: Entity,
+    /// 1 for a direct dependent.
+    pub depth: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Test {
+    pub entity: Entity,
+    /// A direct dependent of the target.
+    pub direct: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Impact {
+    pub entity: Entity,
+    /// Entities that use the target up to the asked depth, breadth first.
+    /// Tests are not among them.
+    pub dependents: Vec<Dependent>,
+    /// Tests that reach the target at any depth, breadth first, innermost
+    /// only: a suite holding another listed test is left out.
+    pub tests: Vec<Test>,
+    /// Whether the direct dependents are all of the entity's callers.
+    pub verdict: Verdict,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GrepHit {
+    pub file: String,
+    /// 1-based.
+    pub line: usize,
+}
+
+struct Built {
+    graph: Graph,
+    /// Files a language takes and their text, by path.
+    sources: BTreeMap<String, String>,
+    /// The words of each source, in the order of `sources`. Not merged into
+    /// one index: the merge is serial and costs far more than looking a name
+    /// up in every file's words.
+    words: Vec<Words>,
+    dynamic: Vec<DynamicPrefix>,
+}
+
+/// The working tree at a root. Built lazily and once: the entity graph on the
+/// first `impact`, the list of text files on the first `grep`. Later edits to
+/// the tree are not seen.
+pub struct Repository {
+    root: PathBuf,
+    languages: Languages,
+    built: OnceLock<Result<Built, String>>,
+    text_files: OnceLock<Result<Vec<String>, String>>,
+}
+
+/// The value of `cell`, made the first time. A failure is kept, and every
+/// caller gets it.
+fn made_once<T>(
+    cell: &OnceLock<Result<T, String>>,
+    make: impl FnOnce() -> Result<T>,
+) -> Result<&T> {
+    cell.get_or_init(|| make().map_err(|error| format!("{error:#}")))
+        .as_ref()
+        .map_err(|message| anyhow!("{message}"))
+}
+
+impl Repository {
+    pub fn open(root: &Path) -> Self {
+        Self::with_languages(root.to_path_buf(), Languages::of_root(root))
+    }
+
+    /// The working tree that `directory` is in.
+    pub fn discover(directory: &Path) -> Result<Self> {
+        let (repository, root) = open_repository(directory)?;
+        Ok(Self::of_git(&repository, root))
+    }
+
+    /// The working tree `root` of the opened `repository`.
+    pub(crate) fn of_git(repository: &git2::Repository, root: PathBuf) -> Self {
+        Self::with_languages(root.clone(), Languages::of_repository(repository, root))
+    }
+
+    fn with_languages(root: PathBuf, languages: Languages) -> Self {
+        Self {
+            root,
+            languages,
+            built: OnceLock::new(),
+            text_files: OnceLock::new(),
+        }
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    pub(crate) fn languages(&self) -> &Languages {
+        &self.languages
+    }
+
+    fn built(&self) -> Result<&Built> {
+        made_once(&self.built, || Built::new(&self.root, &self.languages))
+    }
+
+    /// Builds the graph now rather than on the first `impact`, so that it can
+    /// be built beside other work.
+    pub fn build_graph(&self) -> Result<()> {
+        self.built().map(|_| ())
+    }
+
+    /// See `Graph::worktree_reads`.
+    pub(crate) fn worktree_reads(&self) -> Result<&BTreeMap<String, Option<u64>>> {
+        Ok(self.built()?.graph.worktree_reads())
+    }
+
+    /// Every entity of the working tree, by file then in document order.
+    pub fn entities(&self) -> Result<Vec<Entity>> {
+        let built = self.built()?;
+        Ok(built
+            .graph
+            .entities()
+            .iter()
+            .filter(|node| !node.is_spec)
+            .map(|node| built.entity(node))
+            .collect())
+    }
+
+    /// The impact of entity `entity_id`, `None` when the working tree has no
+    /// such entity. `depth` limits `dependents`; 0 is unlimited.
+    pub fn impact(&self, entity_id: &str, depth: usize) -> Result<Option<Impact>> {
+        let built = self.built()?;
+        let graph = &built.graph;
+        let Some(definition) = graph.entity(entity_id) else {
+            return Ok(None);
+        };
+        let reached = graph.impact_bounded(entity_id, 0);
+        let direct: Vec<&Node> = reached
+            .iter()
+            .filter(|(_, reached_at)| *reached_at == 1)
+            .map(|(node, _)| *node)
+            .collect();
+        let direct_ids: HashSet<&str> = direct.iter().map(|node| node.id.as_str()).collect();
+        let tests: Vec<&Node> = reached
+            .iter()
+            .map(|(node, _)| *node)
+            .filter(|node| node.is_test)
+            .collect();
+        let listed: HashSet<&str> = tests.iter().map(|test| test.id.as_str()).collect();
+        let suites: HashSet<&str> = tests
+            .iter()
+            .flat_map(|test| built.parents(test))
+            .map(|parent| parent.id.as_str())
+            .collect();
+        Ok(Some(Impact {
+            entity: built.entity(definition),
+            dependents: reached
+                .iter()
+                .filter(|(node, reached_at)| {
+                    (depth == 0 || *reached_at <= depth) && !listed.contains(node.id.as_str())
+                })
+                .map(|(node, reached_at)| Dependent {
+                    entity: built.entity(node),
+                    depth: *reached_at,
+                })
+                .collect(),
+            tests: tests
+                .iter()
+                .filter(|test| !suites.contains(test.id.as_str()))
+                .map(|test| Test {
+                    entity: built.entity(test),
+                    direct: direct_ids.contains(test.id.as_str()),
+                })
+                .collect(),
+            verdict: built.caller_verdict(definition, &graph.callers(entity_id), &self.languages),
+        }))
+    }
+
+    /// The innermost entity of `file` holding `line`.
+    pub fn entity_at(&self, file: &str, line: usize) -> Result<Option<Entity>> {
+        let built = self.built()?;
+        Ok(built.innermost(file, line).map(|node| {
+            // A spec is no entity of the extraction: its interface is.
+            let holder = built
+                .graph
+                .entities()
+                .get(node.parent.unwrap_or(usize::MAX));
+            built.entity(if node.is_spec {
+                holder.unwrap_or(node)
+            } else {
+                node
+            })
+        }))
+    }
+
+    /// Lines matching the regex `pattern` in the tree's text files, by file
+    /// then line.
+    pub fn grep(&self, pattern: &str) -> Result<Vec<GrepHit>> {
+        let files = made_once(&self.text_files, || find_files(&self.root, None))?;
+        let matcher = BytesRegex::new(pattern)?;
+        let sources = self
+            .built
+            .get()
+            .and_then(|built| built.as_ref().ok())
+            .map(|built| &built.sources);
+        let found = map_in_parallel(files, |file| {
+            // A file already read is not read again; an unreadable one is
+            // skipped, as a file that vanished since the walk would be.
+            let read;
+            let bytes = match sources.and_then(|sources| sources.get(file)) {
+                Some(source) => source.as_bytes(),
+                None => {
+                    let Ok(bytes) = std::fs::read(self.root.join(file)) else {
+                        return Vec::new();
+                    };
+                    read = bytes;
+                    &read
+                }
+            };
+            if bytes.contains(&0) {
+                return Vec::new();
+            }
+            bytes
+                .split(|&byte| byte == b'\n')
+                .enumerate()
+                .filter(|(_, line)| matcher.is_match(line.strip_suffix(b"\r").unwrap_or(line)))
+                .map(|(index, _)| GrepHit {
+                    file: file.clone(),
+                    line: index + 1,
+                })
+                .collect()
+        });
+        Ok(found.into_iter().flatten().collect())
+    }
+}
+
+impl Built {
+    fn new(root: &Path, languages: &Languages) -> Result<Self> {
+        let (graph, sources, words) = Graph::of_worktree(root, languages)?;
+        let pattern = Regex::new(DYNAMIC_PATTERN)?;
+        let items: Vec<_> = sources.iter().collect();
+        let found = map_in_parallel(&items, |(file, source)| {
+            // Config can name code but holds no dynamic lookup.
+            let is_data = languages
+                .for_path(file)
+                .is_some_and(|language| language.is_data());
+            if is_data {
+                return Vec::new();
+            }
+            dynamic_prefixes(&pattern, source)
+                .into_iter()
+                .map(|(prefix, line)| (prefix, (*file).clone(), line))
+                .collect::<Vec<DynamicPrefix>>()
+        });
+        Ok(Self {
+            graph,
+            sources,
+            words,
+            dynamic: found.into_iter().flatten().collect(),
+        })
+    }
+
+    /// The files whose text has `name`; a name that is not a word is looked
+    /// for in the text.
+    fn files_naming(&self, name: &str) -> Vec<&str> {
+        if !name.bytes().all(is_identifier) {
+            return self
+                .sources
+                .iter()
+                .filter(|(_, source)| source.contains(name))
+                .map(|(path, _)| path.as_str())
+                .collect();
+        }
+        let name = Words::hash(name);
+        self.words
+            .iter()
+            .zip(self.sources.keys())
+            .filter(|(words, _)| words.contains(name))
+            .map(|(_, path)| path.as_str())
+            .collect()
+    }
+
+    /// The names of what `node` sits in, as `extract::scope` orders them (the
+    /// receiver first), then its own.
+    fn names<'a>(&'a self, node: &'a Node) -> Vec<&'a str> {
+        let entities = self.graph.entities();
+        let mut holders: Vec<&str> = std::iter::successors(
+            node.parent.and_then(|parent| entities.get(parent)),
+            |holder| holder.parent.and_then(|parent| entities.get(parent)),
+        )
+        // A parent chain is never this deep; the cap guards against a cycle.
+        .take(65)
+        .map(|holder| holder.name.as_str())
+        .collect();
+        holders.reverse();
+        node.receiver
+            .as_deref()
+            .into_iter()
+            .chain(holders)
+            .chain([node.name.as_str()])
+            .collect()
+    }
+
+    fn entity(&self, node: &Node) -> Entity {
+        Entity {
+            breadcrumb: std::iter::once(node.file.as_str())
+                .chain(self.names(node))
+                .map(str::to_owned)
+                .collect(),
+            id: node.id.clone(),
+            name: node.name.clone(),
+            kind: node.kind.clone(),
+            file: node.file.clone(),
+            start_line: node.start_line,
+            end_line: node.end_line,
+        }
+    }
+
+    fn source(&self, file: &str) -> &str {
+        self.sources.get(file).map_or("", String::as_str)
+    }
+
+    /// The entities holding `node`, innermost first.
+    fn parents<'a>(&'a self, node: &'a Node) -> impl Iterator<Item = &'a Node> {
+        // A parent chain is never this deep; the cap guards against a cycle.
+        std::iter::successors(self.graph.parent(node), |node| self.graph.parent(node)).take(65)
+    }
+
+    /// The innermost entity of `file` holding `line`.
+    fn innermost(&self, file: &str, line: usize) -> Option<&Node> {
+        self.graph
+            .file_entities(file)
+            .iter()
+            .filter(|node| node.start_line <= line && line <= node.end_line)
+            .min_by_key(|node| node.end_line - node.start_line)
+    }
+
+    /// Whether `mention` is in a member declared without a body (an
+    /// interface's): a declaration, not a call.
+    fn is_signature(&self, mention: &Mention) -> bool {
+        self.innermost(&mention.file, mention.line)
+            .is_some_and(|holder| holder.declared_only)
+    }
+
+    /// The display name (`Owner.name`), kind and first line of the innermost
+    /// entity of `file` holding `line`.
+    fn enclosing(&self, file: &str, line: usize) -> Option<Enclosing> {
+        let holder = self.innermost(file, line)?;
+        let display = self.names(holder).join(".");
+        Some(Enclosing {
+            display,
+            entity_type: holder.kind.clone(),
+            start_line: holder.start_line,
+        })
+    }
+
+    /// sem-cli's `caller_verdict`: whether `resolved`, the direct dependents
+    /// the graph found, are every caller of `definition`.
+    fn caller_verdict(
+        &self,
+        definition: &Node,
+        resolved: &[&Node],
+        languages: &Languages,
+    ) -> Verdict {
+        let name = definition.name.as_str();
+        let file = definition.file.as_str();
+        let target = Target {
+            name,
+            file,
+            span: (definition.start_line, definition.end_line),
+            decorators: decorators(self.source(file), definition.start_line),
+            owner: self
+                .graph
+                .parent(definition)
+                .map(|owner| owner.name.as_str()),
+        };
+        let resolved: Vec<(&str, usize, usize)> = resolved
+            .iter()
+            .map(|entity| (entity.file.as_str(), entity.start_line, entity.end_line))
+            .collect();
+        let mut containing = self.files_naming(name);
+        let mut not_checked = None;
+        if containing.len() > MAX_SCANNED_FILES {
+            not_checked = Some(format!(
+                "`{name}` appears in {} files; only the first {MAX_SCANNED_FILES} were classified",
+                containing.len()
+            ));
+            containing.truncate(MAX_SCANNED_FILES);
+        }
+        let mentions: Vec<_> = containing
+            .iter()
+            .flat_map(|candidate| scan_file(candidate, self.source(candidate), name, languages))
+            .filter(|mention| !self.is_signature(mention))
+            .collect();
+        let alias_mentions = alias_hop(&mentions, name, |alias, scope| {
+            scan_file(scope, self.source(scope), alias, languages)
+        });
+        assess(
+            &target,
+            &mentions,
+            &alias_mentions,
+            &resolved,
+            &self.dynamic,
+            not_checked,
+            |file, line| self.enclosing(file, line),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // Tests are gated by the languages they parse; a build without all of
+    // them leaves some helpers unused.
+    #![cfg_attr(
+        not(all(
+            feature = "lang-typescript",
+            feature = "lang-rust",
+            feature = "lang-go",
+            feature = "lang-python",
+            feature = "lang-lua"
+        )),
+        allow(dead_code)
+    )]
+
+    use std::fs;
+    use std::process::Command;
+
+    use anyhow::{Context, Result, ensure};
+    use tempfile::TempDir;
+
+    use super::*;
+
+    fn copy_tree(from: &Path, to: &Path) -> Result<()> {
+        for entry in fs::read_dir(from)? {
+            let entry = entry?;
+            let target = to.join(entry.file_name());
+            if entry.file_type()?.is_dir() {
+                fs::create_dir_all(&target)?;
+                copy_tree(&entry.path(), &target)?;
+            } else {
+                fs::copy(entry.path(), target)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// A git repository whose working tree is the `after` side of an m4 fixture.
+    fn fixture(case: &str) -> Result<TempDir> {
+        let directory = TempDir::new()?;
+        let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/fixtures/m4")
+            .join(case)
+            .join("after");
+        copy_tree(&source, directory.path())?;
+        let status = Command::new("git")
+            .args(["init", "-q"])
+            .current_dir(directory.path())
+            .status()?;
+        ensure!(status.success(), "git init failed");
+        Ok(directory)
+    }
+
+    fn impact_of(case: &str, entity_id: &str, depth: usize) -> Result<Impact> {
+        let directory = fixture(case)?;
+        Repository::open(directory.path())
+            .impact(entity_id, depth)?
+            .with_context(|| format!("{entity_id} not found"))
+    }
+
+    fn dependent_ids(impact: &Impact) -> Vec<(&str, usize)> {
+        impact
+            .dependents
+            .iter()
+            .map(|dependent| (dependent.entity.id.as_str(), dependent.depth))
+            .collect()
+    }
+
+    fn test_ids(impact: &Impact) -> Vec<(&str, bool)> {
+        impact
+            .tests
+            .iter()
+            .map(|test| (test.entity.id.as_str(), test.direct))
+            .collect()
+    }
+
+    fn reason_codes(impact: &Impact) -> Vec<&str> {
+        impact
+            .verdict
+            .incomplete_because
+            .iter()
+            .map(|reason| reason.code)
+            .collect()
+    }
+
+    #[cfg(feature = "lang-typescript")]
+    #[test]
+    fn typescript_dependents_by_depth_tests_and_value_references() -> Result<()> {
+        let direct = impact_of("consumers", "src/cart.ts::function::formatPrice", 1)?;
+        assert_eq!(
+            dependent_ids(&direct),
+            [
+                ("src/checkout.ts::function::onAdd", 1),
+                ("src/events.ts::function::lazyFormat", 1),
+                ("src/quick-add.ts::function::submit", 1),
+            ]
+        );
+        // Tests reach the entity at any depth, whatever depth was asked; the
+        // `cart` suite holds a listed test, so it is left out.
+        assert_eq!(
+            test_ids(&direct),
+            [
+                ("src/cart.spec.ts::test_suite::cart::formats prices", true),
+                ("src/checkout.spec.ts::test::renders", false),
+            ]
+        );
+        assert!(!direct.verdict.complete);
+        assert_eq!(reason_codes(&direct), ["value_refs"]);
+        assert_eq!(
+            direct.verdict.possible_callers,
+            [PossibleCaller {
+                name: "register".to_owned(),
+                kind: "function".to_owned(),
+                file: "src/events.ts".to_owned(),
+                line: 8,
+                sites: vec![Site {
+                    kind: Kind::ValueRef,
+                    line: 9,
+                    via: None,
+                }],
+            }]
+        );
+
+        let deeper = impact_of("consumers", "src/cart.ts::function::formatPrice", 2)?;
+        assert_eq!(
+            dependent_ids(&deeper).last(),
+            Some(&("src/checkout.ts::function::render", 2))
+        );
+        // `renders` (depth 3) is a test, so unlimited adds no dependent.
+        let unlimited = impact_of("consumers", "src/cart.ts::function::formatPrice", 0)?;
+        assert_eq!(dependent_ids(&unlimited), dependent_ids(&deeper));
+        assert_eq!(test_ids(&unlimited), test_ids(&direct));
+        Ok(())
+    }
+
+    #[cfg(feature = "lang-rust")]
+    #[test]
+    fn rust_test_functions_are_tests_inside_src_too() -> Result<()> {
+        let impact = impact_of("rust_consumers", "src/cart.rs::function::format_price", 1)?;
+        assert_eq!(
+            dependent_ids(&impact),
+            [
+                ("src/cart.rs::impl::std::fmt::Display for Cart::fmt", 1),
+                ("src/cart.rs::module::tests::helper", 1),
+                ("src/checkout.rs::function::on_add", 1),
+            ]
+        );
+        assert_eq!(
+            test_ids(&impact),
+            [
+                ("src/cart.rs::module::tests::formats_two_decimals", true),
+                ("tests/checkout.rs::function::prices_render", true),
+                ("src/cart.rs::module::tests::uses_the_helper", false),
+            ]
+        );
+        assert!(impact.verdict.complete, "{:?}", reason_codes(&impact));
+        Ok(())
+    }
+
+    #[cfg(feature = "lang-go")]
+    #[test]
+    fn go_test_benchmark_and_example_functions_are_tests() -> Result<()> {
+        let impact = impact_of("go_consumers", "cart/cart.go::function::FormatPrice", 1)?;
+        assert_eq!(
+            dependent_ids(&impact),
+            [
+                ("cart/cart.go::type::Cart::Label", 1),
+                ("checkout/checkout.go::function::Receipt", 1),
+            ]
+        );
+        assert_eq!(
+            test_ids(&impact),
+            [
+                ("cart/cart_test.go::function::TestFormatPrice", true),
+                ("cart/cart_test.go::function::BenchmarkFormatPrice", true),
+                ("cart/cart_test.go::function::ExampleFormatPrice", true),
+            ]
+        );
+        assert!(impact.verdict.complete);
+        Ok(())
+    }
+
+    #[cfg(feature = "lang-go")]
+    #[test]
+    fn go_interface_spec_callers_reach_the_methods_that_have_them() -> Result<()> {
+        let impact = impact_of("go_consumers", "cart/cart.go::type::Cart::Total", 1)?;
+        // `Sum` calls it through `Priced`, whose spec `Total` dispatches to
+        // it: transparent, not listed, its callers are at depth 1.
+        assert_eq!(
+            dependent_ids(&impact),
+            [
+                ("cart/cart.go::type::Cart::Label", 1),
+                ("checkout/checkout.go::function::Receipt", 1),
+                ("checkout/checkout.go::function::Sum", 1),
+            ]
+        );
+        // `Sum` calls it through `Priced`: resolved by dispatch.
+        assert!(impact.verdict.complete, "{:?}", reason_codes(&impact));
+        assert!(impact.verdict.possible_callers.is_empty());
+        Ok(())
+    }
+
+    #[cfg(feature = "lang-python")]
+    #[test]
+    fn python_testcase_methods_are_tests() -> Result<()> {
+        let impact = impact_of("py_consumers", "cart/cart.py::class::Cart::total", 0)?;
+        assert_eq!(
+            dependent_ids(&impact),
+            [
+                ("cart/cart.py::class::Cart::label", 1),
+                ("checkout/checkout.py::function::receipt", 1),
+            ]
+        );
+        assert_eq!(
+            test_ids(&impact),
+            [("tests/test_cart.py::class::TestCart::test_total", true)]
+        );
+        assert_eq!(reason_codes(&impact), ["untyped_member_calls"]);
+        let caller = impact.verdict.possible_callers.first();
+        assert_eq!(
+            caller.map(|caller| (caller.name.as_str(), caller.line)),
+            Some(("tally", 8))
+        );
+        Ok(())
+    }
+
+    #[cfg(feature = "lang-lua")]
+    #[test]
+    fn lua_calls_through_required_tables_are_resolved() -> Result<()> {
+        let local = impact_of("lua_consumers", "lua/cart/init.lua::function::round", 1)?;
+        assert_eq!(
+            dependent_ids(&local),
+            [("lua/cart/init.lua::function::M:total", 1)]
+        );
+        // `cart.format_price` is resolved through `require`; the spec's call
+        // is a member call on an untyped receiver at module level.
+        let exported = impact_of(
+            "lua_consumers",
+            "lua/cart/init.lua::function::M.format_price",
+            1,
+        )?;
+        assert_eq!(
+            dependent_ids(&exported),
+            [("lua/checkout/init.lua::function::M.receipt", 1)]
+        );
+        assert_eq!(
+            test_ids(&exported),
+            [("spec/cart_spec.lua::function::helper", true)]
+        );
+        assert_eq!(reason_codes(&exported), ["untyped_member_calls"]);
+        Ok(())
+    }
+
+    #[test]
+    fn an_unknown_entity_has_no_impact() -> Result<()> {
+        let directory = fixture("consumers")?;
+        let repository = Repository::open(directory.path());
+        assert_eq!(repository.impact("src/cart.ts::function::gone", 1)?, None);
+        Ok(())
+    }
+
+    /// A tree with a Go type in `state.go` and its methods in `vouch.go`.
+    #[cfg(feature = "lang-go")]
+    fn go_methods_beside_their_type() -> Result<TempDir> {
+        let directory = TempDir::new()?;
+        fs::write(
+            directory.path().join("state.go"),
+            "package app\n\ntype State struct{}\n",
+        )?;
+        fs::write(
+            directory.path().join("vouch.go"),
+            "package app\n\nfunc (s *State) Vouch() int {\n\treturn 1\n}\n\nfunc (s *State) Page() int {\n\treturn s.Vouch()\n}\n\nfunc Use(s *State) int {\n\treturn s.Vouch()\n}\n",
+        )?;
+        Ok(directory)
+    }
+
+    #[cfg(feature = "lang-go")]
+    #[test]
+    fn go_methods_beside_their_type_carry_their_file_ids() -> Result<()> {
+        let directory = go_methods_beside_their_type()?;
+        let impact = Repository::open(directory.path())
+            .impact("vouch.go::type::State::Vouch", 1)?
+            .context("Vouch not found")?;
+        assert_eq!(impact.entity.id, "vouch.go::type::State::Vouch");
+        assert_eq!(impact.entity.file, "vouch.go");
+        let mut dependents = dependent_ids(&impact);
+        dependents.sort();
+        assert_eq!(
+            dependents,
+            [
+                ("vouch.go::function::Use", 1),
+                ("vouch.go::type::State::Page", 1),
+            ]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn grep_reads_text_files_of_any_language_but_not_binary_or_excluded_ones() -> Result<()> {
+        let directory = TempDir::new()?;
+        fs::create_dir(directory.path().join("node_modules"))?;
+        for (path, content) in [
+            ("notes.txt", &b"a\r\nneedle\r\n"[..]),
+            ("node_modules/lib.txt", b"needle\n"),
+            ("image.bin", b"needle\0"),
+            ("logo.png", b"needle\n"),
+        ] {
+            fs::write(directory.path().join(path), content)?;
+        }
+        std::os::unix::fs::symlink("notes.txt", directory.path().join("link.txt"))?;
+        let hits = Repository::open(directory.path()).grep("^needle$")?;
+        assert_eq!(
+            hits,
+            [GrepHit {
+                file: "notes.txt".to_owned(),
+                line: 2
+            }]
+        );
+        Ok(())
+    }
+
+    #[cfg(feature = "lang-python")]
+    #[test]
+    fn a_call_in_a_file_too_long_to_parse_still_makes_the_verdict_incomplete() -> Result<()> {
+        let directory = TempDir::new()?;
+        fs::write(directory.path().join("a.py"), "def target(): pass\n")?;
+        let long_line = format!("target(){}", " ".repeat(6 * 1024 * 1024 + 1));
+        fs::write(directory.path().join("long.py"), format!("{long_line}\n"))?;
+        let impact = Repository::open(directory.path())
+            .impact("a.py::function::target", 1)?
+            .context("target")?;
+        assert_eq!(reason_codes(&impact), ["unresolved_calls"]);
+        Ok(())
+    }
+
+    #[cfg(all(feature = "lang-python", feature = "lang-yaml"))]
+    #[test]
+    fn config_that_names_code_leaves_the_verdict_incomplete_but_prose_does_not() -> Result<()> {
+        let directory = TempDir::new()?;
+        fs::write(directory.path().join("a.py"), "def target_run(): pass\n")?;
+        fs::write(
+            directory.path().join("README.md"),
+            "Call `target_run()`; see getattr(o, 'target_' + name).\n",
+        )?;
+        let repository = Repository::open(directory.path());
+        let id = "a.py::function::target_run";
+        let impact = repository.impact(id, 1)?.context("target_run")?;
+        assert!(impact.verdict.complete, "{:?}", reason_codes(&impact));
+        fs::write(
+            directory.path().join("serverless.yml"),
+            "functions:\n  run:\n    handler: a.target_run\n",
+        )?;
+        let impact = Repository::open(directory.path())
+            .impact(id, 1)?
+            .context("target_run")?;
+        assert_eq!(reason_codes(&impact), ["string_keys"]);
+        assert!(impact.dependents.is_empty());
+        Ok(())
+    }
+
+    #[cfg(feature = "lang-go")]
+    #[test]
+    fn the_entity_at_an_interface_spec_is_the_interface() -> Result<()> {
+        let directory = fixture("go_consumers")?;
+        let repository = Repository::open(directory.path());
+        let at = repository.entity_at("cart/cart.go", 6)?.context("entity")?;
+        assert_eq!(at.id, "cart/cart.go::type::Priced");
+        Ok(())
+    }
+
+    #[test]
+    fn grep_lists_matching_lines_by_file() -> Result<()> {
+        let directory = fixture("consumers")?;
+        let repository = Repository::open(directory.path());
+        let hits: Vec<(String, usize)> = repository
+            .grep(r"\bformatPrice\b")?
+            .into_iter()
+            .map(|hit| (hit.file, hit.line))
+            .collect();
+        let files: Vec<&str> = hits.iter().map(|(file, _)| file.as_str()).collect();
+        let mut sorted = files.clone();
+        sorted.sort();
+        assert_eq!(files, sorted);
+        assert!(hits.contains(&("src/cart.ts".to_owned(), 1)), "{hits:?}");
+        assert!(repository.grep(r"\bnothingMentionsThis\b")?.is_empty());
+        assert!(repository.grep("(").is_err());
+        Ok(())
+    }
+}

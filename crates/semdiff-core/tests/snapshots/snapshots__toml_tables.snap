@@ -1,0 +1,97 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "pyproject.toml",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "toml",
+      "entities": [
+        {
+          "id": "pyproject.toml::table::tool.black",
+          "kind": "table",
+          "change": "moved",
+          "renamed": false,
+          "moved": true,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "pyproject.toml",
+            "tool.black"
+          ],
+          "oldSpan": {
+            "startLine": 5,
+            "endLine": 6,
+            "startByte": 41,
+            "endByte": 70
+          },
+          "newSpan": {
+            "startLine": 9,
+            "endLine": 10,
+            "startByte": 92,
+            "endByte": 121
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "pyproject.toml::table::tool.pytest",
+          "oldId": "pyproject.toml::table::tool.pytest.ini_options",
+          "kind": "table",
+          "change": "renamed",
+          "renamed": true,
+          "moved": true,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "pyproject.toml",
+            "tool.pytest"
+          ],
+          "oldBreadcrumb": [
+            "pyproject.toml",
+            "tool.pytest.ini_options"
+          ],
+          "oldSpan": {
+            "startLine": 12,
+            "endLine": 13,
+            "startByte": 123,
+            "endByte": 163
+          },
+          "newSpan": {
+            "startLine": 15,
+            "endLine": 16,
+            "startByte": 150,
+            "endByte": 178
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 124,
+                "endByte": 147,
+                "startLine": 12,
+                "startColumn": 1,
+                "endLine": 12,
+                "endColumn": 24
+              }
+            ],
+            "new": [
+              {
+                "startByte": 151,
+                "endByte": 162,
+                "startLine": 15,
+                "startColumn": 1,
+                "endLine": 15,
+                "endColumn": 12
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,127 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "settings.toml": [
+    {
+      "id": "settings.toml::table::build",
+      "kind": "table",
+      "name": "build",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 15,
+      "startByte": 0,
+      "endByte": 207,
+      "structuralHash": "4cfda044d7f2da12"
+    },
+    {
+      "id": "settings.toml::table::build::targets",
+      "kind": "property",
+      "name": "targets",
+      "parent": "settings.toml::table::build",
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 6,
+      "startByte": 8,
+      "endByte": 56,
+      "structuralHash": "59a374d18ab0540a"
+    },
+    {
+      "id": "settings.toml::table::build::targets::4a701e0e",
+      "kind": "item",
+      "name": "0",
+      "parent": "settings.toml::table::build::targets",
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 3,
+      "startByte": 22,
+      "endByte": 29,
+      "structuralHash": "4a701e0ebd7a83d7"
+    },
+    {
+      "id": "settings.toml::table::build::targets::47027444",
+      "kind": "item",
+      "name": "1",
+      "parent": "settings.toml::table::build::targets",
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 4,
+      "startByte": 33,
+      "endByte": 40,
+      "structuralHash": "47027444e0320955"
+    },
+    {
+      "id": "settings.toml::table::build::targets::089be4aa",
+      "kind": "item",
+      "name": "2",
+      "parent": "settings.toml::table::build::targets",
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 5,
+      "startByte": 44,
+      "endByte": 53,
+      "structuralHash": "089be4aa8c519281"
+    },
+    {
+      "id": "settings.toml::table::build::flags",
+      "kind": "property",
+      "name": "flags",
+      "parent": "settings.toml::table::build",
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 7,
+      "startByte": 57,
+      "endByte": 78,
+      "structuralHash": "1441ceba1d24bc86"
+    },
+    {
+      "id": "settings.toml::table::build::matrix",
+      "kind": "property",
+      "name": "matrix",
+      "parent": "settings.toml::table::build",
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 11,
+      "startByte": 79,
+      "endByte": 164,
+      "structuralHash": "e751667abf89c261"
+    },
+    {
+      "id": "settings.toml::table::build::matrix::7f5c63c2",
+      "kind": "item",
+      "name": "0",
+      "parent": "settings.toml::table::build::matrix",
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 9,
+      "startByte": 92,
+      "endByte": 125,
+      "structuralHash": "7f5c63c26c1e1a7d"
+    },
+    {
+      "id": "settings.toml::table::build::matrix::19ad62b1",
+      "kind": "item",
+      "name": "1",
+      "parent": "settings.toml::table::build::matrix",
+      "receiver": null,
+      "startLine": 10,
+      "endLine": 10,
+      "startByte": 129,
+      "endByte": 161,
+      "structuralHash": "19ad62b166ec558b"
+    },
+    {
+      "id": "settings.toml::table::build::owners",
+      "kind": "property",
+      "name": "owners",
+      "parent": "settings.toml::table::build",
+      "receiver": null,
+      "startLine": 12,
+      "endLine": 15,
+      "startByte": 165,
+      "endByte": 207,
+      "structuralHash": "e7752c1f48b2dc05"
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "receipt.py": [
+    {
+      "id": "receipt.py::function::receipt",
+      "kind": "function",
+      "name": "receipt",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 6,
+      "startByte": 0,
+      "endByte": 116,
+      "structuralHash": "9667a7bebdc41927"
+    }
+  ]
+}

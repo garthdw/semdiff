@@ -1,0 +1,62 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Cargo.toml",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "toml",
+      "entities": [
+        {
+          "id": "Cargo.toml::item::ba63f735",
+          "kind": "item",
+          "change": "deleted",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "Cargo.toml",
+            "bin[1]"
+          ],
+          "oldSpan": {
+            "startLine": 8,
+            "endLine": 10,
+            "startByte": 73,
+            "endByte": 119
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "Cargo.toml::item::aee1a6bf",
+          "kind": "item",
+          "change": "deleted",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "Cargo.toml",
+            "test[1]"
+          ],
+          "oldSpan": {
+            "startLine": 19,
+            "endLine": 21,
+            "startByte": 192,
+            "endByte": 230
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

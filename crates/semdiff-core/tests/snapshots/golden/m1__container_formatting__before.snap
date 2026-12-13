@@ -1,0 +1,55 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/box.ts": [
+    {
+      "id": "src/box.ts::class::Box",
+      "kind": "class",
+      "name": "Box",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 5,
+      "startByte": 0,
+      "endByte": 52,
+      "structuralHash": "5ac4eb9e9bdb99ce"
+    },
+    {
+      "id": "src/box.ts::class::Box::open",
+      "kind": "method",
+      "name": "open",
+      "parent": "src/box.ts::class::Box",
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 4,
+      "startByte": 20,
+      "endByte": 50,
+      "structuralHash": "c56100bb99d2956c"
+    },
+    {
+      "id": "src/box.ts::class::Lid",
+      "kind": "class",
+      "name": "Lid",
+      "parent": null,
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 11,
+      "startByte": 54,
+      "endByte": 112,
+      "structuralHash": "fc7cab9f27245a7f"
+    },
+    {
+      "id": "src/box.ts::class::Lid::close",
+      "kind": "method",
+      "name": "close",
+      "parent": "src/box.ts::class::Lid",
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 10,
+      "startByte": 75,
+      "endByte": 110,
+      "structuralHash": "8ffccc7bba517413"
+    }
+  ]
+}

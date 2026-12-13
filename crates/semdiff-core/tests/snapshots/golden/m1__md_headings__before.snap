@@ -1,0 +1,55 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "guide.md": [
+    {
+      "id": "guide.md::section::Guide",
+      "kind": "section",
+      "name": "Guide",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 15,
+      "startByte": 0,
+      "endByte": 153,
+      "structuralHash": "dcadfe35b8e0ca3d"
+    },
+    {
+      "id": "guide.md::section::Guide::Setup",
+      "kind": "section",
+      "name": "Setup",
+      "parent": "guide.md::section::Guide",
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 11,
+      "startByte": 41,
+      "endByte": 117,
+      "structuralHash": "cae04a611eb4908f"
+    },
+    {
+      "id": "guide.md::section::Guide::Setup::Requirements",
+      "kind": "section",
+      "name": "Requirements",
+      "parent": "guide.md::section::Guide::Setup",
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 11,
+      "startByte": 86,
+      "endByte": 117,
+      "structuralHash": "d69daa1d177d16ff"
+    },
+    {
+      "id": "guide.md::section::Guide::Usage",
+      "kind": "section",
+      "name": "Usage",
+      "parent": "guide.md::section::Guide",
+      "receiver": null,
+      "startLine": 13,
+      "endLine": 15,
+      "startByte": 119,
+      "endByte": 153,
+      "structuralHash": "7062d847f002fcc3"
+    }
+  ]
+}

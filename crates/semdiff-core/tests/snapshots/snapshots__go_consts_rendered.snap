@@ -1,0 +1,17 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+consts.go · Go · 3 entities
+
+── L7 added
+  const (
+  ⋯ 3 unchanged lines
++ 	ModeExec
+  )
+
+── L11
+~ 	Version = "1.{+1+}[-0-]"
+
+── L15
+~ const Limit = {+20+}[-10-]

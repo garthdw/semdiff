@@ -1,0 +1,31 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/panel.ts": [
+    {
+      "id": "src/panel.ts::class::PaintingPanel",
+      "kind": "class",
+      "name": "PaintingPanel",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 17,
+      "startByte": 45,
+      "endByte": 530,
+      "structuralHash": "d376b65a5c2c3300"
+    },
+    {
+      "id": "src/panel.ts::class::PaintingPanel::constructor",
+      "kind": "method",
+      "name": "constructor",
+      "parent": "src/panel.ts::class::PaintingPanel",
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 16,
+      "startByte": 76,
+      "endByte": 528,
+      "structuralHash": "4f412ea72e9bd182"
+    }
+  ]
+}

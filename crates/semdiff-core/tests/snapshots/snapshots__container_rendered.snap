@@ -1,0 +1,13 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+src/repo.ts · TypeScript · 2 entities
+
+── L1–9
+~ export class Repo {+extends Base+} {
+  ── Repo L2–4
+      find(id: string): string {
+  ~     return id{+.trim()+};
+      }
+  ⋯ 5 unchanged lines

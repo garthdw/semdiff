@@ -1,0 +1,55 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/math.rs": [
+    {
+      "id": "src/math.rs::function::double",
+      "kind": "function",
+      "name": "double",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 3,
+      "startByte": 0,
+      "endByte": 54,
+      "structuralHash": "0ba4e23cfa035e47"
+    },
+    {
+      "id": "src/math.rs::module::tests",
+      "kind": "module",
+      "name": "tests",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 19,
+      "startByte": 56,
+      "endByte": 285,
+      "structuralHash": "5500ad5671e6542e"
+    },
+    {
+      "id": "src/math.rs::module::tests::doubles",
+      "kind": "function",
+      "name": "doubles",
+      "parent": "src/math.rs::module::tests",
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 13,
+      "startByte": 104,
+      "endByte": 206,
+      "structuralHash": "3d8886b616f14fdc"
+    },
+    {
+      "id": "src/math.rs::module::tests::doubles_zero",
+      "kind": "function",
+      "name": "doubles_zero",
+      "parent": "src/math.rs::module::tests",
+      "receiver": null,
+      "startLine": 15,
+      "endLine": 18,
+      "startByte": 212,
+      "endByte": 283,
+      "structuralHash": "5dbf0f1ae28658e0"
+    }
+  ]
+}

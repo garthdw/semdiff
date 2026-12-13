@@ -1,0 +1,12 @@
+[package]
+name = "shop"
+version = "0.4.1"
+edition = "2021"
+
+[dependencies]
+serde = "1.0.190"
+tokio = { version = "1.30", features = ["full"] }
+anyhow = "1"
+
+[dev-dependencies]
+insta = "1.34"

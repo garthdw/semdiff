@@ -1,0 +1,10 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+a.yml · YAML · 2 entities
+
+── t L2–6
+~   a: # {+new+}[-old-]
+  ⋯ 3 unchanged lines
+~   b: 2{+0+}

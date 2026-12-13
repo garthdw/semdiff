@@ -1,0 +1,16 @@
+[project]
+name = "shop"
+version = "1.0"
+
+[tool.ruff]
+line-length = 100
+select = ["E", "F"]
+
+[tool.black]
+line-length = 88
+
+[tool.mypy]
+strict = true
+
+[tool.pytest]
+addopts = "-q"

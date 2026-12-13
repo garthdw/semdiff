@@ -1,0 +1,16 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+assertion_line: 161
+expression: "render(& report, & plain())"
+---
+src/w.ts · TypeScript · 1 entity
+
+── L1–8
+  export function a() {
++   if (item) {
+      if (Cart) {
+      }
+      if (item) {
+      }
++   }
+  }

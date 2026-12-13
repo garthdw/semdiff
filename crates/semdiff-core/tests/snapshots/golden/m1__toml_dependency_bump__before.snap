@@ -1,0 +1,127 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "Cargo.toml": [
+    {
+      "id": "Cargo.toml::table::package",
+      "kind": "table",
+      "name": "package",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 4,
+      "startByte": 0,
+      "endByte": 58,
+      "structuralHash": "edad8ffe3c203e81"
+    },
+    {
+      "id": "Cargo.toml::table::package::name",
+      "kind": "property",
+      "name": "name",
+      "parent": "Cargo.toml::table::package",
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 2,
+      "startByte": 10,
+      "endByte": 23,
+      "structuralHash": "d77c775fa3f30521"
+    },
+    {
+      "id": "Cargo.toml::table::package::version",
+      "kind": "property",
+      "name": "version",
+      "parent": "Cargo.toml::table::package",
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 3,
+      "startByte": 24,
+      "endByte": 41,
+      "structuralHash": "3f6e6fbd22e920c2"
+    },
+    {
+      "id": "Cargo.toml::table::package::edition",
+      "kind": "property",
+      "name": "edition",
+      "parent": "Cargo.toml::table::package",
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 4,
+      "startByte": 42,
+      "endByte": 58,
+      "structuralHash": "339854d1c02c4522"
+    },
+    {
+      "id": "Cargo.toml::table::dependencies",
+      "kind": "table",
+      "name": "dependencies",
+      "parent": null,
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 9,
+      "startByte": 60,
+      "endByte": 155,
+      "structuralHash": "9333900c2b29e5a3"
+    },
+    {
+      "id": "Cargo.toml::table::dependencies::serde",
+      "kind": "property",
+      "name": "serde",
+      "parent": "Cargo.toml::table::dependencies",
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 7,
+      "startByte": 75,
+      "endByte": 92,
+      "structuralHash": "3994fe18f346d8f0"
+    },
+    {
+      "id": "Cargo.toml::table::dependencies::tokio",
+      "kind": "property",
+      "name": "tokio",
+      "parent": "Cargo.toml::table::dependencies",
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 8,
+      "startByte": 93,
+      "endByte": 142,
+      "structuralHash": "216f49456c05b1fd"
+    },
+    {
+      "id": "Cargo.toml::table::dependencies::anyhow",
+      "kind": "property",
+      "name": "anyhow",
+      "parent": "Cargo.toml::table::dependencies",
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 9,
+      "startByte": 143,
+      "endByte": 155,
+      "structuralHash": "c912f8c0f261efe8"
+    },
+    {
+      "id": "Cargo.toml::table::dev-dependencies",
+      "kind": "table",
+      "name": "dev-dependencies",
+      "parent": null,
+      "receiver": null,
+      "startLine": 11,
+      "endLine": 12,
+      "startByte": 157,
+      "endByte": 190,
+      "structuralHash": "e33f226b50bf8e9a"
+    },
+    {
+      "id": "Cargo.toml::table::dev-dependencies::insta",
+      "kind": "property",
+      "name": "insta",
+      "parent": "Cargo.toml::table::dev-dependencies",
+      "receiver": null,
+      "startLine": 12,
+      "endLine": 12,
+      "startByte": 176,
+      "endByte": 190,
+      "structuralHash": "e654a84e61a61765"
+    }
+  ]
+}

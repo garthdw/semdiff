@@ -1,0 +1,175 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/cart.rs": [
+    {
+      "id": "src/cart.rs::struct::Cart",
+      "kind": "struct",
+      "name": "Cart",
+      "parent": null,
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 7,
+      "startByte": 46,
+      "endByte": 124,
+      "structuralHash": "fe99a7126baa7ad3"
+    },
+    {
+      "id": "src/cart.rs::enum::Currency",
+      "kind": "enum",
+      "name": "Currency",
+      "parent": null,
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 12,
+      "startByte": 126,
+      "endByte": 165,
+      "structuralHash": "df16eccfd6cc29c9"
+    },
+    {
+      "id": "src/cart.rs::trait::Priced",
+      "kind": "trait",
+      "name": "Priced",
+      "parent": null,
+      "receiver": null,
+      "startLine": 14,
+      "endLine": 16,
+      "startByte": 167,
+      "endByte": 215,
+      "structuralHash": "34778b5d45b73974"
+    },
+    {
+      "id": "src/cart.rs::trait::Priced::price",
+      "kind": "method",
+      "name": "price",
+      "parent": "src/cart.rs::trait::Priced",
+      "receiver": null,
+      "startLine": 15,
+      "endLine": 15,
+      "startByte": 190,
+      "endByte": 213,
+      "structuralHash": "77a53adfafcb4a5d"
+    },
+    {
+      "id": "src/cart.rs::impl::Cart",
+      "kind": "impl",
+      "name": "Cart",
+      "parent": null,
+      "receiver": null,
+      "startLine": 18,
+      "endLine": 41,
+      "startByte": 217,
+      "endByte": 686,
+      "structuralHash": "b430020d3f3d1b9b"
+    },
+    {
+      "id": "src/cart.rs::impl::Cart::new",
+      "kind": "method",
+      "name": "new",
+      "parent": "src/cart.rs::impl::Cart",
+      "receiver": null,
+      "startLine": 19,
+      "endLine": 24,
+      "startByte": 233,
+      "endByte": 356,
+      "structuralHash": "9e84fa7571c80fa4"
+    },
+    {
+      "id": "src/cart.rs::impl::Cart::add_item",
+      "kind": "method",
+      "name": "add_item",
+      "parent": "src/cart.rs::impl::Cart",
+      "receiver": null,
+      "startLine": 26,
+      "endLine": 28,
+      "startByte": 362,
+      "endByte": 439,
+      "structuralHash": "51cb03bbdb65dca5"
+    },
+    {
+      "id": "src/cart.rs::impl::Cart::total",
+      "kind": "method",
+      "name": "total",
+      "parent": "src/cart.rs::impl::Cart",
+      "receiver": null,
+      "startLine": 30,
+      "endLine": 36,
+      "startByte": 445,
+      "endByte": 616,
+      "structuralHash": "8ef3c1bf2cc10a4b"
+    },
+    {
+      "id": "src/cart.rs::impl::Cart::legacy_total",
+      "kind": "method",
+      "name": "legacy_total",
+      "parent": "src/cart.rs::impl::Cart",
+      "receiver": null,
+      "startLine": 38,
+      "endLine": 40,
+      "startByte": 622,
+      "endByte": 684,
+      "structuralHash": "afbf31479024b2fa"
+    },
+    {
+      "id": "src/cart.rs::impl::fmt::Display for Cart",
+      "kind": "impl",
+      "name": "fmt::Display for Cart",
+      "parent": null,
+      "receiver": null,
+      "startLine": 43,
+      "endLine": 47,
+      "startByte": 688,
+      "endByte": 831,
+      "structuralHash": "146b531990ff8852"
+    },
+    {
+      "id": "src/cart.rs::impl::fmt::Display for Cart::fmt",
+      "kind": "method",
+      "name": "fmt",
+      "parent": "src/cart.rs::impl::fmt::Display for Cart",
+      "receiver": null,
+      "startLine": 44,
+      "endLine": 46,
+      "startByte": 721,
+      "endByte": 829,
+      "structuralHash": "75a89cdeca56b1c4"
+    },
+    {
+      "id": "src/cart.rs::function::format_price",
+      "kind": "function",
+      "name": "format_price",
+      "parent": null,
+      "receiver": null,
+      "startLine": 49,
+      "endLine": 51,
+      "startByte": 833,
+      "endByte": 909,
+      "structuralHash": "9a8ed029060777f1"
+    },
+    {
+      "id": "src/cart.rs::module::tax",
+      "kind": "module",
+      "name": "tax",
+      "parent": null,
+      "receiver": null,
+      "startLine": 53,
+      "endLine": 57,
+      "startByte": 911,
+      "endByte": 971,
+      "structuralHash": "8f66074bdbd709b2"
+    },
+    {
+      "id": "src/cart.rs::module::tax::rate",
+      "kind": "function",
+      "name": "rate",
+      "parent": "src/cart.rs::module::tax",
+      "receiver": null,
+      "startLine": 54,
+      "endLine": 56,
+      "startByte": 929,
+      "endByte": 969,
+      "structuralHash": "f05fb35665537a5e"
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+x.ts · TypeScript · 1 entity
+
+── module L1–3
+  import { a } from "a";
++ import { b } from "b";
+  import { c } from "c";

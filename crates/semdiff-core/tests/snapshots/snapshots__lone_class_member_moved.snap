@@ -1,0 +1,132 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/shapes.ts",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "typescript",
+      "entities": [
+        {
+          "id": "src/shapes.ts::class::Square",
+          "kind": "class",
+          "change": "deleted",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/shapes.ts",
+            "Square"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 9,
+            "startByte": 0,
+            "endByte": 144
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "src/shapes.ts::class::Circle::area",
+          "oldId": "src/shapes.ts::class::Square::area",
+          "kind": "method",
+          "change": "moved",
+          "renamed": false,
+          "moved": true,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/shapes.ts",
+            "Circle",
+            "area"
+          ],
+          "oldBreadcrumb": [
+            "src/shapes.ts",
+            "Square",
+            "area"
+          ],
+          "oldSpan": {
+            "startLine": 2,
+            "endLine": 4,
+            "startByte": 24,
+            "endByte": 80
+          },
+          "newSpan": {
+            "startLine": 2,
+            "endLine": 4,
+            "startByte": 24,
+            "endByte": 80
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "src/shapes.ts::class::Triangle",
+          "kind": "class",
+          "change": "added",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/shapes.ts",
+            "Triangle"
+          ],
+          "newSpan": {
+            "startLine": 7,
+            "endLine": 15,
+            "startByte": 84,
+            "endByte": 192
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "src/shapes.ts::class::Triangle::label",
+          "oldId": "src/shapes.ts::class::Circle::label",
+          "kind": "method",
+          "change": "moved",
+          "renamed": false,
+          "moved": true,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/shapes.ts",
+            "Triangle",
+            "label"
+          ],
+          "oldBreadcrumb": [
+            "src/shapes.ts",
+            "Circle",
+            "label"
+          ],
+          "oldSpan": {
+            "startLine": 12,
+            "endLine": 14,
+            "startByte": 170,
+            "endByte": 211
+          },
+          "newSpan": {
+            "startLine": 8,
+            "endLine": 10,
+            "startByte": 110,
+            "endByte": 151
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

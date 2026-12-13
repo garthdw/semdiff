@@ -1,0 +1,43 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "orders.ts": [
+    {
+      "id": "orders.ts::variable::ordersQuery",
+      "kind": "variable",
+      "name": "ordersQuery",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 5,
+      "startByte": 0,
+      "endByte": 89,
+      "structuralHash": "907155050daa0dd1"
+    },
+    {
+      "id": "orders.ts::function::greeting",
+      "kind": "function",
+      "name": "greeting",
+      "parent": null,
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 11,
+      "startByte": 91,
+      "endByte": 211,
+      "structuralHash": "d1fc5c3d1539e3f7"
+    },
+    {
+      "id": "orders.ts::variable::label",
+      "kind": "variable",
+      "name": "label",
+      "parent": null,
+      "receiver": null,
+      "startLine": 13,
+      "endLine": 13,
+      "startByte": 213,
+      "endByte": 246,
+      "structuralHash": "b2e69c7553c3a8e7"
+    }
+  ]
+}

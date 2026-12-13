@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/keep.ts": [
+    {
+      "id": "src/keep.ts::variable::keep",
+      "kind": "variable",
+      "name": "keep",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 1,
+      "startByte": 0,
+      "endByte": 22,
+      "structuralHash": "7a7b3c3eb75d2042"
+    }
+  ]
+}

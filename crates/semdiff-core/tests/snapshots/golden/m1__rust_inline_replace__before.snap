@@ -1,0 +1,55 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/config.rs": [
+    {
+      "id": "src/config.rs::function::load",
+      "kind": "function",
+      "name": "load",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 5,
+      "startByte": 0,
+      "endByte": 121,
+      "structuralHash": "47e9cb80affa82bb"
+    },
+    {
+      "id": "src/config.rs::function::pixels",
+      "kind": "function",
+      "name": "pixels",
+      "parent": null,
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 10,
+      "startByte": 123,
+      "endByte": 227,
+      "structuralHash": "c72bdd27a6dbf1eb"
+    },
+    {
+      "id": "src/config.rs::function::label",
+      "kind": "function",
+      "name": "label",
+      "parent": null,
+      "receiver": null,
+      "startLine": 12,
+      "endLine": 16,
+      "startByte": 229,
+      "endByte": 378,
+      "structuralHash": "845b05825e802eed"
+    },
+    {
+      "id": "src/config.rs::function::diff_rows",
+      "kind": "function",
+      "name": "diff_rows",
+      "parent": null,
+      "receiver": null,
+      "startLine": 18,
+      "endLine": 33,
+      "startByte": 380,
+      "endByte": 1149,
+      "structuralHash": "bf4b0fc8aae0095d"
+    }
+  ]
+}

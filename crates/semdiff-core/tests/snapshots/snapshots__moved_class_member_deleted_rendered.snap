@@ -1,0 +1,15 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+assertion_line: 143
+expression: "render(& report, & plain())"
+---
+src/box.ts · TypeScript · 2 entities
+
+  ↕ Box
+
+── Box moved L1 → L7
+
+── Box L2–4 deleted
+-   open(): void {
+-     return;
+-   }

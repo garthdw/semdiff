@@ -1,0 +1,43 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "tiny.py": [
+    {
+      "id": "tiny.py::class::Empty",
+      "kind": "class",
+      "name": "Empty",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 1,
+      "startByte": 0,
+      "endByte": 17,
+      "structuralHash": "6382582ad3e848ad"
+    },
+    {
+      "id": "tiny.py::function::one",
+      "kind": "function",
+      "name": "one",
+      "parent": null,
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 4,
+      "startByte": 20,
+      "endByte": 40,
+      "structuralHash": "09b1f5b33c86cd74"
+    },
+    {
+      "id": "tiny.py::function::two",
+      "kind": "function",
+      "name": "two",
+      "parent": null,
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 8,
+      "startByte": 43,
+      "endByte": 66,
+      "structuralHash": "eb70b6d32c3f8c36"
+    }
+  ]
+}

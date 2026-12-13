@@ -1,0 +1,33 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "fresh.go": [
+    {
+      "id": "fresh.go::function::Fresh",
+      "kind": "function",
+      "name": "Fresh",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 6,
+      "startByte": 15,
+      "endByte": 62,
+      "structuralHash": "197a2af11851a55e"
+    }
+  ],
+  "keep.go": [
+    {
+      "id": "keep.go::function::Keep",
+      "kind": "function",
+      "name": "Keep",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 3,
+      "startByte": 15,
+      "endByte": 29,
+      "structuralHash": "edfa5da1c8afa4af"
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+package.json · JSON · 1 entity
+
+── dependencies L5
+~     "@acme/component-styles": "^2.{+12.0+}[-10.1-]",

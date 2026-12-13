@@ -1,0 +1,133 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/Button.tsx",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "tsx",
+      "entities": [
+        {
+          "id": "src/Button.tsx::function::Button",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/Button.tsx",
+            "Button"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 3,
+            "startByte": 0,
+            "endByte": 107
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 3,
+            "startByte": 0,
+            "endByte": 115
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 87,
+                "endByte": 94,
+                "startLine": 2,
+                "startColumn": 32,
+                "endLine": 2,
+                "endColumn": 39
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "path": "src/legacy.js",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "javascript",
+      "entities": [
+        {
+          "id": "src/legacy.js::class::Store::loadAll",
+          "oldId": "src/legacy.js::class::Store::fetchAll",
+          "kind": "method",
+          "change": "modified",
+          "renamed": true,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/legacy.js",
+            "Store",
+            "loadAll"
+          ],
+          "oldBreadcrumb": [
+            "src/legacy.js",
+            "Store",
+            "fetchAll"
+          ],
+          "oldSpan": {
+            "startLine": 2,
+            "endLine": 4,
+            "startByte": 23,
+            "endByte": 90
+          },
+          "newSpan": {
+            "startLine": 2,
+            "endLine": 4,
+            "startByte": 23,
+            "endByte": 111
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 23,
+                "endByte": 31,
+                "startLine": 2,
+                "startColumn": 2,
+                "endLine": 2,
+                "endColumn": 10
+              }
+            ],
+            "new": [
+              {
+                "startByte": 23,
+                "endByte": 30,
+                "startLine": 2,
+                "startColumn": 2,
+                "endLine": 2,
+                "endColumn": 9
+              },
+              {
+                "startByte": 34,
+                "endByte": 44,
+                "startLine": 2,
+                "startColumn": 13,
+                "endLine": 2,
+                "endColumn": 23
+              },
+              {
+                "startByte": 94,
+                "endByte": 105,
+                "startLine": 3,
+                "startColumn": 46,
+                "endLine": 3,
+                "endColumn": 57
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

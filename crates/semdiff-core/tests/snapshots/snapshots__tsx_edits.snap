@@ -1,0 +1,188 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/Profile.tsx",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "tsx",
+      "entities": [
+        {
+          "id": "src/Profile.tsx::module::imports",
+          "kind": "module",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/Profile.tsx",
+            "module"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 3,
+            "startByte": 0,
+            "endByte": 130
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 3,
+            "startByte": 0,
+            "endByte": 130
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 96,
+                "endByte": 130,
+                "startLine": 3,
+                "startColumn": 0,
+                "endLine": 3,
+                "endColumn": 34
+              }
+            ],
+            "new": [
+              {
+                "startByte": 61,
+                "endByte": 95,
+                "startLine": 2,
+                "startColumn": 0,
+                "endLine": 2,
+                "endColumn": 34
+              }
+            ]
+          }
+        },
+        {
+          "id": "src/Profile.tsx::function::Profile",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/Profile.tsx",
+            "Profile"
+          ],
+          "oldSpan": {
+            "startLine": 5,
+            "endLine": 22,
+            "startByte": 132,
+            "endByte": 610
+          },
+          "newSpan": {
+            "startLine": 5,
+            "endLine": 22,
+            "startByte": 132,
+            "endByte": 619
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 232,
+                "endByte": 273,
+                "startLine": 7,
+                "startColumn": 2,
+                "endLine": 7,
+                "endColumn": 43
+              },
+              {
+                "startByte": 480,
+                "endByte": 503,
+                "startLine": 17,
+                "startColumn": 6,
+                "endLine": 17,
+                "endColumn": 29
+              },
+              {
+                "startByte": 533,
+                "endByte": 536,
+                "startLine": 18,
+                "startColumn": 29,
+                "endLine": 18,
+                "endColumn": 32
+              }
+            ],
+            "new": [
+              {
+                "startByte": 190,
+                "endByte": 231,
+                "startLine": 6,
+                "startColumn": 2,
+                "endLine": 6,
+                "endColumn": 43
+              },
+              {
+                "startByte": 439,
+                "endByte": 463,
+                "startLine": 16,
+                "startColumn": 6,
+                "endLine": 16,
+                "endColumn": 30
+              },
+              {
+                "startByte": 534,
+                "endByte": 545,
+                "startLine": 18,
+                "startColumn": 29,
+                "endLine": 18,
+                "endColumn": 40
+              }
+            ]
+          }
+        },
+        {
+          "id": "src/Profile.tsx::function::Row",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/Profile.tsx",
+            "Row"
+          ],
+          "oldSpan": {
+            "startLine": 24,
+            "endLine": 27,
+            "startByte": 612,
+            "endByte": 721
+          },
+          "newSpan": {
+            "startLine": 24,
+            "endLine": 27,
+            "startByte": 621,
+            "endByte": 730
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 693,
+                "endByte": 705,
+                "startLine": 26,
+                "startColumn": 17,
+                "endLine": 26,
+                "endColumn": 29
+              }
+            ],
+            "new": [
+              {
+                "startByte": 710,
+                "endByte": 722,
+                "startLine": 26,
+                "startColumn": 25,
+                "endLine": 26,
+                "endColumn": 37
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

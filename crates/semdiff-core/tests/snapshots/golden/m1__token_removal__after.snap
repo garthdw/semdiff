@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/mod.ts": [
+    {
+      "id": "src/mod.ts::function::run",
+      "kind": "function",
+      "name": "run",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 6,
+      "startByte": 30,
+      "endByte": 130,
+      "structuralHash": "579a17959d03433a"
+    }
+  ]
+}

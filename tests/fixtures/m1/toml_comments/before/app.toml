@@ -1,0 +1,11 @@
+# Application settings.
+name = "shop" # the display name
+
+# Where to listen.
+[server]
+port = 8080
+
+# How to log.
+[log]
+# Verbosity.
+level = "info"

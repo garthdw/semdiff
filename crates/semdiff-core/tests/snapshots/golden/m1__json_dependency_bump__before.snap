@@ -1,0 +1,103 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "package.json": [
+    {
+      "id": "package.json::property::name",
+      "kind": "property",
+      "name": "name",
+      "parent": null,
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 2,
+      "startByte": 4,
+      "endByte": 24,
+      "structuralHash": "706cf86fa5ddfbd5"
+    },
+    {
+      "id": "package.json::property::version",
+      "kind": "property",
+      "name": "version",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 3,
+      "startByte": 28,
+      "endByte": 46,
+      "structuralHash": "78db7e6c6c523477"
+    },
+    {
+      "id": "package.json::property::dependencies",
+      "kind": "property",
+      "name": "dependencies",
+      "parent": null,
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 7,
+      "startByte": 50,
+      "endByte": 132,
+      "structuralHash": "7650d245e2005259"
+    },
+    {
+      "id": "package.json::property::dependencies::@acme/component-styles",
+      "kind": "property",
+      "name": "@acme/component-styles",
+      "parent": "package.json::property::dependencies",
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 5,
+      "startByte": 72,
+      "endByte": 107,
+      "structuralHash": "de2da0567aa753c9"
+    },
+    {
+      "id": "package.json::property::dependencies::vue",
+      "kind": "property",
+      "name": "vue",
+      "parent": "package.json::property::dependencies",
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 6,
+      "startByte": 113,
+      "endByte": 128,
+      "structuralHash": "a4490d0f8b23b3e5"
+    },
+    {
+      "id": "package.json::property::scripts",
+      "kind": "property",
+      "name": "scripts",
+      "parent": null,
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 11,
+      "startByte": 136,
+      "endByte": 204,
+      "structuralHash": "e6b52e2f607294d7"
+    },
+    {
+      "id": "package.json::property::scripts::build",
+      "kind": "property",
+      "name": "build",
+      "parent": "package.json::property::scripts",
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 9,
+      "startByte": 153,
+      "endByte": 174,
+      "structuralHash": "248da2744ea620d6"
+    },
+    {
+      "id": "package.json::property::scripts::test",
+      "kind": "property",
+      "name": "test",
+      "parent": "package.json::property::scripts",
+      "receiver": null,
+      "startLine": 10,
+      "endLine": 10,
+      "startByte": 180,
+      "endByte": 200,
+      "structuralHash": "51e6bac6a2df8082"
+    }
+  ]
+}

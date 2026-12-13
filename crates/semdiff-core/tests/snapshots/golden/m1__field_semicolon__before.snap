@@ -1,0 +1,79 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/cart.ts": [
+    {
+      "id": "src/cart.ts::class::Cart",
+      "kind": "class",
+      "name": "Cart",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 19,
+      "startByte": 0,
+      "endByte": 243,
+      "structuralHash": "661036f108fe59f7"
+    },
+    {
+      "id": "src/cart.ts::class::Cart::items",
+      "kind": "field",
+      "name": "items",
+      "parent": "src/cart.ts::class::Cart",
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 2,
+      "startByte": 22,
+      "endByte": 50,
+      "structuralHash": "3cdda4e5a96e62e0"
+    },
+    {
+      "id": "src/cart.ts::class::Cart::add",
+      "kind": "method",
+      "name": "add",
+      "parent": "src/cart.ts::class::Cart",
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 6,
+      "startByte": 55,
+      "endByte": 96,
+      "structuralHash": "ce33e27b74a80c03"
+    },
+    {
+      "id": "src/cart.ts::class::Cart::remove",
+      "kind": "method",
+      "name": "remove",
+      "parent": "src/cart.ts::class::Cart",
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 10,
+      "startByte": 100,
+      "endByte": 142,
+      "structuralHash": "68b8d6d67461ad7c"
+    },
+    {
+      "id": "src/cart.ts::class::Cart::total",
+      "kind": "method",
+      "name": "total",
+      "parent": "src/cart.ts::class::Cart",
+      "receiver": null,
+      "startLine": 12,
+      "endLine": 14,
+      "startByte": 146,
+      "endByte": 197,
+      "structuralHash": "c07ad281f2dced37"
+    },
+    {
+      "id": "src/cart.ts::class::Cart::clear",
+      "kind": "method",
+      "name": "clear",
+      "parent": "src/cart.ts::class::Cart",
+      "receiver": null,
+      "startLine": 16,
+      "endLine": 18,
+      "startByte": 201,
+      "endByte": 241,
+      "structuralHash": "eb5298b51b9a25d6"
+    }
+  ]
+}

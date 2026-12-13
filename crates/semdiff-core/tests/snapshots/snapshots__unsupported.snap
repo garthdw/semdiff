@@ -1,0 +1,69 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "broken.ts",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "parseErrors": true,
+      "language": "typescript",
+      "entities": [
+        {
+          "id": "broken.ts::function::ok",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "parseError": true,
+          "breadcrumb": [
+            "broken.ts",
+            "ok"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 3,
+            "startByte": 0,
+            "endByte": 36
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 3,
+            "startByte": 0,
+            "endByte": 36
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    },
+    {
+      "path": "logo.bin",
+      "status": "modified",
+      "binary": true,
+      "supported": false,
+      "entities": []
+    },
+    {
+      "path": "notes.txt",
+      "status": "modified",
+      "binary": false,
+      "supported": false,
+      "entities": []
+    },
+    {
+      "path": "script.rb",
+      "status": "modified",
+      "binary": false,
+      "supported": false,
+      "entities": []
+    }
+  ]
+}

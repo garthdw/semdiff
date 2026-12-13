@@ -1,0 +1,1146 @@
+//! `semdiff entities` / `semdiff patch` against real `git apply --cached`.
+#![cfg_attr(
+    not(feature = "lang-typescript"),
+    allow(dead_code, unused_imports, unused_macros)
+)]
+
+use std::fs;
+use std::path::Path;
+
+use anyhow::{Context, Result, bail, ensure};
+use semdiff_core::{
+    DiffSource, Languages, PatchRequest, WarningKind, diff, diff_contents, entities, patch,
+};
+use tempfile::TempDir;
+
+#[path = "support/harness.rs"]
+mod harness;
+use harness::{TestRepo, copy_tree, fixture, git, git_with_input};
+
+fn changed_paths(repo: &Path) -> Result<Vec<String>> {
+    Ok(git(repo, &["diff", "--name-only"])?
+        .lines()
+        .map(str::to_owned)
+        .collect())
+}
+
+fn index_entry(repo: &Path, path: &str) -> Result<String> {
+    git(repo, &["ls-files", "-s", "--", path])
+}
+
+/// A copy of the repository, so a patch can be applied without keeping it.
+fn copy_repo(repo: &Path) -> Result<TempDir> {
+    let copy = TempDir::new()?;
+    copy_tree(repo, copy.path())?;
+    Ok(copy)
+}
+
+fn request(entity: &str, units: &[usize], reverse: bool) -> PatchRequest {
+    PatchRequest {
+        entity: entity.to_owned(),
+        units: units.to_vec(),
+        reverse,
+    }
+}
+
+fn index_has_syntax_errors(repo: &Path, path: &str) -> Result<bool> {
+    let repository = git2::Repository::open(repo)?;
+    let entry = repository
+        .index()?
+        .get_path(Path::new(path), 0)
+        .with_context(|| format!("{path} is not in the index"))?;
+    let bytes = repository.find_blob(entry.id)?.content().to_vec();
+    Ok(diff_contents(&Languages::default(), None, Some((path.to_owned(), bytes))).parse_errors)
+}
+
+/// The path and id of the first changed entity of the diff of `repo`.
+fn first_entity(repo: &Path, source: &DiffSource, paths: &[String]) -> Result<Option<String>> {
+    Ok(diff(repo, source, paths)?
+        .files
+        .iter()
+        .find_map(|file| file.entities.first())
+        .map(|entity| entity.id.clone()))
+}
+
+/// Every entity and every change unit of a fixture gives a patch that git
+/// accepts, that leaves a parseable index (unless a warning said otherwise),
+/// and that unstaging takes away again. Returns how many patches were checked.
+fn check_patches(case: &str) -> Result<usize> {
+    let mut checked = 0;
+    let test_repo = TestRepo::unstaged(case)?;
+    let repo = test_repo.path();
+    for path in changed_paths(repo)? {
+        let paths = [path.clone()];
+        let before = index_entry(repo, &path)?;
+        let was_parseable = before.is_empty() || !index_has_syntax_errors(repo, &path)?;
+        let sides = [
+            git(repo, &["show", &format!(":{path}")]).unwrap_or_default(),
+            fs::read_to_string(repo.join(&path)).unwrap_or_default(),
+        ];
+        // A separating comma moves to a neighbour's line, and blank lines are
+        // layout, but no more of them in a row than a side has.
+        let known = |line: &str| {
+            line.trim().is_empty()
+                || sides
+                    .iter()
+                    .flat_map(|side| side.lines())
+                    .any(|known| known.trim_end_matches(',') == line.trim_end_matches(','))
+        };
+        let blank_run = |text: &str| {
+            text.lines()
+                .fold((0, 0), |(run, longest), line| {
+                    let run = if line.trim().is_empty() { run + 1 } else { 0 };
+                    (run, usize::max(longest, run))
+                })
+                .1
+        };
+        let longest_blank_run = sides.iter().map(|side| blank_run(side)).max();
+        let has_lf_line = |text: &str| text.replace("\r\n", "").contains('\n');
+        let crlf_only = !sides.iter().any(|side| has_lf_line(side));
+        for file in entities(repo, false, &paths)?.files {
+            for entity in file.entities.iter().filter(|_| file.stageable) {
+                // The end of the file goes with the module entity as a
+                // whole, never as a unit.
+                if !entity.units.is_empty() && entity.kind != "module" {
+                    let all: Vec<usize> = entity.units.iter().map(|unit| unit.index).collect();
+                    let whole = patch(repo, false, &request(&entity.id, &[], false), &paths)?.text;
+                    let units = patch(repo, false, &request(&entity.id, &all, false), &paths)?.text;
+                    ensure!(
+                        whole == units,
+                        "{case}: {}: all its units are not the entity\n{whole}\n{units}",
+                        entity.id
+                    );
+                }
+            }
+            for entity in &file.entities {
+                let mut selections: Vec<Vec<usize>> = vec![Vec::new()];
+                selections.extend(entity.units.iter().map(|unit| vec![unit.index]));
+                for units in selections {
+                    let label = format!("{case}: {} {units:?}", entity.id);
+                    let text = match patch(repo, false, &request(&entity.id, &units, false), &paths)
+                    {
+                        Ok(staged) => staged.text,
+                        Err(_) if !file.stageable => continue,
+                        Err(error) => bail!("{label}: {error:#}"),
+                    };
+                    ensure!(file.stageable, "{label}: unstageable file gave a patch");
+                    git_with_input(repo, &["apply", "--cached", "--check"], &text)
+                        .with_context(|| label.clone())?;
+
+                    let trial = copy_repo(repo)?;
+                    let trial = trial.path();
+                    git_with_input(trial, &["apply", "--cached"], &text)?;
+                    let predicted = entity.warnings.iter().any(|warning| {
+                        warning.kind == WarningKind::SyntaxError
+                            && (units.is_empty() || warning.unit == units.first().copied())
+                    });
+                    if was_parseable && !predicted && !index_entry(trial, &path)?.is_empty() {
+                        ensure!(
+                            !index_has_syntax_errors(trial, &path)?,
+                            "{label}: leaves a syntax error that no warning predicted\n{text}"
+                        );
+                    }
+                    if !index_entry(trial, &path)?.is_empty() {
+                        let staged = git(trial, &["show", &format!(":{path}")])?;
+                        ensure!(
+                            staged.lines().all(known),
+                            "{label}: makes a line that is on neither side\n{text}"
+                        );
+                        ensure!(
+                            Some(blank_run(&staged)) <= longest_blank_run,
+                            "{label}: makes more blank lines in a row than a side has\n{text}"
+                        );
+                        ensure!(
+                            !crlf_only || !has_lf_line(&staged),
+                            "{label}: makes an LF line in a CRLF file\n{text}"
+                        );
+                    }
+
+                    // The ids of what is staged can differ from the ones
+                    // that were staged (a unit may carry a rename), so
+                    // unstage whatever the staged diff lists.
+                    for _ in 0..30 {
+                        let Some(staged_id) =
+                            first_entity(trial, &DiffSource::Staged(None), &paths)?
+                        else {
+                            break;
+                        };
+                        let unstage = patch(trial, true, &request(&staged_id, &[], true), &paths)
+                            .with_context(|| format!("{label}: unstaging"))?
+                            .text;
+                        git_with_input(trial, &["apply", "--cached"], &unstage)
+                            .with_context(|| format!("{label}: unstaging {unstage}"))?;
+                    }
+                    let after = index_entry(trial, &path)?;
+                    // Unstaging a whole new file takes it out of the index
+                    // rather than back to an intent-to-add entry.
+                    ensure!(
+                        after == before || (after.is_empty() && before.contains("e69de29")),
+                        "{label}: index is {after:?}, was {before:?}"
+                    );
+                    checked += 1;
+                }
+            }
+        }
+    }
+    Ok(checked)
+}
+
+/// Staging the entities one at a time ends where `git add` of the file does.
+fn check_one_by_one(case: &str) -> Result<()> {
+    let test_repo = TestRepo::unstaged(case)?;
+    for path in changed_paths(test_repo.path())? {
+        let paths = [path.clone()];
+        let one_by_one = copy_repo(test_repo.path())?;
+        let mut rounds = 0;
+        while let Some(id) =
+            first_entity(one_by_one.path(), &DiffSource::WorkingTreeVsIndex, &paths)?
+        {
+            let text = match patch(one_by_one.path(), false, &request(&id, &[], false), &paths) {
+                Ok(staged) => staged.text,
+                // Staging part of a file can leave one that cannot be staged
+                // by entity any more.
+                Err(_)
+                    if entities(one_by_one.path(), false, &paths)?
+                        .files
+                        .first()
+                        .is_some_and(|file| !file.stageable) =>
+                {
+                    break;
+                }
+                Err(error) => bail!("{case}: {id}: {error:#}"),
+            };
+            git_with_input(one_by_one.path(), &["apply", "--cached"], &text)
+                .with_context(|| format!("{case}: {id}"))?;
+            rounds += 1;
+            ensure!(rounds < 30, "{case}: {path} does not converge");
+        }
+        if rounds == 0 {
+            ensure!(
+                !entities(one_by_one.path(), false, &paths)?
+                    .files
+                    .first()
+                    .is_some_and(|file| file.stageable),
+                "{case}: {path} changed but lists no entity to stage"
+            );
+            continue;
+        }
+        let whole = copy_repo(test_repo.path())?;
+        git(whole.path(), &["add", "-A", "--", &path])?;
+        ensure!(
+            index_entry(one_by_one.path(), &path)? == index_entry(whole.path(), &path)?,
+            "{case}: {path} differs from staging the file after {rounds} entities"
+        );
+    }
+    Ok(())
+}
+
+/// A rename that is already staged: unstaging its entities renames it back.
+#[cfg(feature = "lang-typescript")]
+#[test]
+fn unstaging_every_entity_of_a_staged_rename_restores_head() -> Result<()> {
+    let test_repo = TestRepo::with_changes("file_rename", true)?;
+    let repo = test_repo.path();
+    let paths = ["src/old_name.ts".to_owned(), "src/new_name.ts".to_owned()];
+    let report = entities(repo, true, &paths)?;
+    let file = report.files.first().context("no file")?;
+    ensure!(
+        file.old_path.as_deref() == Some("src/old_name.ts"),
+        "not a rename"
+    );
+    for entity in &file.entities {
+        let text = patch(repo, true, &request(&entity.id, &[], true), &paths)?.text;
+        ensure!(text.contains("rename from src/new_name.ts"), "{text}");
+        git_with_input(repo, &["apply", "--cached"], &text)?;
+    }
+    git(repo, &["diff", "--cached", "--quiet"])?;
+    Ok(())
+}
+
+/// Paths git quotes still give a patch git accepts.
+#[cfg(feature = "lang-typescript")]
+#[test]
+fn patches_for_paths_with_spaces_and_unicode_apply() -> Result<()> {
+    for name in ["src/sp ace.ts", "src/caf\u{e9}.ts"] {
+        let test_repo = TestRepo::new()?;
+        let repo = test_repo.path();
+        fs::create_dir_all(repo.join("src"))?;
+        fs::write(
+            repo.join(name),
+            "export function f(): number {\n  return 1;\n}\n",
+        )?;
+        test_repo.commit("before")?;
+        fs::write(
+            repo.join(name),
+            "export function f(): number {\n  return 2;\n}\n",
+        )?;
+        let id = format!("{name}::function::f");
+        let text = patch(repo, false, &request(&id, &[], false), &[name.to_owned()])?.text;
+        git_with_input(repo, &["apply", "--cached"], &text).with_context(|| text.clone())?;
+        git(repo, &["diff", "--quiet"])?;
+    }
+    Ok(())
+}
+
+/// All of an entity's units together are the entity.
+#[cfg(feature = "lang-typescript")]
+#[test]
+fn every_unit_of_an_entity_together_stages_the_entity() -> Result<()> {
+    let test_repo = TestRepo::unstaged("cart")?;
+    let repo = test_repo.path();
+    let paths = ["src/cart.ts".to_owned()];
+    for (id, all) in [
+        ("src/cart.ts::class::Cart::addItem", vec![1, 2, 3, 4]),
+        ("src/cart.ts::function::formatPrice", vec![1, 2]),
+    ] {
+        let whole = patch(repo, false, &request(id, &[], false), &paths)?.text;
+        let units = patch(repo, false, &request(id, &all, false), &paths)?.text;
+        ensure!(whole == units, "{id}");
+    }
+    Ok(())
+}
+
+/// Whitespace between unchanged entities is the module entity's to stage.
+#[cfg(feature = "lang-typescript")]
+#[test]
+fn whitespace_between_entities_stages_with_the_module() -> Result<()> {
+    let test_repo = TestRepo::unstaged("orphan_whitespace")?;
+    let repo = test_repo.path();
+    let paths = ["src/shapes.ts".to_owned()];
+    let report = entities(repo, false, &paths)?;
+    let file = report.files.first().context("no file")?;
+    let [module] = file.entities.as_slice() else {
+        bail!("expected only the module entity");
+    };
+    ensure!(module.id == "src/shapes.ts::module::imports");
+    ensure!(module.units.len() == 3, "{:?}", module.units);
+    let text = patch(repo, false, &request(&module.id, &[], false), &paths)?.text;
+    git_with_input(repo, &["apply", "--cached"], &text)?;
+    git(repo, &["diff", "--quiet"])?;
+    Ok(())
+}
+
+/// A carriage return or trailing spaces gained at the end of an unchanged
+/// entity's line is a module unit on that line, which stages it.
+#[cfg(feature = "lang-typescript")]
+#[test]
+fn a_changed_line_end_after_an_entity_stages_with_the_module() -> Result<()> {
+    for edited in ["let a = 1;\r\nlet b = 2;\n", "let a = 1;  \nlet b = 2;\n"] {
+        let test_repo = TestRepo::new()?;
+        let repo = test_repo.path();
+        fs::write(repo.join("a.ts"), "let a = 1;\nlet b = 2;\n")?;
+        test_repo.commit("before")?;
+        fs::write(repo.join("a.ts"), edited)?;
+        let paths = ["a.ts".to_owned()];
+        let report = entities(repo, false, &paths)?;
+        let file = report.files.first().context("no file")?;
+        let [module] = file.entities.as_slice() else {
+            bail!("expected only the module entity: {:?}", file.entities);
+        };
+        let [unit] = module.units.as_slice() else {
+            bail!("expected one unit: {:?}", module.units);
+        };
+        let lines = [unit.old_lines, unit.new_lines]
+            .map(|lines| lines.map(|range| (range.start_line, range.end_line)));
+        ensure!(lines == [Some((1, 1)); 2], "{unit:?}");
+        let text = patch(repo, false, &request(&module.id, &[1], false), &paths)?.text;
+        git_with_input(repo, &["apply", "--cached"], &text)?;
+        git(repo, &["diff", "--quiet"])?;
+    }
+    Ok(())
+}
+
+/// Each line of a file converted to CRLF is a unit on that line, the last
+/// one too.
+#[cfg(feature = "lang-typescript")]
+#[test]
+fn each_line_of_a_file_converted_to_crlf_stages_on_its_own() -> Result<()> {
+    let test_repo = TestRepo::new()?;
+    let repo = test_repo.path();
+    fs::write(repo.join("a.ts"), "let a = 1;\nlet b = 2;\n")?;
+    test_repo.commit("before")?;
+    fs::write(repo.join("a.ts"), "let a = 1;\r\nlet b = 2;\r\n")?;
+    let paths = ["a.ts".to_owned()];
+    let report = entities(repo, false, &paths)?;
+    let file = report.files.first().context("no file")?;
+    let [module] = file.entities.as_slice() else {
+        bail!("expected only the module entity: {:?}", file.entities);
+    };
+    let lines: Vec<_> = module
+        .units
+        .iter()
+        .map(|unit| {
+            [unit.old_lines, unit.new_lines]
+                .map(|lines| lines.map(|range| (range.start_line, range.end_line)))
+        })
+        .collect();
+    ensure!(
+        lines == [[Some((1, 1)); 2], [Some((2, 2)); 2]],
+        "{:?}",
+        module.units
+    );
+    let text = patch(repo, false, &request(&module.id, &[2], false), &paths)?.text;
+    git_with_input(repo, &["apply", "--cached"], &text)?;
+    ensure!(git(repo, &["diff", "--cached"])?.contains("+let b = 2;\r"));
+    ensure!(!git(repo, &["diff", "--cached"])?.contains("+let a"));
+    Ok(())
+}
+
+/// A statement that changed inside is one unit with its old and new lines,
+/// though statements around it moved past it.
+#[cfg(feature = "lang-typescript")]
+#[test]
+fn a_changed_statement_pairs_with_its_new_self() -> Result<()> {
+    let test_repo = TestRepo::unstaged("changed_statement_moves")?;
+    let report = entities(test_repo.path(), false, &["src/basket.ts".to_owned()])?;
+    let file = report.files.first().context("no file")?;
+    let module = file
+        .entities
+        .iter()
+        .find(|entity| entity.kind == "module")
+        .context("no module entity")?;
+    let lines: Vec<_> = module
+        .units
+        .iter()
+        .map(|unit| {
+            (
+                unit.old_lines
+                    .map(|range| (range.start_line, range.end_line)),
+                unit.new_lines
+                    .map(|range| (range.start_line, range.end_line)),
+            )
+        })
+        .collect();
+    ensure!(lines.contains(&(Some((4, 23)), Some((1, 20)))), "{lines:?}");
+    ensure!(module.units.len() == 5, "{lines:?}");
+    Ok(())
+}
+
+/// Fixtures where a comment changes owner (a doc comment left behind by a
+/// deleted function, one that a moved entity picks up): the line is the same
+/// in git's diff, so no `lines` run states it, though semdiff shows it changed
+/// in both entities and their patches agree with what is shown.
+const GIT_ALIGNS_ELSEWHERE: &[&str] = &[
+    "comment_owner",
+    "comment_twins",
+    "lead_rides",
+    "reindent_after_move",
+    "twin_order",
+    "twin_ids",
+    "twin_stray",
+    "twin_group_order",
+    "twin_beside_move",
+];
+
+fn without_comma(text: &str) -> String {
+    text.trim_end_matches(',').to_owned()
+}
+
+/// The lines each entity's `e` records state (`lines`) are the lines that
+/// `semdiff patch --entity` changes, compared by text: never lines of another
+/// entity, and for a container never its children's. Lone `}` and blank lines
+/// are left out: git may match them with a neighbour's (`cart`), which no
+/// entity boundary can fix. In JSON a trailing comma moves to or from the
+/// line of the neighbouring entry when one is added or removed last, so commas
+/// are left out too. Returns how many entities were checked.
+fn check_stated_lines(case: &str) -> Result<usize> {
+    fn texts(lines: &[&str], ranges: impl Iterator<Item = (usize, usize)>) -> Vec<String> {
+        let mut found: Vec<String> = ranges
+            .flat_map(|(start, end)| start..=end)
+            .collect::<std::collections::BTreeSet<usize>>()
+            .into_iter()
+            .filter_map(|line| lines.get(line - 1).map(|text| without_comma(text)))
+            .filter(|text| !matches!(text.trim(), "" | "}"))
+            .collect();
+        found.sort();
+        found
+    }
+    let mut checked = 0;
+    let test_repo = TestRepo::unstaged(case)?;
+    let repo = test_repo.path();
+    for path in changed_paths(repo)? {
+        let paths = [path.clone()];
+        let old_text = git(repo, &["show", &format!(":{path}")]).unwrap_or_default();
+        let new_text = fs::read_to_string(repo.join(&path)).unwrap_or_default();
+        let (old_lines, new_lines): (Vec<_>, Vec<_>) =
+            (old_text.lines().collect(), new_text.lines().collect());
+        for file in entities(repo, false, &paths)?.files {
+            for entity in file.entities.iter().filter(|_| file.stageable) {
+                let staged = patch(repo, false, &request(&entity.id, &[], false), &paths)?;
+                let text = staged.text;
+                // The entities staged along state their own lines.
+                let runs: Vec<_> = file
+                    .entities
+                    .iter()
+                    .filter(|other| other.id == entity.id || staged.also.contains(&other.id))
+                    .flat_map(|other| &other.lines)
+                    .collect();
+                let (mut removed, mut added) = (Vec::new(), Vec::new());
+                for line in text.lines().skip_while(|line| !line.starts_with("@@")) {
+                    if let Some(line) = line.strip_prefix('-') {
+                        removed.push(without_comma(line));
+                    } else if let Some(line) = line.strip_prefix('+') {
+                        added.push(without_comma(line));
+                    }
+                }
+                for lines in [&mut removed, &mut added] {
+                    lines.retain(|text| !matches!(text.trim(), "" | "}"));
+                }
+                // A last line that only gains or loses its newline shows
+                // as removed and added.
+                let common: Vec<String> = removed
+                    .iter()
+                    .filter(|text| added.contains(text))
+                    .cloned()
+                    .collect();
+                removed.retain(|text| !common.contains(text));
+                added.retain(|text| !common.contains(text));
+                removed.sort();
+                added.sort();
+                let stated_old = texts(
+                    &old_lines,
+                    runs.iter()
+                        .filter_map(|run| run.old)
+                        .map(|range| (range.start_line, range.end_line)),
+                );
+                let stated_new = texts(
+                    &new_lines,
+                    runs.iter()
+                        .filter_map(|run| run.new)
+                        .map(|range| (range.start_line, range.end_line)),
+                );
+                let (mut stated_old, mut stated_new) = (stated_old, stated_new);
+                let common: Vec<String> = stated_old
+                    .iter()
+                    .filter(|text| stated_new.contains(text))
+                    .cloned()
+                    .collect();
+                stated_old.retain(|text| !common.contains(text));
+                stated_new.retain(|text| !common.contains(text));
+                ensure!(
+                    GIT_ALIGNS_ELSEWHERE.contains(&case)
+                        || (stated_old == removed && stated_new == added),
+                    "{case}: {} states -{stated_old:?} +{stated_new:?} but its patch changes -{removed:?} +{added:?}",
+                    entity.id
+                );
+                checked += 1;
+            }
+        }
+    }
+    Ok(checked)
+}
+
+/// One test per fixture, so that cargo runs them in parallel. Each case names
+/// the least number of patches and of entities the checks must reach, so that
+/// they cannot pass by finding nothing.
+macro_rules! per_fixture {
+    ($($(#[$meta:meta])* $case:ident: $patches:literal, $entities:literal;)*) => {
+        $(
+            $(#[$meta])*
+            mod $case {
+                use super::*;
+
+                #[test]
+                fn every_entity_and_unit_patch_applies_and_unstages() -> Result<()> {
+                    let checked = check_patches(stringify!($case))?;
+                    let least: usize = $patches;
+                    ensure!(checked >= least, "only {checked} patches were checked");
+                    Ok(())
+                }
+
+                #[test]
+                fn staging_every_entity_one_by_one_equals_staging_the_file() -> Result<()> {
+                    check_one_by_one(stringify!($case))
+                }
+
+                #[test]
+                fn an_entitys_stated_lines_are_the_lines_its_patch_changes() -> Result<()> {
+                    let checked =
+                        check_stated_lines(stringify!($case))?;
+                    let least: usize = $entities;
+                    ensure!(checked >= least, "only {checked} entities were checked");
+                    Ok(())
+                }
+            }
+        )*
+
+        #[test]
+        fn every_fixture_has_its_tests() -> Result<()> {
+            let mut listed = vec![$(stringify!($case)),*];
+            let mut found = Vec::new();
+            for entry in fs::read_dir(fixture("cart", "before").join("../.."))? {
+                found.push(entry?.file_name().to_string_lossy().into_owned());
+            }
+            listed.sort_unstable();
+            found.sort();
+            ensure!(listed == found, "fixtures differ from the list: {found:?}");
+            Ok(())
+        }
+    };
+}
+
+macro_rules! snapshot_entities {
+    ($name:ident, $path:literal) => {
+        #[test]
+        fn $name() -> Result<()> {
+            let test_repo = TestRepo::unstaged(stringify!($name))?;
+            let report = entities(test_repo.path(), false, &[$path.to_owned()])?;
+            insta::assert_json_snapshot!(report);
+            Ok(())
+        }
+    };
+}
+
+#[cfg(feature = "lang-typescript")]
+snapshot_entities!(cart, "src/cart.ts");
+#[cfg(feature = "lang-typescript")]
+snapshot_entities!(shared_hunk, "src/pair.ts");
+#[cfg(feature = "lang-typescript")]
+snapshot_entities!(spread_hunks, "src/report.ts");
+#[cfg(feature = "lang-typescript")]
+snapshot_entities!(new_file, "src/greeter.ts");
+#[cfg(feature = "lang-typescript")]
+snapshot_entities!(syntax_errors, "src/draft.ts");
+#[cfg(feature = "lang-typescript")]
+snapshot_entities!(orphan_whitespace, "src/shapes.ts");
+
+per_fixture! {
+    // Binary and SVG images: nothing to stage by entity.
+    images: 0, 0;
+    #[cfg(feature = "lang-typescript")]
+    broken_elsewhere: 0, 0;
+    #[cfg(feature = "lang-typescript")]
+    broken_member: 0, 0;
+    #[cfg(feature = "lang-typescript")]
+    cart: 17, 8;
+    #[cfg(feature = "lang-typescript")]
+    comments_above: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    comment_join: 3, 2;
+    #[cfg(feature = "lang-typescript")]
+    comment_owner: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    lead_rides: 3, 2;
+    #[cfg(feature = "lang-typescript")]
+    container: 4, 2;
+    #[cfg(feature = "lang-typescript")]
+    container_formatting: 4, 2;
+    #[cfg(feature = "lang-typescript")]
+    deleted_file: 3, 2;
+    #[cfg(feature = "lang-typescript")]
+    file_rename: 4, 4;
+    #[cfg(feature = "lang-typescript")]
+    entity_reindent: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    field_semicolon: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    multiline_string: 3, 3;
+    #[cfg(feature = "lang-go")]
+    go_cart: 3, 2;
+    #[cfg(feature = "lang-go")]
+    go_signature: 5, 2;
+    #[cfg(feature = "lang-go")]
+    go_method_retype: 4, 1;
+    #[cfg(feature = "lang-go")]
+    go_methods: 2, 2;
+    #[cfg(feature = "lang-go")]
+    go_fields: 4, 2;
+    #[cfg(feature = "lang-go")]
+    go_imports: 4, 2;
+    #[cfg(feature = "lang-go")]
+    go_consts: 4, 3;
+    #[cfg(feature = "lang-go")]
+    go_formatting: 4, 1;
+    #[cfg(feature = "lang-go")]
+    go_files: 6, 4;
+    #[cfg(feature = "lang-go")]
+    go_test: 3, 2;
+    #[cfg(feature = "lang-go")]
+    go_type_rename: 6, 3;
+    #[cfg(feature = "lang-go")]
+    go_import_insert: 2, 1;
+    #[cfg(feature = "lang-go")]
+    go_inline_replace: 4, 2;
+    #[cfg(feature = "lang-go")]
+    go_multiline_string: 1, 1;
+    #[cfg(feature = "lang-go")]
+    go_syntax_errors: 0, 0;
+    #[cfg(feature = "lang-go")]
+    go_comments: 6, 3;
+    #[cfg(feature = "lang-python")]
+    py_cart: 8, 4;
+    #[cfg(feature = "lang-python")]
+    py_signature: 8, 3;
+    #[cfg(feature = "lang-python")]
+    py_methods: 1, 1;
+    #[cfg(feature = "lang-python")]
+    py_decorators: 4, 2;
+    #[cfg(feature = "lang-python")]
+    py_docstring: 4, 2;
+    #[cfg(feature = "lang-python")]
+    py_imports: 3, 1;
+    #[cfg(feature = "lang-python")]
+    py_consts: 4, 1;
+    #[cfg(feature = "lang-python")]
+    py_formatting: 4, 1;
+    #[cfg(feature = "lang-python")]
+    py_dedent: 2, 1;
+    #[cfg(feature = "lang-python")]
+    py_files: 4, 3;
+    #[cfg(feature = "lang-python")]
+    py_test: 4, 2;
+    #[cfg(feature = "lang-python")]
+    py_inline_replace: 2, 1;
+    #[cfg(feature = "lang-python")]
+    py_syntax_errors: 0, 0;
+    #[cfg(feature = "lang-python")]
+    py_strings: 4, 3;
+    #[cfg(feature = "lang-python")]
+    py_multiline_string: 2, 2;
+    #[cfg(feature = "lang-python")]
+    py_hazards: 1, 1;
+    #[cfg(feature = "lang-python")]
+    py_missing_colon: 0, 0;
+    #[cfg(feature = "lang-python")]
+    py_comments: 8, 3;
+    #[cfg(feature = "lang-python")]
+    py_nested: 4, 2;
+    #[cfg(feature = "lang-python")]
+    py_single_line: 4, 2;
+    #[cfg(feature = "lang-lua")]
+    lua_cart: 8, 4;
+    #[cfg(feature = "lang-lua")]
+    lua_rename: 2, 1;
+    #[cfg(feature = "lang-lua")]
+    lua_table_rename: 6, 3;
+    #[cfg(feature = "lang-lua")]
+    lua_nested: 4, 2;
+    #[cfg(feature = "lang-lua")]
+    lua_fields: 4, 1;
+    #[cfg(feature = "lang-lua")]
+    lua_requires: 3, 1;
+    #[cfg(feature = "lang-lua")]
+    lua_local: 7, 4;
+    #[cfg(feature = "lang-lua")]
+    lua_formatting: 4, 1;
+    #[cfg(feature = "lang-lua")]
+    lua_files: 8, 4;
+    #[cfg(feature = "lang-lua")]
+    lua_inline_replace: 2, 1;
+    #[cfg(feature = "lang-lua")]
+    lua_syntax_errors: 0, 0;
+    #[cfg(feature = "lang-lua")]
+    lua_test: 2, 1;
+    #[cfg(feature = "lang-lua")]
+    lua_comments: 6, 3;
+    #[cfg(feature = "lang-typescript")]
+    import_after_doc: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    import_insert: 2, 1;
+    #[cfg(feature = "lang-typescript")]
+    inline_replace: 5, 5;
+    #[cfg(feature = "lang-typescript")]
+    languages: 5, 2;
+    #[cfg(feature = "lang-typescript")]
+    module_encloses_entity: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    module_only: 5, 2;
+    #[cfg(feature = "lang-typescript")]
+    move_and_edit: 2, 1;
+    #[cfg(feature = "lang-typescript")]
+    moved_class_member_deleted: 2, 2;
+    #[cfg(feature = "lang-typescript")]
+    lone_class_member_moved: 4, 4;
+    #[cfg(feature = "lang-typescript")]
+    lone_class_member_twins: 3, 3;
+    #[cfg(feature = "lang-typescript")]
+    moved_class_member_renamed: 3, 3;
+    #[cfg(feature = "lang-typescript")]
+    nested_in_statement: 3, 2;
+    #[cfg(feature = "lang-typescript")]
+    move_between_classes: 3, 2;
+    #[cfg(feature = "lang-typescript")]
+    new_class: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    new_file: 3, 2;
+    #[cfg(feature = "lang-typescript")]
+    no_newline: 4, 2;
+    #[cfg(feature = "lang-typescript")]
+    orphan_whitespace: 4, 1;
+    #[cfg(feature = "lang-typescript")]
+    pure_deletion: 2, 1;
+    #[cfg(feature = "lang-typescript")]
+    reorder: 3, 2;
+    #[cfg(feature = "lang-typescript")]
+    reindent_block: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    wrap_aligned_elsewhere: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    wrap_in_if: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    move_reindent: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    duplicate_lines: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    block_before_twin: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    tsx_import_moves: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    module_around_move: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    crlf_file: 6, 2;
+    #[cfg(feature = "lang-typescript")]
+    comment_twins: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    unchanged_twin: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    reindent_after_move: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    wrap_two_statements: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    wrap_around_twin: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    block_edited_beside_return: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    comment_joins_entity: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    block_added_beside_return: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    eof_line_join: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    eof_line_join_crlf: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    identical_twin: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    field_moves_out: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    twin_members: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    twin_order: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    stray_semicolon: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    twin_stray: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    twin_ids: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    twin_group_order: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    twin_renamed_beside_name: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    twin_beside_move: 1, 1;
+    #[cfg(feature = "lang-rust")]
+    rust_cart: 20, 9;
+    #[cfg(feature = "lang-rust")]
+    rust_comments: 1, 1;
+    #[cfg(feature = "lang-rust")]
+    rust_files: 7, 5;
+    #[cfg(feature = "lang-rust")]
+    rust_formatting: 4, 2;
+    #[cfg(feature = "lang-rust")]
+    rust_impl_moves: 1, 1;
+    #[cfg(feature = "lang-rust")]
+    rust_inline_replace: 2, 1;
+    #[cfg(feature = "lang-rust")]
+    rust_multiline_string: 1, 1;
+    #[cfg(feature = "lang-rust")]
+    rust_items: 13, 7;
+    #[cfg(feature = "lang-rust")]
+    rust_kept_one_side: 2, 2;
+    rust_macros: 4, 2;
+    #[cfg(feature = "lang-rust")]
+    rust_syntax_errors: 0, 0;
+    #[cfg(feature = "lang-rust")]
+    rust_test_module: 5, 3;
+    #[cfg(feature = "lang-rust")]
+    rust_reflow_units: 1, 1;
+    rust_type_rename: 4, 2;
+    #[cfg(feature = "lang-typescript")]
+    shared_hunk: 4, 2;
+    #[cfg(feature = "lang-typescript")]
+    spread_hunks: 4, 1;
+    #[cfg(feature = "lang-typescript")]
+    statement_after_function: 5, 2;
+    #[cfg(feature = "lang-typescript")]
+    statement_moves: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    syntax_errors: 0, 0;
+    #[cfg(feature = "lang-typescript")]
+    added_above_syntax_error: 0, 0;
+    #[cfg(feature = "lang-typescript")]
+    salvaged_below_insert: 0, 0;
+    #[cfg(feature = "lang-typescript")]
+    salvaged_beside_import: 0, 0;
+    #[cfg(feature = "lang-typescript")]
+    salvaged_rewritten: 0, 0;
+    #[cfg(feature = "lang-typescript")]
+    salvaged_between_additions: 0, 0;
+    #[cfg(feature = "lang-typescript")]
+    token_removal: 6, 2;
+    #[cfg(feature = "lang-typescript")]
+    ts_reindent: 4, 2;
+    #[cfg(feature = "lang-typescript")]
+    tsx_attrs: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    flow_cart: 3, 3;
+    #[cfg(feature = "lang-typescript")]
+    tsx_wrap: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    tsx_edits: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    tsx_strings: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    tsx_objects: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    tsx_reorder: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    statement_past_block: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    changed_statement_moves: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    extract_argument: 2, 1;
+    #[cfg(feature = "lang-typescript")]
+    extract_argument_beside_edit: 3, 1;
+    #[cfg(feature = "lang-typescript")]
+    extract_last_argument: 2, 1;
+    #[cfg(feature = "lang-typescript")]
+    reorder_beside_twin: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    same_opening_sizes: 2, 1;
+    #[cfg(feature = "lang-typescript")]
+    wrap_beside_try: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    move_across_units: 2, 1;
+    #[cfg(feature = "lang-typescript")]
+    reflow_with_comma: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    empty_block_moved_up: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    edited_lines_swap: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    joined_without_argument: 1, 1;
+    reflow_join_comma: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    renamed_beside_new_namesake: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    list_beside_added_list: 1, 1;
+    #[cfg(feature = "lang-ferric-content")]
+    ferric_fields: 12, 7;
+    #[cfg(feature = "lang-ferric-content")]
+    ferric_moves: 1, 1;
+    #[cfg(feature = "lang-ferric-content")]
+    ferric_list_moves: 2, 1;
+    #[cfg(feature = "lang-ferric-content")]
+    ferric_repeated_kinds: 1, 1;
+    #[cfg(feature = "lang-ferric-content")]
+    ferric_bookshop: 8, 6;
+    #[cfg(feature = "lang-json")]
+    json_dependency_bump: 2, 1;
+    #[cfg(feature = "lang-json")]
+    json_keys: 9, 6;
+    #[cfg(feature = "lang-json")]
+    json_keys_rows: 11, 7;
+    #[cfg(feature = "lang-json")]
+    json_arrays: 4, 3;
+    #[cfg(feature = "lang-json")]
+    json_rename_reorder: 3, 2;
+    #[cfg(feature = "lang-json")]
+    json_reflow: 1, 1;
+    #[cfg(feature = "lang-json")]
+    json_reindent: 7, 3;
+    #[cfg(feature = "lang-json")]
+    json_syntax_error: 0, 0;
+    #[cfg(feature = "lang-json")]
+    json_comments: 3, 2;
+    #[cfg(feature = "lang-yaml")]
+    yaml_workflow: 5, 3;
+    #[cfg(feature = "lang-yaml")]
+    yaml_anchors: 5, 3;
+    #[cfg(feature = "lang-yaml")]
+    yaml_multidoc: 4, 2;
+    #[cfg(feature = "lang-yaml")]
+    yaml_keys_rows: 10, 6;
+    #[cfg(feature = "lang-yaml")]
+    yaml_comment_rows: 2, 2;
+    #[cfg(feature = "lang-toml")]
+    toml_dependency_bump: 1, 1;
+    #[cfg(feature = "lang-toml")]
+    toml_tables: 1, 1;
+    #[cfg(feature = "lang-toml")]
+    toml_dotted_keys: 1, 1;
+    #[cfg(feature = "lang-toml")]
+    toml_array_tables_added: 1, 1;
+    #[cfg(feature = "lang-toml")]
+    toml_array_tables_removed: 1, 1;
+    #[cfg(feature = "lang-toml")]
+    toml_array_tables_mixed: 1, 1;
+    #[cfg(feature = "lang-toml")]
+    toml_arrays: 1, 1;
+    #[cfg(feature = "lang-toml")]
+    toml_comments: 1, 1;
+    #[cfg(feature = "lang-toml")]
+    toml_syntax_error: 0, 0;
+    #[cfg(feature = "lang-markdown")]
+    md_prose: 6, 2;
+    #[cfg(feature = "lang-markdown")]
+    md_headings: 3, 2;
+    #[cfg(feature = "lang-markdown")]
+    md_code_block: 3, 1;
+    #[cfg(feature = "lang-markdown")]
+    md_front_matter: 2, 1;
+    #[cfg(feature = "lang-typescript")]
+    unit_hazards: 3, 1;
+    #[cfg(feature = "lang-typescript")]
+    unsupported: 0, 0;
+    scoped_line_diff: 0, 0;
+    #[cfg(all(feature = "lang-json", feature = "lang-yaml", feature = "lang-ferric-content"))]
+    data_comments_above: 4, 4;
+    #[cfg(feature = "lang-typescript")]
+    whitespace_only: 2, 2;
+    #[cfg(feature = "lang-typescript")]
+    eof_line_diff: 1, 1;
+}
+
+fn warning_lines(
+    repo: &Path,
+    staged: bool,
+    id: &str,
+    units: &[usize],
+    reverse: bool,
+) -> Result<Vec<String>> {
+    let paths = ["src/cart.ts".to_owned()];
+    Ok(patch(repo, staged, &request(id, units, reverse), &paths)?
+        .warnings
+        .iter()
+        .map(ToString::to_string)
+        .collect())
+}
+
+const ADD_ITEM: &str = "src/cart.ts::class::Cart::addItem";
+
+/// A unit that uses a name another unit introduces warns unless that unit is
+/// staged with it.
+#[cfg(feature = "lang-typescript")]
+#[test]
+fn staging_a_unit_without_the_unit_it_depends_on_warns() -> Result<()> {
+    let test_repo = TestRepo::unstaged("cart")?;
+    let repo = test_repo.path();
+    ensure!(
+        warning_lines(repo, false, ADD_ITEM, &[3], false)?
+            == ["warning: usesIntroduced: u3 uses `quantity`, introduced in u1"]
+    );
+    ensure!(warning_lines(repo, false, ADD_ITEM, &[1, 3], false)?.is_empty());
+    ensure!(warning_lines(repo, false, ADD_ITEM, &[], false)?.len() == 1);
+    Ok(())
+}
+
+/// `items.subtotal` names an attribute, not the variable `subtotal`.
+#[cfg(feature = "lang-python")]
+#[test]
+fn a_python_attribute_is_not_a_use_of_a_variable_of_the_same_name() -> Result<()> {
+    let test_repo = TestRepo::unstaged("py_hazards")?;
+    let repo = test_repo.path();
+    let id = "pay.py::function::checkout";
+    let warnings = |units: &[usize]| -> Result<Vec<String>> {
+        let paths = ["pay.py".to_owned()];
+        Ok(patch(repo, false, &request(id, units, false), &paths)?
+            .warnings
+            .iter()
+            .map(ToString::to_string)
+            .collect())
+    };
+    let listed = entities(repo, false, &["pay.py".to_owned()])?;
+    let units = &listed.files[0].entities[0].units;
+    ensure!(units.len() == 3, "{units:?}");
+    ensure!(
+        warnings(&[3])?
+            .iter()
+            .any(|line| line.contains("`subtotal`"))
+    );
+    ensure!(
+        !warnings(&[2])?
+            .iter()
+            .any(|line| line.contains("`subtotal`"))
+    );
+    Ok(())
+}
+
+/// Unstaging a unit that introduces a name leaves the staged units using it
+/// without it; unstaging the user as well does not.
+#[cfg(feature = "lang-typescript")]
+#[test]
+fn unstaging_a_unit_that_staged_units_depend_on_warns() -> Result<()> {
+    let test_repo = TestRepo::unstaged("cart")?;
+    let repo = test_repo.path();
+    git(repo, &["add", "-u", "--", "src/cart.ts"])?;
+    let warnings = warning_lines(repo, true, ADD_ITEM, &[1], true)?;
+    ensure!(
+        warnings
+            .contains(&"warning: usesIntroduced: u3 uses `quantity`, introduced in u1".to_owned()),
+        "{warnings:?}"
+    );
+    ensure!(
+        !warning_lines(repo, true, ADD_ITEM, &[1, 2, 3], true)?
+            .iter()
+            .any(|line| line.contains("`quantity`")),
+    );
+    Ok(())
+}
+
+#[test]
+fn a_diff_of_many_files_keeps_the_order_git_lists_them_in() -> Result<()> {
+    let test_repo = TestRepo::new()?;
+    let name = |index: usize| format!("file{index:02}.txt");
+    for index in 0..12 {
+        fs::write(test_repo.path().join(name(index)), "old\n")?;
+    }
+    test_repo.commit("base")?;
+    for index in 0..12 {
+        let size = if index % 2 == 0 { 20_000 } else { 1 };
+        fs::write(test_repo.path().join(name(index)), "new\n".repeat(size))?;
+    }
+    let report = diff(test_repo.path(), &DiffSource::WorkingTreeVsIndex, &[])?;
+    let paths: Vec<_> = report.files.iter().map(|file| file.path.clone()).collect();
+    assert_eq!(paths, changed_paths(test_repo.path())?);
+    assert_eq!(paths.len(), 12);
+    Ok(())
+}
+
+/// An edited file that also became executable: the patch that stages its
+/// last entity stages the mode, and unstaging takes it away again.
+#[cfg(all(unix, feature = "lang-typescript"))]
+#[test]
+fn staging_every_entity_stages_a_mode_change() -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+
+    let test_repo = TestRepo::unstaged("cart")?;
+    let repo = test_repo.path();
+    let path = changed_paths(repo)?
+        .into_iter()
+        .next()
+        .context("no change")?;
+    fs::set_permissions(repo.join(&path), fs::Permissions::from_mode(0o755))?;
+    let paths = [path.clone()];
+    let mut rounds = 0;
+    while let Some(id) = first_entity(repo, &DiffSource::WorkingTreeVsIndex, &paths)? {
+        let text = patch(repo, false, &request(&id, &[], false), &paths)?.text;
+        git_with_input(repo, &["apply", "--cached"], &text).with_context(|| text.clone())?;
+        rounds += 1;
+        ensure!(rounds < 30, "{path} does not converge");
+    }
+    ensure!(
+        index_entry(repo, &path)?.starts_with("100755"),
+        "{}",
+        index_entry(repo, &path)?
+    );
+    git(repo, &["diff", "--quiet"])?;
+
+    while let Some(id) = first_entity(repo, &DiffSource::Staged(None), &paths)? {
+        let text = patch(repo, true, &request(&id, &[], true), &paths)?.text;
+        git_with_input(repo, &["apply", "--cached"], &text).with_context(|| text.clone())?;
+        rounds += 1;
+        ensure!(rounds < 60, "{path} does not converge back");
+    }
+    git(repo, &["diff", "--cached", "--quiet"])?;
+    Ok(())
+}

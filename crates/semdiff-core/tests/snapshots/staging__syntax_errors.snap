@@ -1,0 +1,92 @@
+---
+source: crates/semdiff-core/tests/staging.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/draft.ts",
+      "status": "modified",
+      "stageable": false,
+      "warnings": [
+        {
+          "kind": "unstageable",
+          "message": "a side has syntax errors, so entity boundaries are unreliable"
+        }
+      ],
+      "entities": [
+        {
+          "id": "src/draft.ts::function::clean",
+          "kind": "function",
+          "change": "modified",
+          "breadcrumb": [
+            "src/draft.ts",
+            "clean"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 3,
+            "startByte": 0,
+            "endByte": 60
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 3,
+            "startByte": 0,
+            "endByte": 60
+          },
+          "lines": [
+            {
+              "old": {
+                "startLine": 2,
+                "endLine": 2
+              },
+              "new": {
+                "startLine": 2,
+                "endLine": 2
+              }
+            }
+          ],
+          "units": [],
+          "warnings": []
+        },
+        {
+          "id": "src/draft.ts::function::draft",
+          "kind": "function",
+          "change": "modified",
+          "breadcrumb": [
+            "src/draft.ts",
+            "draft"
+          ],
+          "oldSpan": {
+            "startLine": 5,
+            "endLine": 7,
+            "startByte": 62,
+            "endByte": 135
+          },
+          "newSpan": {
+            "startLine": 5,
+            "endLine": 7,
+            "startByte": 62,
+            "endByte": 136
+          },
+          "lines": [
+            {
+              "old": {
+                "startLine": 5,
+                "endLine": 6
+              },
+              "new": {
+                "startLine": 5,
+                "endLine": 6
+              }
+            }
+          ],
+          "units": [],
+          "warnings": []
+        }
+      ]
+    }
+  ]
+}

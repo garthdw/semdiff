@@ -1,0 +1,79 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/status.ts": [
+    {
+      "id": "src/status.ts::function::connectionLabel",
+      "kind": "function",
+      "name": "connectionLabel",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 4,
+      "startByte": 0,
+      "endByte": 208,
+      "structuralHash": "06a622a44bd2631d"
+    },
+    {
+      "id": "src/status.ts::function::pageSize",
+      "kind": "function",
+      "name": "pageSize",
+      "parent": null,
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 9,
+      "startByte": 210,
+      "endByte": 284,
+      "structuralHash": "9471e76113ae62b9"
+    },
+    {
+      "id": "src/status.ts::function::formatPrice",
+      "kind": "function",
+      "name": "formatPrice",
+      "parent": null,
+      "receiver": null,
+      "startLine": 11,
+      "endLine": 13,
+      "startByte": 286,
+      "endByte": 404,
+      "structuralHash": "0047437232f04007"
+    },
+    {
+      "id": "src/status.ts::function::describe",
+      "kind": "function",
+      "name": "describe",
+      "parent": null,
+      "receiver": null,
+      "startLine": 15,
+      "endLine": 17,
+      "startByte": 406,
+      "endByte": 536,
+      "structuralHash": "aac1bdd3b632add4"
+    },
+    {
+      "id": "src/status.ts::function::spacing",
+      "kind": "function",
+      "name": "spacing",
+      "parent": null,
+      "receiver": null,
+      "startLine": 19,
+      "endLine": 21,
+      "startByte": 538,
+      "endByte": 611,
+      "structuralHash": "5d130495bebf44d6"
+    },
+    {
+      "id": "src/status.ts::function::firstMatch",
+      "kind": "function",
+      "name": "firstMatch",
+      "parent": null,
+      "receiver": null,
+      "startLine": 23,
+      "endLine": 25,
+      "startByte": 613,
+      "endByte": 748,
+      "structuralHash": "2305c9c2b5eca2eb"
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/queue.ts",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "typescript",
+      "entities": [
+        {
+          "id": "src/queue.ts::function::drain",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/queue.ts",
+            "drain"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 6,
+            "startByte": 0,
+            "endByte": 143
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 5,
+            "startByte": 0,
+            "endByte": 116
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 81,
+                "endByte": 105,
+                "startLine": 3,
+                "startColumn": 2,
+                "endLine": 3,
+                "endColumn": 26
+              }
+            ],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

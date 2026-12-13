@@ -1,0 +1,151 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "lua/helpers.lua",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "lua",
+      "entities": [
+        {
+          "id": "lua/helpers.lua::module::imports",
+          "kind": "module",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "lua/helpers.lua",
+            "module"
+          ],
+          "oldSpan": {
+            "startLine": 9,
+            "endLine": 9,
+            "startByte": 106,
+            "endByte": 143
+          },
+          "newSpan": {
+            "startLine": 13,
+            "endLine": 13,
+            "startByte": 180,
+            "endByte": 236
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 215,
+                "endByte": 234,
+                "startLine": 13,
+                "startColumn": 35,
+                "endLine": 13,
+                "endColumn": 54
+              }
+            ]
+          }
+        },
+        {
+          "id": "lua/helpers.lua::function::trim",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "lua/helpers.lua",
+            "trim"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 3,
+            "startByte": 0,
+            "endByte": 56
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 3,
+            "startByte": 0,
+            "endByte": 73
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 51,
+                "endByte": 68,
+                "startLine": 2,
+                "startColumn": 28,
+                "endLine": 2,
+                "endColumn": 45
+              }
+            ]
+          }
+        },
+        {
+          "id": "lua/helpers.lua::function::shout",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "lua/helpers.lua",
+            "shout"
+          ],
+          "oldSpan": {
+            "startLine": 5,
+            "endLine": 7,
+            "startByte": 58,
+            "endByte": 104
+          },
+          "newSpan": {
+            "startLine": 5,
+            "endLine": 7,
+            "startByte": 75,
+            "endByte": 128
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 118,
+                "endByte": 124,
+                "startLine": 6,
+                "startColumn": 19,
+                "endLine": 6,
+                "endColumn": 25
+              }
+            ]
+          }
+        },
+        {
+          "id": "lua/helpers.lua::function::whisper",
+          "kind": "function",
+          "change": "added",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "lua/helpers.lua",
+            "whisper"
+          ],
+          "newSpan": {
+            "startLine": 9,
+            "endLine": 11,
+            "startByte": 130,
+            "endByte": 178
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

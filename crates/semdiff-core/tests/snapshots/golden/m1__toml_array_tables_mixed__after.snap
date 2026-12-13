@@ -1,0 +1,211 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "Cargo.toml": [
+    {
+      "id": "Cargo.toml::table::package",
+      "kind": "table",
+      "name": "package",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 2,
+      "startByte": 0,
+      "endByte": 23,
+      "structuralHash": "342676cefa17651d"
+    },
+    {
+      "id": "Cargo.toml::table::package::name",
+      "kind": "property",
+      "name": "name",
+      "parent": "Cargo.toml::table::package",
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 2,
+      "startByte": 10,
+      "endByte": 23,
+      "structuralHash": "d77c775fa3f30521"
+    },
+    {
+      "id": "Cargo.toml::item::8e6d3cd0",
+      "kind": "item",
+      "name": "bin[0]",
+      "parent": null,
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 6,
+      "startByte": 25,
+      "endByte": 71,
+      "structuralHash": "8e6d3cd0c319a4ba"
+    },
+    {
+      "id": "Cargo.toml::item::8e6d3cd0::name",
+      "kind": "property",
+      "name": "name",
+      "parent": "Cargo.toml::item::8e6d3cd0",
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 5,
+      "startByte": 33,
+      "endByte": 48,
+      "structuralHash": "8a755adffc5b03a7"
+    },
+    {
+      "id": "Cargo.toml::item::8e6d3cd0::path",
+      "kind": "property",
+      "name": "path",
+      "parent": "Cargo.toml::item::8e6d3cd0",
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 6,
+      "startByte": 49,
+      "endByte": 71,
+      "structuralHash": "0bedaf3618e8f8a9"
+    },
+    {
+      "id": "Cargo.toml::item::f5621c0e",
+      "kind": "item",
+      "name": "bin[1]",
+      "parent": null,
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 10,
+      "startByte": 73,
+      "endByte": 119,
+      "structuralHash": "f5621c0e5d3838df"
+    },
+    {
+      "id": "Cargo.toml::item::f5621c0e::name",
+      "kind": "property",
+      "name": "name",
+      "parent": "Cargo.toml::item::f5621c0e",
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 9,
+      "startByte": 81,
+      "endByte": 96,
+      "structuralHash": "67a27241cc4b98e5"
+    },
+    {
+      "id": "Cargo.toml::item::f5621c0e::path",
+      "kind": "property",
+      "name": "path",
+      "parent": "Cargo.toml::item::f5621c0e",
+      "receiver": null,
+      "startLine": 10,
+      "endLine": 10,
+      "startByte": 97,
+      "endByte": 119,
+      "structuralHash": "96cb9d11d12f78cd"
+    },
+    {
+      "id": "Cargo.toml::item::345f970f",
+      "kind": "item",
+      "name": "test[0]",
+      "parent": null,
+      "receiver": null,
+      "startLine": 12,
+      "endLine": 14,
+      "startByte": 121,
+      "endByte": 164,
+      "structuralHash": "345f970f47d342f8"
+    },
+    {
+      "id": "Cargo.toml::item::345f970f::name",
+      "kind": "property",
+      "name": "name",
+      "parent": "Cargo.toml::item::345f970f",
+      "receiver": null,
+      "startLine": 13,
+      "endLine": 13,
+      "startByte": 130,
+      "endByte": 142,
+      "structuralHash": "fe0ec0a64e59312a"
+    },
+    {
+      "id": "Cargo.toml::item::345f970f::path",
+      "kind": "property",
+      "name": "path",
+      "parent": "Cargo.toml::item::345f970f",
+      "receiver": null,
+      "startLine": 14,
+      "endLine": 14,
+      "startByte": 143,
+      "endByte": 164,
+      "structuralHash": "5a3e68a9f70b480b"
+    },
+    {
+      "id": "Cargo.toml::item::851d1a4d",
+      "kind": "item",
+      "name": "test[1]",
+      "parent": null,
+      "receiver": null,
+      "startLine": 16,
+      "endLine": 18,
+      "startByte": 166,
+      "endByte": 224,
+      "structuralHash": "851d1a4d40363138"
+    },
+    {
+      "id": "Cargo.toml::item::851d1a4d::name",
+      "kind": "property",
+      "name": "name",
+      "parent": "Cargo.toml::item::851d1a4d",
+      "receiver": null,
+      "startLine": 17,
+      "endLine": 17,
+      "startByte": 175,
+      "endByte": 191,
+      "structuralHash": "86f54333720408ee"
+    },
+    {
+      "id": "Cargo.toml::item::851d1a4d::path",
+      "kind": "property",
+      "name": "path",
+      "parent": "Cargo.toml::item::851d1a4d",
+      "receiver": null,
+      "startLine": 18,
+      "endLine": 18,
+      "startByte": 192,
+      "endByte": 224,
+      "structuralHash": "e500914472e88168"
+    },
+    {
+      "id": "Cargo.toml::item::3f5a0b8e",
+      "kind": "item",
+      "name": "test[2]",
+      "parent": null,
+      "receiver": null,
+      "startLine": 20,
+      "endLine": 22,
+      "startByte": 226,
+      "endByte": 273,
+      "structuralHash": "3f5a0b8edcf620fb"
+    },
+    {
+      "id": "Cargo.toml::item::3f5a0b8e::name",
+      "kind": "property",
+      "name": "name",
+      "parent": "Cargo.toml::item::3f5a0b8e",
+      "receiver": null,
+      "startLine": 21,
+      "endLine": 21,
+      "startByte": 235,
+      "endByte": 249,
+      "structuralHash": "82097703155297d7"
+    },
+    {
+      "id": "Cargo.toml::item::3f5a0b8e::path",
+      "kind": "property",
+      "name": "path",
+      "parent": "Cargo.toml::item::3f5a0b8e",
+      "receiver": null,
+      "startLine": 22,
+      "endLine": 22,
+      "startByte": 250,
+      "endByte": 273,
+      "structuralHash": "7c0ba51cbd7f2618"
+    }
+  ]
+}

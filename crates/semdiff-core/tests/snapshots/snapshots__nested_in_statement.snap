@@ -1,0 +1,239 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/grow.ts",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "typescript",
+      "entities": [
+        {
+          "id": "src/grow.ts::function::a",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/grow.ts",
+            "a"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 2,
+            "startByte": 0,
+            "endByte": 23
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 5,
+            "startByte": 0,
+            "endByte": 74
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 24,
+                "endByte": 32,
+                "startLine": 2,
+                "startColumn": 2,
+                "endLine": 2,
+                "endColumn": 10
+              },
+              {
+                "startByte": 71,
+                "endByte": 72,
+                "startLine": 4,
+                "startColumn": 2,
+                "endLine": 4,
+                "endColumn": 3
+              }
+            ]
+          }
+        },
+        {
+          "id": "src/grow.ts::function::a::a",
+          "kind": "function",
+          "change": "added",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/grow.ts",
+            "a",
+            "a"
+          ],
+          "newSpan": {
+            "startLine": 3,
+            "endLine": 3,
+            "startByte": 37,
+            "endByte": 68
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    },
+    {
+      "path": "src/inner.ts",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "typescript",
+      "entities": [
+        {
+          "id": "src/inner.ts::function::a",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/inner.ts",
+            "a"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 5,
+            "startByte": 0,
+            "endByte": 74
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 7,
+            "startByte": 0,
+            "endByte": 98
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 24,
+                "endByte": 35,
+                "startLine": 2,
+                "startColumn": 2,
+                "endLine": 2,
+                "endColumn": 13
+              },
+              {
+                "startByte": 95,
+                "endByte": 96,
+                "startLine": 6,
+                "startColumn": 2,
+                "endLine": 6,
+                "endColumn": 3
+              }
+            ]
+          }
+        },
+        {
+          "id": "src/inner.ts::function::a::a",
+          "kind": "function",
+          "change": "formattingOnly",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": true,
+          "breadcrumb": [
+            "src/inner.ts",
+            "a",
+            "a"
+          ],
+          "oldSpan": {
+            "startLine": 3,
+            "endLine": 3,
+            "startByte": 37,
+            "endByte": 68
+          },
+          "newSpan": {
+            "startLine": 4,
+            "endLine": 4,
+            "startByte": 55,
+            "endByte": 86
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    },
+    {
+      "path": "src/top.ts",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "typescript",
+      "entities": [
+        {
+          "id": "src/top.ts::module::imports",
+          "kind": "module",
+          "change": "deleted",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/top.ts",
+            "module"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 3,
+            "startByte": 0,
+            "endByte": 25
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 0,
+                "endByte": 8,
+                "startLine": 1,
+                "startColumn": 0,
+                "endLine": 1,
+                "endColumn": 8
+              },
+              {
+                "startByte": 24,
+                "endByte": 25,
+                "startLine": 3,
+                "startColumn": 0,
+                "endLine": 3,
+                "endColumn": 1
+              }
+            ],
+            "new": []
+          }
+        },
+        {
+          "id": "src/top.ts::variable::a",
+          "kind": "variable",
+          "change": "deleted",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/top.ts",
+            "a"
+          ],
+          "oldSpan": {
+            "startLine": 2,
+            "endLine": 2,
+            "startByte": 11,
+            "endByte": 23
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

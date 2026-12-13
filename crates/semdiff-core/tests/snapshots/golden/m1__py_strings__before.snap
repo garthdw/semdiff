@@ -1,0 +1,43 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "text.py": [
+    {
+      "id": "text.py::function::message",
+      "kind": "function",
+      "name": "message",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 2,
+      "startByte": 0,
+      "endByte": 46,
+      "structuralHash": "d4185c106efda6ca"
+    },
+    {
+      "id": "text.py::function::price",
+      "kind": "function",
+      "name": "price",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 6,
+      "startByte": 49,
+      "endByte": 94,
+      "structuralHash": "e639504cc3e98b91"
+    },
+    {
+      "id": "text.py::function::banner",
+      "kind": "function",
+      "name": "banner",
+      "parent": null,
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 10,
+      "startByte": 97,
+      "endByte": 158,
+      "structuralHash": "cc4a48f8cc621fee"
+    }
+  ]
+}

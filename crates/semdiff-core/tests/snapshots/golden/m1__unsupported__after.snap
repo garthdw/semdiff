@@ -1,0 +1,9 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "broken.ts": [],
+  "logo.bin": null,
+  "notes.txt": null,
+  "script.rb": null
+}

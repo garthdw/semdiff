@@ -1,0 +1,10 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+lua/broken.lua · Lua · 1 entity
+
+── M L3–5 syntax error, line diff
+  function M.a()
+~   return {+(+}1
+  end

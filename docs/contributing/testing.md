@@ -1,0 +1,106 @@
+---
+title: Testing
+description: Add fixtures, review snapshots, run the long-running tests and try a change by hand.
+page_type: guide
+weight: 40
+---
+
+# Testing
+
+Fix a bug test-first: write a test that fails, then make the smallest change that passes it. For most bugs, the test is a fixture.
+
+## Run the checks
+
+```sh
+cargo fmt --check
+cargo clippy --workspace --all-targets
+cargo test --workspace
+```
+
+## Add a fixture
+
+A fixture is a pair of folders that hold the files before and after a change. The difference between them expresses new, deleted and renamed files.
+
+1. Create `tests/fixtures/m1/<case>/before/` and `tests/fixtures/m1/<case>/after/`. Start the name with the language, such as `rust_`, `go_`, `py_` or `lua_`. Cases without a prefix are TypeScript.
+2. Add `snapshot_case!(<case>)` to `crates/semdiff-core/tests/snapshots.rs`, behind the feature of its language. The test `every_fixture_has_its_tests` fails until you do.
+3. Run the tests. New or changed output lands in `*.snap.new` files.
+4. Read every difference against the [rendering rules](rendering.md), then accept it with `cargo insta review`.
+
+Use small, generic examples, such as a shopping cart. Don't copy code from other projects.
+
+Each test that parses a language sits behind that language's `lang-*` feature, so every feature builds and passes alone.
+
+| Folder in `tests/fixtures` | Holds |
+|--------|-------|
+| `m0` | One pair of files for the extraction snapshots. |
+| `m1` | Cases for rendering and staging. |
+| `m4` | Small projects with callers and tests, for consumers. |
+| `replay` | Single files reduced from failures of the long-running tests. |
+
+## What the staging tests prove
+
+`crates/semdiff-core/tests/staging.rs` runs on every fixture. For each entity and change unit, it checks that the patch applies with `git apply --cached`, and that unstaging restores the index exactly.
+
+## Try a change
+
+`scripts/example` builds semdiff and runs it on a temporary repository made from a fixture. The repository has `before` committed and `after` staged.
+
+| Command | Shows |
+|---------|-------|
+| `scripts/example --list` | The names of the fixtures. |
+| `scripts/example cart` | The diff of the `cart` fixture. Extra arguments go to semdiff. |
+| `scripts/example all` | Every fixture in turn. |
+| `scripts/example --pager cart` | The same diff through `git diff` and `semdiff --pager`. |
+| `scripts/example --external cart` | The same diff with semdiff as git's external diff. |
+| `scripts/example --stage cart` | The entities and units, as JSON. |
+| `scripts/example --stage cart <id> --unit 2` | The patch for a unit, and the index after applying it. |
+| `scripts/example --impact consumers` | A diff with the counts of consumers. |
+| `scripts/example --consumers consumers` | The impact report, as JSON. |
+
+To keep the temporary repository, set `KEEP=1`.
+
+## Try a change in poorgit
+
+Passing tests don't prove that a change to rendering or staging works in practice. Check it in [poorgit](../poorgit.md):
+
+```sh
+scripts/example --poorgit cart
+```
+
+This starts poorgit on the temporary repository with a configuration of its own. To use your own build, set `POORGIT` to its path.
+
+For a pull request that changes what semdiff shows, `scripts/screenshot` captures poorgit before and after the change. The comment at the top of the script describes its options.
+
+## Run the long-running tests
+
+These tests look for bugs in generated edits and in the history of real repositories. Run them after a change to pairing, staging or rendering.
+
+Try more generated edits than the default:
+
+```sh
+PROPTEST_CASES=20000 cargo test --release -p semdiff-core --test staging_fuzz
+```
+
+Replay the commits of repositories on your machine:
+
+```sh
+SEMDIFF_REPLAY=<repo>:<repo> cargo test --release -p semdiff-core --test staging_fuzz \
+  replayed_history_stages_and_renders -- --ignored
+```
+
+Failures go to `target/replay`. To find repositories to replay, `scripts/replay-corpus` clones popular ones in each language. Reduce a failure to a small, generic `tests/fixtures/replay/<case>/{old,new}.<ext>`, and add a `replayed!` test for it in `staging_fuzz.rs`.
+
+Record what extraction and the graph find in a set of projects, to compare before and after a change:
+
+```sh
+SEMDIFF_GOLDEN_CORPUS=<dir>:<dir> cargo test --release -p semdiff-core -- --ignored golden_
+```
+
+## Profile a slow diff
+
+Collect a profile before you look for the cause. [samply](https://github.com/mstange/samply) opens one in the Firefox Profiler:
+
+```sh
+cargo build --profile profiling
+samply record target/profiling/semdiff
+```

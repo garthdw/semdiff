@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/config.ts": [
+    {
+      "id": "src/config.ts::function::config",
+      "kind": "function",
+      "name": "config",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 5,
+      "startByte": 0,
+      "endByte": 157,
+      "structuralHash": "236a9e039b4217f6"
+    }
+  ]
+}

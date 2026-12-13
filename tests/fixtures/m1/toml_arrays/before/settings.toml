@@ -1,0 +1,15 @@
+[build]
+targets = [
+  "linux",
+  "macos",
+  "windows",
+]
+flags = ["-O2", "-g"]
+matrix = [
+  { os = "linux", arch = "x86_64" },
+  { os = "macos", arch = "arm64" },
+]
+owners = { names = [
+  "ann",
+  "bob",
+] }

@@ -1,0 +1,55 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src.rs": [
+    {
+      "id": "src.rs::struct::Cart",
+      "kind": "struct",
+      "name": "Cart",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 3,
+      "startByte": 0,
+      "endByte": 43,
+      "structuralHash": "7ba2861b6af08282"
+    },
+    {
+      "id": "src.rs::impl::Cart",
+      "kind": "impl",
+      "name": "Cart",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 13,
+      "startByte": 45,
+      "endByte": 202,
+      "structuralHash": "9be911fe67c5377d"
+    },
+    {
+      "id": "src.rs::impl::Cart::add",
+      "kind": "method",
+      "name": "add",
+      "parent": "src.rs::impl::Cart",
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 8,
+      "startByte": 61,
+      "endByte": 135,
+      "structuralHash": "e58f2e9d2f380b76"
+    },
+    {
+      "id": "src.rs::impl::Cart::len",
+      "kind": "method",
+      "name": "len",
+      "parent": "src.rs::impl::Cart",
+      "receiver": null,
+      "startLine": 10,
+      "endLine": 12,
+      "startByte": 141,
+      "endByte": 200,
+      "structuralHash": "f5458e250a38a055"
+    }
+  ]
+}

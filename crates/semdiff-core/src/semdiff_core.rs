@@ -1,0 +1,261 @@
+mod analysis;
+mod analysis_cache;
+mod completeness;
+mod config;
+mod data_formats;
+mod diff;
+mod extract;
+mod git;
+#[doc(hidden)]
+pub mod graph;
+mod images;
+mod impact;
+mod impact_cache;
+mod integration;
+mod languages;
+mod model;
+mod pairing;
+mod render;
+#[doc(hidden)]
+pub mod repository;
+mod staging;
+mod syntax;
+mod tokens;
+
+use std::path::Path;
+use std::sync::{Mutex, PoisonError};
+
+use anyhow::{Context, Result, bail};
+
+pub use config::Config;
+use extract::StructuralHash;
+pub use git::{DiffSource, skip_hash_verification};
+pub use images::ImageMode;
+pub use impact::{
+    ImpactBasis, ImpactDiffReport, ImpactFailure, ImpactItem, ImpactReport, ImpactSummary,
+    ImpactTarget, impact_diff, impact_entity,
+};
+pub use impact_cache::{cached_summaries, warm as warm_impact_cache};
+pub use integration::{ContentsDiff, ExternalDiff, render_patch_stream};
+use languages::map_in_parallel;
+pub use languages::{Languages, Registry, UnknownLanguage};
+use model::SCHEMA_VERSION;
+pub use model::{
+    ChangeKind, EntitiesReport, FileChange, Report, StagingFile, StagingWarning, WarningKind,
+};
+use render::Item;
+pub use render::{Collapse, Colors, Icons, RenderOptions, Rgb, Theme, render};
+pub use staging::{PatchRequest, StagedPatch};
+
+// Fixed-seed foldhash: quick on the short keys of source text, with the same
+// iteration order on every run of a build. The seed is public, so a crafted
+// file could force collisions; that costs time, never correctness.
+type FastMap<K, V> = std::collections::HashMap<K, V, foldhash::fast::FixedState>;
+type FastSet<T> = std::collections::HashSet<T, foldhash::fast::FixedState>;
+
+/// An entity as its language plugin reports it, for recording the extraction.
+#[doc(hidden)]
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EntityRecord {
+    id: String,
+    kind: String,
+    name: String,
+    /// The parent's id.
+    parent: Option<String>,
+    receiver: Option<String>,
+    #[serde(flatten)]
+    span: model::Span,
+    structural_hash: Option<String>,
+}
+
+/// The entities of a file in document order; `None` when no enabled language
+/// takes the file or it does not parse.
+#[doc(hidden)]
+pub fn extract_entities(path: &str, source: &str) -> Option<Vec<EntityRecord>> {
+    let entities = Languages::default().extract_entities(path, source)?;
+    let parents: Vec<_> = entities
+        .iter()
+        .map(|entity| {
+            let parent = entities.get(entity.parent?)?;
+            Some(parent.id.clone())
+        })
+        .collect();
+    Some(
+        entities
+            .into_iter()
+            .zip(parents)
+            .map(|(entity, parent)| EntityRecord {
+                id: entity.id,
+                kind: entity.kind,
+                name: entity.name,
+                parent,
+                receiver: entity.receiver,
+                span: entity.span,
+                structural_hash: match entity.structural_hash {
+                    Some(StructuralHash::Computed(hash)) => Some(hash),
+                    _ => None,
+                },
+            })
+            .collect(),
+    )
+}
+
+/// Diffs two versions of a file given as (path, bytes); `None` means the file
+/// does not exist on that side.
+pub fn diff_contents(
+    languages: &Languages,
+    old: Option<(String, Vec<u8>)>,
+    new: Option<(String, Vec<u8>)>,
+) -> FileChange {
+    diff::diff_file(
+        git::FileInput::from_contents(languages.clone(), old, new),
+        true,
+    )
+}
+
+/// Renders two versions of a file, as `diff_contents` pairs them.
+pub fn render_contents(
+    languages: &Languages,
+    old: Option<(String, Vec<u8>)>,
+    new: Option<(String, Vec<u8>)>,
+    options: &RenderOptions,
+) -> String {
+    render::render_items(
+        [Item::File(&diff_contents(languages, old, new))],
+        options,
+        false,
+    )
+}
+
+pub fn diff(directory: &Path, source: &DiffSource, pathspecs: &[String]) -> Result<Report> {
+    let (files, unmerged) = map_changes(directory, source, pathspecs, None, diff::diff_file)?;
+    Ok(Report {
+        schema_version: SCHEMA_VERSION,
+        files,
+        unmerged,
+    })
+}
+
+/// `work` on each changed file in parallel (with whether it is the only
+/// one), in git's order, and the unmerged paths.
+pub(crate) fn map_changes<R: Send>(
+    directory: &Path,
+    source: &DiffSource,
+    pathspecs: &[String],
+    languages: Option<&Languages>,
+    work: impl Fn(git::FileInput, bool) -> R + Sync,
+) -> Result<(Vec<R>, Vec<String>)> {
+    let (inputs, unmerged) = git::read_changes(directory, source, pathspecs, languages)?;
+    let inputs: Vec<_> = inputs
+        .into_iter()
+        .map(|input| Mutex::new(Some(input)))
+        .collect();
+    let split_sides = inputs.len() == 1;
+    Ok((
+        // `map_in_parallel` lends items, so each worker takes its input out.
+        map_in_parallel(&inputs, |input| {
+            let taken = input.lock().unwrap_or_else(PoisonError::into_inner).take();
+            taken
+                .map(|input| work(input, split_sides))
+                .context("a changed file was taken twice")
+        })
+        .into_iter()
+        .collect::<Result<_>>()?,
+        unmerged,
+    ))
+}
+
+/// Renders `report` with git's own diff of each unmerged path, in path order.
+pub fn render_with_unmerged(
+    directory: &Path,
+    source: &DiffSource,
+    report: &Report,
+    options: &RenderOptions,
+) -> Result<String> {
+    let unmerged = report
+        .unmerged
+        .iter()
+        .map(|path| {
+            Ok((
+                path.as_str(),
+                git::git_display(directory, source, path, options.color)?,
+            ))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let mut pending = unmerged.iter().peekable();
+    let mut items = Vec::new();
+    for file in &report.files {
+        while let Some((_, text)) = pending.next_if(|(path, _)| *path < file.path.as_str()) {
+            items.push(Item::Text(text));
+        }
+        items.push(Item::File(file));
+    }
+    items.extend(pending.map(|(_, text)| Item::Text(text)));
+    let paths = report.files.len() + unmerged.len() > 1;
+    Ok(render::render_items(items, options, paths))
+}
+
+fn staging_source(staged: bool) -> DiffSource {
+    if staged {
+        DiffSource::Staged(None)
+    } else {
+        DiffSource::WorkingTreeVsIndex
+    }
+}
+
+/// The changed entities of `pathspecs` in the unstaged (or, with `staged`,
+/// staged) diff, with the change units to stage them by.
+pub fn entities(directory: &Path, staged: bool, pathspecs: &[String]) -> Result<EntitiesReport> {
+    let report = diff(directory, &staging_source(staged), pathspecs)?;
+    Ok(EntitiesReport {
+        schema_version: SCHEMA_VERSION,
+        files: report.files.iter().map(staging::staging_file).collect(),
+    })
+}
+
+/// A patch for `git apply --cached` that stages (or, with `staged` and
+/// `reverse`, unstages) one entity or some of its change units.
+pub fn patch(
+    directory: &Path,
+    staged: bool,
+    request: &PatchRequest,
+    pathspecs: &[String],
+) -> Result<StagedPatch> {
+    let input = git::read_changes(directory, &staging_source(staged), pathspecs, None)?
+        .0
+        .into_iter()
+        .find(|input| {
+            [&input.old_path, &input.new_path]
+                .into_iter()
+                .flatten()
+                .any(|path| {
+                    request
+                        .entity
+                        .strip_prefix(path.as_str())
+                        .is_some_and(|rest| rest.starts_with("::"))
+                })
+        })
+        .with_context(|| format!("no changed entity {}", request.entity))?;
+    patch_contents(&diff::diff_file(input, true), request)
+}
+
+/// The entities of a diffed file and their change units, as `entities` lists
+/// them, without a repository.
+#[doc(hidden)]
+pub fn staging_contents(file: &FileChange) -> StagingFile {
+    staging::staging_file(file)
+}
+
+/// The patch `patch` gives for a diffed file, without a repository.
+#[doc(hidden)]
+pub fn patch_contents(file: &FileChange, request: &PatchRequest) -> Result<StagedPatch> {
+    if !file
+        .entities
+        .iter()
+        .any(|entity| entity.id == request.entity)
+    {
+        bail!("no changed entity {}", request.entity);
+    }
+    staging::patch(file, request)
+}

@@ -1,0 +1,45 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "math.go": [
+    {
+      "id": "math.go::function::Double",
+      "kind": "function",
+      "name": "Double",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 5,
+      "startByte": 14,
+      "endByte": 54,
+      "structuralHash": "9d133b9d67920642"
+    }
+  ],
+  "math_test.go": [
+    {
+      "id": "math_test.go::function::TestDouble",
+      "kind": "function",
+      "name": "TestDouble",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 11,
+      "startByte": 32,
+      "endByte": 150,
+      "structuralHash": "402d886e120949d8"
+    },
+    {
+      "id": "math_test.go::function::BenchmarkDouble",
+      "kind": "function",
+      "name": "BenchmarkDouble",
+      "parent": null,
+      "receiver": null,
+      "startLine": 13,
+      "endLine": 17,
+      "startByte": 152,
+      "endByte": 233,
+      "structuralHash": "f409e206cb82eed7"
+    }
+  ]
+}

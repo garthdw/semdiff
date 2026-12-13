@@ -1,0 +1,1498 @@
+use std::collections::HashMap;
+use std::ops::Range;
+use std::sync::LazyLock;
+
+use tree_sitter::Language as Grammar;
+
+use serde::Deserialize;
+
+use super::{
+    Body, Chain, ChainSyntax, Export, Field, FileIndex, Implements, Import, LanguagePlugin, Locals,
+    Manifest, ModuleRules, Qualifier, References, Slot, TestCandidate, ancestors, bind_local,
+    chain, collect_scoped, directory_of, is_async, join, node_text, statements, unwrap_generic,
+};
+use crate::extract::{Entity, Extractor, Found, Name};
+use crate::syntax::{Syntax, SyntaxNode as Node};
+
+pub(super) static PLUGINS: &[&dyn LanguagePlugin] = &[&Rust];
+
+struct Rust;
+
+static GRAMMAR: LazyLock<Grammar> = LazyLock::new(|| tree_sitter_rust::LANGUAGE.into());
+
+impl LanguagePlugin for Rust {
+    fn name(&self) -> &'static str {
+        "rust"
+    }
+
+    /// An `impl` is named by its type.
+    fn name_field(&self, kind: &str) -> &'static str {
+        if kind == "impl_item" { "type" } else { "name" }
+    }
+
+    fn label(&self) -> &'static str {
+        "Rust"
+    }
+
+    fn extensions(&self) -> &'static [&'static str] {
+        &["rs"]
+    }
+
+    fn grammar(&self) -> &'static Grammar {
+        &GRAMMAR
+    }
+
+    fn extract_entities(&self, path: &str, syntax: &Syntax, source: &str) -> Option<Vec<Entity>> {
+        let mut extractor =
+            Extractor::code(path, source, self.comments()).methods_in(&["impl", "trait"]);
+        extractor.walk(syntax.root()?, |node| rust_item(node, source));
+        Some(extractor.finish())
+    }
+
+    fn string_text_kinds(&self) -> &'static [&'static str] {
+        &["string_content"]
+    }
+
+    fn identifier_kinds(&self) -> &'static [&'static str] {
+        &[
+            "identifier",
+            "type_identifier",
+            "shorthand_field_identifier",
+        ]
+    }
+
+    /// A function marked `#[test]` (or `#[tokio::test]`, ...) is a test
+    /// wherever it is, also beside the code it tests.
+    fn is_test(&self, candidate: &TestCandidate) -> bool {
+        candidate
+            .declaration
+            .lines()
+            .map(str::trim)
+            .take_while(|line| line.starts_with("#[") || line.starts_with("//"))
+            .any(is_test_attribute)
+    }
+
+    fn references(&self, syntax: &Syntax, source: &str) -> References {
+        let mut found = References::default();
+        let context = Context {
+            slot: Slot::default(),
+            items: None,
+        };
+        if let Some(root) = syntax.root() {
+            collect(root, context, source, &mut found);
+        }
+        found
+    }
+
+    /// A path of modules (`crate.a.b`, `self.a`, `super.a`, the package name,
+    /// a child of this module or another crate of the tree) to the file of
+    /// the last one.
+    fn resolve_module<'a>(
+        &self,
+        from: &str,
+        module: &str,
+        files: &FileIndex<'a>,
+    ) -> Option<&'a str> {
+        let manifest = files.manifest(from, "Cargo.toml");
+        let library =
+            manifest.and_then(|(directory, manifest)| library_root(directory, manifest, files));
+        let own_root = crate_root(from, manifest, library, files)?;
+        let first = module.split('.').next()?;
+        let (mut current, root, named) = match first {
+            "crate" => (own_root, own_root, true),
+            name if manifest.is_some_and(|(_, manifest)| manifest.name == name) => {
+                (library?, library?, true)
+            }
+            "super" => (parent_module(from, own_root, files)?, own_root, true),
+            "self" => (files.get(from)?, own_root, true),
+            name => {
+                let here = files.get(from)?;
+                match sibling_library(name, manifest, files) {
+                    // A child module shadows a crate of its name in a path.
+                    Some(sibling) => match child_module(here, own_root, name, files) {
+                        Some(child) => (child, own_root, true),
+                        None => (sibling, sibling, true),
+                    },
+                    None => (here, own_root, false),
+                }
+            }
+        };
+        for segment in module.split('.').skip(usize::from(named)) {
+            current = match segment {
+                "super" => parent_module(current, root, files)?,
+                "self" => current,
+                name => child_module(current, root, name, files)?,
+            };
+        }
+        Some(current)
+    }
+
+    fn submodule<'a>(&self, file: &str, name: &str, files: &FileIndex<'a>) -> Option<&'a str> {
+        self.resolve_module(file, &format!("self.{name}"), files)
+    }
+
+    fn owner_kinds(&self) -> &'static [&'static str] {
+        &["impl", "trait"]
+    }
+
+    fn file_body(&self, syntax: &Syntax, _source: &str) -> Body {
+        Body {
+            collection: None,
+            head_end: 0,
+            statements: syntax.root().map(rust_statements).unwrap_or_default(),
+        }
+    }
+
+    fn body_statements(&self, body: Node) -> Vec<(Range<usize>, u16)> {
+        rust_statements(body)
+    }
+
+    /// A block's tail expression: an expression that is not a statement. A
+    /// block-like expression followed by more is an `expression_statement`.
+    /// A macro call ends a block too, but tree-sitter gives the statement
+    /// `m!(x);` the same kind, so it is left out.
+    fn ends_block(&self, kind: &str) -> bool {
+        kind.ends_with("_expression")
+            || kind.ends_with("_literal")
+            || kind.ends_with("_identifier")
+            || matches!(
+                kind,
+                "identifier" | "self" | "block" | "unsafe_block" | "async_block" | "const_block"
+            )
+    }
+
+    fn is_manifest_name(&self, name: &str) -> bool {
+        name == "Cargo.toml"
+    }
+
+    /// A virtual manifest (a `[workspace]` without a `[package]`) names no
+    /// crate, but holds the renames its members inherit.
+    fn parse_manifest(&self, _name: &str, text: &str) -> Option<Manifest> {
+        let cargo: Cargo = toml::from_str(text).ok()?;
+        if cargo.package.is_none() && cargo.workspace.is_none() {
+            return None;
+        }
+        // A package's own renames come last, so they win over its workspace's.
+        let renamed = cargo
+            .workspace
+            .and_then(|workspace| workspace.dependencies)
+            .into_iter()
+            .chain(
+                std::iter::once(cargo.dependencies)
+                    .chain(cargo.target.into_values())
+                    .flat_map(CargoDependencies::tables),
+            )
+            .flatten()
+            .filter_map(|(local, dependency)| {
+                let package = dependency.get("package")?.as_str()?;
+                Some((crate_name(&local), crate_name(package)))
+            })
+            .collect();
+        let (library_name, root) = cargo.lib.map_or((None, None), |lib| (lib.name, lib.path));
+        Some(Manifest {
+            name: library_name
+                .or(cargo.package.map(|package| package.name))
+                .map(|name| crate_name(&name))
+                .unwrap_or_default(),
+            root,
+            renamed,
+            ..Manifest::default()
+        })
+    }
+
+    fn declares_only(&self, parent_kind: &str, _kind: &str, text: &str) -> bool {
+        parent_kind == "trait" && text.trim_end().ends_with(';')
+    }
+
+    fn module_rules(&self) -> ModuleRules {
+        ModuleRules {
+            submodules_first: true,
+            ..ModuleRules::default()
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct Cargo {
+    package: Option<CargoPackage>,
+    lib: Option<CargoLibrary>,
+    workspace: Option<CargoWorkspace>,
+    #[serde(flatten)]
+    dependencies: CargoDependencies,
+    /// By `cfg(...)` or target triple.
+    #[serde(default)]
+    target: HashMap<String, CargoDependencies>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "kebab-case")]
+struct CargoDependencies {
+    dependencies: Option<toml::Table>,
+    #[serde(alias = "dev_dependencies")]
+    dev_dependencies: Option<toml::Table>,
+    #[serde(alias = "build_dependencies")]
+    build_dependencies: Option<toml::Table>,
+}
+
+impl CargoDependencies {
+    fn tables(self) -> impl Iterator<Item = toml::Table> {
+        [
+            self.dependencies,
+            self.dev_dependencies,
+            self.build_dependencies,
+        ]
+        .into_iter()
+        .flatten()
+    }
+}
+
+#[derive(Deserialize)]
+struct CargoWorkspace {
+    dependencies: Option<toml::Table>,
+}
+
+/// The name code uses for a package: Cargo turns its hyphens into
+/// underscores.
+fn crate_name(package: &str) -> String {
+    package.replace('-', "_")
+}
+
+#[derive(Deserialize)]
+struct CargoPackage {
+    name: String,
+}
+
+#[derive(Deserialize)]
+struct CargoLibrary {
+    name: Option<String>,
+    path: Option<String>,
+}
+
+/// The library root of the crate of the tree that the package of `manifest`
+/// calls `name`: a dependency it or its workspace renames, else a crate of
+/// that name.
+fn sibling_library<'a>(
+    name: &str,
+    manifest: Option<(&str, &Manifest)>,
+    files: &FileIndex<'a>,
+) -> Option<&'a str> {
+    let package = manifest
+        .and_then(|(directory, manifest)| {
+            manifest.renamed.get(name).or_else(|| {
+                let (_, workspace) = files.manifest(directory, "Cargo.toml")?;
+                workspace.renamed.get(name)
+            })
+        })
+        .map_or(name, String::as_str);
+    let (directory, sibling) = files.declaring_manifest("Cargo.toml", package)?;
+    library_root(directory, sibling, files)
+}
+
+/// The library root of the package whose manifest is in `directory`.
+fn library_root<'a>(
+    directory: &str,
+    manifest: &Manifest,
+    files: &FileIndex<'a>,
+) -> Option<&'a str> {
+    let root = manifest.root.as_deref().map_or_else(
+        || join(directory, "src/lib.rs"),
+        |path| join(directory, path),
+    );
+    files.get(&root)
+}
+
+/// Whether the file is a target of its own below the package directory:
+/// `src/main.rs`, or a file of `src/bin`, `tests`, `benches` or `examples`.
+fn is_target(relative: &str) -> bool {
+    relative == "src/main.rs"
+        || ["src/bin/", "tests/", "benches/", "examples/"]
+            .iter()
+            .any(|prefix| {
+                relative
+                    .strip_prefix(prefix)
+                    .is_some_and(|rest| rest.ends_with(".rs") && !rest.contains('/'))
+            })
+}
+
+/// The root file of the crate holding `from`: itself when it is a target, else
+/// the library, else `src/main.rs`; without a manifest, the root file in the
+/// nearest directory above it.
+fn crate_root<'a>(
+    from: &str,
+    manifest: Option<(&str, &Manifest)>,
+    library: Option<&'a str>,
+    files: &FileIndex<'a>,
+) -> Option<&'a str> {
+    if let Some((directory, _)) = manifest {
+        let relative = from.strip_prefix(directory).unwrap_or(from);
+        if is_target(relative.trim_start_matches('/')) {
+            return files.get(from);
+        }
+        if let Some(root) = library.or_else(|| files.get(&join(directory, "src/main.rs"))) {
+            return Some(root);
+        }
+    }
+    ancestors(directory_of(from)).find_map(|directory| {
+        files
+            .get(&join(directory, "lib.rs"))
+            .or_else(|| files.get(&join(directory, "main.rs")))
+    })
+}
+
+/// The directory that holds the files of the modules below `module`.
+fn module_directory<'f>(module: &'f str, root: &str) -> &'f str {
+    let directory = directory_of(module);
+    if module == root || module.ends_with("/mod.rs") || module == "mod.rs" {
+        return directory;
+    }
+    module.strip_suffix(".rs").unwrap_or(module)
+}
+
+fn child_module<'a>(
+    module: &str,
+    root: &str,
+    name: &str,
+    files: &FileIndex<'a>,
+) -> Option<&'a str> {
+    let directory = module_directory(module, root);
+    [
+        join(directory, &format!("{name}.rs")),
+        join(directory, &format!("{name}/mod.rs")),
+    ]
+    .iter()
+    .find_map(|candidate| files.get(candidate))
+}
+
+fn parent_module<'a>(module: &str, root: &str, files: &FileIndex<'a>) -> Option<&'a str> {
+    if module == root {
+        return None;
+    }
+    let mut container = directory_of(module);
+    if module.ends_with("/mod.rs") {
+        container = directory_of(container);
+    }
+    if directory_of(root) == container {
+        return files.get(root);
+    }
+    [format!("{container}.rs"), join(container, "mod.rs")]
+        .iter()
+        .find_map(|candidate| files.get(candidate))
+}
+
+/// The class a type names, through references and generic arguments:
+/// `&mut Cart<T>` is `Cart`, `cart::Cart` is `cart.Cart`.
+fn type_path(node: Node, source: &str) -> Option<String> {
+    match node.kind() {
+        "type_identifier" => Some(node_text(node, source).to_owned()),
+        "reference_type" => type_path(node.child_by_field_name("type")?, source),
+        "dynamic_type" | "abstract_type" => type_path(node.child_by_field_name("trait")?, source),
+        "generic_type" => {
+            match unwrap_generic(
+                node,
+                source,
+                &["Box", "Rc", "Arc"],
+                "type",
+                "type_arguments",
+            ) {
+                Some(inner) => type_path(inner, source),
+                None => type_path(node.child_by_field_name("type")?, source),
+            }
+        }
+        "scoped_type_identifier" => Some(node_text(node, source).replace("::", ".")),
+        _ => None,
+    }
+}
+
+/// The type of `Cart::new(..)` and `Cart { .. }`: a path of types ends in a
+/// capital letter.
+fn built_type(value: Node, source: &str) -> Option<String> {
+    match value.kind() {
+        "struct_expression" => type_path(value.child_by_field_name("name")?, source),
+        "call_expression" => {
+            let function = value.child_by_field_name("function")?;
+            let path = node_text(function.child_by_field_name("path")?, source);
+            let named = path.rsplit("::").next()?;
+            (function.kind() == "scoped_identifier"
+                && named.starts_with(|first: char| first.is_uppercase())
+                && named != "Self"
+                && !path.contains('<'))
+            .then(|| path.replace("::", "."))
+        }
+        _ => None,
+    }
+}
+
+/// The first bound of each type parameter of `node` and of the items around
+/// it, by parameter name: what a `T: Trait` receiver calls. Markers say
+/// nothing of what a value can do, so they are passed over.
+fn generic_bounds(context: &Context, source: &str) -> HashMap<String, String> {
+    let mut bounds = HashMap::new();
+    let mut bound = |name: Option<Node>, list: Option<Node>| {
+        let (Some(name), Some(list)) = (name, list) else {
+            return;
+        };
+        let found = list
+            .named_children()
+            .filter_map(|bound| type_path(bound, source))
+            .find(|path| !MARKER_TRAITS.contains(&path.as_str()));
+        if let Some(found) = found {
+            bounds
+                .entry(node_text(name, source).to_owned())
+                .or_insert(found);
+        }
+    };
+    for item in context.enclosing() {
+        if !matches!(item.kind(), "function_item" | "impl_item" | "trait_item") {
+            continue;
+        }
+        if let Some(parameters) = item.child_by_field_name("type_parameters") {
+            for parameter in parameters.named_children() {
+                bound(
+                    parameter
+                        .child_by_field_name("name")
+                        .or_else(|| parameter.child_by_field_name("left")),
+                    parameter.child_by_field_name("bounds"),
+                );
+            }
+        }
+        for clause in item
+            .named_children()
+            .filter(|child| child.kind() == "where_clause")
+        {
+            for predicate in clause.named_children() {
+                bound(
+                    predicate.child_by_field_name("left"),
+                    predicate.child_by_field_name("bounds"),
+                );
+            }
+        }
+    }
+    bounds
+}
+
+/// Traits that say nothing of what a value can do.
+const MARKER_TRAITS: &[&str] = &[
+    "Send",
+    "Sync",
+    "Sized",
+    "Unpin",
+    "Copy",
+    "Clone",
+    "Debug",
+    "Default",
+    "Eq",
+    "PartialEq",
+    "Ord",
+    "PartialOrd",
+    "Hash",
+];
+
+/// The type of a function that returns `node`, as a path: what `?` or
+/// `unwrap` leaves of an `Option` or a `Result`.
+fn returned_type(node: Node, source: &str) -> Option<String> {
+    match unwrap_generic(
+        node,
+        source,
+        &["Option", "Result"],
+        "type",
+        "type_arguments",
+    ) {
+        Some(inner) => returned_type(inner, source),
+        None => type_path(node, source),
+    }
+}
+
+/// Methods whose result is the value they are called on.
+const PASSING_THROUGH: &[&str] = &[
+    "unwrap",
+    "expect",
+    "clone",
+    "as_ref",
+    "as_mut",
+    "borrow",
+    "borrow_mut",
+];
+
+const CHAIN: ChainSyntax = ChainSyntax {
+    own: &["self"],
+    own_names: &[],
+    supers: &[],
+    super_calls: &[],
+    names: &["identifier"],
+    members: &[("field_expression", "value", "field")],
+    calls: &["call_expression"],
+    paths: &["scoped_identifier"],
+    separator: "::",
+    through: &[
+        "try_expression",
+        "reference_expression",
+        "parenthesized_expression",
+    ],
+    awaits: &["await_expression"],
+    elements: &[],
+    constructions: &[],
+    passing: PASSING_THROUGH,
+    loads: None,
+};
+
+fn bind_identifiers<'s>(pattern: Node, source: &'s str, from: usize, bound: &mut Locals<'s>) {
+    if pattern.kind() == "identifier" {
+        bind_local(bound, node_text(pattern, source), None, from);
+    }
+    for child in pattern.named_children() {
+        let is_path = child.kind() == "scoped_identifier"
+            || matches!(child.field_name(), Some("type" | "condition"));
+        if !is_path {
+            bind_identifiers(child, source, from, bound);
+        }
+    }
+}
+
+fn bind_pattern<'s>(
+    pattern: Node,
+    declared: Option<Chain>,
+    source: &'s str,
+    from: usize,
+    bound: &mut Locals<'s>,
+) {
+    let name = if pattern.kind() == "mut_pattern" {
+        pattern.named_child(0)
+    } else {
+        Some(pattern)
+    };
+    match name.filter(|name| name.kind() == "identifier") {
+        Some(name) => bind_local(bound, node_text(name, source), declared, from),
+        None => bind_identifiers(pattern, source, from, bound),
+    }
+}
+
+/// The names parameters, `let`, `for`, closures and patterns bind in `node`,
+/// not those of the functions in it.
+fn bind_locals<'s>(
+    node: Node,
+    source: &'s str,
+    bounds: &HashMap<String, String>,
+    inline: usize,
+    bound: &mut Locals<'s>,
+) {
+    let kind = node.kind();
+    // A `let` or `for` binds its names after its own value.
+    let value = matches!(kind, "let_declaration" | "let_condition" | "for_expression")
+        .then(|| node.child_by_field_name("value"))
+        .flatten();
+    let from = value.map_or(0, |value| value.end_byte());
+    match kind {
+        "parameter" | "let_declaration" => {
+            if let Some(pattern) = node.child_by_field_name("pattern") {
+                let declared = node
+                    .child_by_field_name("type")
+                    .and_then(|declared| type_path(declared, source))
+                    .map(|declared| bounds.get(&declared).cloned().unwrap_or(declared))
+                    .and_then(|declared| dotted_from_file(declared, inline))
+                    .map(Chain::typed)
+                    .or_else(|| {
+                        let value = value?;
+                        built_type(value, source)
+                            .and_then(|built| dotted_from_file(built, inline))
+                            .map(Chain::typed)
+                            .or_else(|| chain(value, source, &CHAIN))
+                    });
+                bind_pattern(pattern, declared, source, from, bound);
+            }
+        }
+        "for_expression" | "let_condition" => {
+            if let Some(pattern) = node.child_by_field_name("pattern") {
+                bind_pattern(pattern, None, source, from, bound);
+            }
+        }
+        "closure_parameters" | "match_pattern" => bind_identifiers(node, source, 0, bound),
+        _ => {}
+    }
+    for child in node.named_children() {
+        if child.kind() != "function_item" {
+            bind_locals(child, source, bounds, inline, bound);
+        }
+    }
+}
+
+/// An item that encloses the code being walked.
+struct Item<'tree, 'items> {
+    node: Node<'tree>,
+    outer: Option<&'items Item<'tree, 'items>>,
+}
+
+/// Where a node sits: the slot it fills and the items around it.
+#[derive(Clone, Copy)]
+struct Context<'tree, 'items> {
+    slot: Slot<'tree>,
+    items: Option<&'items Item<'tree, 'items>>,
+}
+
+impl Context<'_, '_> {
+    fn enclosing(&self) -> impl Iterator<Item = Node<'_>> {
+        std::iter::successors(self.items, |item| item.outer).map(|item| item.node)
+    }
+}
+
+fn collect<'tree>(
+    node: Node<'tree>,
+    context: Context<'tree, '_>,
+    source: &str,
+    found: &mut References,
+) {
+    let kind = node.kind();
+    let item = Item {
+        node,
+        outer: context.items,
+    };
+    let context = if matches!(
+        kind,
+        "function_item" | "impl_item" | "trait_item" | "mod_item"
+    ) {
+        Context {
+            items: Some(&item),
+            ..context
+        }
+    } else {
+        context
+    };
+    collect_scoped(
+        kind,
+        found,
+        &["function_item"],
+        |found| walk(node, kind, context, source, found),
+        |bound| {
+            let bounds = generic_bounds(&context, source);
+            bind_locals(node, source, &bounds, inline_depth(&context), bound);
+        },
+    );
+}
+
+/// Whether a node in `slot` is a name a declaration introduces.
+fn binds(slot: Slot) -> bool {
+    slot.parent == "type_parameter"
+        || matches!(
+            slot.parent,
+            "struct_item" | "enum_item" | "union_item" | "trait_item" | "type_item"
+        ) && slot.field == Some("name")
+}
+
+/// A use of a path (`cart::Cart::new`), written `inline` modules deep.
+fn path_reference(path: Node, source: &str, inline: usize, found: &mut References) {
+    let (Some(qualifier), Some(name)) = (
+        path.child_by_field_name("path"),
+        path.child_by_field_name("name"),
+    ) else {
+        return;
+    };
+    let spelled = node_text(qualifier, source).replace("::", ".");
+    let qualifier = match spelled.split('.').next().unwrap_or_default() {
+        "Self" if spelled == "Self" => Qualifier::own(),
+        _ if spelled.contains(['<', ' ']) => return,
+        _ => match dotted_from_file(spelled, inline) {
+            Some(spelled) => Qualifier::Path(spelled),
+            None => return,
+        },
+    };
+    found.push(path.start_byte(), node_text(name, source), qualifier);
+}
+
+/// The type of the impl the code in `context` is declared in.
+fn impl_type(context: &Context, source: &str) -> Option<String> {
+    let item = context
+        .enclosing()
+        .find(|ancestor| ancestor.kind() == "impl_item")?;
+    dotted_from_file(
+        type_path(item.child_by_field_name("type")?, source)?,
+        inline_depth(context),
+    )
+}
+
+fn walk<'tree>(
+    node: Node<'tree>,
+    kind: &'tree str,
+    context: Context<'tree, '_>,
+    source: &str,
+    found: &mut References,
+) {
+    match kind {
+        "use_declaration" => {
+            let inline = inline_depth(&context);
+            let within = context
+                .enclosing()
+                .find(|ancestor| matches!(ancestor.kind(), "function_item" | "mod_item"))
+                .map(|item| item.byte_range());
+            let offers = within.is_none()
+                && node
+                    .children()
+                    .any(|child| child.kind() == "visibility_modifier");
+            if let Some(argument) = node.child_by_field_name("argument") {
+                let mut leaves = Vec::new();
+                let mut globs = Vec::new();
+                use_leaves(argument, source, Vec::new(), &mut leaves, &mut globs);
+                let brought: Vec<Import> = leaves
+                    .into_iter()
+                    .filter_map(|leaf| import(leaf, inline, within.clone()))
+                    .collect();
+                if offers {
+                    found.exports.extend(brought.iter().filter_map(|import| {
+                        Some(Export::Alias {
+                            name: import.local.clone()?,
+                            module: Some(import.module.clone()),
+                            member: Some(import.member.clone()?),
+                            offset: None,
+                        })
+                    }));
+                    found.exports.extend(globs.iter().map(|glob| Export::All {
+                        module: glob.join("."),
+                    }));
+                }
+                found.globs.extend(
+                    globs.into_iter().filter_map(|glob| {
+                        Some((from_file(glob, inline)?.join("."), within.clone()))
+                    }),
+                );
+                found.imports.extend(brought);
+            }
+            return;
+        }
+        "token_tree" => {
+            macro_calls(node, source, found);
+            return;
+        }
+        "struct_item" => {
+            if let Some(body) = node.child_by_field_name("body") {
+                for field in body
+                    .named_children()
+                    .filter(|child| child.kind() == "field_declaration")
+                {
+                    if let (Some(name), Some(declared)) = (
+                        field.child_by_field_name("name"),
+                        field
+                            .child_by_field_name("type")
+                            .and_then(|declared| returned_type(declared, source))
+                            .and_then(|declared| {
+                                dotted_from_file(declared, inline_depth(&context))
+                            }),
+                    ) {
+                        found.fields.push(Field {
+                            offset: field.start_byte(),
+                            name: Some(node_text(name, source).to_owned()),
+                            declared,
+                        });
+                    }
+                }
+            }
+        }
+        "const_item" | "static_item" => {
+            if let (Some(name), Some(held)) = (
+                node.child_by_field_name("name"),
+                node.child_by_field_name("type")
+                    .and_then(|held| type_path(held, source))
+                    .and_then(|held| dotted_from_file(held, inline_depth(&context))),
+            ) {
+                found.value_types.push((name.start_byte(), held));
+            }
+        }
+        "function_item" => {
+            if let Some(name) = node.child_by_field_name("name")
+                && is_async(node)
+            {
+                found.promised.push(name.start_byte());
+            }
+            if let (Some(name), Some(returned)) = (
+                node.child_by_field_name("name"),
+                node.child_by_field_name("return_type")
+                    .and_then(|returned| returned_type(returned, source))
+                    .and_then(|returned| dotted_from_file(returned, inline_depth(&context))),
+            ) {
+                let returned = if returned == "Self" {
+                    impl_type(&context, source)
+                } else {
+                    Some(returned)
+                };
+                if let Some(returned) = returned {
+                    found.returns.push((name.start_byte(), returned));
+                }
+            }
+        }
+        "type_item"
+            if context.slot.parent == "source_file"
+                || context.slot.parent == "declaration_list"
+                    && context
+                        .items
+                        .is_some_and(|item| item.node.kind() == "mod_item") =>
+        {
+            if let (Some(name), Some(target)) = (
+                node.child_by_field_name("name"),
+                node.child_by_field_name("type")
+                    .and_then(|value| type_path(value, source)),
+            ) {
+                let (module, member) = match target.rsplit_once('.') {
+                    Some((module, member)) => (Some(module.to_owned()), member.to_owned()),
+                    None => (None, target),
+                };
+                found.exports.push(Export::Alias {
+                    name: node_text(name, source).to_owned(),
+                    module,
+                    member: Some(member),
+                    offset: None,
+                });
+            }
+        }
+        "impl_item" => {
+            if let Some(supertype) = node
+                .child_by_field_name("trait")
+                .and_then(|supertype| type_path(supertype, source))
+            {
+                found.implements.push(Implements {
+                    offset: node.start_byte(),
+                    supertype,
+                    inherits: true,
+                });
+            }
+            if let Some(self_type) = node
+                .child_by_field_name("type")
+                .and_then(|self_type| type_path(self_type, source))
+            {
+                // A path to a module the file does not hold still names
+                // the type by its last segment.
+                let spelled = match dotted_from_file(self_type.clone(), inline_depth(&context)) {
+                    Some(spelled) => spelled,
+                    None => self_type
+                        .rsplit('.')
+                        .next()
+                        .unwrap_or(&self_type)
+                        .to_owned(),
+                };
+                found.owner_types.push((node.start_byte(), spelled));
+            }
+        }
+        "identifier" => {
+            let in_call_position = match context.slot.parent {
+                "call_expression" | "generic_function" => context.slot.field == Some("function"),
+                "arguments" => true,
+                _ => false,
+            };
+            if in_call_position {
+                found.push(node.start_byte(), node_text(node, source), Qualifier::None);
+            }
+        }
+        "type_identifier" if !binds(context.slot) => {
+            found.push(node.start_byte(), node_text(node, source), Qualifier::None);
+        }
+        "scoped_identifier" | "scoped_type_identifier" => {
+            path_reference(node, source, inline_depth(&context), found);
+            return;
+        }
+        "field_expression" => {
+            if let (Some(value), Some(field)) = (
+                node.child_by_field_name("value"),
+                node.child_by_field_name("field"),
+            ) {
+                if let Some(chained) = chain(value, source, &CHAIN) {
+                    found.push(
+                        node.start_byte(),
+                        node_text(field, source),
+                        Qualifier::Chain(chained),
+                    );
+                }
+                // A bare name in front is no use of its own.
+                if matches!(value.kind(), "self" | "identifier") {
+                    return;
+                }
+            }
+        }
+        _ => {}
+    }
+    for child in node.named_children() {
+        let slot = Slot {
+            parent: kind,
+            field: child.field_name(),
+        };
+        let context = Context {
+            slot,
+            items: context.items,
+        };
+        collect(child, context, source, found);
+    }
+}
+
+/// Calls inside the tokens of a macro, which tree-sitter does not parse:
+/// `name(`, `a::b(` and `receiver.name(`.
+fn macro_calls(tokens: Node, source: &str, found: &mut References) {
+    let children: Vec<Node> = tokens.children().collect();
+    for (index, child) in children.iter().enumerate() {
+        if child.kind() == "token_tree" {
+            macro_calls(*child, source, found);
+            continue;
+        }
+        let is_call = child.kind() == "identifier"
+            && children.get(index + 1).is_some_and(|next| {
+                next.kind() == "token_tree" && node_text(*next, source).starts_with('(')
+            });
+        if !is_call {
+            continue;
+        }
+        let kind_before = |back: usize| index.checked_sub(back).and_then(|at| children.get(at));
+        let mut path = vec![node_text(*child, source)];
+        let mut back = 1;
+        while kind_before(back).is_some_and(|token| token.kind() == "::")
+            && let Some(segment) = kind_before(back + 1)
+                .filter(|token| matches!(token.kind(), "identifier" | "crate" | "super" | "self"))
+        {
+            path.insert(0, node_text(*segment, source));
+            back += 2;
+        }
+        let name = path.pop().unwrap_or_default();
+        let qualifier = if kind_before(back).is_some_and(|token| token.kind() == ".") {
+            match kind_before(back + 1) {
+                Some(receiver) if node_text(*receiver, source) == "self" => Qualifier::own(),
+                Some(receiver) if receiver.kind() == "identifier" => {
+                    Qualifier::named(node_text(*receiver, source))
+                }
+                _ => continue,
+            }
+        } else if path.is_empty() {
+            Qualifier::None
+        } else if path == ["Self"] {
+            Qualifier::own()
+        } else {
+            Qualifier::Path(path.join("."))
+        };
+        found.push(child.start_byte(), name, qualifier);
+    }
+}
+
+/// A name a `use` brings in: the segments of its path and its alias.
+struct UseLeaf {
+    segments: Vec<String>,
+    alias: Option<String>,
+}
+
+/// The names a `use` brings in, and the paths of the modules whose names it
+/// brings in all at once (`a::*`).
+fn use_leaves(
+    node: Node,
+    source: &str,
+    prefix: Vec<String>,
+    leaves: &mut Vec<UseLeaf>,
+    globs: &mut Vec<Vec<String>>,
+) {
+    let spelled = |node: Node| -> Vec<String> {
+        node_text(node, source)
+            .split("::")
+            .map(str::to_owned)
+            .collect()
+    };
+    let extended = |path: Vec<String>| [prefix.clone(), path].concat();
+    match node.kind() {
+        "identifier" | "scoped_identifier" | "crate" | "super" => leaves.push(UseLeaf {
+            segments: extended(spelled(node)),
+            alias: None,
+        }),
+        "self" if !prefix.is_empty() => leaves.push(UseLeaf {
+            segments: prefix,
+            alias: None,
+        }),
+        "use_as_clause" => {
+            if let (Some(path), Some(alias)) = (
+                node.child_by_field_name("path"),
+                node.child_by_field_name("alias"),
+            ) {
+                leaves.push(UseLeaf {
+                    segments: extended(spelled(path)),
+                    alias: Some(node_text(alias, source).to_owned()),
+                });
+            }
+        }
+        "scoped_use_list" => {
+            if let (Some(path), Some(list)) = (
+                node.child_by_field_name("path"),
+                node.child_by_field_name("list"),
+            ) {
+                use_leaves(list, source, extended(spelled(path)), leaves, globs);
+            }
+        }
+        "use_list" => {
+            for child in node.named_children() {
+                use_leaves(child, source, prefix.clone(), leaves, globs);
+            }
+        }
+        "use_wildcard" => {
+            // `a::{*}` spells the module before the braces.
+            let module = match node.named_child(0) {
+                Some(path) => extended(spelled(path)),
+                None => prefix,
+            };
+            if !module.is_empty() {
+                globs.push(module);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// How many inline modules hold the node.
+fn inline_depth(context: &Context) -> usize {
+    context
+        .enclosing()
+        .filter(|ancestor| ancestor.kind() == "mod_item")
+        .count()
+}
+
+/// A path spelled `inline` modules deep, relative to the file. Inside
+/// inline modules it is relative to the innermost one: its first `super`
+/// leaves it, and a path from `self` or from further up names a module the
+/// file does not hold.
+fn from_file(mut segments: Vec<String>, inline: usize) -> Option<Vec<String>> {
+    if inline > 0 {
+        match segments.first().map(String::as_str) {
+            Some("self") => return None,
+            Some("super") if inline == 1 => segments[0] = "self".to_owned(),
+            Some("super") => return None,
+            _ => {}
+        }
+    }
+    Some(segments)
+}
+
+/// `from_file` of a dotted path (`super.Cart`).
+fn dotted_from_file(path: String, inline: usize) -> Option<String> {
+    if inline == 0 {
+        return Some(path);
+    }
+    Some(from_file(path.split('.').map(str::to_owned).collect(), inline)?.join("."))
+}
+
+/// The import of a leaf.
+fn import(leaf: UseLeaf, inline: usize, within: Option<Range<usize>>) -> Option<Import> {
+    let mut segments = from_file(leaf.segments, inline)?;
+    let member = segments.pop()?;
+    let local = Some(leaf.alias.unwrap_or_else(|| member.clone()));
+    if segments.is_empty() {
+        return Some(Import {
+            local,
+            module: member,
+            member: None,
+            within,
+        });
+    }
+    Some(Import {
+        local,
+        module: segments.join("."),
+        member: Some(member),
+        within,
+    })
+}
+
+/// An item, its members (of an `impl`, `trait` or `mod`, or declared in a
+/// function body) included. The attributes above an item are part of its span
+/// but not of its hash.
+fn rust_item<'t>(node: Node<'t>, source: &str) -> Option<Found<'t>> {
+    let kind = match node.kind() {
+        "function_item" | "function_signature_item" => "function",
+        "struct_item" => "struct",
+        "enum_item" => "enum",
+        "impl_item" => "impl",
+        "trait_item" => "trait",
+        "mod_item" => "module",
+        "const_item" => "constant",
+        "static_item" => "static",
+        "type_item" => "type",
+        "macro_definition" => "macro_definition",
+        _ => return None,
+    };
+    let name = if node.kind() == "impl_item" {
+        let text = |field: &str| {
+            node.child_by_field_name(field)
+                .and_then(|part| source.get(part.byte_range()))
+        };
+        let self_type = text("type")?;
+        Name::Composed {
+            text: match text("trait") {
+                Some(trait_name) => format!("{trait_name} for {self_type}"),
+                None => self_type.to_owned(),
+            },
+            excluded: ["trait", "type"]
+                .into_iter()
+                .filter_map(|field| node.child_by_field_name(field))
+                .collect(),
+        }
+    } else {
+        node.child_by_field_name("name")?.into()
+    };
+    Some(Found {
+        start: attributes_start(node),
+        ..Found::new(kind, name, &["declaration_list", "block"])
+    })
+}
+
+/// Where the attributes that apply to `node` begin: the run of them above
+/// it, with any comments between them and `node` (not inner doc comments,
+/// which document the enclosing item).
+fn attributes_start(node: Node) -> Option<usize> {
+    let is_outer_comment = |sibling: &Node| {
+        sibling.kind().ends_with("comment")
+            && !sibling
+                .children()
+                .any(|child| child.kind() == "inner_doc_comment_marker")
+    };
+    std::iter::successors(node.prev_named_sibling(), |sibling| {
+        sibling.prev_named_sibling()
+    })
+    .take_while(|sibling| sibling.kind() == "attribute_item" || is_outer_comment(sibling))
+    .filter(|sibling| sibling.kind() == "attribute_item")
+    .last()
+    .map(Node::start_byte)
+}
+
+/// The statements of `container`, each with the attributes that apply to
+/// it: staged alone, `#[cfg(...)]` would apply to the statement after it.
+fn rust_statements(container: Node) -> Vec<(Range<usize>, u16)> {
+    let starts: HashMap<usize, usize> = container
+        .named_children()
+        .filter_map(|child| Some((child.start_byte(), attributes_start(child)?)))
+        .collect();
+    let mut found = Vec::new();
+    // Where the last statement kept, attributes included, starts.
+    let mut kept_from = usize::MAX;
+    for (range, kind) in statements(container).into_iter().rev() {
+        if range.start >= kept_from {
+            continue;
+        }
+        let start = starts.get(&range.start).copied().unwrap_or(range.start);
+        kept_from = start;
+        found.push((start..range.end, kind));
+    }
+    found.reverse();
+    found
+}
+
+fn is_test_attribute(line: &str) -> bool {
+    let attribute = line.strip_prefix("#[").unwrap_or_default();
+    let name = attribute
+        .split(['(', ']'])
+        .next()
+        .unwrap_or_default()
+        .trim();
+    name == "test" || name.ends_with("::test")
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::syntax::Syntax;
+
+    use super::Rust;
+    use crate::extract::{Entity, comment_start, ids};
+    use crate::languages::{LanguagePlugin, Languages, statement_kind_names};
+    use crate::tokens::parse_tree;
+
+    fn extract(source: &str) -> Vec<Entity> {
+        Languages::default()
+            .extract_entities("m.rs", source)
+            .expect("entities")
+    }
+
+    #[test]
+    fn items_and_their_members_nest_by_declaration() {
+        let source = "mod m {\n    pub struct S { a: i32 }\n    enum E { A }\n    const C: i32 = 1;\n    static ST: i32 = 2;\n    type T = i32;\n    macro_rules! mac { () => {} }\n}\ntrait Tr { fn sig(); fn body() {} }\nfn f() { fn local() {} }\nmod decl;\n";
+        let entities = extract(source);
+        assert_eq!(
+            ids(&entities),
+            [
+                "m.rs::module::m",
+                "m.rs::module::m::S",
+                "m.rs::module::m::E",
+                "m.rs::module::m::C",
+                "m.rs::module::m::ST",
+                "m.rs::module::m::T",
+                "m.rs::module::m::mac",
+                "m.rs::trait::Tr",
+                "m.rs::trait::Tr::sig",
+                "m.rs::trait::Tr::body",
+                "m.rs::function::f",
+                "m.rs::function::f::local",
+                "m.rs::module::decl",
+            ]
+        );
+        let kinds: Vec<_> = entities.iter().map(|entity| entity.kind.as_str()).collect();
+        assert_eq!(kinds[8], "method");
+        assert_eq!(kinds[9], "method");
+        let parents: Vec<_> = entities.iter().map(|entity| entity.parent).collect();
+        assert_eq!(parents[1], Some(0));
+        assert_eq!(parents[8], Some(7));
+        assert_eq!(parents[11], Some(10));
+        assert_eq!(parents[12], None);
+    }
+
+    #[test]
+    fn an_impl_is_named_by_its_type_and_trait() {
+        let source = "impl<T> Cart<T> { fn new() {} }\nimpl std::fmt::Display for Cart<u8> { fn fmt(&self) {} }\nimpl Cart<u8> {}\n";
+        let entities = extract(source);
+        assert_eq!(
+            entities
+                .iter()
+                .map(|entity| entity.name.as_str())
+                .collect::<Vec<_>>(),
+            [
+                "Cart<T>",
+                "new",
+                "std::fmt::Display for Cart<u8>",
+                "fmt",
+                "Cart<u8>"
+            ]
+        );
+        assert_eq!(
+            ids(&entities),
+            [
+                "m.rs::impl::Cart<T>",
+                "m.rs::impl::Cart<T>::new",
+                "m.rs::impl::std::fmt::Display for Cart<u8>",
+                "m.rs::impl::std::fmt::Display for Cart<u8>::fmt",
+                "m.rs::impl::Cart<u8>",
+            ]
+        );
+        assert_eq!(entities[1].parent, Some(0));
+    }
+
+    #[test]
+    fn impls_of_one_trait_and_type_under_different_cfgs_take_ordinals() {
+        let source =
+            "#[cfg(a)]\nimpl T for S { fn m() {} }\n#[cfg(b)]\nimpl T for S { fn m() {} }\n";
+        assert_eq!(
+            ids(&extract(source)),
+            [
+                "m.rs::impl::T for S#1",
+                "m.rs::impl::T for S#1::m",
+                "m.rs::impl::T for S#2",
+                "m.rs::impl::T for S#2::m",
+            ]
+        );
+    }
+
+    #[test]
+    fn an_impl_hash_leaves_out_its_type_whatever_the_type_looks_like() {
+        let hash = |source: &str| extract(source)[0].computed_hash().map(str::to_owned);
+        assert_eq!(hash("impl A { fn f() {} }"), hash("impl B { fn f() {} }"));
+        assert_eq!(
+            hash("impl Foo<A> { fn f() {} }"),
+            hash("impl Foo<B> { fn f() {} }")
+        );
+        assert_eq!(
+            hash("impl T for A { fn f() {} }"),
+            hash("impl U for B { fn f() {} }")
+        );
+        assert_ne!(hash("impl A { fn f() {} }"), hash("impl A { fn g() {} }"));
+    }
+
+    #[test]
+    fn spacing_inside_an_impl_name_does_not_change_the_id() {
+        let spaced = extract("impl T for Foo<A, B> { fn f() {} }");
+        let tight = extract("impl T for Foo<A,B> { fn f() {} }");
+        assert_eq!(ids(&spaced), ids(&tight));
+        assert_eq!(ids(&spaced)[0], "m.rs::impl::T for Foo<A,B>");
+        assert_eq!(spaced[0].name, "T for Foo<A, B>");
+    }
+
+    #[test]
+    fn impl_methods_and_trait_functions_are_methods_but_nested_functions_are_not() {
+        let source = "impl A { fn m() { fn inner() {} } }\ntrait T { fn sig(); fn body() {} }\n";
+        let kinds: Vec<_> = extract(source)
+            .iter()
+            .map(|entity| entity.kind.clone())
+            .collect();
+        assert_eq!(
+            kinds,
+            ["impl", "method", "function", "trait", "method", "method"]
+        );
+    }
+
+    #[test]
+    fn items_inside_expressions_and_extern_blocks_are_found() {
+        let source = "extern \"C\" { fn ext(); }\nfn f() { let g = || { fn inner() {} }; }\n";
+        assert_eq!(
+            ids(&extract(source)),
+            [
+                "m.rs::function::ext",
+                "m.rs::function::f",
+                "m.rs::function::f::inner"
+            ]
+        );
+    }
+
+    #[test]
+    fn attributes_above_an_item_belong_to_its_span_not_its_hash() {
+        let source = "fn before() {}\n/// doc\n#[derive(Debug)]\n#[cfg(x)]\nstruct S;\n\n#[a]\n/// between\nstruct T;\n#[b]\n// plain\nstruct U;\n";
+        let entities = extract(source);
+        let first = &entities[1];
+        assert_eq!(first.span.start_byte, source.find("/// doc").expect("doc"));
+        assert_eq!(first.span.start_line, 2);
+        assert_eq!(
+            entities[2].span.start_byte,
+            source.find("#[a]").expect("attribute")
+        );
+        assert_eq!(
+            entities[3].span.start_byte,
+            source.find("#[b]").expect("attribute")
+        );
+        let hash = |source: &str| extract(source)[0].computed_hash().map(str::to_owned);
+        assert_eq!(hash("#[a]\nstruct S;"), hash("struct S;"));
+        assert_ne!(hash("struct S;"), hash("struct S(i32);"));
+    }
+
+    #[test]
+    fn the_structural_hash_ignores_the_name() {
+        let hash = |source: &str| extract(source)[0].computed_hash().map(str::to_owned);
+        assert_eq!(hash("fn f(a: i32) {}"), hash("fn g(a: i32) {}"));
+    }
+
+    #[test]
+    fn an_unsafe_extern_block_does_not_end_the_items_around_it() {
+        let source = r#"impl Trait for S {
+    fn first(&self) {
+        unsafe extern "C" {
+            fn foreign() -> u64;
+        }
+        static TIMEBASE: u32 = 1;
+    }
+
+    fn second(&self) {}
+}
+"#;
+        assert_eq!(
+            ids(&extract(source)),
+            [
+                "m.rs::impl::Trait for S",
+                "m.rs::impl::Trait for S::first",
+                "m.rs::impl::Trait for S::first::foreign",
+                "m.rs::impl::Trait for S::first::TIMEBASE",
+                "m.rs::impl::Trait for S::second",
+            ]
+        );
+    }
+
+    #[test]
+    fn colliding_ids_take_ordinals() {
+        let source = "#[cfg(a)]\nfn f() {}\n#[cfg(b)]\nfn f() {}\nfn g() {}\n";
+        assert_eq!(
+            ids(&extract(source)),
+            [
+                "m.rs::function::f#1",
+                "m.rs::function::f#2",
+                "m.rs::function::g"
+            ]
+        );
+    }
+
+    /// The head and statement kinds of `source`'s delimited body, when it has one.
+    fn body_kinds(source: &str, span_of: &str) -> Option<(String, Vec<&'static str>)> {
+        let tree = parse_tree(&Rust, source).expect("parse");
+        let start = source.find(span_of)?;
+        let span = start..start + span_of.len();
+        let body =
+            Rust.declaration_body(&Syntax::new(tree.clone(), Rust.grammar()), &span, source)?;
+        let head = source.get(span.start..body.head_end)?.to_owned();
+        let kinds = statement_kind_names(Rust.grammar(), &body);
+        Some((head, kinds))
+    }
+
+    #[test]
+    fn declarations_split_into_their_members() {
+        let cases = [
+            (
+                "impl A { fn a() {} fn b() {} }",
+                "impl A {",
+                ["function_item"; 2].as_slice(),
+            ),
+            (
+                "trait T { fn a(); fn b() {} }",
+                "trait T {",
+                ["function_signature_item", "function_item"].as_slice(),
+            ),
+            (
+                "mod m { const X: i32 = 1; }",
+                "mod m {",
+                ["const_item"].as_slice(),
+            ),
+            (
+                "struct S { a: i32, b: i32 }",
+                "struct S {",
+                ["field_declaration"; 2].as_slice(),
+            ),
+            (
+                "enum E { A, B(i32) }",
+                "enum E {",
+                ["enum_variant"; 2].as_slice(),
+            ),
+            (
+                "fn f() { let x = 1; x }",
+                "fn f() {",
+                ["let_declaration", "identifier"].as_slice(),
+            ),
+        ];
+        for (source, head, kinds) in cases {
+            let found = body_kinds(source, source);
+            assert_eq!(found, Some((head.to_owned(), kinds.to_vec())), "{source}");
+        }
+    }
+
+    #[test]
+    fn comments_directly_above_an_item_belong_to_it() {
+        let source = "fn a() {}\n\n/// one\n  // two\n  /* three\n  four */\n  fn b() {}\n//! inner\nfn c() {}\n\n// apart\n\nfn d() {}\nx(); // trailing\nfn e() {}\n";
+        let start = |text: &str| source.find(text).expect("text");
+        let found = |text: &str| comment_start(source, start(text), Rust.comments());
+        assert_eq!(found("  fn b"), start("/// one"));
+        assert_eq!(found("fn b"), start("/// one"));
+        assert_eq!(found("fn c"), start("fn c"));
+        assert_eq!(found("fn d"), start("fn d"));
+        assert_eq!(found("fn e"), start("fn e"));
+        assert_eq!(found("fn a"), start("fn a"));
+    }
+
+    #[test]
+    fn only_a_tail_expression_ends_its_block() {
+        let source = "fn f() -> u8 {\n    // c\n    #[allow(unused)]\n    let x = g();\n    fn i() {}\n    if x > 0 { h(); }\n    m!(x);\n    x\n}";
+        let (_, kinds) = body_kinds(source, source).expect("a body");
+        let ends: Vec<bool> = kinds.iter().map(|kind| Rust.ends_block(kind)).collect();
+        assert_eq!(ends.iter().filter(|ends| **ends).count(), 1, "{kinds:?}");
+        assert_eq!(ends.last(), Some(&true), "{kinds:?}");
+    }
+
+    #[test]
+    fn declarations_without_a_braced_body_are_not_split() {
+        for source in [
+            "struct S(i32, i32);",
+            "fn f();",
+            "mod m;",
+            "macro_rules! m { () => {} }",
+        ] {
+            assert_eq!(body_kinds(source, source), None, "{source}");
+        }
+    }
+
+    #[test]
+    fn a_declaration_with_attributes_is_split_at_its_own_body() {
+        let source = "fn before() {}\n#[derive(Debug)]\nstruct S { a: i32 }\n";
+        let (head, kinds) =
+            body_kinds(source, "#[derive(Debug)]\nstruct S { a: i32 }").expect("body");
+        assert_eq!(
+            (head.as_str(), kinds),
+            ("#[derive(Debug)]\nstruct S {", vec!["field_declaration"])
+        );
+    }
+
+    #[test]
+    fn a_doc_comment_widening_the_span_leaves_the_body_unchanged() {
+        let earlier: String = (0..20)
+            .map(|n| format!("fn earlier{n}() {{ {n}; }}\n"))
+            .collect();
+        let entity = "/// Docs.\nfn target() {\n    first();\n}";
+        let source = format!("{earlier}{entity}\nfn later() {{ 1; }}\n");
+        let (head, kinds) = body_kinds(&source, entity).expect("body");
+        assert_eq!(
+            (head.as_str(), kinds),
+            ("/// Docs.\nfn target() {", vec!["expression_statement"])
+        );
+    }
+}

@@ -1,0 +1,79 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "consts.go": [
+    {
+      "id": "consts.go::constant::ModeRead",
+      "kind": "constant",
+      "name": "ModeRead",
+      "parent": null,
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 4,
+      "startByte": 25,
+      "endByte": 40,
+      "structuralHash": "773169748be3f233"
+    },
+    {
+      "id": "consts.go::constant::ModeWrite",
+      "kind": "constant",
+      "name": "ModeWrite",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 5,
+      "startByte": 42,
+      "endByte": 51,
+      "structuralHash": "cbb4afec41da8deb"
+    },
+    {
+      "id": "consts.go::constant::ModeAppend",
+      "kind": "constant",
+      "name": "ModeAppend",
+      "parent": null,
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 6,
+      "startByte": 53,
+      "endByte": 63,
+      "structuralHash": "cbb4afec41da8deb"
+    },
+    {
+      "id": "consts.go::variable::Version",
+      "kind": "variable",
+      "name": "Version",
+      "parent": null,
+      "receiver": null,
+      "startLine": 10,
+      "endLine": 10,
+      "startByte": 74,
+      "endByte": 89,
+      "structuralHash": "558117f38b03f2d0"
+    },
+    {
+      "id": "consts.go::variable::Debug",
+      "kind": "variable",
+      "name": "Debug",
+      "parent": null,
+      "receiver": null,
+      "startLine": 11,
+      "endLine": 11,
+      "startByte": 91,
+      "endByte": 106,
+      "structuralHash": "181696130d13b9d7"
+    },
+    {
+      "id": "consts.go::constant::Limit",
+      "kind": "constant",
+      "name": "Limit",
+      "parent": null,
+      "receiver": null,
+      "startLine": 14,
+      "endLine": 14,
+      "startByte": 110,
+      "endByte": 126,
+      "structuralHash": "0b2e87e1baff3e6f"
+    }
+  ]
+}

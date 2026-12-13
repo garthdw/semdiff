@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/call.ts": [
+    {
+      "id": "src/call.ts::function::f",
+      "kind": "function",
+      "name": "f",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 5,
+      "startByte": 0,
+      "endByte": 71,
+      "structuralHash": "e9da6645d7e0c70b"
+    }
+  ]
+}

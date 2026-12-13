@@ -1,0 +1,43 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "package.json": [
+    {
+      "id": "package.json::property::name",
+      "kind": "property",
+      "name": "name",
+      "parent": null,
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 2,
+      "startByte": 4,
+      "endByte": 17,
+      "structuralHash": "ff79ae60ec28fb9c"
+    },
+    {
+      "id": "package.json::property::msw",
+      "kind": "property",
+      "name": "msw",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 5,
+      "startByte": 21,
+      "endByte": 67,
+      "structuralHash": "f8618bf054ccedc8"
+    },
+    {
+      "id": "package.json::property::msw::workerDirectory",
+      "kind": "property",
+      "name": "workerDirectory",
+      "parent": "package.json::property::msw",
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 4,
+      "startByte": 34,
+      "endByte": 63,
+      "structuralHash": "c53ca1e83d2dfecc"
+    }
+  ]
+}

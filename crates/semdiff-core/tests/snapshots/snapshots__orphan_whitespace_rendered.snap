@@ -1,0 +1,14 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+src/shapes.ts · TypeScript · 1 entity
+
+── module L4 whitespace between entities
++ 
+
+── module L7 whitespace between entities
+- 
+
+── module L14 whitespace between entities
++

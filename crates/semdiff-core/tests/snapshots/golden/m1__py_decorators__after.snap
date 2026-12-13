@@ -1,0 +1,55 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "views.py": [
+    {
+      "id": "views.py::function::cached",
+      "kind": "function",
+      "name": "cached",
+      "parent": null,
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 5,
+      "startByte": 19,
+      "endByte": 95,
+      "structuralHash": "74c170821480cd44"
+    },
+    {
+      "id": "views.py::function::load",
+      "kind": "function",
+      "name": "load",
+      "parent": null,
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 11,
+      "startByte": 98,
+      "endByte": 181,
+      "structuralHash": "542f5bf0ea6d963b"
+    },
+    {
+      "id": "views.py::function::items",
+      "kind": "function",
+      "name": "items",
+      "parent": null,
+      "receiver": null,
+      "startLine": 14,
+      "endLine": 16,
+      "startByte": 184,
+      "endByte": 264,
+      "structuralHash": "14eca49a7762e7ce"
+    },
+    {
+      "id": "views.py::function::plain",
+      "kind": "function",
+      "name": "plain",
+      "parent": null,
+      "receiver": null,
+      "startLine": 19,
+      "endLine": 21,
+      "startByte": 267,
+      "endByte": 300,
+      "structuralHash": "1079925bbc98ee95"
+    }
+  ]
+}

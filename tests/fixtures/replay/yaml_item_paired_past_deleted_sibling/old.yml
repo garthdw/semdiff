@@ -1,0 +1,4 @@
+- name: a
+- name: npm_registry
+- name: b
+- name: cargo_registry

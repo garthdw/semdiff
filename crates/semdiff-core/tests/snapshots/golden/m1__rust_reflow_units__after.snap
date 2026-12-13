@@ -1,0 +1,31 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/bookbinder.rs": [
+    {
+      "id": "src/bookbinder.rs::impl::Bookbinder for HardbackBookbinder",
+      "kind": "impl",
+      "name": "Bookbinder for HardbackBookbinder",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 8,
+      "startByte": 0,
+      "endByte": 298,
+      "structuralHash": "f01c5652d4e71e29"
+    },
+    {
+      "id": "src/bookbinder.rs::impl::Bookbinder for HardbackBookbinder::stitch",
+      "kind": "method",
+      "name": "stitch",
+      "parent": "src/bookbinder.rs::impl::Bookbinder for HardbackBookbinder",
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 7,
+      "startByte": 45,
+      "endByte": 296,
+      "structuralHash": "d091920ef140a36d"
+    }
+  ]
+}

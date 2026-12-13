@@ -1,0 +1,91 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "a.yml": [
+    {
+      "id": "a.yml::property::t",
+      "kind": "property",
+      "name": "t",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 7,
+      "startByte": 0,
+      "endByte": 54,
+      "structuralHash": "bed66ab45d70897f"
+    },
+    {
+      "id": "a.yml::property::t::a",
+      "kind": "property",
+      "name": "a",
+      "parent": "a.yml::property::t",
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 5,
+      "startByte": 5,
+      "endByte": 40,
+      "structuralHash": "8a591ed0a7c61197"
+    },
+    {
+      "id": "a.yml::property::t::a::x",
+      "kind": "property",
+      "name": "x",
+      "parent": "a.yml::property::t::a",
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 3,
+      "startByte": 18,
+      "endByte": 22,
+      "structuralHash": "e5f32291f16ad397"
+    },
+    {
+      "id": "a.yml::property::t::a::y",
+      "kind": "property",
+      "name": "y",
+      "parent": "a.yml::property::t::a",
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 4,
+      "startByte": 27,
+      "endByte": 31,
+      "structuralHash": "90a1a3236a9c37d7"
+    },
+    {
+      "id": "a.yml::property::t::a::z",
+      "kind": "property",
+      "name": "z",
+      "parent": "a.yml::property::t::a",
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 5,
+      "startByte": 36,
+      "endByte": 40,
+      "structuralHash": "577ab43c73dd3cef"
+    },
+    {
+      "id": "a.yml::property::t::b",
+      "kind": "property",
+      "name": "b",
+      "parent": "a.yml::property::t",
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 6,
+      "startByte": 43,
+      "endByte": 47,
+      "structuralHash": "90a1a3236a9c37d7"
+    },
+    {
+      "id": "a.yml::property::t::c",
+      "kind": "property",
+      "name": "c",
+      "parent": "a.yml::property::t",
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 7,
+      "startByte": 50,
+      "endByte": 54,
+      "structuralHash": "577ab43c73dd3cef"
+    }
+  ]
+}

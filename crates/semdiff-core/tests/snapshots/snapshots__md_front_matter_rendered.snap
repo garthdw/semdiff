@@ -1,0 +1,12 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+assertion_line: 404
+expression: "render(& report, & plain())"
+---
+post.md · Markdown · 1 entity
+
+── front matter L1–4
+  ---
+~ title: Hello {+world+}
+  tags: [a, b]
+  ---

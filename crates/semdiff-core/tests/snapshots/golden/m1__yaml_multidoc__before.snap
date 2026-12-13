@@ -1,0 +1,175 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "k8s.yaml": [
+    {
+      "id": "k8s.yaml::document::0",
+      "kind": "document",
+      "name": "0",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 6,
+      "startByte": 0,
+      "endByte": 70,
+      "structuralHash": "01c5eeb5aa09fe15"
+    },
+    {
+      "id": "k8s.yaml::document::0::apiVersion",
+      "kind": "property",
+      "name": "apiVersion",
+      "parent": "k8s.yaml::document::0",
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 1,
+      "startByte": 0,
+      "endByte": 14,
+      "structuralHash": "16ba417e1aed08fb"
+    },
+    {
+      "id": "k8s.yaml::document::0::kind",
+      "kind": "property",
+      "name": "kind",
+      "parent": "k8s.yaml::document::0",
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 2,
+      "startByte": 15,
+      "endByte": 30,
+      "structuralHash": "0054c44c768e6e7d"
+    },
+    {
+      "id": "k8s.yaml::document::0::metadata",
+      "kind": "property",
+      "name": "metadata",
+      "parent": "k8s.yaml::document::0",
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 4,
+      "startByte": 31,
+      "endByte": 52,
+      "structuralHash": "95278a39f9696aad"
+    },
+    {
+      "id": "k8s.yaml::document::0::metadata::name",
+      "kind": "property",
+      "name": "name",
+      "parent": "k8s.yaml::document::0::metadata",
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 4,
+      "startByte": 43,
+      "endByte": 52,
+      "structuralHash": "eca7fc6847df65af"
+    },
+    {
+      "id": "k8s.yaml::document::0::data",
+      "kind": "property",
+      "name": "data",
+      "parent": "k8s.yaml::document::0",
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 6,
+      "startByte": 53,
+      "endByte": 70,
+      "structuralHash": "738e42797e65926a"
+    },
+    {
+      "id": "k8s.yaml::document::0::data::mode",
+      "kind": "property",
+      "name": "mode",
+      "parent": "k8s.yaml::document::0::data",
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 6,
+      "startByte": 61,
+      "endByte": 70,
+      "structuralHash": "8874f3490fc9aa81"
+    },
+    {
+      "id": "k8s.yaml::document::1",
+      "kind": "document",
+      "name": "1",
+      "parent": null,
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 13,
+      "startByte": 71,
+      "endByte": 153,
+      "structuralHash": "6d058a711881765b"
+    },
+    {
+      "id": "k8s.yaml::document::1::apiVersion",
+      "kind": "property",
+      "name": "apiVersion",
+      "parent": "k8s.yaml::document::1",
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 8,
+      "startByte": 75,
+      "endByte": 94,
+      "structuralHash": "a48c84f3a305c44d"
+    },
+    {
+      "id": "k8s.yaml::document::1::kind",
+      "kind": "property",
+      "name": "kind",
+      "parent": "k8s.yaml::document::1",
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 9,
+      "startByte": 95,
+      "endByte": 111,
+      "structuralHash": "7ef8fabf6ef2f5fb"
+    },
+    {
+      "id": "k8s.yaml::document::1::metadata",
+      "kind": "property",
+      "name": "metadata",
+      "parent": "k8s.yaml::document::1",
+      "receiver": null,
+      "startLine": 10,
+      "endLine": 11,
+      "startByte": 112,
+      "endByte": 133,
+      "structuralHash": "95278a39f9696aad"
+    },
+    {
+      "id": "k8s.yaml::document::1::metadata::name",
+      "kind": "property",
+      "name": "name",
+      "parent": "k8s.yaml::document::1::metadata",
+      "receiver": null,
+      "startLine": 11,
+      "endLine": 11,
+      "startByte": 124,
+      "endByte": 133,
+      "structuralHash": "eca7fc6847df65af"
+    },
+    {
+      "id": "k8s.yaml::document::1::spec",
+      "kind": "property",
+      "name": "spec",
+      "parent": "k8s.yaml::document::1",
+      "receiver": null,
+      "startLine": 12,
+      "endLine": 13,
+      "startByte": 134,
+      "endByte": 153,
+      "structuralHash": "03e49059c7c29738"
+    },
+    {
+      "id": "k8s.yaml::document::1::spec::replicas",
+      "kind": "property",
+      "name": "replicas",
+      "parent": "k8s.yaml::document::1::spec",
+      "receiver": null,
+      "startLine": 13,
+      "endLine": 13,
+      "startByte": 142,
+      "endByte": 153,
+      "structuralHash": "e5f32291f16ad397"
+    }
+  ]
+}

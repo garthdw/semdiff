@@ -1,0 +1,207 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "Cargo.toml": [
+    {
+      "id": "Cargo.toml::table::package",
+      "kind": "table",
+      "name": "package",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 4,
+      "startByte": 0,
+      "endByte": 58,
+      "structuralHash": "b88e13bdf6308a41"
+    },
+    {
+      "id": "Cargo.toml::table::package::name",
+      "kind": "property",
+      "name": "name",
+      "parent": "Cargo.toml::table::package",
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 2,
+      "startByte": 10,
+      "endByte": 23,
+      "structuralHash": "d77c775fa3f30521"
+    },
+    {
+      "id": "Cargo.toml::table::package::version",
+      "kind": "property",
+      "name": "version",
+      "parent": "Cargo.toml::table::package",
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 3,
+      "startByte": 24,
+      "endByte": 41,
+      "structuralHash": "bc6de5318ef616e0"
+    },
+    {
+      "id": "Cargo.toml::table::package::edition",
+      "kind": "property",
+      "name": "edition",
+      "parent": "Cargo.toml::table::package",
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 4,
+      "startByte": 42,
+      "endByte": 58,
+      "structuralHash": "339854d1c02c4522"
+    }
+  ],
+  "src/cart.rs": [
+    {
+      "id": "src/cart.rs::function::format_price",
+      "kind": "function",
+      "name": "format_price",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 3,
+      "startByte": 0,
+      "endByte": 76,
+      "structuralHash": "9a8ed029060777f1"
+    },
+    {
+      "id": "src/cart.rs::struct::Cart",
+      "kind": "struct",
+      "name": "Cart",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 5,
+      "startByte": 78,
+      "endByte": 94,
+      "structuralHash": "df303c0d36239946"
+    },
+    {
+      "id": "src/cart.rs::impl::std::fmt::Display for Cart",
+      "kind": "impl",
+      "name": "std::fmt::Display for Cart",
+      "parent": null,
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 11,
+      "startByte": 96,
+      "endByte": 249,
+      "structuralHash": "3f584579ea3b1cfb"
+    },
+    {
+      "id": "src/cart.rs::impl::std::fmt::Display for Cart::fmt",
+      "kind": "method",
+      "name": "fmt",
+      "parent": "src/cart.rs::impl::std::fmt::Display for Cart",
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 10,
+      "startByte": 134,
+      "endByte": 247,
+      "structuralHash": "5f639d54ef633b66"
+    },
+    {
+      "id": "src/cart.rs::module::tests",
+      "kind": "module",
+      "name": "tests",
+      "parent": null,
+      "receiver": null,
+      "startLine": 13,
+      "endLine": 30,
+      "startByte": 251,
+      "endByte": 540,
+      "structuralHash": "4125223f5e93c561"
+    },
+    {
+      "id": "src/cart.rs::module::tests::formats_two_decimals",
+      "kind": "function",
+      "name": "formats_two_decimals",
+      "parent": "src/cart.rs::module::tests",
+      "receiver": null,
+      "startLine": 17,
+      "endLine": 20,
+      "startByte": 299,
+      "endByte": 392,
+      "structuralHash": "cfb8f00417f2ce7c"
+    },
+    {
+      "id": "src/cart.rs::module::tests::helper",
+      "kind": "function",
+      "name": "helper",
+      "parent": "src/cart.rs::module::tests",
+      "receiver": null,
+      "startLine": 22,
+      "endLine": 24,
+      "startByte": 398,
+      "endByte": 453,
+      "structuralHash": "9e062e8270fd3b29"
+    },
+    {
+      "id": "src/cart.rs::module::tests::uses_the_helper",
+      "kind": "function",
+      "name": "uses_the_helper",
+      "parent": "src/cart.rs::module::tests",
+      "receiver": null,
+      "startLine": 26,
+      "endLine": 29,
+      "startByte": 459,
+      "endByte": 538,
+      "structuralHash": "7626ef6eaf168631"
+    }
+  ],
+  "src/checkout.rs": [
+    {
+      "id": "src/checkout.rs::function::on_add",
+      "kind": "function",
+      "name": "on_add",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 5,
+      "startByte": 32,
+      "endByte": 97,
+      "structuralHash": "67aa8c41601adceb"
+    }
+  ],
+  "src/lib.rs": [
+    {
+      "id": "src/lib.rs::module::cart",
+      "kind": "module",
+      "name": "cart",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 1,
+      "startByte": 0,
+      "endByte": 13,
+      "structuralHash": "ccef8f0b811d97d2"
+    },
+    {
+      "id": "src/lib.rs::module::checkout",
+      "kind": "module",
+      "name": "checkout",
+      "parent": null,
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 2,
+      "startByte": 14,
+      "endByte": 31,
+      "structuralHash": "ccef8f0b811d97d2"
+    }
+  ],
+  "tests/checkout.rs": [
+    {
+      "id": "tests/checkout.rs::function::prices_render",
+      "kind": "function",
+      "name": "prices_render",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 6,
+      "startByte": 31,
+      "endByte": 105,
+      "structuralHash": "9672a2ea50e6a7d1"
+    }
+  ]
+}

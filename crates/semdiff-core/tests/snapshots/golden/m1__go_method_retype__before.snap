@@ -1,0 +1,55 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "shapes.go": [
+    {
+      "id": "shapes.go::type::Circle",
+      "kind": "type",
+      "name": "Circle",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 5,
+      "startByte": 16,
+      "endByte": 54,
+      "structuralHash": "341ae241e64c291d"
+    },
+    {
+      "id": "shapes.go::type::Square",
+      "kind": "type",
+      "name": "Square",
+      "parent": null,
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 9,
+      "startByte": 56,
+      "endByte": 92,
+      "structuralHash": "934f8df265af7dd1"
+    },
+    {
+      "id": "shapes.go::type::Circle::Scale",
+      "kind": "method",
+      "name": "Scale",
+      "parent": null,
+      "receiver": "Circle",
+      "startLine": 11,
+      "endLine": 14,
+      "startByte": 94,
+      "endByte": 171,
+      "structuralHash": "93d089dc5256bc1b"
+    },
+    {
+      "id": "shapes.go::type::Square::Area",
+      "kind": "method",
+      "name": "Area",
+      "parent": null,
+      "receiver": "Square",
+      "startLine": 16,
+      "endLine": 18,
+      "startByte": 173,
+      "endByte": 232,
+      "structuralHash": "3c123768e5c34380"
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "sum.py": [
+    {
+      "id": "sum.py::function::total",
+      "kind": "function",
+      "name": "total",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 6,
+      "startByte": 0,
+      "endByte": 126,
+      "structuralHash": "b9f2bad11cec3925"
+    },
+    {
+      "id": "sum.py::function::other",
+      "kind": "function",
+      "name": "other",
+      "parent": null,
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 10,
+      "startByte": 129,
+      "endByte": 154,
+      "structuralHash": "1c60ebb09b1a5e8f"
+    }
+  ]
+}

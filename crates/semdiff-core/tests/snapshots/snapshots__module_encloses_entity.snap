@@ -1,0 +1,101 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/divergence.ts",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "typescript",
+      "entities": [
+        {
+          "id": "src/divergence.ts::module::imports",
+          "kind": "module",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/divergence.ts",
+            "module"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 11,
+            "startByte": 0,
+            "endByte": 130
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 11,
+            "startByte": 0,
+            "endByte": 131
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 10,
+                "endByte": 13,
+                "startLine": 1,
+                "startColumn": 10,
+                "endLine": 1,
+                "endColumn": 13
+              }
+            ]
+          }
+        },
+        {
+          "id": "src/divergence.ts::enum::Divergence",
+          "kind": "enum",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/divergence.ts",
+            "Divergence"
+          ],
+          "oldSpan": {
+            "startLine": 3,
+            "endLine": 9,
+            "startByte": 26,
+            "endByte": 108
+          },
+          "newSpan": {
+            "startLine": 3,
+            "endLine": 9,
+            "startByte": 29,
+            "endByte": 109
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 80,
+                "endByte": 87,
+                "startLine": 6,
+                "startColumn": 2,
+                "endLine": 6,
+                "endColumn": 9
+              }
+            ],
+            "new": [
+              {
+                "startByte": 102,
+                "endByte": 107,
+                "startLine": 8,
+                "startColumn": 2,
+                "endLine": 8,
+                "endColumn": 7
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

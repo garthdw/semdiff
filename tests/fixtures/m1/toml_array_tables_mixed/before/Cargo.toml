@@ -1,0 +1,22 @@
+[package]
+name = "shop"
+
+[[bin]]
+name = "server"
+path = "src/server.rs"
+
+[[bin]]
+name = "cli"
+path = "src/cli.rs"
+
+[[bin]]
+name = "worker"
+path = "src/worker.rs"
+
+[[test]]
+name = "api"
+path = "tests/api.rs"
+
+[[test]]
+name = "storage"
+path = "tests/storage.rs"

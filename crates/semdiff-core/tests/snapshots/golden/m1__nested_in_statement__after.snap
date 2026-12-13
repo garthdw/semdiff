@@ -1,0 +1,58 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/grow.ts": [
+    {
+      "id": "src/grow.ts::function::a",
+      "kind": "function",
+      "name": "a",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 5,
+      "startByte": 0,
+      "endByte": 74,
+      "structuralHash": "05f57642736e96d9"
+    },
+    {
+      "id": "src/grow.ts::function::a::a",
+      "kind": "function",
+      "name": "a",
+      "parent": "src/grow.ts::function::a",
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 3,
+      "startByte": 37,
+      "endByte": 68,
+      "structuralHash": "645edc28290f0afb"
+    }
+  ],
+  "src/inner.ts": [
+    {
+      "id": "src/inner.ts::function::a",
+      "kind": "function",
+      "name": "a",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 7,
+      "startByte": 0,
+      "endByte": 98,
+      "structuralHash": "b074f7df547a35ac"
+    },
+    {
+      "id": "src/inner.ts::function::a::a",
+      "kind": "function",
+      "name": "a",
+      "parent": "src/inner.ts::function::a",
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 4,
+      "startByte": 55,
+      "endByte": 86,
+      "structuralHash": "645edc28290f0afb"
+    }
+  ],
+  "src/top.ts": []
+}

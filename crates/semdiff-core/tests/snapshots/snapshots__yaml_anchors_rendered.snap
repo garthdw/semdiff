@@ -1,0 +1,16 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+compose.yml · YAML · 3 entities
+
+── x-defaults L2
+~   restart: {+unless-stopped+}[-always-]
+
+── services › web L8
+~     image: web:1.{+1+}[-0-]
+
+── services › worker L12 added
+    worker:
+  ⋯ 2 unchanged lines
++     depends_on: [web]

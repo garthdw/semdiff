@@ -1,0 +1,13 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+assertion_line: 155
+expression: "render(& report, & plain())"
+---
+src/wrap.ts · TypeScript · 1 entity
+
+── L1–5
+  export function a() {
++   if (item) {
+      const a = 0;
++   }
+  }

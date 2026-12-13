@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+assertion_line: 388
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tsconfig.json",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "parseErrors": true,
+      "language": "json",
+      "entities": []
+    }
+  ]
+}

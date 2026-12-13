@@ -1,0 +1,605 @@
+---
+source: crates/semdiff-core/tests/graph_golden.rs
+---
+{
+  "grep": {
+    "\\bcart\\b": [
+      "src/cart.spec.ts:2",
+      "src/cart.spec.ts:4",
+      "src/checkout.spec.ts:3",
+      "src/checkout.ts:1",
+      "src/checkout.ts:3",
+      "src/checkout.ts:4",
+      "src/checkout.ts:12",
+      "src/checkout.ts:13",
+      "src/events.ts:4",
+      "src/quick-add.ts:1"
+    ],
+    "\\bsubmit\\b": [
+      "src/quick-add.ts:3"
+    ]
+  },
+  "impacts": {
+    "src/cart.spec.ts::test_suite::cart": {
+      "depth 0": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "value_refs",
+            "detail": "4 name used as a value (callback, registry, attribute access)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "src/checkout.ts",
+            "kind": "function",
+            "line": 3,
+            "name": "onAdd",
+            "sites": [
+              {
+                "kind": "value_ref",
+                "line": 3
+              },
+              {
+                "kind": "value_ref",
+                "line": 4
+              }
+            ]
+          },
+          {
+            "file": "src/checkout.ts",
+            "kind": "function",
+            "line": 12,
+            "name": "render",
+            "sites": [
+              {
+                "kind": "value_ref",
+                "line": 12
+              },
+              {
+                "kind": "value_ref",
+                "line": 13
+              }
+            ]
+          }
+        ],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "value_refs",
+            "detail": "4 name used as a value (callback, registry, attribute access)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "src/checkout.ts",
+            "kind": "function",
+            "line": 3,
+            "name": "onAdd",
+            "sites": [
+              {
+                "kind": "value_ref",
+                "line": 3
+              },
+              {
+                "kind": "value_ref",
+                "line": 4
+              }
+            ]
+          },
+          {
+            "file": "src/checkout.ts",
+            "kind": "function",
+            "line": 12,
+            "name": "render",
+            "sites": [
+              {
+                "kind": "value_ref",
+                "line": 12
+              },
+              {
+                "kind": "value_ref",
+                "line": 13
+              }
+            ]
+          }
+        ],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "value_refs",
+            "detail": "4 name used as a value (callback, registry, attribute access)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "src/checkout.ts",
+            "kind": "function",
+            "line": 3,
+            "name": "onAdd",
+            "sites": [
+              {
+                "kind": "value_ref",
+                "line": 3
+              },
+              {
+                "kind": "value_ref",
+                "line": 4
+              }
+            ]
+          },
+          {
+            "file": "src/checkout.ts",
+            "kind": "function",
+            "line": 12,
+            "name": "render",
+            "sites": [
+              {
+                "kind": "value_ref",
+                "line": 12
+              },
+              {
+                "kind": "value_ref",
+                "line": 13
+              }
+            ]
+          }
+        ],
+        "tests": []
+      }
+    },
+    "src/cart.spec.ts::test_suite::cart::formats prices": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "src/cart.ts::class::Cart": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [
+          "1 src/checkout.ts::function::onAdd function onAdd src/checkout.ts:3-6",
+          "1 src/checkout.ts::function::render function render src/checkout.ts:12-14"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "direct src/checkout.spec.ts::test::renders test renders src/checkout.spec.ts:5-7"
+        ]
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [
+          "1 src/checkout.ts::function::onAdd function onAdd src/checkout.ts:3-6",
+          "1 src/checkout.ts::function::render function render src/checkout.ts:12-14"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "direct src/checkout.spec.ts::test::renders test renders src/checkout.spec.ts:5-7"
+        ]
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [
+          "1 src/checkout.ts::function::onAdd function onAdd src/checkout.ts:3-6",
+          "1 src/checkout.ts::function::render function render src/checkout.ts:12-14"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "direct src/checkout.spec.ts::test::renders test renders src/checkout.spec.ts:5-7"
+        ]
+      }
+    },
+    "src/cart.ts::class::Cart::addItem": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [
+          "1 src/checkout.ts::function::onAdd function onAdd src/checkout.ts:3-6",
+          "2 src/checkout.ts::function::render function render src/checkout.ts:12-14"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "indirect src/checkout.spec.ts::test::renders test renders src/checkout.spec.ts:5-7"
+        ]
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [
+          "1 src/checkout.ts::function::onAdd function onAdd src/checkout.ts:3-6"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "indirect src/checkout.spec.ts::test::renders test renders src/checkout.spec.ts:5-7"
+        ]
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [
+          "1 src/checkout.ts::function::onAdd function onAdd src/checkout.ts:3-6",
+          "2 src/checkout.ts::function::render function render src/checkout.ts:12-14"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "indirect src/checkout.spec.ts::test::renders test renders src/checkout.spec.ts:5-7"
+        ]
+      }
+    },
+    "src/cart.ts::class::Cart::items": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [
+          "1 src/cart.ts::class::Cart::addItem method addItem src/cart.ts:8-10",
+          "2 src/checkout.ts::function::onAdd function onAdd src/checkout.ts:3-6",
+          "3 src/checkout.ts::function::render function render src/checkout.ts:12-14"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "indirect src/checkout.spec.ts::test::renders test renders src/checkout.spec.ts:5-7"
+        ]
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [
+          "1 src/cart.ts::class::Cart::addItem method addItem src/cart.ts:8-10"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "indirect src/checkout.spec.ts::test::renders test renders src/checkout.spec.ts:5-7"
+        ]
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [
+          "1 src/cart.ts::class::Cart::addItem method addItem src/cart.ts:8-10",
+          "2 src/checkout.ts::function::onAdd function onAdd src/checkout.ts:3-6"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "indirect src/checkout.spec.ts::test::renders test renders src/checkout.spec.ts:5-7"
+        ]
+      }
+    },
+    "src/cart.ts::function::formatPrice": {
+      "depth 0": {
+        "complete": false,
+        "dependents": [
+          "1 src/checkout.ts::function::onAdd function onAdd src/checkout.ts:3-6",
+          "1 src/events.ts::function::lazyFormat function lazyFormat src/events.ts:3-6",
+          "1 src/quick-add.ts::function::submit function submit src/quick-add.ts:3-5",
+          "2 src/checkout.ts::function::render function render src/checkout.ts:12-14"
+        ],
+        "incompleteBecause": [
+          {
+            "code": "value_refs",
+            "detail": "1 name used as a value (callback, registry, attribute access)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "src/events.ts",
+            "kind": "function",
+            "line": 8,
+            "name": "register",
+            "sites": [
+              {
+                "kind": "value_ref",
+                "line": 9
+              }
+            ]
+          }
+        ],
+        "tests": [
+          "direct src/cart.spec.ts::test_suite::cart::formats prices test formats prices src/cart.spec.ts:5-7",
+          "indirect src/checkout.spec.ts::test::renders test renders src/checkout.spec.ts:5-7"
+        ]
+      },
+      "depth 1": {
+        "complete": false,
+        "dependents": [
+          "1 src/checkout.ts::function::onAdd function onAdd src/checkout.ts:3-6",
+          "1 src/events.ts::function::lazyFormat function lazyFormat src/events.ts:3-6",
+          "1 src/quick-add.ts::function::submit function submit src/quick-add.ts:3-5"
+        ],
+        "incompleteBecause": [
+          {
+            "code": "value_refs",
+            "detail": "1 name used as a value (callback, registry, attribute access)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "src/events.ts",
+            "kind": "function",
+            "line": 8,
+            "name": "register",
+            "sites": [
+              {
+                "kind": "value_ref",
+                "line": 9
+              }
+            ]
+          }
+        ],
+        "tests": [
+          "direct src/cart.spec.ts::test_suite::cart::formats prices test formats prices src/cart.spec.ts:5-7",
+          "indirect src/checkout.spec.ts::test::renders test renders src/checkout.spec.ts:5-7"
+        ]
+      },
+      "depth 2": {
+        "complete": false,
+        "dependents": [
+          "1 src/checkout.ts::function::onAdd function onAdd src/checkout.ts:3-6",
+          "1 src/events.ts::function::lazyFormat function lazyFormat src/events.ts:3-6",
+          "1 src/quick-add.ts::function::submit function submit src/quick-add.ts:3-5",
+          "2 src/checkout.ts::function::render function render src/checkout.ts:12-14"
+        ],
+        "incompleteBecause": [
+          {
+            "code": "value_refs",
+            "detail": "1 name used as a value (callback, registry, attribute access)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "src/events.ts",
+            "kind": "function",
+            "line": 8,
+            "name": "register",
+            "sites": [
+              {
+                "kind": "value_ref",
+                "line": 9
+              }
+            ]
+          }
+        ],
+        "tests": [
+          "direct src/cart.spec.ts::test_suite::cart::formats prices test formats prices src/cart.spec.ts:5-7",
+          "indirect src/checkout.spec.ts::test::renders test renders src/checkout.spec.ts:5-7"
+        ]
+      }
+    },
+    "src/checkout.spec.ts::test::renders": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "src/checkout.ts::function::onAdd": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [
+          "1 src/checkout.ts::function::render function render src/checkout.ts:12-14"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "indirect src/checkout.spec.ts::test::renders test renders src/checkout.spec.ts:5-7"
+        ]
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [
+          "1 src/checkout.ts::function::render function render src/checkout.ts:12-14"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "indirect src/checkout.spec.ts::test::renders test renders src/checkout.spec.ts:5-7"
+        ]
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [
+          "1 src/checkout.ts::function::render function render src/checkout.ts:12-14"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "indirect src/checkout.spec.ts::test::renders test renders src/checkout.spec.ts:5-7"
+        ]
+      }
+    },
+    "src/checkout.ts::function::render": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "direct src/checkout.spec.ts::test::renders test renders src/checkout.spec.ts:5-7"
+        ]
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "direct src/checkout.spec.ts::test::renders test renders src/checkout.spec.ts:5-7"
+        ]
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "direct src/checkout.spec.ts::test::renders test renders src/checkout.spec.ts:5-7"
+        ]
+      }
+    },
+    "src/checkout.ts::function::summary": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "src/events.ts::function::lazyFormat": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "src/events.ts::function::register": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "src/events.ts::variable::table": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [
+          "1 src/events.ts::function::register function register src/events.ts:8-10"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [
+          "1 src/events.ts::function::register function register src/events.ts:8-10"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [
+          "1 src/events.ts::function::register function register src/events.ts:8-10"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "src/quick-add.ts::function::submit": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    }
+  }
+}

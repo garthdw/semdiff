@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/make.ts": [
+    {
+      "id": "src/make.ts::function::build",
+      "kind": "function",
+      "name": "build",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 4,
+      "startByte": 0,
+      "endByte": 84,
+      "structuralHash": "3d8319298159f148"
+    }
+  ]
+}

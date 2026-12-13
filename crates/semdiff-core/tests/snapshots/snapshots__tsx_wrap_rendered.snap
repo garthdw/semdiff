@@ -1,0 +1,45 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+assertion_line: 412
+expression: "render(& report, & plain())"
+---
+src/Panel.tsx · TSX · 3 entities
+
+── L3–17
+  export function Panel({ items, user, open }: Props) {
+    return (
++     <Card>
+        <div className="panel">
+          <h2>{user.name}</h2>
+          <ul>
+  ⋯ 3 unchanged lines
+          </ul>
+          <Footer open={open} />
+        </div>
++     </Card>
+    );
+  }
+
+── L19–30
+  export function Banner({ error }: Props) {
+    return (
+      <div className="banner">
++       {error && (
++         <>
+            <Icon name="warn" />
+            <p>{error}</p>
++         </>
++       )}
+      </div>
+    );
+  }
+
+── L32–39
+  export function Toolbar({ canEdit }: Props) {
+    return (
+      <nav>
+~       {+{canEdit &&+} <Edit />{+}+}
+        <Share />
+      </nav>
+    );
+  }

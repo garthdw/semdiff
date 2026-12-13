@@ -1,0 +1,5 @@
+[package]
+name = "shop"
+
+[deps]
+a = 1

@@ -1,0 +1,204 @@
+---
+source: crates/semdiff-core/tests/impact.rs
+assertion_line: 151
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "reports": [
+    {
+      "schemaVersion": 1,
+      "entity": {
+        "id": "src/cart.ts::function::formatPrice",
+        "name": "formatPrice",
+        "kind": "function",
+        "breadcrumb": [
+          "src/cart.ts",
+          "formatPrice"
+        ],
+        "file": "src/cart.ts"
+      },
+      "basis": "graph",
+      "depth": 1,
+      "complete": false,
+      "incompleteReasons": [
+        {
+          "code": "value_refs",
+          "detail": "1 name used as a value (callback, registry, attribute access)"
+        }
+      ],
+      "dependents": [
+        {
+          "id": "src/checkout.ts::function::onAdd",
+          "name": "onAdd",
+          "kind": "function",
+          "breadcrumb": [
+            "src/checkout.ts",
+            "onAdd"
+          ],
+          "file": "src/checkout.ts",
+          "line": 3,
+          "endLine": 6,
+          "depth": 1
+        },
+        {
+          "id": "src/events.ts::function::lazyFormat",
+          "name": "lazyFormat",
+          "kind": "function",
+          "breadcrumb": [
+            "src/events.ts",
+            "lazyFormat"
+          ],
+          "file": "src/events.ts",
+          "line": 3,
+          "endLine": 6,
+          "depth": 1
+        },
+        {
+          "id": "src/quick-add.ts::function::submit",
+          "name": "submit",
+          "kind": "function",
+          "breadcrumb": [
+            "src/quick-add.ts",
+            "submit"
+          ],
+          "file": "src/quick-add.ts",
+          "line": 3,
+          "endLine": 5,
+          "depth": 1
+        }
+      ],
+      "tests": [
+        {
+          "id": "src/cart.spec.ts::test_suite::cart::formats prices",
+          "name": "formats prices",
+          "kind": "test",
+          "breadcrumb": [
+            "src/cart.spec.ts",
+            "cart",
+            "formats prices"
+          ],
+          "file": "src/cart.spec.ts",
+          "line": 5,
+          "endLine": 7,
+          "direct": true
+        },
+        {
+          "id": "src/checkout.spec.ts::test::renders",
+          "name": "renders",
+          "kind": "test",
+          "breadcrumb": [
+            "src/checkout.spec.ts",
+            "renders"
+          ],
+          "file": "src/checkout.spec.ts",
+          "line": 5,
+          "endLine": 7,
+          "direct": false
+        }
+      ],
+      "possibleCallers": [
+        {
+          "name": "register",
+          "kind": "function",
+          "file": "src/events.ts",
+          "line": 8,
+          "sites": [
+            {
+              "kind": "value_ref",
+              "line": 9
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "entity": {
+        "id": "src/cart.ts::function::legacyTotal",
+        "name": "legacyTotal",
+        "kind": "function",
+        "breadcrumb": [
+          "src/cart.ts",
+          "legacyTotal"
+        ],
+        "file": "src/cart.ts"
+      },
+      "basis": "textual",
+      "depth": 1,
+      "complete": false,
+      "incompleteReasons": [
+        {
+          "code": "textual",
+          "detail": "the entity is not in the working tree; matched by name"
+        }
+      ],
+      "dependents": [
+        {
+          "id": "src/checkout.ts::function::summary",
+          "name": "summary",
+          "kind": "function",
+          "breadcrumb": [
+            "src/checkout.ts",
+            "summary"
+          ],
+          "file": "src/checkout.ts",
+          "line": 8,
+          "endLine": 10,
+          "depth": 1
+        }
+      ],
+      "tests": [],
+      "possibleCallers": []
+    },
+    {
+      "schemaVersion": 1,
+      "entity": {
+        "id": "src/cart.ts::class::Cart::addItem",
+        "name": "addItem",
+        "kind": "method",
+        "breadcrumb": [
+          "src/cart.ts",
+          "Cart",
+          "addItem"
+        ],
+        "file": "src/cart.ts"
+      },
+      "basis": "graph",
+      "depth": 1,
+      "complete": true,
+      "incompleteReasons": [],
+      "dependents": [
+        {
+          "id": "src/checkout.ts::function::onAdd",
+          "name": "onAdd",
+          "kind": "function",
+          "breadcrumb": [
+            "src/checkout.ts",
+            "onAdd"
+          ],
+          "file": "src/checkout.ts",
+          "line": 3,
+          "endLine": 6,
+          "depth": 1
+        }
+      ],
+      "tests": [
+        {
+          "id": "src/checkout.spec.ts::test::renders",
+          "name": "renders",
+          "kind": "test",
+          "breadcrumb": [
+            "src/checkout.spec.ts",
+            "renders"
+          ],
+          "file": "src/checkout.spec.ts",
+          "line": 5,
+          "endLine": 7,
+          "direct": false
+        }
+      ],
+      "possibleCallers": []
+    }
+  ]
+}

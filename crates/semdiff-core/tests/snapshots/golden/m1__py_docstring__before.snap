@@ -1,0 +1,43 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "doc.py": [
+    {
+      "id": "doc.py::function::parse",
+      "kind": "function",
+      "name": "parse",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 6,
+      "startByte": 0,
+      "endByte": 99,
+      "structuralHash": "18f8d007db293d9e"
+    },
+    {
+      "id": "doc.py::class::Parser",
+      "kind": "class",
+      "name": "Parser",
+      "parent": null,
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 13,
+      "startByte": 102,
+      "endByte": 177,
+      "structuralHash": "d5855269df5def46"
+    },
+    {
+      "id": "doc.py::class::Parser::run",
+      "kind": "method",
+      "name": "run",
+      "parent": "doc.py::class::Parser",
+      "receiver": null,
+      "startLine": 12,
+      "endLine": 13,
+      "startByte": 146,
+      "endByte": 177,
+      "structuralHash": "d6230493342e0342"
+    }
+  ]
+}

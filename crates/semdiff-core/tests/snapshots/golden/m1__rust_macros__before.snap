@@ -1,0 +1,31 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/macros.rs": [
+    {
+      "id": "src/macros.rs::macro_definition::square",
+      "kind": "macro_definition",
+      "name": "square",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 5,
+      "startByte": 0,
+      "endByte": 65,
+      "structuralHash": "881295dac5f8871a"
+    },
+    {
+      "id": "src/macros.rs::function::area",
+      "kind": "function",
+      "name": "area",
+      "parent": null,
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 9,
+      "startByte": 67,
+      "endByte": 118,
+      "structuralHash": "f0a25cc7129b7324"
+    }
+  ]
+}

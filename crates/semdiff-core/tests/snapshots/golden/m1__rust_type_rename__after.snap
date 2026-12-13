@@ -1,0 +1,55 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src.rs": [
+    {
+      "id": "src.rs::struct::Basket",
+      "kind": "struct",
+      "name": "Basket",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 3,
+      "startByte": 0,
+      "endByte": 45,
+      "structuralHash": "7ba2861b6af08282"
+    },
+    {
+      "id": "src.rs::impl::Basket",
+      "kind": "impl",
+      "name": "Basket",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 13,
+      "startByte": 47,
+      "endByte": 206,
+      "structuralHash": "9be911fe67c5377d"
+    },
+    {
+      "id": "src.rs::impl::Basket::add",
+      "kind": "method",
+      "name": "add",
+      "parent": "src.rs::impl::Basket",
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 8,
+      "startByte": 65,
+      "endByte": 139,
+      "structuralHash": "e58f2e9d2f380b76"
+    },
+    {
+      "id": "src.rs::impl::Basket::len",
+      "kind": "method",
+      "name": "len",
+      "parent": "src.rs::impl::Basket",
+      "receiver": null,
+      "startLine": 10,
+      "endLine": 12,
+      "startByte": 145,
+      "endByte": 204,
+      "structuralHash": "f5458e250a38a055"
+    }
+  ]
+}

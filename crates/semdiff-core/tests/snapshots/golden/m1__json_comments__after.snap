@@ -1,0 +1,55 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "tsconfig.jsonc": [
+    {
+      "id": "tsconfig.jsonc::property::compilerOptions",
+      "kind": "property",
+      "name": "compilerOptions",
+      "parent": null,
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 7,
+      "startByte": 4,
+      "endByte": 131,
+      "structuralHash": "733f0dd1dca47265"
+    },
+    {
+      "id": "tsconfig.jsonc::property::compilerOptions::target",
+      "kind": "property",
+      "name": "target",
+      "parent": "tsconfig.jsonc::property::compilerOptions",
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 4,
+      "startByte": 52,
+      "endByte": 88,
+      "structuralHash": "cfeb38f2e07181e3"
+    },
+    {
+      "id": "tsconfig.jsonc::property::compilerOptions::strict",
+      "kind": "property",
+      "name": "strict",
+      "parent": "tsconfig.jsonc::property::compilerOptions",
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 5,
+      "startByte": 93,
+      "endByte": 107,
+      "structuralHash": "204879162dc9215a"
+    },
+    {
+      "id": "tsconfig.jsonc::property::compilerOptions::noEmit",
+      "kind": "property",
+      "name": "noEmit",
+      "parent": "tsconfig.jsonc::property::compilerOptions",
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 6,
+      "startByte": 113,
+      "endByte": 127,
+      "structuralHash": "204879162dc9215a"
+    }
+  ]
+}

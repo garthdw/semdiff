@@ -1,0 +1,55 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "notes.py": [
+    {
+      "id": "notes.py::function::add",
+      "kind": "function",
+      "name": "add",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 3,
+      "startByte": 0,
+      "endByte": 47,
+      "structuralHash": "ef64dbafd8ec9a02"
+    },
+    {
+      "id": "notes.py::function::sub",
+      "kind": "function",
+      "name": "sub",
+      "parent": null,
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 9,
+      "startByte": 68,
+      "endByte": 104,
+      "structuralHash": "b1bd05855642e092"
+    },
+    {
+      "id": "notes.py::class::Box",
+      "kind": "class",
+      "name": "Box",
+      "parent": null,
+      "receiver": null,
+      "startLine": 12,
+      "endLine": 16,
+      "startByte": 107,
+      "endByte": 213,
+      "structuralHash": "bcfe70a38b19f136"
+    },
+    {
+      "id": "notes.py::class::Box::grow.static",
+      "kind": "method",
+      "name": "grow",
+      "parent": "notes.py::class::Box",
+      "receiver": null,
+      "startLine": 13,
+      "endLine": 16,
+      "startByte": 122,
+      "endByte": 213,
+      "structuralHash": "722caaabe6bc5030"
+    }
+  ]
+}

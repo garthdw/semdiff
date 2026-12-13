@@ -1,0 +1,144 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "cart/cart.go": [
+    {
+      "id": "cart/cart.go::type::Priced",
+      "kind": "type",
+      "name": "Priced",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 7,
+      "startByte": 28,
+      "endByte": 70,
+      "structuralHash": "2ccb30237c6d6888"
+    },
+    {
+      "id": "cart/cart.go::type::Cart",
+      "kind": "type",
+      "name": "Cart",
+      "parent": null,
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 11,
+      "startByte": 72,
+      "endByte": 110,
+      "structuralHash": "467ca731f43d2fe7"
+    },
+    {
+      "id": "cart/cart.go::function::FormatPrice",
+      "kind": "function",
+      "name": "FormatPrice",
+      "parent": null,
+      "receiver": null,
+      "startLine": 13,
+      "endLine": 15,
+      "startByte": 112,
+      "endByte": 195,
+      "structuralHash": "c5fa3e04366bb65d"
+    },
+    {
+      "id": "cart/cart.go::type::Cart::Add",
+      "kind": "method",
+      "name": "Add",
+      "parent": null,
+      "receiver": "Cart",
+      "startLine": 17,
+      "endLine": 19,
+      "startByte": 197,
+      "endByte": 270,
+      "structuralHash": "5cc03d7646eb8c6c"
+    },
+    {
+      "id": "cart/cart.go::type::Cart::Total",
+      "kind": "method",
+      "name": "Total",
+      "parent": null,
+      "receiver": "Cart",
+      "startLine": 21,
+      "endLine": 27,
+      "startByte": 272,
+      "endByte": 394,
+      "structuralHash": "f96c536342fe1a2c"
+    },
+    {
+      "id": "cart/cart.go::type::Cart::Label",
+      "kind": "method",
+      "name": "Label",
+      "parent": null,
+      "receiver": "Cart",
+      "startLine": 29,
+      "endLine": 31,
+      "startByte": 396,
+      "endByte": 460,
+      "structuralHash": "a9ee79d70ed02b77"
+    }
+  ],
+  "cart/cart_test.go": [
+    {
+      "id": "cart/cart_test.go::function::TestFormatPrice",
+      "kind": "function",
+      "name": "TestFormatPrice",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 9,
+      "startByte": 32,
+      "endByte": 124,
+      "structuralHash": "92a2eecfe1c5f6ad"
+    },
+    {
+      "id": "cart/cart_test.go::function::BenchmarkFormatPrice",
+      "kind": "function",
+      "name": "BenchmarkFormatPrice",
+      "parent": null,
+      "receiver": null,
+      "startLine": 11,
+      "endLine": 15,
+      "startByte": 126,
+      "endByte": 217,
+      "structuralHash": "38653ba16537c18d"
+    },
+    {
+      "id": "cart/cart_test.go::function::ExampleFormatPrice",
+      "kind": "function",
+      "name": "ExampleFormatPrice",
+      "parent": null,
+      "receiver": null,
+      "startLine": 17,
+      "endLine": 19,
+      "startByte": 219,
+      "endByte": 264,
+      "structuralHash": "a141143f075e13c9"
+    }
+  ],
+  "checkout/checkout.go": [
+    {
+      "id": "checkout/checkout.go::function::Receipt",
+      "kind": "function",
+      "name": "Receipt",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 7,
+      "startByte": 50,
+      "endByte": 123,
+      "structuralHash": "c2231f50d0b2402e"
+    },
+    {
+      "id": "checkout/checkout.go::function::Sum",
+      "kind": "function",
+      "name": "Sum",
+      "parent": null,
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 11,
+      "startByte": 125,
+      "endByte": 184,
+      "structuralHash": "c0012afbcea10687"
+    }
+  ],
+  "go.mod": null
+}

@@ -1,0 +1,164 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "cart.py",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "python",
+      "entities": [
+        {
+          "id": "cart.py::module::imports",
+          "kind": "module",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "cart.py",
+            "module"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 6,
+            "startByte": 0,
+            "endByte": 96
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 7,
+            "startByte": 0,
+            "endByte": 106
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 78,
+                "endByte": 81,
+                "startLine": 5,
+                "startColumn": 12,
+                "endLine": 5,
+                "endColumn": 15
+              }
+            ],
+            "new": [
+              {
+                "startByte": 31,
+                "endByte": 41,
+                "startLine": 3,
+                "startColumn": 0,
+                "endLine": 3,
+                "endColumn": 10
+              },
+              {
+                "startByte": 89,
+                "endByte": 91,
+                "startLine": 6,
+                "startColumn": 12,
+                "endLine": 6,
+                "endColumn": 14
+              }
+            ]
+          }
+        },
+        {
+          "id": "cart.py::class::Cart::add",
+          "kind": "method",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "cart.py",
+            "Cart",
+            "add"
+          ],
+          "oldSpan": {
+            "startLine": 23,
+            "endLine": 26,
+            "startByte": 315,
+            "endByte": 450
+          },
+          "newSpan": {
+            "startLine": 24,
+            "endLine": 28,
+            "startByte": 325,
+            "endByte": 484
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 422,
+                "endByte": 425,
+                "startLine": 26,
+                "startColumn": 35,
+                "endLine": 26,
+                "endColumn": 38
+              },
+              {
+                "startByte": 472,
+                "endByte": 484,
+                "startLine": 28,
+                "startColumn": 8,
+                "endLine": 28,
+                "endColumn": 20
+              }
+            ]
+          }
+        },
+        {
+          "id": "cart.py::class::Cart::clear",
+          "kind": "method",
+          "change": "deleted",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "cart.py",
+            "Cart",
+            "clear"
+          ],
+          "oldSpan": {
+            "startLine": 32,
+            "endLine": 33,
+            "startByte": 584,
+            "endByte": 624
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "cart.py::class::Cart::touch",
+          "kind": "method",
+          "change": "added",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "cart.py",
+            "Cart",
+            "touch"
+          ],
+          "newSpan": {
+            "startLine": 34,
+            "endLine": 35,
+            "startByte": 618,
+            "endByte": 672
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

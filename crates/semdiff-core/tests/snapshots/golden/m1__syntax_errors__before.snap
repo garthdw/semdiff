@@ -1,0 +1,45 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/draft.ts": [
+    {
+      "id": "src/draft.ts::function::clean",
+      "kind": "function",
+      "name": "clean",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 3,
+      "startByte": 0,
+      "endByte": 60,
+      "structuralHash": "d1e3261ca1b3b20f"
+    },
+    {
+      "id": "src/draft.ts::function::draft",
+      "kind": "function",
+      "name": "draft",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 7,
+      "startByte": 62,
+      "endByte": 135,
+      "structuralHash": "ba3b43640fd287cd"
+    }
+  ],
+  "src/imports.ts": [
+    {
+      "id": "src/imports.ts::function::used",
+      "kind": "function",
+      "name": "used",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 5,
+      "startByte": 26,
+      "endByte": 72,
+      "structuralHash": "6981b628c2bd0997"
+    }
+  ]
+}

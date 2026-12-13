@@ -1,0 +1,62 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/m.ts",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "typescript",
+      "entities": [
+        {
+          "id": "src/m.ts::module::imports",
+          "kind": "module",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/m.ts",
+            "module"
+          ],
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "src/m.ts::function::a",
+          "kind": "function",
+          "change": "moved",
+          "renamed": false,
+          "moved": true,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/m.ts",
+            "a"
+          ],
+          "oldSpan": {
+            "startLine": 2,
+            "endLine": 3,
+            "startByte": 1,
+            "endByte": 24
+          },
+          "newSpan": {
+            "startLine": 5,
+            "endLine": 6,
+            "startByte": 30,
+            "endByte": 53
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

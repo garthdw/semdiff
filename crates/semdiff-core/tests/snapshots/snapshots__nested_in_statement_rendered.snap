@@ -1,0 +1,34 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+src/grow.ts · TypeScript · 2 entities
+
+── src/grow.ts L1–5
+  export function a() {
++   if (a) {
+  ── src/grow.ts › a L3 added
+  +     const a = (a: number) => a * 2;
++   }
+  }
+
+src/inner.ts · TypeScript · 2 entities
+
+  ≡ a › a
+
+── src/inner.ts L1–7
+  export function a() {
++   if (item) {
+      if (a) {
+  ── src/inner.ts › a › a L4 formatting only
+      }
++   }
+  }
+
+src/top.ts · TypeScript · 2 entities
+
+── src/top.ts › module L1–3 deleted
+- if (a) {
+  ── src/top.ts L2 deleted
+  -   const a = 0;
+- }

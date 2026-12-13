@@ -1,0 +1,10 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+tsconfig.jsonc · JSON · 2 entities
+
+── compilerOptions L4–6
+~     "target": "es202{+2+}[-0-]", // {+modern+}[-old-] target
+  ⋯ 1 unchanged line
++     "noEmit": true

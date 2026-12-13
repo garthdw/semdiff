@@ -1,0 +1,81 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "math_utils.py": [
+    {
+      "id": "math_utils.py::function::double",
+      "kind": "function",
+      "name": "double",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 2,
+      "startByte": 0,
+      "endByte": 39,
+      "structuralHash": "5afbd0b6e3565e05"
+    }
+  ],
+  "test_math_utils.py": [
+    {
+      "id": "test_math_utils.py::function::test_double",
+      "kind": "function",
+      "name": "test_double",
+      "parent": null,
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 7,
+      "startByte": 49,
+      "endByte": 93,
+      "structuralHash": "277cafe765c86424"
+    },
+    {
+      "id": "test_math_utils.py::class::TestDouble",
+      "kind": "class",
+      "name": "TestDouble",
+      "parent": null,
+      "receiver": null,
+      "startLine": 10,
+      "endLine": 12,
+      "startByte": 96,
+      "endByte": 174,
+      "structuralHash": "b4b7acb716a8ea9a"
+    },
+    {
+      "id": "test_math_utils.py::class::TestDouble::test_negative",
+      "kind": "method",
+      "name": "test_negative",
+      "parent": "test_math_utils.py::class::TestDouble",
+      "receiver": null,
+      "startLine": 11,
+      "endLine": 12,
+      "startByte": 118,
+      "endByte": 174,
+      "structuralHash": "74b3cf3920c46786"
+    },
+    {
+      "id": "test_math_utils.py::class::DoubleCase",
+      "kind": "class",
+      "name": "DoubleCase",
+      "parent": null,
+      "receiver": null,
+      "startLine": 15,
+      "endLine": 17,
+      "startByte": 177,
+      "endByte": 277,
+      "structuralHash": "007f509521f37936"
+    },
+    {
+      "id": "test_math_utils.py::class::DoubleCase::test_zero",
+      "kind": "method",
+      "name": "test_zero",
+      "parent": "test_math_utils.py::class::DoubleCase",
+      "receiver": null,
+      "startLine": 16,
+      "endLine": 17,
+      "startByte": 218,
+      "endByte": 277,
+      "structuralHash": "e168cdedc619509b"
+    }
+  ]
+}

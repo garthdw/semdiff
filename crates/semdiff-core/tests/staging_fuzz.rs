@@ -1,0 +1,2837 @@
+//! Property tests for staging TypeScript by entity and change unit: generated
+//! before/after pairs go through the same checks as the fixtures in
+//! `staging.rs`, in-process (libgit2 applies the patches).
+//!
+//! Longer runs: `PROPTEST_CASES=20000 cargo test --release -p semdiff-core
+//! --test staging_fuzz`; `SEMDIFF_FUZZ_CORPUS=<dir>:<dir>` adds the `.ts`
+//! files under those directories to the seeds.
+//!
+//! `replayed_history_stages_and_renders` runs the same checks on the files of
+//! real commits in every language (`scripts/replay-corpus` fetches a corpus).
+#![cfg(feature = "lang-typescript")]
+
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
+use std::fs;
+use std::ops::Not;
+use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
+
+use anyhow::{Context, Result, bail, ensure};
+use git2::{Diff, Repository};
+use proptest::prelude::*;
+use proptest::sample::Index;
+use proptest::strategy::ValueTree;
+use proptest::test_runner::TestCaseError;
+use semdiff_core::{
+    FileChange, Languages, PatchRequest, RenderOptions, Report, StagingFile, WarningKind,
+    diff_contents, patch_contents, render, staging_contents,
+};
+use tempfile::TempDir;
+
+#[path = "support/harness.rs"]
+mod harness;
+use harness::strip_colors;
+
+/// A bare repository whose object store holds the trees patches apply to.
+struct Applier {
+    repo: Repository,
+    _directory: TempDir,
+}
+
+impl Applier {
+    fn new() -> Result<Self> {
+        let directory = TempDir::new()?;
+        Ok(Self {
+            repo: Repository::init_bare(directory.path())?,
+            _directory: directory,
+        })
+    }
+
+    fn apply(&self, path: &str, base: &str, patch: &str) -> Result<String> {
+        let repo = &self.repo;
+        let mut builder = repo.treebuilder(None)?;
+        builder.insert(path, repo.blob(base.as_bytes())?, 0o100644)?;
+        let tree = repo.find_tree(builder.write()?)?;
+        let index = repo
+            .apply_to_tree(&tree, &Diff::from_buffer(patch.as_bytes())?, None)
+            .context("libgit2 rejects the patch")?;
+        let entry = index
+            .get_path(Path::new(path), 0)
+            .context("the patch removes the file")?;
+        Ok(String::from_utf8(
+            repo.find_blob(entry.id)?.content().to_vec(),
+        )?)
+    }
+}
+
+thread_local! {
+    static APPLIER: RefCell<Option<Applier>> = const { RefCell::new(None) };
+}
+
+fn apply(path: &str, base: &str, patch: &str) -> Result<String> {
+    APPLIER.with(|applier| {
+        let mut applier = applier.borrow_mut();
+        if applier.is_none() {
+            *applier = Some(Applier::new()?);
+        }
+        applier
+            .as_ref()
+            .context("no applier")?
+            .apply(path, base, patch)
+    })
+}
+
+thread_local! {
+    /// The resolver the checks pick languages by: the replayed repository's,
+    /// so that its `.gitattributes` choose as they do for its users.
+    static LANGUAGES: RefCell<Languages> = RefCell::default();
+}
+
+fn languages() -> Languages {
+    LANGUAGES.with_borrow(Clone::clone)
+}
+
+fn file_change(path: &str, old: &str, new: &str) -> FileChange {
+    diff_contents(
+        &languages(),
+        Some((path.to_owned(), old.as_bytes().to_vec())),
+        Some((path.to_owned(), new.as_bytes().to_vec())),
+    )
+}
+
+fn has_syntax_errors(path: &str, text: &str) -> bool {
+    diff_contents(
+        &languages(),
+        None,
+        Some((path.to_owned(), text.as_bytes().to_vec())),
+    )
+    .parse_errors
+}
+
+fn request(entity: &str, units: &[usize], reverse: bool) -> PatchRequest {
+    PatchRequest {
+        entity: entity.to_owned(),
+        units: units.to_vec(),
+        reverse,
+    }
+}
+
+struct Staged {
+    text: String,
+    patch: String,
+    syntax_warning: bool,
+    /// The other entities staged along.
+    also: Vec<String>,
+}
+
+/// Stages `entity` (some of its units) of the diff `base` -> `target`, or
+/// with `reverse` takes it out of `target`, and returns the new index text.
+fn stage(
+    path: &str,
+    base: &str,
+    target: &str,
+    entity: &str,
+    units: &[usize],
+    reverse: bool,
+) -> Result<Staged> {
+    let file = file_change(path, base, target);
+    let staged = patch_contents(&file, &request(entity, units, reverse))?;
+    let index = if reverse { target } else { base };
+    let text =
+        apply(path, index, &staged.text).with_context(|| format!("applying\n{}", staged.text))?;
+    Ok(Staged {
+        text,
+        syntax_warning: staged
+            .warnings
+            .iter()
+            .any(|warning| warning.kind == WarningKind::SyntaxError),
+        patch: staged.text,
+        also: staged.also,
+    })
+}
+
+fn stageable(file: &FileChange) -> Result<StagingFile> {
+    let staging = staging_contents(file);
+    ensure!(
+        staging.stageable || staging.entities.is_empty(),
+        "refuses to stage by entity: {:?}",
+        staging.warnings
+    );
+    Ok(staging)
+}
+
+/// Unstages whatever the diff `head` -> `index` lists, one entity at a time,
+/// until the index is `head` again, or until an unstage leaves a syntax error
+/// its warning predicted (the entity boundaries after it are unreliable).
+fn unstage_everything(path: &str, head: &str, mut index: String) -> Result<()> {
+    for _ in 0..40 {
+        let file = file_change(path, head, &index);
+        let Some(entity) = file.entities.first() else {
+            ensure!(
+                index == head,
+                "nothing left to unstage, but the index is\n{index}"
+            );
+            return Ok(());
+        };
+        let id = entity.id.clone();
+        let unstaged = stage(path, head, &index, &id, &[], true)
+            .with_context(|| format!("unstaging {id} from\n{index}"))?;
+        if has_syntax_errors(path, &unstaged.text) {
+            ensure!(
+                unstaged.syntax_warning,
+                "unstaging {id} leaves a syntax error that no warning predicted\n{}",
+                unstaged.patch
+            );
+            return Ok(());
+        }
+        index = unstaged.text;
+    }
+    bail!("unstaging does not converge")
+}
+
+/// What the properties decide by chance besides the texts.
+#[derive(Debug, Clone)]
+struct Choices {
+    order: Vec<Index>,
+    pair: (Index, Index),
+}
+
+fn choices() -> impl Strategy<Value = Choices> {
+    (
+        prop::collection::vec(any::<Index>(), 0..20),
+        any::<(Index, Index)>(),
+    )
+        .prop_map(|(order, pair)| Choices { order, pair })
+}
+
+/// Properties named in `SEMDIFF_FUZZ_SKIP` (comma-separated) are not
+/// checked, to look past a known failure for others.
+fn enabled(property: &str) -> bool {
+    std::env::var("SEMDIFF_FUZZ_SKIP")
+        .is_ok_and(|skip| skip.split(',').any(|name| name.trim() == property))
+        .not()
+}
+
+fn check(path: &str, old: &str, new: &str, choices: &Choices) -> Result<()> {
+    let file = file_change(path, old, new);
+    let joints = joints(path);
+    let rendered = render(
+        &Report {
+            schema_version: 1,
+            files: vec![file_change(path, old, new)],
+            unmerged: Vec::new(),
+        },
+        &RenderOptions {
+            osc1717: true,
+            ..RenderOptions::default()
+        },
+    );
+    let staging = stageable(&file)?;
+    let rows = shown_rows(&rendered);
+
+    for entity in &staging.entities {
+        // A collapsed entity shows no unit rows: poorgit stages its units
+        // together from the header, as the entity.
+        let collapsed = !rows
+            .keys()
+            .any(|(id, unit)| *id == entity.id && !unit.is_empty());
+        let mut selections = vec![Vec::new()];
+        selections.extend(entity.units.iter().map(|unit| vec![unit.index]));
+        for units in selections {
+            let label = format!("{} {units:?}", entity.id);
+            let staged = stage(path, old, new, &entity.id, &units, false).context(label.clone())?;
+            ensure!(
+                staged.syntax_warning || !has_syntax_errors(path, &staged.text),
+                "{label}: leaves a syntax error that no warning predicted\n{}",
+                staged.patch
+            );
+            if enabled("shown") && (units.is_empty() || !collapsed) {
+                let shown = rows
+                    .iter()
+                    .filter(|((id, unit), _)| {
+                        *id == entity.id && (units.is_empty() || unit.as_slice() == units)
+                    })
+                    .map(|(_, lines)| lines)
+                    .collect::<Vec<_>>();
+                // The entities staged along change some of what their rows
+                // show.
+                let along = rows
+                    .iter()
+                    .filter(|((id, _), _)| staged.also.contains(id))
+                    .map(|(_, lines)| lines);
+                // Where an entity shares its name, git may align its lines
+                // with the other one's: rows with no line records are
+                // accepted then.
+                let aligned_elsewhere = entity.id.contains('#')
+                    && shown
+                        .iter()
+                        .all(|lines| lines.old.is_empty() && lines.new.is_empty());
+                // A move stands on the header row, whose spans cover the
+                // whole entity: it changes some of what the row shows.
+                let moves = units.first().is_some_and(|&index| {
+                    entity.units.iter().any(|unit| {
+                        unit.index == index && unit.old_lines.is_none() && unit.new_lines.is_none()
+                    })
+                });
+                if !aligned_elsewhere {
+                    check_shown(
+                        joints,
+                        old,
+                        new,
+                        shown.into_iter(),
+                        along,
+                        &staged.patch,
+                        moves,
+                    )
+                    .with_context(|| format!("{label}: shown in poorgit\n{rendered}"))?;
+                }
+            }
+            if !has_syntax_errors(path, &staged.text) {
+                unstage_everything(path, old, staged.text)
+                    .with_context(|| format!("{label}: after\n{}", staged.patch))?;
+            }
+        }
+        // The end of the file goes with the module entity as a whole, never
+        // as a unit.
+        if enabled("units") && !entity.units.is_empty() && entity.kind != "module" {
+            let all: Vec<usize> = entity.units.iter().map(|unit| unit.index).collect();
+            let whole = patch_contents(&file, &request(&entity.id, &[], false))?.text;
+            let units = patch_contents(&file, &request(&entity.id, &all, false))?.text;
+            ensure!(
+                whole == units,
+                "{}: all its units are not the entity\n{whole}\n{units}",
+                entity.id
+            );
+        }
+    }
+
+    if enabled("order") {
+        stage_in_order(path, old, new, &choices.order)?;
+    }
+    if enabled("pair") {
+        stage_pair_both_ways(path, old, new, &staging, choices.pair)?;
+    }
+    Ok(())
+}
+
+/// Old and new line numbers that rows of the rendered diff stand for, by the
+/// entity and unit of their `s` record: what poorgit stages for those rows.
+#[derive(Debug, Default)]
+struct Shown {
+    old: BTreeSet<usize>,
+    new: BTreeSet<usize>,
+    /// What rows without a line record show: a line git pairs elsewhere
+    /// (two entities of one name) has no identity to state.
+    unidentified: Vec<String>,
+    /// The change lines of rows drawn as context (old, new): a reflowed line
+    /// git counts as changed in the whole diff may or may not be changed by
+    /// a unit's own patch, as git aligns that diff on its own.
+    context_old: BTreeSet<usize>,
+    context_new: BTreeSet<usize>,
+}
+
+fn percent_decode(text: &str) -> String {
+    let mut bytes = Vec::new();
+    let mut rest = text.as_bytes();
+    while let Some((&byte, tail)) = rest.split_first() {
+        let hex = tail
+            .get(..2)
+            .and_then(|hex| std::str::from_utf8(hex).ok())
+            .and_then(|hex| u8::from_str_radix(hex, 16).ok());
+        match (byte, hex) {
+            (b'%', Some(decoded)) => {
+                bytes.push(decoded);
+                rest = tail.get(2..).unwrap_or_default();
+            }
+            _ => {
+                bytes.push(byte);
+                rest = tail;
+            }
+        }
+    }
+    String::from_utf8_lossy(&bytes).into_owned()
+}
+
+/// `text` with the `keep` markers unwrapped and the `drop` spans removed.
+/// Read from the left: a span's own text may hold a marker's characters
+/// (`{+) {+}` is the added `) {`).
+fn unmark(text: &str, keep: (&str, &str), drop: (&str, &str)) -> String {
+    let mut unmarked = String::new();
+    let mut rest = text;
+    loop {
+        let opening = [keep, drop]
+            .into_iter()
+            .filter_map(|markers| Some((rest.find(markers.0)?, markers)))
+            .min_by_key(|(at, _)| *at);
+        let Some((at, (open, close))) = opening else {
+            unmarked.push_str(rest);
+            return unmarked;
+        };
+        let (before, after) = rest.split_at(at);
+        unmarked.push_str(before);
+        let after = after.strip_prefix(open).unwrap_or(after);
+        let Some((span, tail)) = after.split_once(close) else {
+            unmarked.push_str(after);
+            return unmarked;
+        };
+        if open == keep.0 {
+            unmarked.push_str(span);
+        }
+        rest = tail;
+    }
+}
+
+fn range_of(field: &str) -> Vec<usize> {
+    match field.split_once('-') {
+        Some((start, end)) => match (start.parse::<usize>(), end.parse::<usize>()) {
+            (Ok(start), Ok(end)) => (start..=end).collect(),
+            _ => Vec::new(),
+        },
+        None => field.parse().into_iter().collect(),
+    }
+}
+
+fn shown_rows(rendered: &str) -> BTreeMap<(String, Vec<usize>), Shown> {
+    let mut rows: BTreeMap<(String, Vec<usize>), Shown> = BTreeMap::new();
+    for row in rendered.lines() {
+        let records: Vec<Vec<&str>> = row
+            .split("\x1b]1717;1;")
+            .skip(1)
+            .filter_map(|record| record.split_once('\x07'))
+            .map(|(record, _)| record.splitn(4, ';').collect())
+            .collect();
+        let Some(key) = records.iter().find_map(|record| match record.as_slice() {
+            ["s", unit, id, _] => Some((percent_decode(id), unit.parse().into_iter().collect())),
+            _ => None,
+        }) else {
+            continue;
+        };
+        let shown = rows.entry(key).or_default();
+        let text = row.rsplit('\x07').next().unwrap_or_default();
+        // The row's marker follows the unit column (`u1 ┌ `, `   │ `), if any.
+        let plain = strip_colors(text);
+        let body = plain
+            .char_indices()
+            .take(8)
+            .find(|(_, character)| matches!(character, '─' | '┌' | '│' | '└'))
+            .map_or(plain.as_str(), |(at, glyph)| {
+                plain.get(at + glyph.len_utf8() + 1..).unwrap_or_default()
+            });
+        let marker = body.trim_start().chars().next();
+        // A summary row stands for all of the entity's lines, also those git
+        // aligns elsewhere (a doc comment that stays when its entity goes).
+        let summary = text
+            .rsplit_once(" … ")
+            .is_some_and(|(_, count)| count.trim_end().ends_with(" lines"));
+        let identified = match marker {
+            Some('+') => records.iter().any(|record| record.first() == Some(&"a")),
+            Some('-') => records.iter().any(|record| record.first() == Some(&"d")),
+            _ => records
+                .iter()
+                .any(|record| matches!(record.first(), Some(&("c" | "d" | "a" | "e")))),
+        };
+        if summary || marker == Some('~') || !identified {
+            // A change row whose own line has no record still shows that
+            // line; a `~` row shows both sides beside any records it has.
+            shown.unidentified.extend([
+                unmark(text, ("[-", "-]"), ("{+", "+}")),
+                unmark(text, ("{+", "+}"), ("[-", "-]")),
+            ]);
+        }
+        // An inline row without a unit shares the unit column's indentation;
+        // its change marker still makes it a change rather than context.
+        let context = body.starts_with("  ")
+            && !matches!(marker, Some('-' | '+' | '~' | '‹' | '›'))
+            && !body.trim().is_empty();
+        let (old_lines, new_lines) = if context {
+            (&mut shown.context_old, &mut shown.context_new)
+        } else {
+            (&mut shown.old, &mut shown.new)
+        };
+        for record in &records {
+            match record.as_slice() {
+                ["d", _, old, _] => old_lines.extend(range_of(old)),
+                ["a", new, _, _] => new_lines.extend(range_of(new)),
+                ["e", new, old, _] => {
+                    new_lines.extend(range_of(new));
+                    old_lines.extend(range_of(old));
+                }
+                _ => {}
+            }
+        }
+    }
+    rows
+}
+
+/// Texts that can be compared between the lines shown and the lines a patch
+/// changes: git may pair a blank line or a line of closers alone (`}`, `})`,
+/// `],`) with a neighbour's, which no entity boundary can fix, and a last
+/// line that only gains or loses its newline shows as removed and added.
+/// Joints are left out where they move (`joints`).
+fn comparable(
+    mut removed: Vec<String>,
+    mut added: Vec<String>,
+    joints: Joints,
+) -> (Vec<String>, Vec<String>) {
+    for lines in [&mut removed, &mut added] {
+        lines.retain(|text| text.chars().any(char::is_alphanumeric));
+        if let Some(without) = joints {
+            for text in lines.iter_mut() {
+                *text = without(text).to_owned();
+            }
+        }
+        lines.sort();
+    }
+    let common: Vec<String> = removed
+        .iter()
+        .filter(|text| added.contains(text))
+        .cloned()
+        .collect();
+    removed.retain(|text| !common.contains(text));
+    added.retain(|text| !common.contains(text));
+    (removed, added)
+}
+
+/// The rows poorgit shows for a selection change the same lines as the patch
+/// `semdiff patch` gives for it: staging them stages nothing else.
+/// `along`: rows of the entities staged along, which may explain a change
+/// but need not be changed.
+fn check_shown<'a>(
+    joints: Joints,
+    old: &str,
+    new: &str,
+    shown: impl Iterator<Item = &'a Shown>,
+    along: impl Iterator<Item = &'a Shown>,
+    patch: &str,
+    subset: bool,
+) -> Result<()> {
+    let (old_lines, new_lines): (Vec<&str>, Vec<&str>) =
+        (old.lines().collect(), new.lines().collect());
+    let (mut shown_old, mut shown_new) = (BTreeSet::new(), BTreeSet::new());
+    let (mut along_old, mut along_new) = (BTreeSet::new(), BTreeSet::new());
+    let mut unidentified = Vec::new();
+    let (mut context_old, mut context_new): (BTreeSet<usize>, BTreeSet<usize>) =
+        (BTreeSet::new(), BTreeSet::new());
+    for rows in shown {
+        shown_old.extend(&rows.old);
+        shown_new.extend(&rows.new);
+        unidentified.extend(&rows.unidentified);
+        context_old.extend(&rows.context_old);
+        context_new.extend(&rows.context_new);
+    }
+    for rows in along {
+        along_old.extend(&rows.old);
+        along_new.extend(&rows.new);
+    }
+    let moved_along = !along_old.is_empty() || !along_new.is_empty();
+    let texts = |lines: &[&str], numbers: &BTreeSet<usize>| -> Vec<String> {
+        numbers
+            .iter()
+            .filter_map(|line| {
+                lines
+                    .get(line.checked_sub(1)?)
+                    .map(|text| (*text).to_owned())
+            })
+            .collect()
+    };
+    // Context rows may explain a change but need not be changed; they still
+    // pair up with the other rows' lines like any shown line.
+    let context_only: Vec<String> = texts(&old_lines, &(&context_old - &shown_old))
+        .into_iter()
+        .chain(texts(&new_lines, &(&context_new - &shown_new)))
+        .collect();
+    let shown = comparable(
+        texts(&old_lines, &(&shown_old | &context_old)),
+        texts(&new_lines, &(&shown_new | &context_new)),
+        joints,
+    );
+    let without_joints = |lines: Vec<String>| -> Vec<String> {
+        lines
+            .into_iter()
+            .map(|text| match joints {
+                Some(without) => without(&text).to_owned(),
+                None => text,
+            })
+            .collect()
+    };
+    let along = (
+        without_joints(texts(&old_lines, &along_old)),
+        without_joints(texts(&new_lines, &along_new)),
+    );
+    let (mut removed, mut added) = (Vec::new(), Vec::new());
+    for line in patch.lines().skip_while(|line| !line.starts_with("@@")) {
+        if let Some(line) = line.strip_prefix('-') {
+            removed.push(line.to_owned());
+        } else if let Some(line) = line.strip_prefix('+') {
+            added.push(line.to_owned());
+        }
+    }
+    let changed = comparable(removed, added, joints);
+    // A deleted or added entity's one-row summary (`first line … N lines`)
+    // stands for all of its lines.
+    let summary = unidentified.iter().any(|row| {
+        row.rsplit_once(" … ")
+            .is_some_and(|(_, count)| count.trim_end().ends_with(" lines"))
+    });
+    // A move takes its new indentation with it: the lines it places are its
+    // old lines indented for their new place.
+    let shows = |shown: &[String], text: &String| {
+        shown.contains(text)
+            || along.0.contains(text)
+            || along.1.contains(text)
+            || (subset || moved_along)
+                && shown_old
+                    .iter()
+                    .chain(&along_old)
+                    .filter_map(|line| old_lines.get(line.checked_sub(1)?))
+                    .any(|line| line.trim_start() == text.trim_start())
+    };
+    let unexplained = |shown: &[String], changed: &[String]| {
+        changed.iter().any(|text| {
+            !summary
+                && !shows(shown, text)
+                && !unidentified.iter().any(|row| row.contains(text.trim()))
+        }) || (!subset
+            && shown
+                .iter()
+                .any(|text| !changed.contains(text) && !context_only.contains(text)))
+    };
+    ensure!(
+        !unexplained(&shown.0, &changed.0) && !unexplained(&shown.1, &changed.1),
+        "rows show -{:?} +{:?} but the patch changes -{:?} +{:?}",
+        shown.0,
+        shown.1,
+        changed.0,
+        changed.1
+    );
+    Ok(())
+}
+
+/// Staging the entities one at a time, in an order chosen by chance, ends at
+/// `new`.
+fn stage_in_order(path: &str, old: &str, new: &str, order: &[Index]) -> Result<()> {
+    let mut index = old.to_owned();
+    let mut syntax_warning = false;
+    let mut log = String::new();
+    // Each entity is staged once, a few twice (one an earlier stage split
+    // off); staging more often than that is a loop.
+    let rounds = 2 * stageable(&file_change(path, old, new))?.entities.len() + 10;
+    for round in 0..rounds {
+        let file = file_change(path, &index, new);
+        if file.parse_errors && syntax_warning {
+            return Ok(());
+        }
+        let staging = stageable(&file).with_context(|| format!("after{log}"))?;
+        if staging.entities.is_empty() {
+            ensure!(
+                index == new,
+                "no entity is left to stage, but the index is not the worktree{log}\nindex:\n{index}"
+            );
+            return Ok(());
+        }
+        let entity = order
+            .get(round)
+            .and_then(|choice| staging.entities.get(choice.index(staging.entities.len())))
+            .or(staging.entities.first())
+            .context("no entity")?;
+        let staged = stage(path, &index, new, &entity.id, &[], false)
+            .with_context(|| format!("staging {} after{log}", entity.id))?;
+        write!(log, "\n--- staged {}\n{}", entity.id, staged.patch)?;
+        syntax_warning |= staged.syntax_warning;
+        index = staged.text;
+    }
+    bail!("staging entity by entity does not converge{log}")
+}
+
+/// Staging two entities gives the same index in either order.
+fn stage_pair_both_ways(
+    path: &str,
+    old: &str,
+    new: &str,
+    staging: &StagingFile,
+    (first, second): (Index, Index),
+) -> Result<()> {
+    let count = staging.entities.len();
+    if count < 2 {
+        return Ok(());
+    }
+    let first = first.index(count);
+    let second = (first + 1 + second.index(count - 1)) % count;
+    let (Some(a), Some(b)) = (staging.entities.get(first), staging.entities.get(second)) else {
+        return Ok(());
+    };
+    let both = |one: &str, other: &str| -> Result<Option<String>> {
+        let index = stage(path, old, new, one, &[], false)?.text;
+        if !file_change(path, &index, new)
+            .entities
+            .iter()
+            .any(|entity| entity.id == other)
+        {
+            // Staging `one` took `other` along (or changed its id).
+            return Ok(None);
+        }
+        Ok(Some(stage(path, &index, new, other, &[], false)?.text))
+    };
+    if let (Some(forward), Some(backward)) = (both(&a.id, &b.id)?, both(&b.id, &a.id)?) {
+        ensure!(
+            forward == backward,
+            "{} then {} gives\n{forward}\nbut the other order gives\n{backward}",
+            a.id,
+            b.id
+        );
+    }
+    Ok(())
+}
+
+fn run(path: &str, old: &str, new: &str, choices: &Choices) -> Result<(), TestCaseError> {
+    prop_assume!(old != new);
+    check(path, old, new, choices).map_err(|error| {
+        TestCaseError::fail(format!(
+            "{error:#}\n=== {path} before\n{old}\n=== after\n{new}\n==="
+        ))
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Generated modules.
+
+/// Few names, so that renames pair and statements match between functions;
+/// `rename_duplicates` keeps declarations apart.
+const NAMES: &[&str] = &["a", "b", "load", "total", "item", "Cart"];
+
+fn name() -> impl Strategy<Value = String> {
+    prop::sample::select(NAMES).prop_map(str::to_owned)
+}
+
+#[derive(Debug, Clone)]
+enum Statement {
+    Const(String, Expression),
+    Call(String, Expression),
+    Return(Expression),
+    If(String, Vec<Statement>),
+}
+
+#[derive(Debug, Clone)]
+enum Expression {
+    Number(u8),
+    Name(String),
+    Sum(String, u8),
+    Text(String),
+    Arrow(String),
+    Object(String, u8),
+}
+
+#[derive(Debug, Clone)]
+enum Comment {
+    Line(String),
+    Doc(String),
+}
+
+#[derive(Debug, Clone)]
+struct Function {
+    name: String,
+    parameters: Vec<String>,
+    body: Vec<Statement>,
+}
+
+#[derive(Debug, Clone)]
+enum Member {
+    Field(String, Expression),
+    Method(Function),
+}
+
+#[derive(Debug, Clone)]
+enum Declaration {
+    Import(String),
+    Const(String, Expression),
+    Type(String),
+    Interface(String, Vec<String>),
+    Function(Function),
+    Class(String, Vec<Commented<Member>>),
+    Statement(Statement),
+}
+
+#[derive(Debug, Clone)]
+struct Commented<T> {
+    blank_lines: u8,
+    comment: Option<Comment>,
+    /// A blank line between the comment and what it is above.
+    detached: bool,
+    item: T,
+}
+
+#[derive(Debug, Clone)]
+struct Module {
+    items: Vec<Commented<Declaration>>,
+    final_newline: bool,
+}
+
+fn expression() -> impl Strategy<Value = Expression> {
+    prop_oneof![
+        any::<u8>().prop_map(|number| Expression::Number(number % 4)),
+        name().prop_map(Expression::Name),
+        (name(), 1..3u8).prop_map(|(name, number)| Expression::Sum(name, number)),
+        name().prop_map(Expression::Text),
+        name().prop_map(Expression::Arrow),
+        (name(), 0..3u8).prop_map(|(name, number)| Expression::Object(name, number)),
+    ]
+}
+
+fn statement() -> impl Strategy<Value = Statement> {
+    let leaf = prop_oneof![
+        (name(), expression()).prop_map(|(name, value)| Statement::Const(name, value)),
+        (name(), expression()).prop_map(|(name, value)| Statement::Call(name, value)),
+        expression().prop_map(Statement::Return),
+    ];
+    leaf.prop_recursive(2, 8, 3, |inner| {
+        (name(), prop::collection::vec(inner, 0..3))
+            .prop_map(|(name, body)| Statement::If(name, body))
+    })
+}
+
+fn function() -> impl Strategy<Value = Function> {
+    (
+        name(),
+        prop::collection::vec(name(), 0..3),
+        prop::collection::vec(statement(), 0..4),
+    )
+        .prop_map(|(name, parameters, body)| Function {
+            name,
+            parameters,
+            body,
+        })
+}
+
+fn comment() -> impl Strategy<Value = Option<Comment>> {
+    prop::option::weighted(
+        0.25,
+        prop_oneof![
+            name().prop_map(Comment::Line),
+            name().prop_map(Comment::Doc),
+        ],
+    )
+}
+
+fn commented<T: std::fmt::Debug + Clone>(
+    item: impl Strategy<Value = T>,
+) -> impl Strategy<Value = Commented<T>> {
+    (0..3u8, comment(), prop::bool::weighted(0.2), item).prop_map(
+        |(blank_lines, comment, detached, item)| Commented {
+            blank_lines: blank_lines.saturating_sub(1),
+            comment,
+            detached,
+            item,
+        },
+    )
+}
+
+fn member() -> impl Strategy<Value = Member> {
+    prop_oneof![
+        1 => (name(), expression()).prop_map(|(name, value)| Member::Field(name, value)),
+        3 => function().prop_map(Member::Method),
+    ]
+}
+
+fn declaration() -> impl Strategy<Value = Declaration> {
+    prop_oneof![
+        1 => name().prop_map(Declaration::Import),
+        1 => (name(), expression()).prop_map(|(name, value)| Declaration::Const(name, value)),
+        1 => name().prop_map(Declaration::Type),
+        1 => (name(), prop::collection::vec(name(), 0..3))
+            .prop_map(|(name, fields)| Declaration::Interface(name, fields)),
+        3 => function().prop_map(Declaration::Function),
+        2 => (name(), prop::collection::vec(commented(member()), 0..4))
+            .prop_map(|(name, members)| Declaration::Class(name, members)),
+        1 => statement().prop_map(Declaration::Statement),
+    ]
+}
+
+fn module() -> impl Strategy<Value = Module> {
+    (
+        prop::collection::vec(commented(declaration()), 0..6),
+        prop::bool::weighted(0.9),
+    )
+        .prop_map(|(items, final_newline)| {
+            let mut module = Module {
+                items,
+                final_newline,
+            };
+            rename_duplicates(&mut module);
+            module
+        })
+}
+
+struct Printer {
+    out: String,
+}
+
+impl Printer {
+    fn line(&mut self, depth: usize, text: &str) {
+        self.out.push_str(&"  ".repeat(depth));
+        self.out.push_str(text);
+        self.out.push('\n');
+    }
+
+    fn commented<T>(
+        &mut self,
+        depth: usize,
+        commented: &Commented<T>,
+        print: impl FnOnce(&mut Self, &T),
+    ) {
+        for _ in 0..commented.blank_lines {
+            self.out.push('\n');
+        }
+        match &commented.comment {
+            Some(Comment::Line(text)) => self.line(depth, &format!("// {text}")),
+            Some(Comment::Doc(text)) => self.line(depth, &format!("/** {text} */")),
+            None => {}
+        }
+        if commented.comment.is_some() && commented.detached {
+            self.out.push('\n');
+        }
+        print(self, &commented.item);
+    }
+
+    fn statements(&mut self, depth: usize, statements: &[Statement]) {
+        for statement in statements {
+            match statement {
+                Statement::Const(name, value) => {
+                    self.line(depth, &format!("const {name} = {};", text(value)));
+                }
+                Statement::Call(name, value) => {
+                    self.line(depth, &format!("{name}({});", text(value)));
+                }
+                Statement::Return(value) => self.line(depth, &format!("return {};", text(value))),
+                Statement::If(name, body) => {
+                    self.line(depth, &format!("if ({name}) {{"));
+                    self.statements(depth + 1, body);
+                    self.line(depth, "}");
+                }
+            }
+        }
+    }
+
+    fn function(&mut self, depth: usize, prefix: &str, function: &Function) {
+        let parameters: Vec<String> = function
+            .parameters
+            .iter()
+            .map(|parameter| format!("{parameter}: number"))
+            .collect();
+        self.line(
+            depth,
+            &format!("{prefix}{}({}) {{", function.name, parameters.join(", ")),
+        );
+        self.statements(depth + 1, &function.body);
+        self.line(depth, "}");
+    }
+
+    fn declaration(&mut self, declaration: &Declaration) {
+        match declaration {
+            Declaration::Import(name) => {
+                self.line(0, &format!("import {{ {name} }} from \"./{name}\";"));
+            }
+            Declaration::Const(name, value) => {
+                self.line(0, &format!("export const {name} = {};", text(value)));
+            }
+            Declaration::Type(name) => {
+                self.line(0, &format!("type {name} = string | number;"));
+            }
+            Declaration::Interface(name, fields) => {
+                self.line(0, &format!("interface {name} {{"));
+                for field in fields {
+                    self.line(1, &format!("{field}: number;"));
+                }
+                self.line(0, "}");
+            }
+            Declaration::Function(function) => self.function(0, "export function ", function),
+            Declaration::Class(name, members) => {
+                self.line(0, &format!("export class {name} {{"));
+                for member in members {
+                    self.commented(1, member, |printer, member| match member {
+                        Member::Field(name, value) => {
+                            printer.line(1, &format!("{name} = {};", text(value)));
+                        }
+                        Member::Method(function) => printer.function(1, "", function),
+                    });
+                }
+                self.line(0, "}");
+            }
+            Declaration::Statement(statement) => {
+                self.statements(0, std::slice::from_ref(statement));
+            }
+        }
+    }
+}
+
+fn text(expression: &Expression) -> String {
+    match expression {
+        Expression::Number(number) => number.to_string(),
+        Expression::Name(name) => name.clone(),
+        Expression::Sum(name, number) => format!("{name} + {number}"),
+        Expression::Text(text) => format!("\"{text}\""),
+        Expression::Arrow(name) => format!("({name}: number) => {name} * 2"),
+        Expression::Object(name, number) => format!("{{ {name}: {number} }}"),
+    }
+}
+
+fn print(module: &Module) -> String {
+    let mut printer = Printer { out: String::new() };
+    for item in &module.items {
+        printer.commented(0, item, Printer::declaration);
+    }
+    let mut out = printer.out;
+    if !module.final_newline && out.ends_with('\n') {
+        out.pop();
+    }
+    out
+}
+
+/// A change to a module; indices pick their target when applied, so they
+/// stay valid while shrinking.
+#[derive(Debug, Clone)]
+enum Edit {
+    InsertItem(Index, Commented<Declaration>),
+    DeleteItem(Index),
+    MoveItem(Index, Index),
+    RenameItem(Index, String),
+    InsertStatement(Index, Index, Statement),
+    DeleteStatement(Index, Index),
+    ReplaceStatement(Index, Index, Statement),
+    MoveStatement(Index, Index, Index),
+    MoveMember(Index, Index, Index),
+    ChangeParameters(Index, Vec<String>),
+    ChangeComment(Index, Option<Comment>),
+    BlankLines(Index, u8),
+    Reindent(Index),
+    ToggleFinalNewline,
+}
+
+fn edit() -> impl Strategy<Value = Edit> {
+    let index = any::<Index>;
+    prop_oneof![
+        1 => (index(), commented(declaration())).prop_map(|(at, item)| Edit::InsertItem(at, item)),
+        1 => index().prop_map(Edit::DeleteItem),
+        1 => (index(), index()).prop_map(|(from, to)| Edit::MoveItem(from, to)),
+        1 => (index(), name()).prop_map(|(at, name)| Edit::RenameItem(at, name)),
+        2 => (index(), index(), statement())
+            .prop_map(|(body, at, statement)| Edit::InsertStatement(body, at, statement)),
+        2 => (index(), index()).prop_map(|(body, at)| Edit::DeleteStatement(body, at)),
+        2 => (index(), index(), statement())
+            .prop_map(|(body, at, statement)| Edit::ReplaceStatement(body, at, statement)),
+        1 => (index(), index(), index())
+            .prop_map(|(body, from, to)| Edit::MoveStatement(body, from, to)),
+        1 => (index(), index(), index())
+            .prop_map(|(from, member, to)| Edit::MoveMember(from, member, to)),
+        1 => (index(), prop::collection::vec(name(), 0..3))
+            .prop_map(|(at, parameters)| Edit::ChangeParameters(at, parameters)),
+        1 => (index(), comment()).prop_map(|(at, comment)| Edit::ChangeComment(at, comment)),
+        1 => (index(), 0..3u8).prop_map(|(at, lines)| Edit::BlankLines(at, lines)),
+        1 => index().prop_map(Edit::Reindent),
+        1 => Just(Edit::ToggleFinalNewline),
+    ]
+}
+
+fn pick<'a, T>(items: &'a mut [T], index: &Index) -> Option<&'a mut T> {
+    if items.is_empty() {
+        return None;
+    }
+    items.get_mut(index.index(items.len()))
+}
+
+fn functions(module: &mut Module) -> Vec<&mut Function> {
+    let mut found = Vec::new();
+    for item in &mut module.items {
+        match &mut item.item {
+            Declaration::Function(function) => found.push(function),
+            Declaration::Class(_, members) => {
+                for member in members {
+                    if let Member::Method(function) = &mut member.item {
+                        found.push(function);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    found
+}
+
+fn body_count(statements: &[Statement]) -> usize {
+    1 + statements
+        .iter()
+        .map(|statement| match statement {
+            Statement::If(_, body) => body_count(body),
+            _ => 0,
+        })
+        .sum::<usize>()
+}
+
+/// The `n`th statement list in document order: `statements` itself, then the
+/// bodies of its `if`s.
+fn nth_body<'a>(
+    statements: &'a mut Vec<Statement>,
+    n: &mut usize,
+) -> Option<&'a mut Vec<Statement>> {
+    if *n == 0 {
+        return Some(statements);
+    }
+    *n -= 1;
+    for statement in statements.iter_mut() {
+        if let Statement::If(_, body) = statement
+            && let Some(found) = nth_body(body, n)
+        {
+            return Some(found);
+        }
+    }
+    None
+}
+
+fn statement_list<'a>(module: &'a mut Module, index: &Index) -> Option<&'a mut Vec<Statement>> {
+    let mut functions = functions(module);
+    let total: usize = functions
+        .iter()
+        .map(|function| body_count(&function.body))
+        .sum();
+    if total == 0 {
+        return None;
+    }
+    let mut n = index.index(total);
+    for function in functions.drain(..) {
+        let count = body_count(&function.body);
+        if n < count {
+            return nth_body(&mut function.body, &mut n);
+        }
+        n -= count;
+    }
+    None
+}
+
+fn names_of(item: &mut Declaration) -> Option<&mut String> {
+    match item {
+        Declaration::Import(name)
+        | Declaration::Const(name, _)
+        | Declaration::Type(name)
+        | Declaration::Interface(name, _)
+        | Declaration::Class(name, _) => Some(name),
+        Declaration::Function(function) => Some(&mut function.name),
+        Declaration::Statement(_) => None,
+    }
+}
+
+/// Adds the items, and their members, back one at a time, giving any that
+/// `has_duplicate_declarations` rejects a numbered name. Merges TypeScript
+/// allows, such as two `interface a`, keep their names.
+fn rename_duplicates(module: &mut Module) {
+    for mut item in std::mem::take(&mut module.items) {
+        let (members, fields) = match &mut item.item {
+            Declaration::Class(_, members) => (std::mem::take(members), Vec::new()),
+            Declaration::Interface(_, fields) => (Vec::new(), std::mem::take(fields)),
+            _ => (Vec::new(), Vec::new()),
+        };
+        module.items.push(item);
+        rename_until_valid(module, |module| match &mut module.items.last_mut()?.item {
+            Declaration::Statement(Statement::Const(name, _)) => Some(name),
+            declaration => names_of(declaration),
+        });
+        for member in members {
+            if let Some(Declaration::Class(_, members)) =
+                module.items.last_mut().map(|item| &mut item.item)
+            {
+                members.push(member);
+            }
+            rename_until_valid(module, |module| match &mut module.items.last_mut()?.item {
+                Declaration::Class(_, members) => match &mut members.last_mut()?.item {
+                    Member::Field(name, _) => Some(name),
+                    Member::Method(function) => Some(&mut function.name),
+                },
+                _ => None,
+            });
+        }
+        for field in fields {
+            if let Some(Declaration::Interface(_, fields)) =
+                module.items.last_mut().map(|item| &mut item.item)
+            {
+                fields.push(field);
+            }
+            rename_until_valid(module, |module| match &mut module.items.last_mut()?.item {
+                Declaration::Interface(_, fields) => fields.last_mut(),
+                _ => None,
+            });
+        }
+    }
+}
+
+/// Numbers the name `name` picks out until the module declares nothing
+/// twice; a few tries suffice, since only that name can collide.
+fn rename_until_valid(module: &mut Module, name: impl Fn(&mut Module) -> Option<&mut String>) {
+    let Some(base) = name(module).cloned() else {
+        return;
+    };
+    for number in 2..32 {
+        if !has_duplicate_declarations("fuzz.ts", &print(module)) {
+            return;
+        }
+        if let Some(name) = name(module) {
+            *name = format!("{base}{number}");
+        }
+    }
+}
+
+fn apply_edit(module: &mut Module, edit: &Edit) {
+    let length = module.items.len();
+    match edit {
+        Edit::InsertItem(at, item) => {
+            module.items.insert(at.index(length + 1), item.clone());
+        }
+        Edit::DeleteItem(at) if length > 0 => {
+            module.items.remove(at.index(length));
+        }
+        Edit::MoveItem(from, to) if length > 0 => {
+            let item = module.items.remove(from.index(length));
+            module.items.insert(to.index(length), item);
+        }
+        Edit::RenameItem(at, name) => {
+            if let Some(item) = pick(&mut module.items, at)
+                && let Some(old) = names_of(&mut item.item)
+            {
+                *old = name.clone();
+            }
+        }
+        Edit::InsertStatement(body, at, statement) => {
+            if let Some(body) = statement_list(module, body) {
+                let at = at.index(body.len() + 1);
+                body.insert(at, statement.clone());
+            }
+        }
+        Edit::DeleteStatement(body, at) => {
+            if let Some(body) = statement_list(module, body)
+                && !body.is_empty()
+            {
+                let at = at.index(body.len());
+                body.remove(at);
+            }
+        }
+        Edit::ReplaceStatement(body, at, statement) => {
+            if let Some(body) = statement_list(module, body)
+                && let Some(old) = pick(body, at)
+            {
+                *old = statement.clone();
+            }
+        }
+        Edit::MoveStatement(body, from, to) => {
+            if let Some(body) = statement_list(module, body)
+                && !body.is_empty()
+            {
+                let length = body.len();
+                let statement = body.remove(from.index(length));
+                body.insert(to.index(length), statement);
+            }
+        }
+        Edit::MoveMember(from, member, to) => {
+            let classes: Vec<usize> = (0..length)
+                .filter(|&index| {
+                    matches!(
+                        module.items.get(index).map(|item| &item.item),
+                        Some(Declaration::Class(..))
+                    )
+                })
+                .collect();
+            if classes.is_empty() {
+                return;
+            }
+            let (from, to) = (
+                classes.get(from.index(classes.len())).copied(),
+                classes.get(to.index(classes.len())).copied(),
+            );
+            let taken = match from.and_then(|from| module.items.get_mut(from)) {
+                Some(Commented {
+                    item: Declaration::Class(_, members),
+                    ..
+                }) if !members.is_empty() => {
+                    let at = member.index(members.len());
+                    Some(members.remove(at))
+                }
+                _ => None,
+            };
+            if let (
+                Some(taken),
+                Some(Commented {
+                    item: Declaration::Class(_, members),
+                    ..
+                }),
+            ) = (taken, to.and_then(|to| module.items.get_mut(to)))
+            {
+                let at = member.index(members.len() + 1);
+                members.insert(at, taken);
+            }
+        }
+        Edit::ChangeParameters(at, parameters) => {
+            if let Some(function) = pick(&mut functions(module), at) {
+                function.parameters = parameters.clone();
+            }
+        }
+        Edit::ChangeComment(at, comment) => {
+            if let Some(item) = pick(&mut module.items, at) {
+                item.comment = comment.clone();
+            }
+        }
+        Edit::BlankLines(at, lines) => {
+            if let Some(item) = pick(&mut module.items, at) {
+                item.blank_lines = *lines;
+            }
+        }
+        Edit::Reindent(at) => {
+            if let Some(body) = statement_list(module, at) {
+                let wrapped = std::mem::take(body);
+                body.push(Statement::If("item".to_owned(), wrapped));
+            }
+        }
+        Edit::ToggleFinalNewline => module.final_newline = !module.final_newline,
+        Edit::DeleteItem(_) | Edit::MoveItem(..) => {}
+    }
+}
+
+fn generated_pair() -> impl Strategy<Value = (String, String)> {
+    (module(), prop::collection::vec(edit(), 1..5)).prop_map(|(module, edits)| {
+        let mut after = module.clone();
+        for edit in &edits {
+            let mut edited = after.clone();
+            apply_edit(&mut edited, edit);
+            // An edit that would declare a name twice is a no-op, like one
+            // with nothing to apply to.
+            if !has_duplicate_declarations("fuzz.ts", &print(&edited)) {
+                after = edited;
+            }
+        }
+        (print(&module), print(&after))
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Mutated seed files.
+
+fn seed_files(root: &Path, found: &mut Vec<PathBuf>) -> Result<()> {
+    for entry in fs::read_dir(root)? {
+        let path = entry?.path();
+        let name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("");
+        if name.starts_with('.') || name == "node_modules" {
+            continue;
+        }
+        if path.is_dir() {
+            seed_files(&path, found)?;
+        } else if path
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .is_some_and(|extension| matches!(extension, "ts" | "tsx"))
+            && !name.ends_with(".d.ts")
+            && fs::metadata(&path)?.len() < 32 * 1024
+        {
+            found.push(path);
+        }
+    }
+    Ok(())
+}
+
+/// (file name, text) of every seed that parses and declares no name twice,
+/// the fixtures' first.
+static SEEDS: LazyLock<Vec<(String, String)>> = LazyLock::new(|| {
+    let mut paths = Vec::new();
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/m1");
+    let mut roots = vec![fixtures];
+    if let Ok(corpus) = std::env::var("SEMDIFF_FUZZ_CORPUS") {
+        roots.extend(std::env::split_paths(&corpus));
+    }
+    for root in roots {
+        if let Err(error) = seed_files(&root, &mut paths) {
+            eprintln!("skipping seeds under {}: {error:#}", root.display());
+        }
+    }
+    paths
+        .into_iter()
+        .filter_map(|path| {
+            let text = fs::read_to_string(&path).ok()?;
+            let name = if path.extension().is_some_and(|extension| extension == "tsx") {
+                "fuzz.tsx"
+            } else {
+                "fuzz.ts"
+            };
+            (!has_syntax_errors(name, &text) && !has_duplicate_declarations(name, &text))
+                .then(|| (name.to_owned(), text))
+        })
+        .collect()
+});
+
+#[derive(Debug, Clone)]
+enum Mutation {
+    Delete(Index),
+    Duplicate(Index),
+    Swap(Index, Index),
+    Rename(Index),
+    BlankLine(Index),
+    Reindent(Index),
+    Literal(Index, u8),
+}
+
+fn mutation() -> impl Strategy<Value = Mutation> {
+    let index = any::<Index>;
+    prop_oneof![
+        2 => index().prop_map(Mutation::Delete),
+        1 => index().prop_map(Mutation::Duplicate),
+        2 => (index(), index()).prop_map(|(node, other)| Mutation::Swap(node, other)),
+        1 => index().prop_map(Mutation::Rename),
+        1 => index().prop_map(Mutation::BlankLine),
+        1 => index().prop_map(Mutation::Reindent),
+        2 => (index(), any::<u8>()).prop_map(|(node, value)| Mutation::Literal(node, value)),
+    ]
+}
+
+fn parse(name: &str, text: &str) -> Option<tree_sitter::Tree> {
+    let language: tree_sitter::Language = if name.ends_with(".tsx") {
+        tree_sitter_typescript::LANGUAGE_TSX.into()
+    } else {
+        tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into()
+    };
+    let mut parser = tree_sitter::Parser::new();
+    parser.set_language(&language).ok()?;
+    parser.parse(text, None)
+}
+
+/// What a declaration binds its name to, for telling a TypeScript merge from
+/// a duplicate.
+#[derive(Debug, Clone, Copy)]
+enum Binding {
+    Value,
+    Type,
+    Interface,
+    Class,
+    Enum,
+    Import,
+    Member,
+    Getter,
+    Setter,
+}
+
+/// The first child in `name`'s field, as the cursor reports it.
+fn field<'t>(node: tree_sitter::Node<'t>, name: &str) -> Option<tree_sitter::Node<'t>> {
+    node.children_by_field_name(name, &mut node.walk()).next()
+}
+
+/// The names a module item, class member or interface field declares.
+/// Overload signatures and ambient declarations bind nothing.
+fn bindings(text: &str, node: tree_sitter::Node) -> Vec<(String, Binding)> {
+    let name_of = |node: tree_sitter::Node| text.get(node.byte_range()).map(str::to_owned);
+    let named = |prefix: &str, binding| {
+        field(node, "name")
+            .and_then(name_of)
+            .map(|name| (format!("{prefix}{name}"), binding))
+            .into_iter()
+            .collect()
+    };
+    match node.kind() {
+        "export_statement" => field(node, "declaration")
+            .map(|declaration| bindings(text, declaration))
+            .unwrap_or_default(),
+        "function_declaration" | "generator_function_declaration" => named("", Binding::Value),
+        "class_declaration" | "abstract_class_declaration" => named("", Binding::Class),
+        "interface_declaration" => named("", Binding::Interface),
+        "type_alias_declaration" => named("", Binding::Type),
+        "enum_declaration" => named("", Binding::Enum),
+        "lexical_declaration" | "variable_declaration" | "using_declaration" => node
+            .named_children(&mut node.walk())
+            .filter_map(|declarator| field(declarator, "name"))
+            .filter(|name| name.kind() == "identifier")
+            .filter_map(name_of)
+            .map(|name| (name, Binding::Value))
+            .collect(),
+        "import_statement" => {
+            let mut names = Vec::new();
+            let mut stack = vec![node];
+            while let Some(node) = stack.pop() {
+                let name = match node.kind() {
+                    "import_specifier" => field(node, "alias").or_else(|| field(node, "name")),
+                    "identifier"
+                        if node.parent().is_some_and(|parent| {
+                            matches!(parent.kind(), "import_clause" | "namespace_import")
+                        }) =>
+                    {
+                        Some(node)
+                    }
+                    _ => {
+                        stack.extend(node.named_children(&mut node.walk()));
+                        None
+                    }
+                };
+                names.extend(name.and_then(name_of).map(|name| (name, Binding::Import)));
+            }
+            names
+        }
+        "property_signature" => named("", Binding::Member),
+        "method_definition" | "public_field_definition" => {
+            let keywords: Vec<&str> = node
+                .children(&mut node.walk())
+                .map(|child| child.kind())
+                .collect();
+            let binding = if keywords.contains(&"get") {
+                Binding::Getter
+            } else if keywords.contains(&"set") {
+                Binding::Setter
+            } else {
+                Binding::Member
+            };
+            named(
+                if keywords.contains(&"static") {
+                    "static "
+                } else {
+                    ""
+                },
+                binding,
+            )
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// Whether a module, class or interface declares one name twice in a way
+/// TypeScript rejects (two `class a`, `import { a }` beside `const a`, a
+/// field beside a method of its name). Merges such as two `interface a`, a
+/// getter beside its setter, or a block's `const` shadowing a module's,
+/// pass. Function bodies and parameters are not checked: they declare no
+/// entities.
+fn has_duplicate_declarations(path: &str, text: &str) -> bool {
+    let Some(tree) = parse(path, text) else {
+        return false;
+    };
+    let mut stack = vec![tree.root_node()];
+    while let Some(node) = stack.pop() {
+        let children: Vec<_> = node.named_children(&mut node.walk()).collect();
+        if matches!(node.kind(), "program" | "class_body" | "interface_body") {
+            let declared: Vec<_> = children
+                .iter()
+                .flat_map(|child| bindings(text, *child))
+                .collect();
+            use Binding::{Class, Enum, Getter, Interface, Setter, Type, Value};
+            if declared.iter().enumerate().any(|(at, (name, binding))| {
+                declared.iter().skip(at + 1).any(|(other, other_binding)| {
+                    name == other
+                        && !matches!(
+                            (binding, other_binding),
+                            (Interface, Interface | Class)
+                                | (Class, Interface)
+                                | (Enum, Enum)
+                                | (Value, Type | Interface)
+                                | (Type | Interface, Value)
+                                | (Getter, Setter)
+                                | (Setter, Getter)
+                        )
+                })
+            }) {
+                return true;
+            }
+        }
+        stack.extend(children);
+    }
+    false
+}
+
+/// Named nodes whose parent is a list of statements or members, and the
+/// leaves of `kinds`, in document order.
+fn nodes<'t>(
+    tree: &'t tree_sitter::Tree,
+    kinds: &[&str],
+) -> (Vec<tree_sitter::Node<'t>>, Vec<tree_sitter::Node<'t>>) {
+    let (mut items, mut leaves) = (Vec::new(), Vec::new());
+    let mut cursor = tree.walk();
+    let mut stack = vec![tree.root_node()];
+    while let Some(node) = stack.pop() {
+        if kinds.contains(&node.kind()) {
+            leaves.push(node);
+        }
+        let children: Vec<_> = node.named_children(&mut cursor).collect();
+        if matches!(
+            node.kind(),
+            "program" | "statement_block" | "class_body" | "interface_body" | "object_type"
+        ) {
+            items.extend(
+                children
+                    .iter()
+                    .copied()
+                    .filter(|child| child.kind() != "comment"),
+            );
+        }
+        stack.extend(children.into_iter().rev());
+    }
+    items.sort_by_key(tree_sitter::Node::start_byte);
+    (items, leaves)
+}
+
+fn line_start(text: &str, byte: usize) -> usize {
+    text.get(..byte)
+        .and_then(|before| before.rfind('\n'))
+        .map_or(0, |newline| newline + 1)
+}
+
+fn mutate(name: &str, text: &str, mutation: &Mutation) -> Option<String> {
+    let tree = parse(name, text)?;
+    let (items, leaves) = nodes(
+        &tree,
+        &["identifier", "property_identifier", "number", "string"],
+    );
+    let item = |index: &Index| {
+        (!items.is_empty())
+            .then(|| items.get(index.index(items.len())))
+            .flatten()
+    };
+    let leaf = |index: &Index| {
+        (!leaves.is_empty())
+            .then(|| leaves.get(index.index(leaves.len())))
+            .flatten()
+    };
+    let mut out = text.to_owned();
+    match mutation {
+        Mutation::Delete(at) => {
+            let node = item(at)?;
+            out.replace_range(node.byte_range(), "");
+        }
+        Mutation::Duplicate(at) => {
+            let node = item(at)?;
+            let start = line_start(text, node.start_byte());
+            let indentation = text.get(start..node.start_byte())?;
+            let copy = format!("\n{indentation}{}", text.get(node.byte_range())?);
+            out.insert_str(node.end_byte(), &copy);
+        }
+        Mutation::Swap(at, other) => {
+            let node = item(at)?;
+            let siblings: Vec<_> = items
+                .iter()
+                .filter(|sibling| sibling.parent() == node.parent() && sibling.id() != node.id())
+                .collect();
+            let sibling = siblings.get(other.index(siblings.len().max(1)))?;
+            let (first, second) = if node.start_byte() < sibling.start_byte() {
+                (node, *sibling)
+            } else {
+                (*sibling, node)
+            };
+            let (first_text, second_text) = (
+                text.get(first.byte_range())?,
+                text.get(second.byte_range())?,
+            );
+            out.replace_range(second.byte_range(), first_text);
+            out.replace_range(first.byte_range(), second_text);
+        }
+        Mutation::Rename(at) => {
+            let target = leaf(at)?;
+            let old_name = text.get(target.byte_range())?;
+            let mut renamed: Vec<_> = leaves
+                .iter()
+                .filter(|node| {
+                    node.kind() == target.kind() && text.get(node.byte_range()) == Some(old_name)
+                })
+                .collect();
+            renamed.sort_by_key(|node| std::cmp::Reverse(node.start_byte()));
+            let new_name = if target.kind() == "string" || target.kind() == "number" {
+                return None;
+            } else {
+                format!("{old_name}2")
+            };
+            for node in renamed {
+                out.replace_range(node.byte_range(), &new_name);
+            }
+        }
+        Mutation::BlankLine(at) => {
+            let node = item(at)?;
+            out.insert(line_start(text, node.start_byte()), '\n');
+        }
+        Mutation::Reindent(at) => {
+            let node = item(at)?;
+            let start = line_start(text, node.start_byte());
+            let indented = text.get(start..node.end_byte())?.replace('\n', "\n  ");
+            out.replace_range(start..node.end_byte(), &format!("  {indented}"));
+        }
+        Mutation::Literal(at, value) => {
+            let literals: Vec<_> = leaves
+                .iter()
+                .filter(|node| matches!(node.kind(), "number" | "string"))
+                .collect();
+            let node = literals.get(at.index(literals.len().max(1)))?;
+            let replacement = if node.kind() == "number" {
+                value.to_string()
+            } else {
+                format!("\"{}\"", NAMES.get(usize::from(*value) % NAMES.len())?)
+            };
+            out.replace_range(node.byte_range(), &replacement);
+        }
+    }
+    Some(out)
+}
+
+fn mutated_pair() -> impl Strategy<Value = (String, String, String)> {
+    (any::<Index>(), prop::collection::vec(mutation(), 1..4)).prop_filter_map(
+        "no seed, a mutant that does not parse, or a duplicate declaration",
+        |(seed, mutations)| {
+            let (name, old) = SEEDS.get(seed.index(SEEDS.len().max(1)))?;
+            let mut new = old.clone();
+            for mutation in &mutations {
+                new = mutate(name, &new, mutation).unwrap_or(new);
+            }
+            (!has_syntax_errors(name, &new) && !has_duplicate_declarations(name, &new))
+                .then(|| (name.clone(), old.clone(), new))
+        },
+    )
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig {
+        cases: 64,
+        ..ProptestConfig::default()
+    })]
+
+    #[test]
+    #[ignore = "finds staging bugs not fixed yet; run with --ignored"]
+    fn generated_modules_stage_and_unstage((old, new) in generated_pair(), choices in choices()) {
+        prop_assert!(!has_syntax_errors("fuzz.ts", &old), "generated a syntax error:\n{old}");
+        prop_assert!(!has_syntax_errors("fuzz.ts", &new), "generated a syntax error:\n{new}");
+        prop_assert!(!has_duplicate_declarations("fuzz.ts", &old), "generated a duplicate:\n{old}");
+        prop_assert!(!has_duplicate_declarations("fuzz.ts", &new), "generated a duplicate:\n{new}");
+        run("fuzz.ts", &old, &new, &choices)?;
+    }
+
+    #[test]
+    #[ignore = "finds staging bugs not fixed yet; run with --ignored"]
+    fn mutated_seeds_stage_and_unstage((path, old, new) in mutated_pair(), choices in choices()) {
+        run(&path, &old, &new, &choices)?;
+    }
+}
+
+#[test]
+fn duplicate_declarations_are_told_from_merges() {
+    let duplicates = [
+        "export class a {\n}\nexport class a {\n}\n",
+        "export function a() {\n}\nexport class a {\n}\n",
+        "import { a } from \"./a\";\nexport const a = 0;\n",
+        "import { b as a } from \"./a\";\ntype a = number;\n",
+        "interface a {\n  b: number;\n  b: number;\n}\n",
+        "var a = 0;\nexport function a() {\n}\n",
+        "export class a {\n  a = 0;\n  a = 1;\n}\n",
+        "export class a {\n  a() {\n  }\n  a = 0;\n}\n",
+    ];
+    let merges = [
+        "interface a {\n}\ninterface a {\n}\n",
+        "interface a {\n}\nexport class a {\n}\n",
+        "type a = number;\nexport const a = 0;\n",
+        "export enum a {\n}\nexport enum a {\n}\n",
+        "export function a(x: number): void;\nexport function a(x: number) {\n}\n",
+        "export class a {\n  get a() {\n    return 0;\n  }\n  set a(v) {\n  }\n  static a = 0;\n}\n",
+        "export function a() {\n  const b = 0;\n  if (b) {\n    const b = 1;\n  }\n}\n",
+        "export const a = 0;\nif (a) {\n  const a = 1;\n}\n",
+    ];
+    for text in duplicates {
+        assert!(has_duplicate_declarations("fuzz.ts", text), "{text}");
+    }
+    for text in merges {
+        assert!(!has_duplicate_declarations("fuzz.ts", text), "{text}");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Replayed history: every TypeScript file a commit modifies, parent -> commit.
+
+/// Old and new line numbers git's own diff (Myers, indent heuristic) changes:
+/// the identities poorgit stages a row by.
+fn git_changes(old: &str, new: &str) -> Result<(BTreeSet<usize>, BTreeSet<usize>)> {
+    let mut options = git2::DiffOptions::new();
+    options.indent_heuristic(true).context_lines(0);
+    let patch = git2::Patch::from_buffers(
+        old.as_bytes(),
+        None,
+        new.as_bytes(),
+        None,
+        Some(&mut options),
+    )?;
+    let (mut removed, mut added) = (BTreeSet::new(), BTreeSet::new());
+    for hunk in 0..patch.num_hunks() {
+        for line in 0..patch.num_lines_in_hunk(hunk)? {
+            let line = patch.line_in_hunk(hunk, line)?;
+            match line.origin() {
+                '-' => removed.extend(line.old_lineno().map(|number| number as usize)),
+                '+' => added.extend(line.new_lineno().map(|number| number as usize)),
+                _ => {}
+            }
+        }
+    }
+    Ok((removed, added))
+}
+
+fn squash_whitespace(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The language that takes `path`, by name.
+fn language_of(languages: &Languages, path: &str) -> Option<&'static str> {
+    diff_contents(languages, None, Some((path.to_owned(), Vec::new()))).language
+}
+
+/// A line without the joints that move onto a neighbour's line when an
+/// entry of a list comes or goes (see `ListItem` in `staging.rs`): JSON's
+/// trailing comma, and the indentation and `- ` marker of an entry of a
+/// compact YAML collection (`- name: a`). semdiff shows no joint as a
+/// change, so git's change of that line is no row's. `None` where no
+/// joints move.
+type Joints = Option<fn(&str) -> &str>;
+
+fn joints(path: &str) -> Joints {
+    match language_of(&languages(), path) {
+        Some("json") => Some(without_trailing_comma),
+        Some("yaml") => Some(without_sequence_marker),
+        _ => None,
+    }
+}
+
+fn without_trailing_comma(line: &str) -> &str {
+    line.trim_end().trim_end_matches(',')
+}
+
+fn without_sequence_marker(line: &str) -> &str {
+    line.trim().trim_start_matches("- ").trim_start()
+}
+
+/// Every rendered row says which lines it shows: the text of a `c`/`d`/`a`
+/// row is that line's, its change records are change lines of git's diff, and
+/// every change line of git's diff is on some row (or a span).
+fn check_records<'a>(
+    path: &str,
+    old: &'a str,
+    new: &'a str,
+    rendered: &str,
+) -> Result<Vec<String>> {
+    let (old_lines, new_lines): (Vec<&str>, Vec<&str>) =
+        (old.lines().collect(), new.lines().collect());
+    let (removed, added) = git_changes(old, new)?;
+    let (mut covered_old, mut covered_new) = (BTreeSet::new(), BTreeSet::new());
+    let mut problems = Vec::new();
+    for row in rendered.lines() {
+        let records: Vec<Vec<&str>> = row
+            .split("\x1b]1717;1;")
+            .skip(1)
+            .filter_map(|record| record.split_once('\x07'))
+            .map(|(record, _)| record.splitn(4, ';').collect())
+            .filter(|record: &Vec<&str>| record.get(3) == Some(&path))
+            .collect();
+        let text = squash_whitespace(&strip_colors(row.rsplit('\x07').next().unwrap_or_default()));
+        let expect = |side: &str, lines: &[&str], number: usize, shown: &str| match lines
+            .get(number.wrapping_sub(1))
+        {
+            None => Some(format!("{side}{number} is past the end: {text}")),
+            Some(line) => {
+                let line = squash_whitespace(line);
+                (!line.is_empty() && !shown.contains(&line))
+                    .then(|| format!("{side}{number} is `{line}` but the row shows `{text}`"))
+            }
+        };
+        for record in &records {
+            match record.as_slice() {
+                ["d", _, line, _] => {
+                    let number = line.parse().unwrap_or(0);
+                    problems.extend(expect("-", &old_lines, number, &text));
+                    covered_old.insert(number);
+                    if !removed.contains(&number) {
+                        problems.push(format!("-{number} is no deletion of git's diff: {text}"));
+                    }
+                }
+                ["a", line, _, _] => {
+                    let number = line.parse().unwrap_or(0);
+                    problems.extend(expect("+", &new_lines, number, &text));
+                    covered_new.insert(number);
+                    if !added.contains(&number) {
+                        problems.push(format!("+{number} is no addition of git's diff: {text}"));
+                    }
+                }
+                ["c", line, _, _] => {
+                    problems.extend(expect(" ", &new_lines, line.parse().unwrap_or(0), &text));
+                }
+                ["e", new_range, old_range, _] => {
+                    covered_new.extend(range_of(new_range));
+                    covered_old.extend(range_of(old_range));
+                }
+                _ => {}
+            }
+        }
+    }
+    let line = |lines: &[&'a str], number: &usize| lines.get(number.wrapping_sub(1)).copied();
+    let blank = |lines: &[&'a str], number: &usize| {
+        line(lines, number).is_some_and(|text| text.trim().is_empty())
+    };
+    let uncovered = |changed: &BTreeSet<usize>,
+                     covered: &BTreeSet<usize>,
+                     lines: &[&'a str]|
+     -> BTreeSet<&'a str> {
+        changed
+            .difference(covered)
+            .filter_map(|number| line(lines, number))
+            .map(str::trim_end)
+            .collect()
+    };
+    let (uncovered_old, uncovered_new) = (
+        uncovered(&removed, &covered_old, &old_lines),
+        uncovered(&added, &covered_new, &new_lines),
+    );
+    // A line whose only change is a trailing comma git removes on one side
+    // and adds on the other.
+    let comma_moved = |text: &str, other: &BTreeSet<&str>| {
+        joints(path).is_some_and(|without| {
+            other.iter().any(|counterpart| {
+                *counterpart != text.trim_end() && without(counterpart) == without(text)
+            })
+        })
+    };
+    // git may pair a line of closers alone with a neighbour's, as in
+    // `comparable`.
+    let closers = |text: &str| {
+        !text.trim().is_empty()
+            && text
+                .chars()
+                .all(|character| character.is_whitespace() || "})],;".contains(character))
+    };
+    let explained = |lines: &[&'a str], number: &usize, other: &BTreeSet<&str>| {
+        line(lines, number).is_some_and(|text| closers(text) || comma_moved(text, other))
+    };
+    let (blank_old, code_old): (Vec<usize>, Vec<usize>) = removed
+        .difference(&covered_old)
+        .filter(|number| !explained(&old_lines, number, &uncovered_new))
+        .partition(|number| blank(&old_lines, number));
+    let (blank_new, code_new): (Vec<usize>, Vec<usize>) = added
+        .difference(&covered_new)
+        .filter(|number| !explained(&new_lines, number, &uncovered_old))
+        .partition(|number| blank(&new_lines, number));
+    if !code_old.is_empty() || !code_new.is_empty() {
+        problems.push(format!(
+            "git's change lines on no row: -{code_old:?} +{code_new:?}"
+        ));
+    }
+    if !blank_old.is_empty() || !blank_new.is_empty() {
+        problems.push(format!(
+            "git's blank change lines on no row: -{blank_old:?} +{blank_new:?}"
+        ));
+    }
+    Ok(problems)
+}
+
+/// The checks of one replayed file, by name, each with its own verdict.
+fn replay_checks(path: &str, old: &str, new: &str) -> Vec<(&'static str, Result<()>)> {
+    let file = file_change(path, old, new);
+    let rendered = render(
+        &Report {
+            schema_version: 1,
+            files: vec![file_change(path, old, new)],
+            unmerged: Vec::new(),
+        },
+        &RenderOptions {
+            osc1717: true,
+            ..RenderOptions::default()
+        },
+    );
+    let colored = render(
+        &Report {
+            schema_version: 1,
+            files: vec![file_change(path, old, new)],
+            unmerged: Vec::new(),
+        },
+        &RenderOptions {
+            osc1717: true,
+            color: true,
+            ..RenderOptions::default()
+        },
+    );
+    let mut verdicts: Vec<(&'static str, Result<()>)> =
+        match check_records(path, old, new, &colored) {
+            Ok(problems) => problems
+                .into_iter()
+                .map(|problem| ("records", Err(anyhow::anyhow!(problem))))
+                .collect(),
+            Err(error) => vec![("records", Err(error))],
+        };
+    if has_syntax_errors(path, old) || has_syntax_errors(path, new) {
+        return verdicts;
+    }
+    let refusal = (|| {
+        if let Some(line) = rendered
+            .lines()
+            .find(|line| line.contains("no entity records"))
+        {
+            bail!(
+                "rendered without entity records: {}",
+                line.rsplit('\x07').next().unwrap_or(line)
+            );
+        }
+        let staging = stageable(&file)?;
+        for entity in &staging.entities {
+            let patch = patch_contents(&file, &request(&entity.id, &[], false))
+                .with_context(|| format!("staging {}", entity.id))?;
+            ensure!(
+                patch
+                    .text
+                    .lines()
+                    .any(|line| line.starts_with('+') || line.starts_with('-')),
+                "{} gives an empty patch",
+                entity.id
+            );
+        }
+        Ok(())
+    })();
+    if let Err(error) = refusal {
+        verdicts.push(("refusal", Err(error)));
+    }
+    if !verdicts.iter().any(|(check, _)| *check == "refusal") && old.lines().count() < 1500 {
+        let verdict = choices()
+            .new_tree(&mut proptest::test_runner::TestRunner::deterministic())
+            .map_err(|reason| anyhow::anyhow!(reason))
+            .and_then(|tree| check(path, old, new, &tree.current()));
+        verdicts.push(("staging", verdict));
+    }
+    verdicts
+}
+
+/// A failure's message with names, numbers and quoted code taken out, to
+/// group failures of one cause.
+fn signature(check: &str, error: &anyhow::Error) -> String {
+    let root = error.root_cause().to_string();
+    let first = root.lines().next().unwrap_or_default();
+    let mut signature = String::new();
+    let mut quoted = None;
+    let mut escaped = false;
+    for character in first.chars() {
+        if std::mem::take(&mut escaped) {
+            continue;
+        }
+        match (quoted, character) {
+            (Some(_), '\\') => escaped = true,
+            (None, '`' | '"') => {
+                quoted = Some(character);
+                signature.push('…');
+            }
+            (Some(open), _) if open == character => quoted = None,
+            (Some(_), _) => {}
+            (None, '0'..='9') => {
+                if !signature.ends_with('N') {
+                    signature.push('N');
+                }
+            }
+            (None, _) => signature.push(character),
+        }
+    }
+    let mut signature = signature.replace("N, ", "");
+    while signature.contains("…, …") {
+        signature = signature.replace("…, …", "…");
+    }
+    let signature: String = signature
+        .split_whitespace()
+        .map(|word| if word.contains("::") { "<id>" } else { word })
+        .collect::<Vec<_>>()
+        .join(" ");
+    format!("{check}: {signature}")
+}
+
+struct ReplayCase {
+    repo: String,
+    languages: Languages,
+    language: &'static str,
+    commit: String,
+    path: String,
+    old: String,
+    new: String,
+}
+
+/// The changed files of the newest `commits` first-parent commits of `root`
+/// that a language takes, at most `limit` of them. A merge is diffed against
+/// its first parent, like the pull request it merges.
+fn replay_cases(
+    root: &Path,
+    commits: usize,
+    limit: usize,
+    cases: &mut Vec<ReplayCase>,
+) -> Result<()> {
+    let languages = Languages::of_directory(root);
+    let repo = Repository::open(root)?;
+    let mut walk = repo.revwalk()?;
+    walk.push_head()?;
+    walk.simplify_first_parent()?;
+    let mut seen = BTreeSet::new();
+    let name = root
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let start = cases.len();
+    for commit in walk.take(commits) {
+        let commit = repo.find_commit(commit?)?;
+        if cases.len() - start >= limit {
+            break;
+        }
+        // A root commit, or the last one a shallow clone has.
+        if commit.parent_count() == 0 {
+            continue;
+        }
+        let tree = commit.tree()?;
+        let parent = commit.parent(0)?.tree()?;
+        let diff = repo.diff_tree_to_tree(Some(&parent), Some(&tree), None)?;
+        for delta in diff.deltas() {
+            if cases.len() - start >= limit {
+                break;
+            }
+            if delta.status() != git2::Delta::Modified {
+                continue;
+            }
+            let Some(path) = delta.new_file().path().and_then(|path| path.to_str()) else {
+                continue;
+            };
+            let (old_id, new_id) = (delta.old_file().id(), delta.new_file().id());
+            if path.ends_with(".d.ts") || !seen.insert((old_id, new_id)) {
+                continue;
+            }
+            let Some(language) = language_of(&languages, path) else {
+                continue;
+            };
+            let (old_blob, new_blob) = (repo.find_blob(old_id)?, repo.find_blob(new_id)?);
+            if old_blob.size() > 256 * 1024 || new_blob.size() > 256 * 1024 {
+                continue;
+            }
+            let (Ok(old), Ok(new)) = (
+                std::str::from_utf8(old_blob.content()),
+                std::str::from_utf8(new_blob.content()),
+            ) else {
+                continue;
+            };
+            cases.push(ReplayCase {
+                repo: name.clone(),
+                languages: languages.clone(),
+                language,
+                commit: commit.id().to_string().chars().take(10).collect(),
+                path: path.to_owned(),
+                old: old.to_owned(),
+                new: new.to_owned(),
+            });
+        }
+    }
+    Ok(())
+}
+
+/// `SEMDIFF_REPLAY=<repo>:<repo>` replays each repository's first-parent
+/// history in every language (`SEMDIFF_REPLAY_COMMITS` commits and at most
+/// `SEMDIFF_REPLAY_LIMIT` files per repository, newest first) and
+/// writes every failure to `SEMDIFF_REPLAY_OUT` (default `target/replay`):
+/// `summary.tsv` and the texts of each case under `cases/`.
+#[test]
+#[ignore = "needs SEMDIFF_REPLAY; finds staging bugs not fixed yet"]
+fn replayed_history_stages_and_renders() -> Result<()> {
+    let repos = std::env::var("SEMDIFF_REPLAY").context("set SEMDIFF_REPLAY=<repo>:<repo>")?;
+    let limit_from_env = |variable| {
+        std::env::var(variable)
+            .ok()
+            .and_then(|limit| limit.parse().ok())
+            .unwrap_or(usize::MAX)
+    };
+    let commits = limit_from_env("SEMDIFF_REPLAY_COMMITS");
+    let limit = limit_from_env("SEMDIFF_REPLAY_LIMIT");
+    let out = std::env::var("SEMDIFF_REPLAY_OUT")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/replay"));
+    fs::create_dir_all(out.join("cases"))?;
+    let mut cases = Vec::new();
+    for root in std::env::split_paths(&repos) {
+        if let Err(error) = replay_cases(&root, commits, limit, &mut cases) {
+            eprintln!("skipping {}: {error:#}", root.display());
+        }
+    }
+    eprintln!("replaying {} files", cases.len());
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let results = std::sync::Mutex::new(Vec::new());
+    std::panic::set_hook(Box::new(|_| {}));
+    std::thread::scope(|scope| {
+        for _ in 0..std::thread::available_parallelism().map_or(4, |count| count.get()) {
+            scope.spawn(|| {
+                loop {
+                    let number = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let Some(case) = cases.get(number) else { break };
+                    let started = std::time::Instant::now();
+                    let name = Path::new(&case.path)
+                        .file_name()
+                        .map(|name| name.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    let verdicts = std::panic::catch_unwind(|| {
+                        LANGUAGES.set(case.languages.clone());
+                        let checks = replay_checks(&name, &case.old, &case.new);
+                        LANGUAGES.take();
+                        checks
+                            .into_iter()
+                            .filter_map(|(check, verdict)| {
+                                verdict
+                                    .err()
+                                    .map(|error| (signature(check, &error), format!("{error:#}")))
+                            })
+                            .collect::<BTreeMap<_, _>>()
+                            .into_iter()
+                            .collect::<Vec<_>>()
+                    })
+                    .unwrap_or_else(|panic| {
+                        let message = panic
+                            .downcast_ref::<String>()
+                            .cloned()
+                            .or_else(|| panic.downcast_ref::<&str>().map(|text| (*text).to_owned()))
+                            .unwrap_or_default();
+                        vec![(
+                            format!("panic: {}", message.lines().next().unwrap_or("")),
+                            message,
+                        )]
+                    });
+                    let elapsed = started.elapsed();
+                    if elapsed.as_secs() >= 20 {
+                        eprintln!(
+                            "slow ({elapsed:?}): {} {} {}",
+                            case.repo, case.commit, case.path
+                        );
+                    }
+                    if number.is_multiple_of(200) {
+                        eprintln!("{number}/{}", cases.len());
+                    }
+                    if let Ok(mut results) = results.lock() {
+                        results.push((number, verdicts));
+                    }
+                }
+            });
+        }
+    });
+    drop(std::panic::take_hook());
+    let mut results = results
+        .into_inner()
+        .map_err(|_| anyhow::anyhow!("poisoned"))?;
+    results.sort_by_key(|(number, _)| *number);
+    let mut summary = String::from("repo\tcommit\tlanguage\tpath\tcase\tsignature\n");
+    let mut groups: BTreeMap<String, usize> = BTreeMap::new();
+    for (number, verdicts) in &results {
+        let Some(case) = cases.get(*number) else {
+            continue;
+        };
+        for (signature, message) in verdicts {
+            let signature = format!("{} {signature}", case.language);
+            *groups.entry(signature.clone()).or_default() += 1;
+            let directory = out.join("cases").join(number.to_string());
+            fs::create_dir_all(&directory)?;
+            let extension = Path::new(&case.path)
+                .extension()
+                .map(|extension| extension.to_string_lossy())
+                .unwrap_or_default();
+            fs::write(directory.join(format!("old.{extension}")), &case.old)?;
+            fs::write(directory.join(format!("new.{extension}")), &case.new)?;
+            let mut log = fs::read_to_string(directory.join("errors.txt")).unwrap_or_default();
+            writeln!(
+                log,
+                "{} {} {}\n# {signature}\n{message}\n",
+                case.repo, case.commit, case.path
+            )?;
+            fs::write(directory.join("errors.txt"), log)?;
+            writeln!(
+                summary,
+                "{}\t{}\t{}\t{}\t{number}\t{signature}",
+                case.repo, case.commit, case.language, case.path
+            )?;
+        }
+    }
+    fs::write(out.join("summary.tsv"), summary)?;
+    let mut groups: Vec<_> = groups.into_iter().collect();
+    groups.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+    for (signature, count) in &groups {
+        eprintln!("{count:6}  {signature}");
+    }
+    ensure!(
+        groups.is_empty(),
+        "{} kinds of failure, see {}",
+        groups.len(),
+        out.display()
+    );
+    Ok(())
+}
+
+/// The extension, old text and new text of the pair in `directory`
+/// (`old.<ext>` and `new.<ext>`).
+fn read_pair(directory: &Path) -> Result<(String, String, String)> {
+    let mut extensions = Vec::new();
+    for entry in fs::read_dir(directory)? {
+        let name = entry?.file_name();
+        if let Some(extension) = name.to_str().and_then(|name| name.strip_prefix("old.")) {
+            extensions.push(extension.to_owned());
+        }
+    }
+    let [extension] = <[String; 1]>::try_from(extensions).map_err(|found| {
+        anyhow::anyhow!(
+            "expected one old.<ext> in {}, found {found:?}",
+            directory.display()
+        )
+    })?;
+    let old = fs::read_to_string(directory.join(format!("old.{extension}")))?;
+    let new = fs::read_to_string(directory.join(format!("new.{extension}")))?;
+    Ok((extension, old, new))
+}
+
+/// The path (named after the case), old text and new text of a minimised
+/// pair from a replayed history, `tests/fixtures/replay/<case>/` holding
+/// `old.<ext>` and `new.<ext>`.
+fn replayed_pair(case: &str) -> Result<(String, String, String)> {
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/replay")
+        .join(case);
+    let (extension, old, new) = read_pair(&directory)?;
+    Ok((format!("{case}.{extension}"), old, new))
+}
+
+/// A replayed pair through the checks of the replay.
+fn replayed_case(case: &str) -> Result<()> {
+    let (path, old, new) = replayed_pair(case)?;
+    let failures: Vec<String> = replay_checks(&path, &old, &new)
+        .into_iter()
+        .filter_map(|(check, verdict)| verdict.err().map(|error| format!("{check}: {error:#}")))
+        .collect();
+    ensure!(failures.is_empty(), "{}", failures.join("\n\n"));
+    Ok(())
+}
+
+/// Staging any one entity or change unit of a replayed pair leaves code that
+/// parses, not only code a `syntaxError` warning predicted.
+fn stages_without_syntax_errors(case: &str) -> Result<()> {
+    let (path, old, new) = replayed_pair(case)?;
+    for entity in stageable(&file_change(&path, &old, &new))?.entities {
+        let selections =
+            std::iter::once(Vec::new()).chain(entity.units.iter().map(|unit| vec![unit.index]));
+        for units in selections {
+            let staged = stage(&path, &old, &new, &entity.id, &units, false)?;
+            ensure!(
+                !has_syntax_errors(&path, &staged.text),
+                "staging {} {units:?} leaves a syntax error\n{}",
+                entity.id,
+                staged.patch
+            );
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "lang-rust")]
+#[test]
+fn a_statement_after_a_tail_expression_stages_with_it() -> Result<()> {
+    stages_without_syntax_errors("rust_statement_after_tail_expression")
+}
+
+#[cfg(feature = "lang-lua")]
+#[test]
+fn a_statement_after_a_return_stages_with_it() -> Result<()> {
+    stages_without_syntax_errors("lua_statement_after_return")
+}
+
+#[cfg(feature = "lang-lua")]
+#[test]
+fn a_return_moved_past_a_comment_stages_with_the_old_one() -> Result<()> {
+    stages_without_syntax_errors("lua_return_moved_past_comment")
+}
+
+/// The attributes and comments right above a field are one change unit with
+/// it: an attribute staged alone would apply to the next field.
+#[cfg(feature = "lang-rust")]
+#[test]
+fn a_fields_attributes_stage_with_it() -> Result<()> {
+    let (path, old, new) = replayed_pair("rust_attributed_field_added")?;
+    let staging = stageable(&file_change(&path, &old, &new))?;
+    let units: Vec<usize> = staging
+        .entities
+        .iter()
+        .map(|entity| entity.units.len())
+        .collect();
+    ensure!(units == [1], "units per entity: {units:?}");
+    Ok(())
+}
+
+#[cfg(feature = "lang-json")]
+#[test]
+fn a_key_added_after_the_last_one_stages_with_a_comma() -> Result<()> {
+    stages_without_syntax_errors("json_property_replaced_by_new_key")
+}
+
+#[cfg(feature = "lang-json")]
+#[test]
+fn an_object_that_became_an_array_stages_its_items_with_it() -> Result<()> {
+    stages_without_syntax_errors("json_object_became_array")
+}
+
+#[cfg(feature = "lang-json")]
+#[test]
+fn an_object_below_a_kept_comment_that_became_a_value_stages_as_shown() -> Result<()> {
+    replayed_case("json_object_became_value_below_kept_comment")
+}
+
+#[cfg(feature = "lang-yaml")]
+#[test]
+fn a_compact_items_last_key_stages_without_its_line_break() -> Result<()> {
+    the_only_entity_stages_to_the_new_text("yaml_last_compact_key_deleted")
+}
+
+/// A file that had no collection is no collection that changed kind: each
+/// key added to it stages on its own.
+#[cfg(feature = "lang-yaml")]
+#[test]
+fn keys_added_to_an_empty_file_stage_one_by_one() -> Result<()> {
+    let (path, old, new) = replayed_pair("yaml_keys_added_to_empty_file")?;
+    let staging = stageable(&file_change(&path, &old, &new))?;
+    let entity = staging
+        .entities
+        .iter()
+        .find(|entity| entity.id.ends_with("::a"))
+        .context("entity a")?;
+    let staged = stage(&path, &old, &new, &entity.id, &[], false)?;
+    ensure!(
+        staged.text == "# config\na: 1\n",
+        "staged {:?}",
+        staged.text
+    );
+    Ok(())
+}
+
+/// A comment that was there before is not part of the item added below it,
+/// though it would be had both come together.
+#[cfg(feature = "lang-rust")]
+#[test]
+fn an_item_added_below_a_kept_comment_stages_without_it() -> Result<()> {
+    let (path, old, new) = replayed_pair("rust_items_below_kept_comment")?;
+    let staging = stageable(&file_change(&path, &old, &new))?;
+    let entity = staging
+        .entities
+        .iter()
+        .find(|entity| entity.id.ends_with("::a"))
+        .context("entity a")?;
+    let staged = stage(&path, &old, &new, &entity.id, &[], false)?;
+    ensure!(
+        staged.text == "// config\nfn a() {}\n",
+        "staged {:?}",
+        staged.text
+    );
+    Ok(())
+}
+
+/// tree-sitter-yaml puts a comment above an item in the item before.
+#[cfg(feature = "lang-yaml")]
+#[test]
+fn a_comment_above_a_nested_item_stages_with_it() -> Result<()> {
+    replayed_case("yaml_comment_above_next_item")
+}
+
+#[cfg(feature = "lang-yaml")]
+#[test]
+fn an_entry_whose_node_ends_in_a_comment_below_it_stages() -> Result<()> {
+    replayed_case("yaml_entry_ending_in_comment_below")
+}
+
+/// The item's `- ` and its first key's change share a line: the line's
+/// change is the key's.
+#[cfg(feature = "lang-yaml")]
+#[test]
+fn an_item_added_where_a_comment_changed_stages_with_its_comment() -> Result<()> {
+    replayed_case("yaml_item_added_where_a_comment_changed")
+}
+
+#[cfg(feature = "lang-yaml")]
+#[test]
+fn a_comment_added_above_an_item_whose_key_changed_stages_apart() -> Result<()> {
+    replayed_case("yaml_comment_added_above_item_with_key_changed")
+}
+
+#[cfg(feature = "lang-rust")]
+#[test]
+fn a_doc_comment_of_a_one_line_function_stages_with_it() -> Result<()> {
+    replayed_case("rust_doc_comment_of_one_line_function")
+}
+
+#[cfg(feature = "lang-yaml")]
+#[test]
+fn a_mapping_that_became_a_sequence_stages_its_items_with_it() -> Result<()> {
+    stages_without_syntax_errors("yaml_mapping_became_sequence")
+}
+
+/// Staging the one entity a replayed pair changes reaches its new text
+/// exactly: nothing around the entity (a `---`, an anchor, a line ending)
+/// goes with it, even when what is left still parses.
+fn the_only_entity_stages_to_the_new_text(case: &str) -> Result<()> {
+    let (path, old, new) = replayed_pair(case)?;
+    let staging = stageable(&file_change(&path, &old, &new))?;
+    let [entity] = staging.entities.as_slice() else {
+        bail!("expected one entity, found {}", staging.entities.len());
+    };
+    let staged = stage(&path, &old, &new, &entity.id, &[], false)?;
+    ensure!(
+        staged.text == new,
+        "staging {} gives {:?}\n{}",
+        entity.id,
+        staged.text,
+        staged.patch
+    );
+    Ok(())
+}
+
+#[cfg(feature = "lang-yaml")]
+#[test]
+fn a_first_key_stages_without_the_document_start() -> Result<()> {
+    the_only_entity_stages_to_the_new_text("yaml_first_key_deleted_after_document_start")
+}
+
+#[cfg(feature = "lang-yaml")]
+#[test]
+fn a_first_nested_key_stages_without_the_anchor_above_it() -> Result<()> {
+    the_only_entity_stages_to_the_new_text("yaml_first_nested_key_deleted_below_anchor")
+}
+
+#[cfg(feature = "lang-yaml")]
+#[test]
+fn a_first_nested_key_stages_with_its_crlf() -> Result<()> {
+    the_only_entity_stages_to_the_new_text("yaml_first_nested_key_deleted_crlf")
+}
+
+/// The number of change units of the entity of a replayed pair whose id
+/// ends with `id_end`.
+fn unit_count(case: &str, id_end: &str) -> Result<usize> {
+    let (path, old, new) = replayed_pair(case)?;
+    stageable(&file_change(&path, &old, &new))?
+        .entities
+        .into_iter()
+        .find(|entity| entity.id.ends_with(id_end))
+        .map(|entity| entity.units.len())
+        .with_context(|| format!("no entity {id_end}"))
+}
+
+#[cfg(feature = "lang-go")]
+#[test]
+fn a_struct_in_a_type_group_keeps_its_field_units() -> Result<()> {
+    assert_eq!(
+        unit_count("go_struct_in_type_group_fields_edited", "::type::Cart")?,
+        2
+    );
+    Ok(())
+}
+
+#[test]
+fn an_exported_object_method_keeps_its_statement_units() -> Result<()> {
+    assert_eq!(unit_count("commonjs_methods_edited", "::total")?, 2);
+    Ok(())
+}
+
+#[test]
+fn a_function_in_an_if_is_an_entity_that_stages_with_its_function() -> Result<()> {
+    assert_eq!(unit_count("function_in_if_edited", "::setup::helper")?, 0);
+    let (path, old, new) = replayed_pair("function_in_if_edited")?;
+    let staged = stage(
+        &path,
+        &old,
+        &new,
+        &format!("{path}::function::setup::helper"),
+        &[],
+        false,
+    )?;
+    assert_eq!(staged.also, [format!("{path}::function::setup")]);
+    Ok(())
+}
+
+#[test]
+fn a_function_moved_between_blocks_makes_them_one_unit() -> Result<()> {
+    let (path, old, new) = replayed_pair("function_moved_between_blocks")?;
+    let staging = stageable(&file_change(&path, &old, &new))?;
+    let setup = staging
+        .entities
+        .iter()
+        .find(|entity| entity.id.ends_with("::function::setup"))
+        .context("no setup")?;
+    // The old `if` (line 2) held `helper`, the new `while` (line 4) holds it.
+    ensure!(
+        setup.units.iter().any(|unit| {
+            unit.old_lines
+                .is_some_and(|range| (range.start_line..=range.end_line).contains(&2))
+                && unit
+                    .new_lines
+                    .is_some_and(|range| (range.start_line..=range.end_line).contains(&4))
+        }),
+        "{:?}",
+        setup.units
+    );
+    Ok(())
+}
+
+#[test]
+fn a_swapped_edited_statement_is_a_unit_with_its_counterpart() -> Result<()> {
+    let (path, old, new) = replayed_pair("swapped_statements_edited")?;
+    let staging = stageable(&file_change(&path, &old, &new))?;
+    let start = staging
+        .entities
+        .iter()
+        .find(|entity| entity.id.ends_with("::function::start"))
+        .context("no start")?;
+    let pairs: Vec<_> = start
+        .units
+        .iter()
+        .map(|unit| {
+            (
+                unit.old_lines.map(|range| range.start_line),
+                unit.new_lines.map(|range| range.start_line),
+            )
+        })
+        .collect();
+    // `log(x)` (old line 3) is `log(x, y)` (new line 2); `connect` goes and
+    // comes.
+    assert_eq!(
+        pairs,
+        [(Some(2), None), (Some(3), Some(2)), (None, Some(3))]
+    );
+    Ok(())
+}
+
+#[test]
+fn one_of_several_declarators_stays_whole() -> Result<()> {
+    assert_eq!(unit_count("declarators_edited_together", "::total")?, 0);
+    Ok(())
+}
+
+/// Prints the failure signatures of the pair in `SEMDIFF_REPLAY_PAIR`
+/// (a directory holding `old.<ext>`/`new.<ext>`), for a reducer to test.
+#[test]
+#[ignore = "needs SEMDIFF_REPLAY_PAIR"]
+fn replay_pair() -> Result<()> {
+    let (extension, old, new) = read_pair(Path::new(&std::env::var("SEMDIFF_REPLAY_PAIR")?))?;
+    for (check, verdict) in replay_checks(&format!("pair.{extension}"), &old, &new) {
+        if let Err(error) = verdict {
+            println!("SIGNATURE\t{}", signature(check, &error));
+            println!("DETAIL\t{}", format!("{error:#}").replace('\n', "⏎"));
+        }
+    }
+    Ok(())
+}
+
+/// `fixed:` cases pass; `open:` cases still fail and are ignored. Fixing a
+/// case moves it from `open` to `fixed`. A case in another language than
+/// TypeScript carries its `#[cfg(feature = ...)]`.
+macro_rules! replayed {
+    (
+        fixed: [$($(#[$fixed_attribute:meta])* $fixed:ident),* $(,)?],
+        open: [$($(#[$open_attribute:meta])* $open:ident),* $(,)?] $(,)?
+    ) => {
+        mod replayed {
+            $(
+                $(#[$fixed_attribute])*
+                #[test]
+                fn $fixed() -> anyhow::Result<()> {
+                    super::replayed_case(stringify!($fixed))
+                }
+            )*
+            $(
+                $(#[$open_attribute])*
+                #[test]
+                #[ignore = "found by replaying history; not fixed yet"]
+                fn $open() -> anyhow::Result<()> {
+                    super::replayed_case(stringify!($open))
+                }
+            )*
+        }
+    };
+}
+
+replayed!(
+    fixed: [
+        append_after_last_line_without_newline,
+        arrow_param_inlined_interface,
+        arrow_param_type_literal,
+        arrow_return_type_literal,
+        await_it_added,
+        blank_line_after_added_function,
+        blank_line_after_deleted_function,
+        blank_line_whitespace,
+        block_removed_around_statements_with_blank_line,
+        block_replaced_by_arrow_return,
+        branch_turned_into_else_if_context,
+        class_moved_and_member_reindented,
+        class_reindented_method_deleted,
+        comment_and_blank_deleted_with_const,
+        commonjs_arrow_param_type_literal,
+        commonjs_export_with_semicolon_added,
+        commonjs_methods_edited,
+        commonjs_object_added,
+        declarators_edited_together,
+        declare_function_added,
+        declare_global_added,
+        declare_global_body_modified,
+        declare_module_added,
+        declare_module_appended,
+        deleted_class_member_moved_and_member_deleted,
+        deleted_object_method_moved_into_class,
+        deleted_object_method_pairs_added_interface,
+        doc_comment_moved_onto_reindented_enum,
+        documented_method_moved_out_of_deleted_class,
+        duplicate_line_added,
+        edited_loop_beside_block_is_no_wrap,
+        empty_ifs_swapped_beside_twin,
+        field_object_literal_method,
+        field_semicolon_dropped_and_twin_added,
+        field_separator_on_own_line,
+        function_appended_after_last_line_without_newline,
+        function_in_if_edited,
+        function_moved_between_blocks,
+        function_moved_between_blocks_only,
+        function_moved_into_added_class,
+        function_rewritten_under_kept_comment_without_final_newline,
+        #[cfg(feature = "lang-go")]
+        go_local_var_in_block_added,
+        #[cfg(feature = "lang-go")]
+        go_single_spec_group_grows,
+        #[cfg(feature = "lang-go")]
+        go_spec_deleted_from_local_group,
+        #[cfg(feature = "lang-go")]
+        go_struct_in_type_group_fields_edited,
+        #[cfg(feature = "lang-go")]
+        go_struct_type_group_added,
+        #[cfg(feature = "lang-go")]
+        go_type_group_unwrapped,
+        #[cfg(feature = "lang-go")]
+        go_type_group_wrapped,
+        #[cfg(feature = "lang-go")]
+        go_var_group_added,
+        import_joined_onto_one_line,
+        import_replaces_function_without_final_newline,
+        inline_if_to_block,
+        inline_type_argument_in_function,
+        interface_method_pairs_object_method,
+        #[cfg(feature = "lang-json")]
+        json_array_emptied_beside_twin,
+        #[cfg(feature = "lang-json")]
+        json_blank_line_lead_after_added_property,
+        #[cfg(feature = "lang-json")]
+        json_closer_slid_by_git,
+        #[cfg(feature = "lang-json")]
+        json_object_became_array,
+        #[cfg(feature = "lang-json")]
+        json_property_added_last,
+        #[cfg(feature = "lang-json")]
+        json_property_replaced_by_new_key,
+        #[cfg(feature = "lang-lua")]
+        lua_function_in_if_added,
+        #[cfg(feature = "lang-lua")]
+        lua_return_moved_past_comment,
+        #[cfg(feature = "lang-lua")]
+        lua_statement_after_return,
+        method_moved_out_of_deleted_class,
+        method_moved_out_of_emptied_object,
+        moved_call_arguments_interleave_units,
+        multiline_string_edit,
+        namespace_added,
+        object_literal_arrow_property,
+        object_literal_members_reordered,
+        object_literal_method,
+        object_literal_without_trailing_comma,
+        object_method_deleted_without_trailing_comma,
+        object_methods_on_one_line_reflowed,
+        object_property_moved_context,
+        overloads_do_not_converge,
+        #[cfg(feature = "lang-python")]
+        python_nested_def_wrapped_in_if,
+        reexport_added,
+        reexport_tail_taken_by_deleted_function,
+        reflow_call_arguments,
+        reflow_import,
+        reflowed_line_split_across_units,
+        #[cfg(feature = "lang-rust")]
+        rust_attribute_above_doc_comment,
+        #[cfg(feature = "lang-rust")]
+        rust_brace_moved_off_condition,
+        #[cfg(feature = "lang-rust")]
+        rust_comment_before_added_variant,
+        #[cfg(feature = "lang-rust")]
+        rust_doc_commented_field_added,
+        #[cfg(feature = "lang-rust")]
+        rust_field_added_after_last_without_comma,
+        #[cfg(feature = "lang-rust")]
+        rust_item_in_nested_block_added,
+        #[cfg(feature = "lang-rust")]
+        rust_only_field_deleted,
+        #[cfg(feature = "lang-rust")]
+        rust_statement_after_tail_expression,
+        statements_unwrapped_from_if_with_comments,
+        statements_wrapped_in_if_and_edited,
+        statements_wrapped_in_if_and_one_added,
+        statements_wrapped_in_if_with_comments,
+        swapped_statements_edited,
+        test_call_in_if_added,
+        test_inserted_inside_test,
+        test_with_semicolon_added,
+        top_level_test_with_semicolon_added,
+        try_line_drawn_in_other_unit,
+        twin_function_renamed_beside_import,
+        twin_functions_reindented,
+        void_test_added,
+        #[cfg(feature = "lang-yaml")]
+        yaml_blank_line_lead_after_added_key,
+        #[cfg(feature = "lang-yaml")]
+        yaml_block_scalar_item_deleted,
+        #[cfg(feature = "lang-yaml")]
+        yaml_comment_added_above_first_nested_key,
+        #[cfg(feature = "lang-yaml")]
+        yaml_comment_edited_at_top,
+        #[cfg(feature = "lang-yaml")]
+        yaml_first_key_deleted_after_document_start,
+        #[cfg(feature = "lang-yaml")]
+        yaml_first_key_of_compact_item_deleted,
+        #[cfg(feature = "lang-yaml")]
+        yaml_first_nested_item_deleted,
+        #[cfg(feature = "lang-yaml")]
+        yaml_first_nested_key_deleted_below_anchor,
+        #[cfg(feature = "lang-yaml")]
+        yaml_first_nested_key_deleted_crlf,
+        #[cfg(feature = "lang-yaml")]
+        yaml_key_added_before_first_top_level_key,
+        #[cfg(feature = "lang-yaml")]
+        yaml_key_added_first_in_nested_mapping,
+        #[cfg(feature = "lang-yaml")]
+        yaml_keys_added_to_empty_file,
+        #[cfg(feature = "lang-yaml")]
+        yaml_last_compact_key_deleted,
+        #[cfg(feature = "lang-yaml")]
+        yaml_last_key_deleted_below_comment,
+        #[cfg(feature = "lang-yaml")]
+        yaml_mapping_became_sequence,
+        #[cfg(feature = "lang-yaml")]
+        yaml_only_key_of_item_replaced,
+        #[cfg(feature = "lang-yaml")]
+        yaml_trailing_spaces_after_key,
+    ],
+    open: [
+        comment_gets_added_neighbour_below,
+        const_moved_below_new_import,
+        const_twin_function_renamed_above,
+        field_moved_beside_its_twin,
+        #[cfg(feature = "lang-go")]
+        go_item_added_on_shared_line,
+        #[cfg(feature = "lang-go")]
+        go_one_line_body_expanded,
+        #[cfg(feature = "lang-go")]
+        go_trailing_comment_own_unit,
+        #[cfg(feature = "lang-json")]
+        json_key_inserted_on_shared_line,
+        jsx_line_moved_across_units,
+        #[cfg(feature = "lang-markdown")]
+        md_heading_added_above_first,
+        #[cfg(feature = "lang-markdown")]
+        md_list_item_added_before_first,
+        #[cfg(feature = "lang-markdown")]
+        md_subheading_splits_section,
+        object_tail_row_without_unit,
+        reflow_row_other_unit,
+        trailing_comment_own_unit,
+        type_renamed_to_its_twin,
+        #[cfg(feature = "lang-yaml")]
+        yaml_anchor_only_scalar_lines,
+        #[cfg(feature = "lang-yaml")]
+        yaml_item_paired_past_deleted_sibling,
+    ],
+);

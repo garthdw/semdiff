@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/shapes.ts": [
+    {
+      "id": "src/shapes.ts::function::area",
+      "kind": "function",
+      "name": "area",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 3,
+      "startByte": 0,
+      "endByte": 88,
+      "structuralHash": "8420f31207f13d0a"
+    }
+  ]
+}

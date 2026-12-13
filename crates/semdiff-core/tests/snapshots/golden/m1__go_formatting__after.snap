@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "sum.go": [
+    {
+      "id": "sum.go::function::Sum",
+      "kind": "function",
+      "name": "Sum",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 9,
+      "startByte": 17,
+      "endByte": 117,
+      "structuralHash": "c6aed0beefa9095c"
+    }
+  ]
+}

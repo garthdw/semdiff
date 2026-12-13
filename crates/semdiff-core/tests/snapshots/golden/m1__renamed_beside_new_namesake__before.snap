@@ -1,0 +1,43 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/lawn.test.ts": [
+    {
+      "id": "src/lawn.test.ts::variable::ENV",
+      "kind": "variable",
+      "name": "ENV",
+      "parent": null,
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 4,
+      "startByte": 87,
+      "endByte": 137,
+      "structuralHash": "622c8b824640991f"
+    },
+    {
+      "id": "src/lawn.test.ts::function::lawnTemplates",
+      "kind": "function",
+      "name": "lawnTemplates",
+      "parent": null,
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 14,
+      "startByte": 139,
+      "endByte": 429,
+      "structuralHash": "a2a7fa70df0f1788"
+    },
+    {
+      "id": "src/lawn.test.ts::function::frontFence",
+      "kind": "function",
+      "name": "frontFence",
+      "parent": null,
+      "receiver": null,
+      "startLine": 16,
+      "endLine": 18,
+      "startByte": 431,
+      "endByte": 533,
+      "structuralHash": "69934275ea3f36d4"
+    }
+  ]
+}

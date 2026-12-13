@@ -1,0 +1,6 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "cart.ts": []
+}

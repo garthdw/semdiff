@@ -1,0 +1,43 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/repo.ts": [
+    {
+      "id": "src/repo.ts::class::Repo",
+      "kind": "class",
+      "name": "Repo",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 9,
+      "startByte": 0,
+      "endByte": 130,
+      "structuralHash": "c7108c2e7e8cdfeb"
+    },
+    {
+      "id": "src/repo.ts::class::Repo::find",
+      "kind": "method",
+      "name": "find",
+      "parent": "src/repo.ts::class::Repo",
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 4,
+      "startByte": 35,
+      "endByte": 87,
+      "structuralHash": "d5248b5bcb4c4c07"
+    },
+    {
+      "id": "src/repo.ts::class::Repo::list",
+      "kind": "method",
+      "name": "list",
+      "parent": "src/repo.ts::class::Repo",
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 8,
+      "startByte": 91,
+      "endByte": 128,
+      "structuralHash": "059d1af65a0a6d61"
+    }
+  ]
+}

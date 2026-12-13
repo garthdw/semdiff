@@ -1,0 +1,17 @@
+{
+  "os": ["linux", "macos"],
+  "include": [
+    {
+      "name": "lint",
+      "run": "npm run lint"
+    },
+    {
+      "name": "unit",
+      "run": "npm test"
+    },
+    {
+      "name": "e2e",
+      "run": "npm run e2e"
+    }
+  ]
+}

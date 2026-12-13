@@ -1,0 +1,43 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/cart.ts": [
+    {
+      "id": "src/cart.ts::method::peek",
+      "kind": "method",
+      "name": "peek",
+      "parent": null,
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 4,
+      "startByte": 43,
+      "endByte": 82,
+      "structuralHash": "3e6f8995a90455ee"
+    },
+    {
+      "id": "src/cart.ts::method::total",
+      "kind": "method",
+      "name": "total",
+      "parent": null,
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 8,
+      "startByte": 86,
+      "endByte": 129,
+      "structuralHash": "5fdbfe0c4a87f51a"
+    },
+    {
+      "id": "src/cart.ts::method::clear",
+      "kind": "method",
+      "name": "clear",
+      "parent": null,
+      "receiver": null,
+      "startLine": 10,
+      "endLine": 12,
+      "startByte": 133,
+      "endByte": 167,
+      "structuralHash": "c5e4297757e6ca42"
+    }
+  ]
+}

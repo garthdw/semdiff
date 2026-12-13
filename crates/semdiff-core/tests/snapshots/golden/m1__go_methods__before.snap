@@ -1,0 +1,79 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "shapes.go": [
+    {
+      "id": "shapes.go::type::Circle",
+      "kind": "type",
+      "name": "Circle",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 5,
+      "startByte": 16,
+      "endByte": 54,
+      "structuralHash": "341ae241e64c291d"
+    },
+    {
+      "id": "shapes.go::type::Square",
+      "kind": "type",
+      "name": "Square",
+      "parent": null,
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 9,
+      "startByte": 56,
+      "endByte": 92,
+      "structuralHash": "934f8df265af7dd1"
+    },
+    {
+      "id": "shapes.go::type::Circle::Area",
+      "kind": "method",
+      "name": "Area",
+      "parent": null,
+      "receiver": "Circle",
+      "startLine": 11,
+      "endLine": 13,
+      "startByte": 94,
+      "endByte": 163,
+      "structuralHash": "fd935b36abd3a65c"
+    },
+    {
+      "id": "shapes.go::type::Circle::Grow",
+      "kind": "method",
+      "name": "Grow",
+      "parent": null,
+      "receiver": "Circle",
+      "startLine": 15,
+      "endLine": 17,
+      "startByte": 165,
+      "endByte": 218,
+      "structuralHash": "feb1739b63848a9c"
+    },
+    {
+      "id": "shapes.go::type::Square::Area",
+      "kind": "method",
+      "name": "Area",
+      "parent": null,
+      "receiver": "Square",
+      "startLine": 19,
+      "endLine": 21,
+      "startByte": 220,
+      "endByte": 278,
+      "structuralHash": "a16f8cefb60ca8bc"
+    },
+    {
+      "id": "shapes.go::type::Square::Describe",
+      "kind": "method",
+      "name": "Describe",
+      "parent": null,
+      "receiver": "Square",
+      "startLine": 23,
+      "endLine": 25,
+      "startByte": 280,
+      "endByte": 335,
+      "structuralHash": "fc9d92c3cb9a61c2"
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+jobs:
+  build:
+    steps:
+      - name: a
+        uses: x
+
+      # c
+      - name: b
+        uses: z

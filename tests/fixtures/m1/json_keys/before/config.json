@@ -1,0 +1,15 @@
+{
+  "server": {
+    "host": "localhost",
+    "port": 8080,
+    "tls": {
+      "enabled": false,
+      "cert": "certs/dev.pem"
+    }
+  },
+  "logging": {
+    "level": "info",
+    "file": "app.log"
+  },
+  "legacy": true
+}

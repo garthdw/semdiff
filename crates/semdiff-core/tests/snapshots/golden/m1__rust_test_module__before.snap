@@ -1,0 +1,43 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/math.rs": [
+    {
+      "id": "src/math.rs::function::double",
+      "kind": "function",
+      "name": "double",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 3,
+      "startByte": 0,
+      "endByte": 50,
+      "structuralHash": "d8b0ebe9cc786465"
+    },
+    {
+      "id": "src/math.rs::module::tests",
+      "kind": "module",
+      "name": "tests",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 13,
+      "startByte": 52,
+      "endByte": 168,
+      "structuralHash": "4457c4781ba7001a"
+    },
+    {
+      "id": "src/math.rs::module::tests::doubles",
+      "kind": "function",
+      "name": "doubles",
+      "parent": "src/math.rs::module::tests",
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 12,
+      "startByte": 100,
+      "endByte": 166,
+      "structuralHash": "d8214e64b064ec52"
+    }
+  ]
+}

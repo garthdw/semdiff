@@ -1,0 +1,33 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/lib.rs": [
+    {
+      "id": "src/lib.rs::module::old",
+      "kind": "module",
+      "name": "old",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 1,
+      "startByte": 0,
+      "endByte": 12,
+      "structuralHash": "ccef8f0b811d97d2"
+    }
+  ],
+  "src/old.rs": [
+    {
+      "id": "src/old.rs::function::gone",
+      "kind": "function",
+      "name": "gone",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 3,
+      "startByte": 0,
+      "endByte": 30,
+      "structuralHash": "0d2a49f79ba4da23"
+    }
+  ]
+}

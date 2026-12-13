@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Clone the 15 most-starred GitHub repos of each code language semdiff
+# supports, shallow enough to replay their `SEMDIFF_REPLAY_COMMITS` (default
+# 20) newest commits, and print the `SEMDIFF_REPLAY` value for them.
+#
+#   scripts/replay-corpus [ROOT]      default ~/.cache/semdiff/replay
+#
+# Repos land in ROOT/<Language>/<owner>__<repo>; one already cloned (under
+# any language) is skipped, so a rerun only adds what is new. ROOT/REVISIONS
+# records `owner/repo <HEAD>` of each clone. JSON, YAML and Markdown get their
+# coverage from the files these repos change.
+#
+# Full blobs (no `--filter`): libgit2 cannot fetch a partial clone's missing
+# blobs. One commit deeper gives the oldest replayed commit its parent. A
+# repo cloned with a smaller depth keeps it: delete it to clone it again.
+set -euo pipefail
+shopt -s nullglob
+
+root=${1:-$HOME/.cache/semdiff/replay}
+commits=${SEMDIFF_REPLAY_COMMITS:-20}
+languages=(TypeScript JavaScript Rust Go Python Lua)
+mkdir -p "$root"
+touch "$root/REVISIONS"
+
+for language in "${languages[@]}"; do
+  gh search repos --language="$language" --sort=stars --limit 15 \
+    --json fullName --jq '.[].fullName' |
+    while read -r repo; do
+      directory_name=${repo/\//__}
+      if compgen -G "$root/*/$directory_name" &>/dev/null; then
+        continue
+      fi
+      target=$root/$language/$directory_name
+      # Cloned under another name until complete, so an interrupted clone
+      # is never taken for a finished one.
+      partial=$root/$language/.partial-$directory_name
+      rm -rf "$partial"
+      echo "cloning $repo" >&2
+      if git clone --quiet --depth $((commits + 1)) --single-branch --no-tags --no-checkout \
+        "https://github.com/$repo.git" "$partial"; then
+        mv "$partial" "$target"
+        echo "$repo $(git -C "$target" rev-parse HEAD)" >>"$root/REVISIONS"
+      else
+        echo "failed to clone $repo" >&2
+        rm -rf "$partial"
+      fi
+    done
+done
+
+paths=()
+for directory in "$root"/*/*/; do
+  paths+=("${directory%/}")
+done
+(IFS=:; echo "${paths[*]}")

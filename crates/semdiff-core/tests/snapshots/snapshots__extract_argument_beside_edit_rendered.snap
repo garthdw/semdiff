@@ -1,0 +1,39 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+src/panel.ts · TypeScript · 1 entity
+
+── Panel › constructor L2–32
+  ⋯ 3 unchanged lines
+      const { builder: sideMenuBuilder } = createWidget(this, {
+        source: 'side-menu.ts',
+-       // check-ignore types/unchecked/allowAnyValue: a bit loose now, but suits how we draw.
+~       path: resolveWidgetPath('templates'[- as any-], 'side-menu.ts'),
+        options: widgetOptions.props,
+        widgetOverrideStyle: {
+          // keep 2 columns because we could be adding a lot of menu rows.
+  ⋯ 6 unchanged lines
+      MenuBuilder.attachItems(widgetOptions);
+  
++     const panelOptions = new WidgetOptions({
+›       ...widgetOptions.props,
+›       widgetStyle: {
+›         ...widgetOptions.props.widgetStyle,
+›         columnSize: 1024,
+›         spacing: css.Distance.columns(5),
+›       },
+›     });
++ 
+      new KeyboardShortcutListeners(this, 'InteractionHandler', {
+~       options: {+panelOptions,+}[-new WidgetOptions({-]
+‹         ...widgetOptions.props,
+‹         widgetStyle: {
+‹           ...widgetOptions.props.widgetStyle,
+‹           columnSize: 1024,
+‹           spacing: css.Distance.columns(5),
+‹         },
+‹       }),
+        keyTable,
+      });
+    }

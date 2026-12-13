@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/calc.ts": [
+    {
+      "id": "src/calc.ts::function::quad",
+      "kind": "function",
+      "name": "quad",
+      "parent": null,
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 6,
+      "startByte": 17,
+      "endByte": 84,
+      "structuralHash": "8aed934d811cecf7"
+    }
+  ]
+}

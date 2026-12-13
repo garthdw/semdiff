@@ -1,0 +1,110 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Cargo.toml",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "toml",
+      "entities": [
+        {
+          "id": "Cargo.toml::item::5a8c4488",
+          "kind": "item",
+          "change": "deleted",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "Cargo.toml",
+            "bin[1]"
+          ],
+          "oldSpan": {
+            "startLine": 8,
+            "endLine": 10,
+            "startByte": 73,
+            "endByte": 113
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "Cargo.toml::item::851d1a4d::path",
+          "oldId": "Cargo.toml::item::6d84a30c::path",
+          "kind": "property",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "Cargo.toml",
+            "test[1]",
+            "path"
+          ],
+          "oldSpan": {
+            "startLine": 22,
+            "endLine": 22,
+            "startByte": 234,
+            "endByte": 259
+          },
+          "newSpan": {
+            "startLine": 18,
+            "endLine": 18,
+            "startByte": 192,
+            "endByte": 224
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 248,
+                "endByte": 255,
+                "startLine": 22,
+                "startColumn": 14,
+                "endLine": 22,
+                "endColumn": 21
+              }
+            ],
+            "new": [
+              {
+                "startByte": 206,
+                "endByte": 220,
+                "startLine": 18,
+                "startColumn": 14,
+                "endLine": 18,
+                "endColumn": 28
+              }
+            ]
+          }
+        },
+        {
+          "id": "Cargo.toml::item::3f5a0b8e",
+          "kind": "item",
+          "change": "added",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "Cargo.toml",
+            "test[2]"
+          ],
+          "newSpan": {
+            "startLine": 20,
+            "endLine": 22,
+            "startByte": 226,
+            "endByte": 273
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,57 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/fresh.rs": [
+    {
+      "id": "src/fresh.rs::struct::Fresh",
+      "kind": "struct",
+      "name": "Fresh",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 3,
+      "startByte": 15,
+      "endByte": 41,
+      "structuralHash": "c74a9bbf2faa28b4"
+    },
+    {
+      "id": "src/fresh.rs::impl::fmt::Display for Fresh",
+      "kind": "impl",
+      "name": "fmt::Display for Fresh",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 9,
+      "startByte": 43,
+      "endByte": 171,
+      "structuralHash": "c0b35f1732269324"
+    },
+    {
+      "id": "src/fresh.rs::impl::fmt::Display for Fresh::fmt",
+      "kind": "method",
+      "name": "fmt",
+      "parent": "src/fresh.rs::impl::fmt::Display for Fresh",
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 8,
+      "startByte": 77,
+      "endByte": 169,
+      "structuralHash": "0021d62b0d514981"
+    }
+  ],
+  "src/lib.rs": [
+    {
+      "id": "src/lib.rs::module::fresh",
+      "kind": "module",
+      "name": "fresh",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 1,
+      "startByte": 0,
+      "endByte": 14,
+      "structuralHash": "ccef8f0b811d97d2"
+    }
+  ]
+}

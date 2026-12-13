@@ -1,0 +1,64 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/flow.ts",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "typescript",
+      "entities": [
+        {
+          "id": "src/flow.ts::function::a",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/flow.ts",
+            "a"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 10,
+            "startByte": 0,
+            "endByte": 110
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 10,
+            "startByte": 0,
+            "endByte": 114
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 39,
+                "endByte": 55,
+                "startLine": 4,
+                "startColumn": 2,
+                "endLine": 5,
+                "endColumn": 3
+              }
+            ],
+            "new": [
+              {
+                "startByte": 24,
+                "endByte": 40,
+                "startLine": 2,
+                "startColumn": 2,
+                "endLine": 3,
+                "endColumn": 3
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

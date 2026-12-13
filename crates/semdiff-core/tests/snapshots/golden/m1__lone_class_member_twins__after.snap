@@ -1,0 +1,55 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/edges.ts": [
+    {
+      "id": "src/edges.ts::class::Keep",
+      "kind": "class",
+      "name": "Keep",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 13,
+      "startByte": 0,
+      "endByte": 125,
+      "structuralHash": "f32501d5aef353a7"
+    },
+    {
+      "id": "src/edges.ts::class::Keep::k",
+      "kind": "method",
+      "name": "k",
+      "parent": "src/edges.ts::class::Keep",
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 4,
+      "startByte": 22,
+      "endByte": 53,
+      "structuralHash": "37ef5acb3adee863"
+    },
+    {
+      "id": "src/edges.ts::class::Keep::z#1",
+      "kind": "method",
+      "name": "z",
+      "parent": "src/edges.ts::class::Keep",
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 8,
+      "startByte": 57,
+      "endByte": 88,
+      "structuralHash": "8ffccc7bba517413"
+    },
+    {
+      "id": "src/edges.ts::class::Keep::z#2",
+      "kind": "method",
+      "name": "z",
+      "parent": "src/edges.ts::class::Keep",
+      "receiver": null,
+      "startLine": 10,
+      "endLine": 12,
+      "startByte": 92,
+      "endByte": 123,
+      "structuralHash": "e872fc54ea9a258a"
+    }
+  ]
+}

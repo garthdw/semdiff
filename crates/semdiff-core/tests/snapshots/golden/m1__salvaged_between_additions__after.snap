@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "cart.ts": [
+    {
+      "id": "cart.ts::variable::rate",
+      "kind": "variable",
+      "name": "rate",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 5,
+      "startByte": 141,
+      "endByte": 163,
+      "structuralHash": "c7879a790efd3628"
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "config.py": [
+    {
+      "id": "config.py::function::timeout",
+      "kind": "function",
+      "name": "timeout",
+      "parent": null,
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 10,
+      "startByte": 65,
+      "endByte": 98,
+      "structuralHash": "a5493390edda6352"
+    }
+  ]
+}

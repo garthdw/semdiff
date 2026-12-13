@@ -1,0 +1,55 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "lua/cart.lua": [
+    {
+      "id": "lua/cart.lua::function::round",
+      "kind": "function",
+      "name": "round",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 5,
+      "startByte": 14,
+      "endByte": 94,
+      "structuralHash": "3e92c5ca96efc9e1"
+    },
+    {
+      "id": "lua/cart.lua::function::M.format_price",
+      "kind": "function",
+      "name": "format_price",
+      "parent": null,
+      "receiver": "M",
+      "startLine": 7,
+      "endLine": 10,
+      "startByte": 96,
+      "endByte": 208,
+      "structuralHash": "41c546efa89defc1"
+    },
+    {
+      "id": "lua/cart.lua::function::M.add",
+      "kind": "function",
+      "name": "add",
+      "parent": null,
+      "receiver": "M",
+      "startLine": 12,
+      "endLine": 16,
+      "startByte": 210,
+      "endByte": 328,
+      "structuralHash": "c517fa54a5356815"
+    },
+    {
+      "id": "lua/cart.lua::function::M:total",
+      "kind": "function",
+      "name": "total",
+      "parent": null,
+      "receiver": "M",
+      "startLine": 18,
+      "endLine": 24,
+      "startByte": 330,
+      "endByte": 493,
+      "structuralHash": "70fc93955f003d28"
+    }
+  ]
+}

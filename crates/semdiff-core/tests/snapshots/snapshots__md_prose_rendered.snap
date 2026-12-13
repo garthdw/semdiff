@@ -1,0 +1,22 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+README.md · Markdown · 2 entities
+
+── L1–17
+  # poorgit
+  
+~ A terminal UI for git commands, which makes staging {+quick+}[-fast-].
+  
+  ── poorgit L5–13
+    ## Staging
+    
+  ~ It adds entity-aware staging to the {+main+}[-diff-] panel.
+    
+    - stage a whole function
+  + - stage a hunk
+  ~ - stage {+a single+}[-one-] statement
+    - unstage by entity
+  + - discard by entity
+  ⋯ 4 unchanged lines

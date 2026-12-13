@@ -1,0 +1,3700 @@
+use std::borrow::Cow;
+use std::cell::RefCell;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::fmt;
+use std::ops::Range;
+use std::path::Path;
+
+use anyhow::{Context, Result, anyhow, bail};
+use git2::{DiffLineType, DiffOptions, Patch};
+use similar::{Algorithm, DiffTag, capture_diff_slices};
+
+use crate::diff::Parsed;
+use crate::extract::{Entity, trimmed};
+use crate::languages::{Language, identifier_kind_ids};
+use crate::model::{
+    ChangeUnit, FileChange, LinePair, LineRange, LineRun, StagingEntity, StagingFile,
+    StagingWarning, UnitKind, WarningKind,
+};
+use crate::pairing::Pair;
+use crate::render::FileLines;
+use crate::tokens::{LeafKind, like_pairs, parse_tree, reparse_tree};
+
+type EditId = usize;
+
+/// A range of the old side and one of the new.
+type OldAndNew = (Range<usize>, Range<usize>);
+
+/// The identifiers of some text, each with where it first occurs.
+type Names<'p> = HashMap<&'p str, usize>;
+
+/// One side of a file: its text, entities and syntax tree. A side that does
+/// not exist is empty.
+struct SideTree {
+    language: Language,
+    parsed: Option<Parsed>,
+    /// Byte ranges of the identifier leaves, in document order.
+    identifier_leaves: Vec<Range<usize>>,
+    /// `\r\n` when the side has one anywhere, else `\n`.
+    line_break: &'static str,
+}
+
+/// A piece of a container (the file, or an entity with a braced body): a
+/// statement or a child entity. `slot` also covers the whitespace in front of
+/// it, so removing the item takes its leading blank lines with it, and in code
+/// the line break that ends its line, so an item never loses or lends the
+/// line break between it and its neighbour.
+struct Item {
+    slot: Range<usize>,
+    core: Range<usize>,
+    kind: ItemKind,
+}
+
+#[derive(Clone, Copy)]
+enum ItemKind {
+    Statement(u16),
+    Entity(usize),
+}
+
+impl ItemKind {
+    /// The grammar kind of a statement.
+    fn statement_name(self, language: Language) -> Option<&'static str> {
+        match self {
+            Self::Statement(kind) => language.grammar().node_kind_for_id(kind),
+            Self::Entity(_) => None,
+        }
+    }
+
+    fn is_comment(self, language: Language) -> bool {
+        self.statement_name(language)
+            .is_some_and(|name| name.ends_with("comment"))
+    }
+}
+
+/// The text of a container is `head`, its items, then `tail`: for a function,
+/// the signature up to and including `{`, the body statements, and the closing
+/// `}`.
+struct Shape {
+    head: Range<usize>,
+    items: Vec<Item>,
+    tail: Range<usize>,
+    /// The children that sit inside one of its statements.
+    embedded: Vec<usize>,
+    /// Its items as a list whose entries a separator joins; empty for other
+    /// containers.
+    list: List,
+    /// The statements opened into a head, members and a tail.
+    groups: Vec<Range<usize>>,
+    /// See `Body::collection`.
+    collection: Option<u16>,
+}
+
+impl SideTree {
+    fn new(language: Language, parsed: Option<Parsed>) -> Self {
+        let identifier_ids = identifier_kind_ids(language);
+        let identifier_leaves = parsed
+            .iter()
+            .flat_map(|parsed| &parsed.leaves)
+            .filter(
+                |leaf| matches!(leaf.kind, LeafKind::Grammar(id) if identifier_ids.contains(&id)),
+            )
+            .map(|leaf| leaf.bytes.clone())
+            .collect();
+        let line_break = if parsed
+            .as_ref()
+            .is_some_and(|parsed| parsed.source.contains("\r\n"))
+        {
+            "\r\n"
+        } else {
+            "\n"
+        };
+        Self {
+            language,
+            parsed,
+            identifier_leaves,
+            line_break,
+        }
+    }
+
+    fn text(&self) -> &str {
+        self.parsed.as_ref().map_or("", |parsed| &parsed.source)
+    }
+
+    fn entities(&self) -> &[Entity] {
+        self.parsed
+            .as_ref()
+            .map_or(&[], |parsed| parsed.entities.as_slice())
+    }
+
+    fn text_of(&self, range: &Range<usize>) -> &str {
+        self.text().get(range.clone()).unwrap_or_default()
+    }
+
+    /// Where the line that `shape`'s head ends on starts, when its first
+    /// item starts right where the head ends.
+    fn shared_line_start(&self, shape: &Shape) -> Option<usize> {
+        let head_end = shape.head.end;
+        shape
+            .items
+            .first()
+            .filter(|item| item.core.start == head_end)?;
+        Some(
+            self.text_of(&(0..head_end))
+                .rfind('\n')
+                .map_or(0, |at| at + 1),
+        )
+    }
+
+    /// Just past the line break after `from` when only spaces stand between,
+    /// and it comes before `limit`; else `from`.
+    fn line_end(&self, from: usize, limit: usize) -> usize {
+        let text = self.text_of(&(from..limit));
+        match text.find('\n') {
+            Some(at) if text.get(..at).is_some_and(|gap| gap.trim().is_empty()) => from + at + 1,
+            _ => from,
+        }
+    }
+
+    /// Just past the `,` or `;` after `from` when only spaces stand between,
+    /// and it comes before `limit`; else `from`.
+    fn separator_end(&self, from: usize, limit: usize) -> usize {
+        let text = self.text_of(&(from..limit));
+        let gap = text.len() - text.trim_start_matches([' ', '\t']).len();
+        match text.get(gap..gap + 1) {
+            Some("," | ";") => from + gap + 1,
+            _ => from,
+        }
+    }
+
+    /// Whether `entity` is a member of a list (`LanguagePlugin::lists_members`)
+    /// with a body of its own to split.
+    fn is_listed_with_body(&self, entity: usize) -> bool {
+        let (Some(parsed), Some(entity)) = (&self.parsed, self.entities().get(entity)) else {
+            return false;
+        };
+        let span = entity.span.start_byte..entity.span.end_byte;
+        parsed
+            .syntax
+            .descendant_for_byte_range(span.start, span.end)
+            .and_then(|node| node.parent())
+            .is_some_and(|parent| self.language.lists_members(parent.kind()))
+            && self
+                .language
+                .declaration_body(&parsed.syntax, &span, self.text())
+                .is_some()
+    }
+
+    /// `entity` and the entities nested in it, which come after it.
+    fn with_descendants(&self, entity: usize) -> impl Iterator<Item = usize> {
+        (entity..self.entities().len()).filter(move |&index| {
+            std::iter::successors(Some(index), |&inner| self.entities().get(inner)?.parent)
+                .any(|ancestor| ancestor == entity)
+        })
+    }
+
+    /// The text of `range` without the lines that the `cuts` in it hold:
+    /// a cut takes its indentation and line break with it.
+    fn text_without(&self, range: &Range<usize>, cuts: &[Range<usize>]) -> String {
+        let mut text = String::new();
+        let mut from = range.start;
+        let mut cuts: Vec<&Range<usize>> = cuts.iter().filter(|cut| encloses(range, cut)).collect();
+        cuts.sort_by_key(|cut| cut.start);
+        for cut in cuts {
+            let before = self.text_of(&(from..cut.start));
+            let line_start = before.rfind('\n').map_or(from, |at| from + at + 1);
+            let start = if self.text_of(&(line_start..cut.start)).trim().is_empty() {
+                line_start
+            } else {
+                cut.start
+            };
+            text.push_str(self.text_of(&(from..start.max(from))));
+            from = self.line_end(cut.end, range.end).max(from);
+        }
+        text.push_str(self.text_of(&(from..range.end)));
+        text
+    }
+
+    fn staged_span(&self, index: usize) -> Option<Range<usize>> {
+        let parsed = self.parsed.as_ref()?;
+        Some(parsed.staged_span(parsed.entities.get(index)?))
+    }
+
+    /// The lines that `ranges` span.
+    fn lines(&self, ranges: &[Range<usize>]) -> Option<LineRange> {
+        let parsed = self.parsed.as_ref()?;
+        let start = ranges.iter().map(|range| range.start).min()?;
+        let end = ranges.iter().map(|range| range.end).max()?;
+        // A range can begin with the newline that ends the line before it.
+        let text = self.text_of(&(start..end));
+        let start = match text.len() - text.trim_start().len() {
+            blank if blank < text.len() => start + blank,
+            _ => start,
+        };
+        Some(LineRange {
+            start_line: parsed.line_of(start),
+            end_line: parsed.line_of(end.saturating_sub(1).max(start)),
+        })
+    }
+
+    /// The identifiers within `ranges`.
+    fn identifiers(&self, ranges: &[Range<usize>]) -> Names<'_> {
+        let mut found = HashMap::new();
+        for leaf in &self.identifier_leaves {
+            if ranges
+                .iter()
+                .any(|range| range.start <= leaf.start && leaf.end <= range.end)
+                && let Some(name) = self.text().get(leaf.clone())
+            {
+                found.entry(name).or_insert(leaf.start);
+            }
+        }
+        found
+    }
+
+    /// The shape of an entity (the file for `None`). `Ok(None)` when the
+    /// entity has no braced body to split: it is then changed as a whole.
+    /// `open`: whether a statement listing members with bodies of their own
+    /// opens into its head, its members and its tail (`Shape::groups`).
+    fn shape(&self, entity: Option<usize>, open: bool) -> Result<Option<Shape>> {
+        let Some(parsed) = &self.parsed else {
+            return Ok(Some(Shape {
+                head: 0..0,
+                items: Vec::new(),
+                tail: 0..0,
+                embedded: Vec::new(),
+                list: List::default(),
+                groups: Vec::new(),
+                collection: None,
+            }));
+        };
+        let (span, body, children) = match entity {
+            None => {
+                let roots = (0..self.entities().len())
+                    .filter(|&index| {
+                        self.entities()
+                            .get(index)
+                            .is_some_and(|e| e.parent.is_none())
+                    })
+                    .collect();
+                (
+                    0..self.text().len(),
+                    self.language.file_body(&parsed.syntax, &parsed.source),
+                    roots,
+                )
+            }
+            Some(index) => {
+                let entity = self.entities().get(index).context("unknown entity")?;
+                let Some(body) = self.language.declaration_body(
+                    &parsed.syntax,
+                    &(entity.span.start_byte..entity.span.end_byte),
+                    self.text(),
+                ) else {
+                    return Ok(None);
+                };
+                let span = self.staged_span(index).context("unknown entity")?;
+                let children = parsed.children.get(index).cloned().unwrap_or_default();
+                (span, body, children)
+            }
+        };
+        // A child inside a statement (a declaration in an `if`, a spec of a
+        // `var ( ... )` group) is no item: the statement is. A statement that
+        // lists members with bodies of their own (a struct in `type ( ... )`,
+        // a method in an object literal) is opened instead, when its head,
+        // members and tail each have lines of their own and its head and tail
+        // are one line each: its children are items between its head and its
+        // tail.
+        let mut inside: Vec<(usize, Range<usize>, Option<usize>)> = Vec::new();
+        for child in children {
+            let Some(span) = self.staged_span(child) else {
+                continue;
+            };
+            let statement = body
+                .statements
+                .iter()
+                .position(|(range, _)| encloses(range, &span) && *range != span);
+            inside.push((child, span, statement));
+        }
+        let mut groups: Vec<(usize, [Range<usize>; 2])> = Vec::new();
+        for (index, (range, _)) in body.statements.iter().enumerate() {
+            let members: Vec<(usize, &Range<usize>)> = inside
+                .iter()
+                .filter(|(_, _, statement)| *statement == Some(index))
+                .map(|(child, span, _)| (*child, span))
+                .collect();
+            if !open
+                || !members
+                    .iter()
+                    .any(|(child, _)| self.is_listed_with_body(*child))
+            {
+                continue;
+            }
+            let (Some((_, first)), Some((_, last))) = (members.first(), members.last()) else {
+                continue;
+            };
+            let tail = self.text_of(&(last.end..range.end));
+            let head = trimmed(self.text(), range.start..first.start);
+            let tail = last.end + tail.len() - tail.trim_start().len()..range.end;
+            let breaks = |between: Range<usize>| self.text_of(&between).contains('\n');
+            // A head or tail over several lines is a list nested deeper in
+            // the statement (an object in a call's arguments), not the
+            // statement's own.
+            let own_lines = !breaks(head.clone())
+                && !breaks(tail.clone())
+                && breaks(head.end..first.start)
+                && breaks(last.end..tail.start)
+                && members
+                    .iter()
+                    .zip(members.iter().skip(1))
+                    .all(|((_, before), (_, after))| breaks(before.end..after.start));
+            if own_lines {
+                groups.push((index, [head, tail]));
+            }
+        }
+        let mut embedded = Vec::new();
+        let mut found: Vec<(Range<usize>, ItemKind)> = Vec::new();
+        for (child, span, statement) in inside {
+            match statement {
+                Some(statement) if !groups.iter().any(|(index, _)| *index == statement) => {
+                    embedded.push(child);
+                }
+                _ => found.push((span, ItemKind::Entity(child))),
+            }
+        }
+        for (index, fragments) in &groups {
+            let Some((_, kind)) = body.statements.get(*index) else {
+                continue;
+            };
+            found.extend(
+                fragments
+                    .iter()
+                    .filter(|fragment| !fragment.is_empty())
+                    .map(|fragment| (fragment.clone(), ItemKind::Statement(*kind))),
+            );
+        }
+        let groups = groups
+            .iter()
+            .filter_map(|(index, _)| Some(body.statements.get(*index)?.0.clone()))
+            .collect();
+        let entity_spans: Vec<Range<usize>> = found.iter().map(|(span, _)| span.clone()).collect();
+        for (range, kind) in body.statements {
+            if !entity_spans.iter().any(|span| overlaps(span, &range)) {
+                found.push((range, ItemKind::Statement(kind)));
+            }
+        }
+        found.sort_by_key(|(range, _)| range.start);
+
+        // The file's first lines are its items' leads, not a head. Prose
+        // (Markdown) keeps each line break in front of the item after it.
+        let owns_line_break = !self.language.is_prose();
+        let head_end = if owns_line_break && (entity.is_some() || body.head_end > 0) {
+            self.line_end(body.head_end, span.end)
+        } else {
+            body.head_end
+        };
+        let starts: Vec<usize> = found.iter().map(|(core, _)| core.start).collect();
+        let entries = self
+            .entry_separators(&found, span.end, body.collection)
+            .or_else(|| {
+                (owns_line_break && self.language.is_data())
+                    .then(|| self.compact_joints(&found, head_end))
+                    .flatten()
+            });
+        let mut previous_end = head_end;
+        let mut items = Vec::new();
+        let mut list = List::default();
+        for (index, (core, kind)) in found.into_iter().enumerate() {
+            if core.start < previous_end || core.end > span.end {
+                bail!("overlapping items");
+            }
+            let next_start = starts.get(index + 1).copied().unwrap_or(span.end);
+            // The separator after an item is its own: a `,` left behind
+            // would lead the next item, and stage with it.
+            let entry = entries.as_ref().and_then(|(entries, _)| entries.get(index));
+            let end = match entry {
+                Some(ListItem::Entry(joint)) if joint.end > core.end && !self.separates(joint) => {
+                    joint.end
+                }
+                _ if owns_line_break => {
+                    self.line_end(self.separator_end(core.end, next_start), next_start)
+                }
+                _ => core.end,
+            };
+            if let Some(entry) = entry {
+                list.items.insert(previous_end, entry.clone());
+            }
+            items.push(Item {
+                slot: previous_end..end,
+                core: core.clone(),
+                kind,
+            });
+            previous_end = end;
+        }
+        Ok(Some(Shape {
+            head: span.start.min(head_end)..head_end,
+            items,
+            tail: previous_end..span.end,
+            embedded,
+            list: List {
+                joint: entries.map(|(_, joint)| joint).unwrap_or_default(),
+                ..list
+            },
+            groups,
+            collection: body.collection,
+        }))
+    }
+
+    /// What each of `found` is to a list whose entries a separator joins
+    /// (see `LanguagePlugin::entry_separator`): staging composes the
+    /// separator between whichever entries it puts together, not where the
+    /// slots put it. `None` when the language has none, or a separator
+    /// stands elsewhere (after a comment, on a line of its own).
+    fn entry_separators(
+        &self,
+        found: &[(Range<usize>, ItemKind)],
+        limit: usize,
+        collection: Option<u16>,
+    ) -> Option<(Vec<ListItem>, String)> {
+        let separator = self.language.entry_separator(collection)?;
+        let is_note = |kind: ItemKind| kind.is_comment(self.language);
+        let last_entry = found.iter().rposition(|(_, kind)| !is_note(*kind));
+        found
+            .iter()
+            .enumerate()
+            .map(|(index, (core, kind))| {
+                if is_note(*kind) {
+                    return Some(ListItem::Note);
+                }
+                if last_entry.is_none_or(|last| index >= last) {
+                    return Some(ListItem::Entry(core.end..core.end));
+                }
+                let next_start = found.get(index + 1).map_or(limit, |(next, _)| next.start);
+                let text = self.text_of(&(core.end..next_start));
+                let gap = text.len() - text.trim_start_matches([' ', '\t']).len();
+                text.get(gap..)
+                    .is_some_and(|rest| rest.starts_with(separator))
+                    .then(|| ListItem::Entry(core.end..core.end + gap + separator.len()))
+            })
+            .collect::<Option<Vec<ListItem>>>()
+            .map(|items| (items, separator.to_owned()))
+    }
+
+    /// Whether `joint` is a separator (`,`), which an entry's slot ends past
+    /// with its line, rather than the layout between two entries of a compact
+    /// collection, which the slot ends with.
+    fn separates(&self, joint: &Range<usize>) -> bool {
+        !self.text_of(joint).trim().is_empty()
+    }
+
+    /// The joints of a compact collection, whose first entry shares the
+    /// line of its marker (`- name: a`): the line break and indentation
+    /// between two entries is a joint, so that whichever entry comes first
+    /// keeps none and every other one starts its own line. With the joint
+    /// that puts an entry on a line of its own.
+    fn compact_joints(
+        &self,
+        found: &[(Range<usize>, ItemKind)],
+        head_end: usize,
+    ) -> Option<(Vec<ListItem>, String)> {
+        let head = self.text_of(&(0..head_end));
+        let head_line = head.get(head.rfind('\n').map_or(0, |at| at + 1)..)?;
+        if head_line.trim().is_empty() || found.first()?.0.start != head_end {
+            return None;
+        }
+        let indentation: String = head_line
+            .chars()
+            .map(|character| if character == '\t' { '\t' } else { ' ' })
+            .collect();
+        let items = found
+            .iter()
+            .enumerate()
+            .map(|(index, (core, _))| match found.get(index + 1) {
+                Some((next, _)) => {
+                    let joint = core.end..next.start;
+                    let text = self.text_of(&joint);
+                    (text.contains('\n') && text.trim().is_empty())
+                        .then_some(ListItem::Entry(joint))
+                }
+                None => Some(ListItem::Entry(core.end..core.end)),
+            })
+            .collect::<Option<Vec<ListItem>>>()?;
+        Some((items, format!("{}{indentation}", self.line_break)))
+    }
+}
+
+/// The items of a list (see `ListItem`), by where their slots start, and
+/// the joint composing puts after an entry that was last on its side.
+#[derive(Default)]
+struct List {
+    items: HashMap<usize, ListItem>,
+    joint: String,
+}
+
+/// What an item of a list whose entries a separator joins (a JSON object or
+/// array) is to it.
+#[derive(Clone)]
+enum ListItem {
+    /// A comment, which takes no separator.
+    Note,
+    /// An entry, with its joint: the separator after it when another entry
+    /// follows it on its side, else the empty range where its core ends.
+    /// Composing leaves the joint out of the entry's slot and puts a
+    /// separator there when another entry follows.
+    Entry(Range<usize>),
+}
+
+/// What aligns two items: statements by their text, entities by their pairing.
+/// An entity that moved, or exists on one side only, gets a key per side, so
+/// it is never "equal".
+#[derive(PartialEq, Eq, Hash, PartialOrd, Ord, Clone, Copy)]
+enum Key<'a> {
+    Statement(&'a str),
+    Pair(usize),
+    Moved { pair: usize, is_new: bool },
+    Alone { index: usize, is_new: bool },
+}
+
+enum Part {
+    Statement {
+        old: Range<usize>,
+        new: Range<usize>,
+        /// Set when only the whitespace in front differs.
+        edit: Option<EditId>,
+    },
+    Entity {
+        old_lead: Range<usize>,
+        new_lead: Range<usize>,
+        /// The line break after the entity, which its own text leaves out.
+        old_trail: Range<usize>,
+        new_trail: Range<usize>,
+        edit: Option<EditId>,
+        /// The trail's own edit, when it is not `edit`'s.
+        trail_edit: Option<EditId>,
+        child: usize,
+    },
+    /// Items that differ between two matching ones, in an order that keeps
+    /// each side's own order.
+    Region(Vec<Piece>),
+}
+
+enum Piece {
+    /// A changed statement, a unit of its own. A statement only added or only
+    /// removed has just one side.
+    Statement {
+        old: Option<Range<usize>>,
+        new: Option<Range<usize>>,
+        edit: EditId,
+    },
+    /// An entity that is in the text of one side only when `edit` is
+    /// selected (new side) or not (old side): added to the new side, deleted
+    /// from the old one, or on both sides but sitting elsewhere on the other
+    /// (`child`: its content is composed from its own edits wherever it is
+    /// placed).
+    Entity {
+        text: Range<usize>,
+        trail: Range<usize>,
+        child: Option<usize>,
+        edit: EditId,
+        is_new: bool,
+    },
+}
+
+impl Part {
+    /// The edits that place or change the part's items.
+    fn edits(&self) -> Vec<EditId> {
+        match self {
+            Self::Statement { edit, .. } => edit.iter().copied().collect(),
+            Self::Entity {
+                edit, trail_edit, ..
+            } => edit.iter().chain(trail_edit).copied().collect(),
+            Self::Region(pieces) => pieces.iter().map(Piece::edit).collect(),
+        }
+    }
+}
+
+impl Piece {
+    fn edit(&self) -> EditId {
+        match self {
+            Self::Statement { edit, .. } | Self::Entity { edit, .. } => *edit,
+        }
+    }
+}
+
+/// What an unchanged item whose whitespace changed needs for an edit of its
+/// own.
+enum Own {
+    Statement {
+        old: Range<usize>,
+        new: Range<usize>,
+        kind: u16,
+    },
+    /// The whitespace in front of the entity and, unless it has an edit of
+    /// its own, after it to its line break, on each side.
+    Entity {
+        pair: usize,
+        lead: OldAndNew,
+        trail: Option<OldAndNew>,
+    },
+}
+
+/// The indentation a lead ends with: what follows its last line break.
+fn indentation(text: Option<&str>) -> Option<&str> {
+    text?.rsplit('\n').next()
+}
+
+fn set_edit(parts: &mut [Part], index: usize, to: EditId) {
+    if let Some(Part::Statement { edit, .. } | Part::Entity { edit, .. }) = parts.get_mut(index) {
+        *edit = Some(to);
+    }
+}
+
+fn last_edit(parts: &[Part]) -> Option<EditId> {
+    match parts.last()? {
+        Part::Statement { edit, .. } | Part::Entity { edit, .. } => *edit,
+        Part::Region(pieces) => pieces.last().map(Piece::edit),
+    }
+}
+
+struct Unit {
+    kind: UnitKind,
+    edit: EditId,
+    /// Moves the entity: no lines of its own, its header row stands for it.
+    moves: bool,
+    old: Vec<Range<usize>>,
+    new: Vec<Range<usize>>,
+    statement_kinds: Vec<u16>,
+}
+
+impl Unit {
+    fn header(edit: EditId, old: Range<usize>, new: Range<usize>) -> Self {
+        Self {
+            kind: UnitKind::Header,
+            edit,
+            moves: false,
+            old: vec![old],
+            new: vec![new],
+            statement_kinds: Vec::new(),
+        }
+    }
+
+    fn statements(
+        edit: EditId,
+        old: Vec<Range<usize>>,
+        new: Vec<Range<usize>>,
+        statement_kinds: Vec<u16>,
+    ) -> Self {
+        Self {
+            kind: UnitKind::Statements,
+            edit,
+            moves: false,
+            old,
+            new,
+            statement_kinds,
+        }
+    }
+}
+
+/// What a container takes from one side of the file.
+struct Frame {
+    span: Range<usize>,
+    head: Range<usize>,
+    /// What of the head its header edit stages: the rest of its last line
+    /// goes with the child that shares it.
+    edited_head: Range<usize>,
+    tail: Range<usize>,
+    /// See `Shape::list`.
+    list: List,
+}
+
+struct Container {
+    owner: String,
+    old: Frame,
+    new: Frame,
+    header: Option<EditId>,
+    /// Which of the frame's head and tail the header edit puts in or out: a
+    /// relocation puts both, another edit only what it changes. The rest go
+    /// with placing the container.
+    head_changed: bool,
+    tail_changed: bool,
+    parts: Vec<Part>,
+    units: Vec<Unit>,
+    bases: Option<Bases>,
+}
+
+impl Container {
+    /// The edits of the statements of a side that hold `span`.
+    fn statement_edits(&self, is_new: bool, span: &Range<usize>) -> HashSet<EditId> {
+        self.statement_pieces()
+            .filter(|(old, new, _)| {
+                if is_new { new } else { old }.is_some_and(|range| encloses(range, span))
+            })
+            .map(|(_, _, edit)| edit)
+            .collect()
+    }
+
+    fn frame(&self, is_new: bool) -> &Frame {
+        if is_new { &self.new } else { &self.old }
+    }
+
+    /// Each changed statement's old and new range, with its edit.
+    fn statement_pieces(
+        &self,
+    ) -> impl Iterator<Item = (Option<&Range<usize>>, Option<&Range<usize>>, EditId)> {
+        self.parts.iter().flat_map(|part| {
+            let pieces: Vec<_> = match part {
+                Part::Statement { old, new, edit } => edit
+                    .map(|edit| (Some(old), Some(new), edit))
+                    .into_iter()
+                    .collect(),
+                Part::Region(pieces) => pieces
+                    .iter()
+                    .filter_map(|piece| match piece {
+                        Piece::Statement { old, new, edit } => {
+                            Some((old.as_ref(), new.as_ref(), *edit))
+                        }
+                        Piece::Entity { .. } => None,
+                    })
+                    .collect(),
+                Part::Entity { .. } => Vec::new(),
+            };
+            pieces
+        })
+    }
+}
+
+/// Whether `one` and `other` share a byte.
+fn overlaps(one: &Range<usize>, other: &Range<usize>) -> bool {
+    one.start < other.end && other.start < one.end
+}
+
+/// The pieces of the regions of `parts`.
+fn region_pieces_of(parts: &[Part]) -> impl Iterator<Item = &Piece> {
+    parts.iter().flat_map(|part| match part {
+        Part::Region(pieces) => pieces.as_slice(),
+        _ => &[],
+    })
+}
+
+/// Whether `inner` lies within `outer`.
+fn encloses(outer: &Range<usize>, inner: &Range<usize>) -> bool {
+    outer.start <= inner.start && inner.end <= outer.end
+}
+
+/// What precedes `start` on its line, when that is only indentation.
+fn base(side: &SideTree, start: usize) -> Option<String> {
+    let text = side.text_of(&(0..start));
+    let line = text
+        .get(text.rfind('\n').map_or(0, |at| at + 1)..)
+        .unwrap_or_default();
+    line.trim().is_empty().then(|| line.to_owned())
+}
+
+/// The indentation of the line a moved entity starts on, on each side, when
+/// the move changed it: the entity's lines are compared and composed
+/// relative to it, so a move takes its new indentation with it. A member
+/// that did not follow its container there holds its own, which may be the
+/// same on both sides.
+struct Bases {
+    old: String,
+    new: String,
+}
+
+impl Bases {
+    fn of(old: &SideTree, new: &SideTree, old_start: usize, new_start: usize) -> Option<Self> {
+        let base = |side: &SideTree, start: usize| base(side, start).unwrap_or_default();
+        let bases = Self {
+            old: base(old, old_start),
+            new: base(new, new_start),
+        };
+        (bases.old != bases.new).then_some(bases)
+    }
+
+    /// The indentation of the lines `old_start` and `new_start` start, even
+    /// when it is the same; `None` when either starts after code on its line.
+    fn at(old: &SideTree, new: &SideTree, old_start: usize, new_start: usize) -> Option<Self> {
+        Some(Self {
+            old: base(old, old_start)?,
+            new: base(new, new_start)?,
+        })
+    }
+
+    /// Text of one side as it reads indented from the other side's base.
+    fn rebase(&self, text: &str, from_new: bool, at_line_start: bool) -> String {
+        let (from, to) = if from_new {
+            (&self.new, &self.old)
+        } else {
+            (&self.old, &self.new)
+        };
+        let mut out = String::with_capacity(text.len());
+        for (index, line) in text.split_inclusive('\n').enumerate() {
+            match line.strip_prefix(from.as_str()) {
+                Some(rest) if index > 0 || at_line_start => {
+                    out.push_str(to);
+                    out.push_str(rest);
+                }
+                _ => out.push_str(line),
+            }
+        }
+        out
+    }
+}
+
+pub(crate) struct StagePlan {
+    old: SideTree,
+    new: SideTree,
+    /// The entity that owns each edit.
+    owners: Vec<String>,
+    /// Index 0 is the file, `1 + n` the `n`th pair of entities.
+    containers: Vec<Container>,
+    container_of: HashMap<String, usize>,
+    /// `(a, b)`: staging edit `a` without `b` leaves broken code.
+    requires: Vec<(EditId, EditId)>,
+    /// The entity that a member of an entity changed whole, or a declaration
+    /// inside a statement, stages with.
+    stages_with: HashMap<String, String>,
+    /// What a top-level declaration inside a statement stages: the module's
+    /// edits of that statement.
+    stages_edits: HashMap<String, HashSet<EditId>>,
+    /// The declarations inside a statement, which stage with it.
+    inside_statement: HashSet<String>,
+    /// The pairs (old and new entity) of the declarations that sit in one
+    /// statement on the old side and another on the new side.
+    moved_across: Vec<(usize, usize)>,
+    /// The module's edits of statements whose only change is the
+    /// declarations in them.
+    carriers: HashSet<EditId>,
+}
+
+/// A child that sits inside a statement of `container` on one side.
+struct Embedded {
+    is_new: bool,
+    entity: usize,
+    container: usize,
+}
+
+/// The id an entity of a side is staged by: its pair's (the new side's),
+/// else its own.
+fn staging_id(builder: &Builder, is_new: bool, entity: usize) -> Option<String> {
+    match builder.pair_of(is_new, entity) {
+        Some(pair) => builder.pair_ids.get(pair).cloned(),
+        None => builder
+            .side(is_new)
+            .entities()
+            .get(entity)
+            .map(|entity| entity.id.clone()),
+    }
+}
+
+/// The shapes of an entity on both sides (the file for `None`). A statement
+/// opens into its members on both sides or on neither: one that comes, goes
+/// or turns into its only member stages as one, with what is in it.
+fn shapes(
+    old: &SideTree,
+    new: &SideTree,
+    old_entity: Option<usize>,
+    new_entity: Option<usize>,
+) -> Result<(Option<Shape>, Option<Shape>)> {
+    let opened = (old.shape(old_entity, true)?, new.shape(new_entity, true)?);
+    let groups = |shape: &Option<Shape>| shape.as_ref().map_or(0, |shape| shape.groups.len());
+    if groups(&opened.0) == groups(&opened.1) {
+        return Ok(opened);
+    }
+    Ok((old.shape(old_entity, false)?, new.shape(new_entity, false)?))
+}
+
+/// `shapes`, their embedded children noted in `found` as those of `container`.
+fn take_embedded(
+    mut shapes: (Option<Shape>, Option<Shape>),
+    container: usize,
+    found: &mut Vec<Embedded>,
+) -> (Option<Shape>, Option<Shape>) {
+    for (is_new, shape) in [(false, &mut shapes.0), (true, &mut shapes.1)] {
+        if let Some(shape) = shape {
+            found.extend(shape.embedded.drain(..).map(|entity| Embedded {
+                is_new,
+                entity,
+                container,
+            }));
+        }
+    }
+    shapes
+}
+
+/// The joints between the entries of a list composed from both sides (see
+/// `ListItem`): an entry's own when another entry follows it, the list's
+/// (`List::joint`) for one that was last on its side, and none after the
+/// last.
+#[derive(Default)]
+struct Joiner<'a> {
+    /// The joint of the entry being placed, until its text is.
+    joint: Option<(bool, Range<usize>)>,
+    /// The joint text the last entry placed takes if another follows (the
+    /// list's when empty), and where it goes in the output.
+    owed: Option<(&'a str, usize)>,
+}
+
+impl<'a> Joiner<'a> {
+    /// Before placing an entry of a side, whose joint is `joint` and whose
+    /// list joins entries with `list_joint`.
+    fn entry(&mut self, out: &mut String, is_new: bool, joint: &Range<usize>, list_joint: &str) {
+        if let Some((text, at)) = self.owed.take() {
+            out.insert_str(at, if text.is_empty() { list_joint } else { text });
+        }
+        self.joint = Some((is_new, joint.clone()));
+    }
+
+    /// The joint of the entry being placed, when it lies in `range` of its
+    /// side: the text is placed without it.
+    fn take_joint(&mut self, is_new: bool, range: &Range<usize>) -> Option<Range<usize>> {
+        self.joint
+            .take_if(|(joint_is_new, joint)| *joint_is_new == is_new && encloses(range, joint))
+            .map(|(_, joint)| joint)
+    }
+
+    /// The entry's joint, `text` (the list's when empty), goes at `at` if
+    /// another entry follows.
+    fn owe(&mut self, text: &'a str, at: usize) {
+        self.owed = Some((text, at));
+    }
+}
+
+impl fmt::Debug for StagePlan {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("StagePlan")
+            .field("containers", &self.containers.len())
+            .field("edits", &self.owners.len())
+            .finish()
+    }
+}
+
+struct Builder<'s> {
+    old: &'s SideTree,
+    new: &'s SideTree,
+    pair_of_old: HashMap<usize, usize>,
+    pair_of_new: HashMap<usize, usize>,
+    moved: HashSet<usize>,
+    /// The id of each pair's entity (the new side's).
+    pair_ids: Vec<String>,
+    owners: Vec<String>,
+    placements: HashMap<usize, EditId>,
+    /// The edit for the layout in front of a pair's entity (data formats).
+    leads: HashMap<usize, EditId>,
+    module: String,
+    /// Whitespace changes between entities nested in an entity, which the
+    /// module entity (the file's root) owns. Those between top-level entities
+    /// go straight into the root's units.
+    nested_orphans: Vec<Unit>,
+    /// The bases of the container being built.
+    bases: Option<Bases>,
+    /// The edit that moves the container being built, when it moved.
+    relocation: Option<EditId>,
+    requires: Vec<(EditId, EditId)>,
+}
+
+impl Builder<'_> {
+    fn edit(&mut self, owner: &str) -> EditId {
+        self.owners.push(owner.to_owned());
+        self.owners.len() - 1
+    }
+
+    fn same(&self, old: &Range<usize>, new: &Range<usize>) -> bool {
+        self.rebased_old(old) == self.new.text_of(new)
+    }
+
+    /// The old text of `old` at the new indentation of the container being
+    /// built, when that moved to one.
+    fn rebased_old(&self, old: &Range<usize>) -> Cow<'_, str> {
+        let old_text = self.old.text_of(old);
+        match &self.bases {
+            Some(bases) => {
+                let at_line_start =
+                    old.start == 0 || self.old.text().get(old.start - 1..old.start) == Some("\n");
+                Cow::Owned(bases.rebase(old_text, false, at_line_start))
+            }
+            None => Cow::Borrowed(old_text),
+        }
+    }
+
+    fn side(&self, is_new: bool) -> &SideTree {
+        if is_new { self.new } else { self.old }
+    }
+
+    fn pair_of(&self, is_new: bool, index: usize) -> Option<usize> {
+        let pairs = if is_new {
+            &self.pair_of_new
+        } else {
+            &self.pair_of_old
+        };
+        pairs.get(&index).copied()
+    }
+
+    fn placement(&mut self, pair: usize) -> EditId {
+        if let Some(&edit) = self.placements.get(&pair) {
+            return edit;
+        }
+        let owner = self.pair_ids.get(pair).cloned().unwrap_or_default();
+        let edit = self.edit(&owner);
+        self.placements.insert(pair, edit);
+        edit
+    }
+
+    /// `relocation`: the edit that moves the entity when it moved into
+    /// another container or to a new indentation. Its new header goes with it
+    /// then, as code that moved out of or into a class or object often has to
+    /// change its signature or separator to compile.
+    fn container(
+        &mut self,
+        owner: &str,
+        shapes: (Option<Shape>, Option<Shape>),
+        spans: (Range<usize>, Range<usize>),
+        is_root: bool,
+        bases: Option<Bases>,
+        relocation: Option<EditId>,
+    ) -> Result<Container> {
+        let (old_span, new_span) = spans;
+        self.bases = bases;
+        self.relocation = relocation;
+        let Some((old, new)) = shapes.0.zip(shapes.1) else {
+            let changed = !self.same(&old_span, &new_span);
+            let header = changed.then(|| relocation.unwrap_or_else(|| self.edit(owner)));
+            let unit = header
+                .filter(|_| relocation.is_none())
+                .map(|edit| Unit::header(edit, old_span.clone(), new_span.clone()));
+            let whole = |span: Range<usize>| Frame {
+                head: span.clone(),
+                edited_head: span.clone(),
+                tail: span.end..span.end,
+                span,
+                list: List::default(),
+            };
+            self.relocation = None;
+            return Ok(Container {
+                owner: owner.to_owned(),
+                old: whole(old_span),
+                new: whole(new_span),
+                head_changed: changed,
+                tail_changed: false,
+                header,
+                parts: Vec::new(),
+                units: unit.into_iter().collect(),
+                bases: self.bases.take(),
+            });
+        };
+        let head_changed = !self.same(&old.head, &new.head);
+        let tail_changed = !self.same(&old.tail, &new.tail);
+        let own_header = (!is_root && (head_changed || tail_changed))
+            .then(|| relocation.unwrap_or_else(|| self.edit(owner)));
+        // A head whose last line runs on into its first child (the `- ` of a
+        // compact YAML item) leaves that line to the child when its own part
+        // of it stayed the same.
+        let edited_heads = match (
+            self.old.shared_line_start(&old),
+            self.new.shared_line_start(&new),
+        ) {
+            (Some(old_cut), Some(new_cut))
+                if relocation.is_none()
+                    && self.same(&(old_cut..old.head.end), &(new_cut..new.head.end)) =>
+            {
+                // A head all on the shared line keeps none of it: nothing
+                // there, at the start of the line.
+                (
+                    old.head.start.min(old_cut)..old_cut,
+                    new.head.start.min(new_cut)..new_cut,
+                )
+            }
+            _ => (old.head.clone(), new.head.clone()),
+        };
+        let mut units: Vec<Unit> = own_header
+            .filter(|_| relocation.is_none())
+            .map(|edit| {
+                if !head_changed {
+                    return Unit::header(edit, old.tail.clone(), new.tail.clone());
+                }
+                // A side with none of the head left has no lines in it.
+                let lines = |range: Range<usize>| {
+                    (!range.is_empty()).then_some(range).into_iter().collect()
+                };
+                Unit {
+                    old: lines(edited_heads.0.clone()),
+                    new: lines(edited_heads.1.clone()),
+                    ..Unit::header(edit, 0..0, 0..0)
+                }
+            })
+            .into_iter()
+            .collect();
+        let mut parts = self.align(owner, &old.items, &new.items, &mut units, is_root)?;
+        self.tie_block_ends(&mut parts, &mut units, &old.items, &new.items);
+        self.tie_groups(owner, &mut parts, &mut units, &old.groups, &new.groups);
+        // The end of a file is not a change to stage on its own: it goes with
+        // the last change when that reaches the end, else with the module
+        // entity as a whole.
+        let header = if is_root {
+            tail_changed
+                .then(|| last_edit(&parts))
+                .map(|edit| edit.unwrap_or_else(|| self.edit(owner)))
+        } else {
+            own_header
+        };
+        // Entries of an object do not fit an array's brackets (nor a YAML
+        // mapping's a sequence's markers): when the collection changed kind,
+        // its header and its entries stage together.
+        if old
+            .collection
+            .zip(new.collection)
+            .is_some_and(|(old_kind, new_kind)| old_kind != new_kind)
+        {
+            let mut edits: Vec<EditId> = header
+                .into_iter()
+                .chain(parts.iter().flat_map(Part::edits))
+                .collect();
+            edits.sort_unstable();
+            edits.dedup();
+            for pair in edits.windows(2) {
+                if let [one, other] = pair {
+                    self.requires.extend([(*one, *other), (*other, *one)]);
+                }
+            }
+        }
+        self.relocation = None;
+        Ok(Container {
+            owner: owner.to_owned(),
+            old: Frame {
+                span: old_span,
+                edited_head: edited_heads.0,
+                head: old.head,
+                tail: old.tail,
+                list: old.list,
+            },
+            new: Frame {
+                span: new_span,
+                edited_head: edited_heads.1,
+                head: new.head,
+                tail: new.tail,
+                list: new.list,
+            },
+            header,
+            head_changed: relocation.is_some() || (head_changed && !is_root),
+            tail_changed: relocation.is_some() || tail_changed,
+            parts,
+            units,
+            bases: self.bases.take(),
+        })
+    }
+
+    /// An opened statement (`Shape::groups`) that comes or goes is one unit,
+    /// its head and tail, and the members placed in it stage with that unit,
+    /// so no stage leaves `type (` without its `)`.
+    fn tie_groups(
+        &mut self,
+        owner: &str,
+        parts: &mut [Part],
+        units: &mut Vec<Unit>,
+        old_groups: &[Range<usize>],
+        new_groups: &[Range<usize>],
+    ) {
+        for (is_new, groups) in [(false, old_groups), (true, new_groups)] {
+            for group in groups {
+                let mut fragments = Vec::new();
+                let mut members = Vec::new();
+                let mut one_sided = false;
+                for piece in region_pieces_of(parts) {
+                    match piece {
+                        Piece::Statement { old, new, edit } => {
+                            let (own, other) = if is_new { (new, old) } else { (old, new) };
+                            if !own.as_ref().is_some_and(|range| overlaps(range, group)) {
+                                continue;
+                            }
+                            // The text of a member found on one side only is a
+                            // statement piece of the member's own.
+                            if self
+                                .owners
+                                .get(*edit)
+                                .is_some_and(|edit_owner| edit_owner == owner)
+                            {
+                                fragments.push(*edit);
+                                one_sided |= other.is_none();
+                            } else {
+                                members.push(*edit);
+                            }
+                        }
+                        Piece::Entity {
+                            text,
+                            trail,
+                            edit,
+                            is_new: piece_is_new,
+                            ..
+                        } => {
+                            if *piece_is_new == is_new && overlaps(&(text.start..trail.end), group)
+                            {
+                                members.push(*edit);
+                            }
+                        }
+                    }
+                }
+                if !one_sided {
+                    continue;
+                }
+                let Some(&into) = fragments.first() else {
+                    continue;
+                };
+                for edit in members {
+                    self.requires.extend([(edit, into), (into, edit)]);
+                }
+                let merged: HashSet<EditId> =
+                    fragments.into_iter().filter(|&edit| edit != into).collect();
+                self.merge_edits(parts, units, &merged, into);
+            }
+        }
+    }
+
+    /// A statement that has to end its block (a Rust tail expression, Lua's
+    /// `return`) on either side is one unit with every statement composed
+    /// after it, and an entity placed after it stages with that unit, so no
+    /// stage puts code after it.
+    fn tie_block_ends(
+        &mut self,
+        parts: &mut [Part],
+        units: &mut Vec<Unit>,
+        old_items: &[Item],
+        new_items: &[Item],
+    ) {
+        let language = self.old.language;
+        // Only a block's last statement, comments aside, can end it.
+        let ending = |items: &[Item]| {
+            items
+                .iter()
+                .rev()
+                .find(|item| !item.kind.is_comment(language))
+                .filter(|item| {
+                    item.kind
+                        .statement_name(language)
+                        .is_some_and(|name| language.ends_block(name))
+                })
+                .map(|item| item.core.clone())
+        };
+        let (old_end, new_end) = (ending(old_items), ending(new_items));
+        if old_end.is_none() && new_end.is_none() {
+            return;
+        }
+        let holds = |range: Option<&Range<usize>>, end: &Option<Range<usize>>| {
+            range
+                .zip(end.as_ref())
+                .is_some_and(|(range, end)| encloses(range, end))
+        };
+        // The edit of the first piece that holds an end, and the statement
+        // edits composed after it, in its region or a later one.
+        let mut end_edit = None;
+        let mut merged = HashSet::new();
+        let mut placed_after = Vec::new();
+        for piece in region_pieces_of(parts) {
+            match (end_edit, piece) {
+                (None, Piece::Statement { old, new, edit })
+                    if holds(old.as_ref(), &old_end) || holds(new.as_ref(), &new_end) =>
+                {
+                    end_edit = Some(*edit);
+                }
+                (None, _) => {}
+                (Some(_), Piece::Statement { edit, .. }) => {
+                    merged.insert(*edit);
+                }
+                (Some(_), Piece::Entity { edit, .. }) => placed_after.push(*edit),
+            }
+        }
+        let Some(end_edit) = end_edit else {
+            return;
+        };
+        merged.remove(&end_edit);
+        for edit in placed_after {
+            self.requires.extend([(edit, end_edit), (end_edit, edit)]);
+        }
+        self.merge_edits(parts, units, &merged, end_edit);
+    }
+
+    /// Makes the `merged` edits one with `into`: the parts and requirements
+    /// that name them name `into`, and their units join its unit.
+    fn merge_edits(
+        &mut self,
+        parts: &mut [Part],
+        units: &mut Vec<Unit>,
+        merged: &HashSet<EditId>,
+        into: EditId,
+    ) {
+        let merge = |edit: &mut EditId| {
+            if merged.contains(edit) {
+                *edit = into;
+            }
+        };
+        for part in parts.iter_mut() {
+            match part {
+                Part::Statement { edit, .. } => {
+                    if let Some(edit) = edit {
+                        merge(edit);
+                    }
+                }
+                Part::Entity {
+                    edit, trail_edit, ..
+                } => {
+                    for edit in [edit, trail_edit].into_iter().flatten() {
+                        merge(edit);
+                    }
+                }
+                Part::Region(pieces) => {
+                    for piece in pieces {
+                        if let Piece::Statement { edit, .. } = piece {
+                            merge(edit);
+                        }
+                    }
+                }
+            }
+        }
+        for (edit, required) in &mut self.requires {
+            merge(edit);
+            merge(required);
+        }
+        let (taken, kept): (Vec<Unit>, Vec<Unit>) = std::mem::take(units)
+            .into_iter()
+            .partition(|unit| merged.contains(&unit.edit));
+        *units = kept;
+        let mut taken = taken.into_iter();
+        // A statement that only its neighbours' lines moved across has no
+        // unit of its own: the first one merged into it stands for it.
+        let into_unit = match units.iter().position(|unit| unit.edit == into) {
+            Some(at) => units.get_mut(at),
+            None => taken.next().and_then(|unit| {
+                units.push(Unit { edit: into, ..unit });
+                units.last_mut()
+            }),
+        };
+        if let Some(into_unit) = into_unit {
+            for unit in taken {
+                into_unit.old.extend(unit.old);
+                into_unit.new.extend(unit.new);
+                into_unit.statement_kinds.extend(unit.statement_kinds);
+            }
+        }
+    }
+
+    /// `core`: the item's text as it aligns (see `align`).
+    fn key<'t>(&self, item: &Item, core: &'t str, is_new: bool) -> Key<'t> {
+        match item.kind {
+            ItemKind::Statement(_) => Key::Statement(core),
+            ItemKind::Entity(index) => match self.pair_of(is_new, index) {
+                Some(pair) if self.moved.contains(&pair) => Key::Moved { pair, is_new },
+                Some(pair) => Key::Pair(pair),
+                None => Key::Alone { index, is_new },
+            },
+        }
+    }
+
+    fn align(
+        &mut self,
+        owner: &str,
+        old_items: &[Item],
+        new_items: &[Item],
+        units: &mut Vec<Unit>,
+        is_root: bool,
+    ) -> Result<Vec<Part>> {
+        let (old_text, new_text) = (self.old.text(), self.new.text());
+        // A statement only reindented is the same statement: its new
+        // indentation is its own change. Not where indentation is syntax.
+        let reindents = self.old.language.indented_block().is_none();
+        let cores = |items: &[Item], text: &str| -> Vec<String> {
+            items
+                .iter()
+                .map(|item| {
+                    let core = text.get(item.core.clone()).unwrap_or("");
+                    if reindents {
+                        core.lines()
+                            .map(str::trim_start)
+                            .collect::<Vec<_>>()
+                            .join("\n")
+                    } else {
+                        core.to_owned()
+                    }
+                })
+                .collect()
+        };
+        let (old_cores, new_cores) = (cores(old_items, old_text), cores(new_items, new_text));
+        let old_keys: Vec<Key> = old_items
+            .iter()
+            .zip(&old_cores)
+            .map(|(item, core)| self.key(item, core, false))
+            .collect();
+        let new_keys: Vec<Key> = new_items
+            .iter()
+            .zip(&new_cores)
+            .map(|(item, core)| self.key(item, core, true))
+            .collect();
+        let mut parts = Vec::new();
+        // The change of the item directly before, which an entity whose
+        // leading whitespace changed rides along with.
+        let mut open_edit: Option<EditId> = None;
+        // An unchanged item whose line break alone changed, waiting for the
+        // change after it: an item that comes or goes behind the last
+        // statement of a Python block gives that statement its line break.
+        // With the last line of the item on each side, when it gained or lost
+        // a separator there.
+        let mut pending: Option<(usize, Own, Option<OldAndNew>)> = None;
+
+        for (tag, old_range, new_range) in anchored_alignment(&old_keys, &new_keys) {
+            if tag == DiffTag::Equal {
+                for (old_item, new_item) in old_range.zip(new_range) {
+                    let (Some(old_item), Some(new_item)) =
+                        (old_items.get(old_item), new_items.get(new_item))
+                    else {
+                        continue;
+                    };
+                    if let Some((index, own, _)) = pending.take() {
+                        let edit = self.own_edit(own, owner, units, is_root);
+                        set_edit(&mut parts, index, edit);
+                    }
+                    let old_lead = old_item.slot.start..old_item.core.start;
+                    let new_lead = new_item.slot.start..new_item.core.start;
+                    let old_trail = old_item.core.end..old_item.slot.end;
+                    let new_trail = new_item.core.end..new_item.slot.end;
+                    let lead_differs = !self.same(&old_lead, &new_lead);
+                    let trail_differs = !self.same(&old_trail, &new_trail);
+                    let separator_changed = old_text.get(old_trail.clone()).map(str::trim)
+                        != new_text.get(new_trail.clone()).map(str::trim);
+                    // The end of an entity's last line, changed along with
+                    // its lead, is lines away from it: a change of its own.
+                    let trail_apart = matches!(old_item.kind, ItemKind::Entity(_))
+                        && !self.old.language.is_data()
+                        && lead_differs
+                        && trail_differs
+                        && !separator_changed;
+                    let (own, rides) = match (old_item.kind, new_item.kind) {
+                        (ItemKind::Statement(kind), ItemKind::Statement(_)) => {
+                            // Line breaks that the change before added or
+                            // removed go with it; a new indentation is the
+                            // statement's own change.
+                            let rides = open_edit.filter(|_| {
+                                indentation(old_text.get(old_lead.clone()))
+                                    == indentation(new_text.get(new_lead.clone()))
+                            });
+                            let own = Own::Statement {
+                                old: old_item.core.clone(),
+                                new: new_item.core.clone(),
+                                kind,
+                            };
+                            (own, rides)
+                        }
+                        (ItemKind::Entity(_), ItemKind::Entity(new_index)) => {
+                            let pair = self.pair_of(true, new_index).context("unpaired")?;
+                            let own = Own::Entity {
+                                pair,
+                                lead: (old_lead.clone(), new_lead.clone()),
+                                trail: (!trail_apart)
+                                    .then(|| (old_trail.clone(), new_trail.clone())),
+                            };
+                            // A new indentation is the entity's own change,
+                            // and in config (JSON, YAML) so is all its
+                            // layout, as the renderer lists the entry for it.
+                            let language = self.old.language;
+                            let rides = open_edit.filter(|_| {
+                                !(language.is_data() && !language.is_prose())
+                                    && indentation(old_text.get(old_lead.clone()))
+                                        == indentation(new_text.get(new_lead.clone()))
+                            });
+                            (own, rides)
+                        }
+                        _ => bail!("aligned a statement with an entity"),
+                    };
+                    // A statement whose own lines were reindented.
+                    let core_differs = matches!(old_item.kind, ItemKind::Statement(_))
+                        && !self.same(&old_item.core, &new_item.core);
+                    let rides = rides.filter(|_| !core_differs);
+                    let edit = if lead_differs || core_differs {
+                        Some(match rides {
+                            Some(edit) => edit,
+                            None => self.own_edit(own, owner, units, is_root),
+                        })
+                    } else {
+                        if trail_differs {
+                            let last_byte = |core: &Range<usize>| {
+                                core.end.saturating_sub(1).max(core.start)..core.end
+                            };
+                            let lines = separator_changed
+                                .then(|| (last_byte(&old_item.core), last_byte(&new_item.core)));
+                            pending = Some((parts.len(), own, lines));
+                        }
+                        None
+                    };
+                    let trail_edit = trail_apart.then(|| {
+                        self.orphan_whitespace(
+                            None,
+                            Some((old_trail.clone(), new_trail.clone())),
+                            units,
+                            is_root,
+                        )
+                    });
+                    open_edit = None;
+                    parts.push(match (old_item.kind, new_item.kind) {
+                        (ItemKind::Entity(_), ItemKind::Entity(new_index)) => Part::Entity {
+                            old_lead,
+                            new_lead,
+                            old_trail,
+                            new_trail,
+                            edit,
+                            trail_edit,
+                            child: self.pair_of(true, new_index).context("unpaired")? + 1,
+                        },
+                        _ => Part::Statement {
+                            old: old_item.slot.clone(),
+                            new: new_item.slot.clone(),
+                            edit,
+                        },
+                    });
+                }
+                continue;
+            }
+
+            let region_old = old_items.get(old_range.clone()).unwrap_or_default();
+            let region_new = new_items.get(new_range.clone()).unwrap_or_default();
+            let region_keys = (
+                old_keys.get(old_range).unwrap_or_default(),
+                new_keys.get(new_range).unwrap_or_default(),
+            );
+            let pieces = match self.wrap((region_old, region_new), region_keys) {
+                // A block put around statements (or taken away) is one
+                // change: the pieces before and after it pair as usual.
+                Some((wrap_old, wrap_new)) => {
+                    let mut pieces = self.region_pieces(
+                        owner,
+                        (
+                            region_old.get(..wrap_old.start).unwrap_or_default(),
+                            region_new.get(..wrap_new.start).unwrap_or_default(),
+                        ),
+                        (
+                            region_keys.0.get(..wrap_old.start).unwrap_or_default(),
+                            region_keys.1.get(..wrap_new.start).unwrap_or_default(),
+                        ),
+                        units,
+                    )?;
+                    pieces.push(self.wrap_piece(
+                        owner,
+                        region_old.get(wrap_old.clone()).unwrap_or_default(),
+                        region_new.get(wrap_new.clone()).unwrap_or_default(),
+                        units,
+                    ));
+                    pieces.extend(self.region_pieces(
+                        owner,
+                        (
+                            region_old.get(wrap_old.end..).unwrap_or_default(),
+                            region_new.get(wrap_new.end..).unwrap_or_default(),
+                        ),
+                        (
+                            region_keys.0.get(wrap_old.end..).unwrap_or_default(),
+                            region_keys.1.get(wrap_new.end..).unwrap_or_default(),
+                        ),
+                        units,
+                    )?);
+                    pieces
+                }
+                None => self.region_pieces(owner, (region_old, region_new), region_keys, units)?,
+            };
+            if let Some((index, _, lines)) = pending.take()
+                && let Some(first) = pieces.first()
+            {
+                set_edit(&mut parts, index, first.edit());
+                // Its line is that change's too (the `,` a field gains when
+                // one is added after it).
+                if let Some((old_line, new_line)) = lines
+                    && let Some(unit) = units
+                        .iter_mut()
+                        .rev()
+                        .find(|unit| unit.edit == first.edit())
+                {
+                    unit.old.push(old_line);
+                    unit.new.push(new_line);
+                }
+            }
+            open_edit = pieces.last().map(Piece::edit);
+            parts.push(Part::Region(pieces));
+        }
+        if let Some((index, own, _)) = pending {
+            // The line break that ends the file, gained or lost, goes with
+            // the module entity as a whole, like the rest of the file's end.
+            let relined = self.old.text().ends_with('\n') != self.new.text().ends_with('\n');
+            let edit = if is_root && relined {
+                self.edit(owner)
+            } else {
+                self.own_edit(own, owner, units, is_root)
+            };
+            set_edit(&mut parts, index, edit);
+        }
+        Ok(parts)
+    }
+
+    /// A block one side puts around statements of the other (or takes away):
+    /// a statement whose lines between its first and last, indentation
+    /// aside, keep a run of the other side's statements in order, edited or
+    /// not. Its added comment right above it goes with it. The items of each
+    /// side it spans.
+    fn wrap(
+        &self,
+        (old, new): (&[Item], &[Item]),
+        (old_keys, new_keys): (&[Key], &[Key]),
+    ) -> Option<(Range<usize>, Range<usize>)> {
+        let likes = like_statements(old_keys, new_keys);
+        let lines = |side: &SideTree, item: &Item| -> Option<Vec<String>> {
+            matches!(item.kind, ItemKind::Statement(_)).then(|| {
+                side.text_of(&item.core)
+                    .lines()
+                    .map(|line| line.trim().to_owned())
+                    .collect()
+            })
+        };
+        let language = self.old.language;
+        // A statement with a body of statements: `if`, a loop, `try`, a block.
+        let is_block = |item: &Item| {
+            item.kind.statement_name(language).is_some_and(|name| {
+                matches!(name, "statement_block" | "block")
+                    || ["if_", "for_", "while_", "do_", "try_", "with_"]
+                        .iter()
+                        .any(|prefix| name.starts_with(prefix))
+                        && name.ends_with("_statement")
+            })
+        };
+        let is_comment = |item: &Item| item.kind.is_comment(language);
+        // The longest run of `inner` that one of `outer` wraps: (outer item,
+        // inner run).
+        let find = |outer_side: &SideTree,
+                    outer: &[Item],
+                    inner_side: &SideTree,
+                    inner: &[Item],
+                    // `like_statements` pairs, outer side first.
+                    likes: &[(usize, usize)]| {
+            let mut best: Option<(usize, Range<usize>)> = None;
+            for (wrapper, item) in outer.iter().enumerate() {
+                let Some(wrapper_lines) = lines(outer_side, item).filter(|_| is_block(item)) else {
+                    continue;
+                };
+                // The wrapper's lines between its first and its last.
+                let body = wrapper_lines
+                    .get(1..wrapper_lines.len().saturating_sub(1))
+                    .unwrap_or_default();
+                let meaningful = |line: &&String| has_word(line);
+                // The same line, or one edited: it shares most of the longer
+                // one's words. Half is not enough: `return x;` and `x = y;`
+                // share half.
+                let alike = |one: &str, other: &str| {
+                    let (one, other): (Vec<_>, Vec<_>) =
+                        (words(one).collect(), words(other).collect());
+                    shared_words(&one, &other) * 2 > one.len().max(other.len())
+                };
+                for start in 0..inner.len() {
+                    // The same statement changed, not a block put around it.
+                    let first_line = inner
+                        .get(start)
+                        .and_then(|item| lines(inner_side, item))
+                        .and_then(|item_lines| item_lines.into_iter().next());
+                    if first_line.as_ref() == wrapper_lines.first() {
+                        continue;
+                    }
+                    // Each statement of the run keeps its opening line in the
+                    // body, in order; at least half of the run's lines are kept.
+                    let (mut cursor, mut kept, mut total, mut end) = (0, 0, 0, start);
+                    while let Some(item_lines) =
+                        inner.get(end).and_then(|item| lines(inner_side, item))
+                    {
+                        let (mut item_cursor, mut item_kept, mut item_total) = (cursor, 0, 0);
+                        let mut opening_kept = false;
+                        for line in item_lines.iter().filter(meaningful) {
+                            item_total += 1;
+                            if let Some(at) = body
+                                .get(item_cursor..)
+                                .and_then(|rest| rest.iter().position(|kept| alike(kept, line)))
+                            {
+                                item_cursor += at + 1;
+                                item_kept += 1;
+                                opening_kept |= item_total == 1;
+                            }
+                        }
+                        // A statement put in a block keeps its opening line,
+                        // edited or not; one whose inner lines alone recur
+                        // in the block is another statement.
+                        if !opening_kept {
+                            break;
+                        }
+                        (cursor, kept, total, end) =
+                            (item_cursor, kept + item_kept, total + item_total, end + 1);
+                    }
+                    // A block that is a statement outside the run edited
+                    // is that statement, whatever words its lines share
+                    // with the run.
+                    let edits_another = likes.iter().any(|&(outer, statement)| {
+                        outer == wrapper && !(start..end).contains(&statement)
+                    });
+                    if end > start
+                        && !edits_another
+                        && kept * 2 >= total
+                        && best.as_ref().is_none_or(|(_, run)| end - start > run.len())
+                    {
+                        best = Some((wrapper, start..end));
+                    }
+                }
+            }
+            best
+        };
+        // An added comment right above the wrapper, no blank line between.
+        let with_comment = |side: &SideTree, items: &[Item], wrapper: usize| {
+            let above = wrapper
+                .checked_sub(1)
+                .and_then(|index| items.get(index))
+                .zip(items.get(wrapper))
+                .filter(|(comment, wrapper)| {
+                    is_comment(comment)
+                        && side
+                            .text_of(&(comment.core.end..wrapper.core.start))
+                            .matches('\n')
+                            .count()
+                            <= 1
+                });
+            if above.is_some() {
+                wrapper - 1..wrapper + 1
+            } else {
+                wrapper..wrapper + 1
+            }
+        };
+        let new_likes: Vec<(usize, usize)> = likes.iter().map(|&(old, new)| (new, old)).collect();
+        if let Some((wrapper, run)) = find(self.new, new, self.old, old, &new_likes) {
+            return Some((run, with_comment(self.new, new, wrapper)));
+        }
+        find(self.old, old, self.new, new, &likes)
+            .map(|(wrapper, run)| (with_comment(self.old, old, wrapper), run))
+    }
+
+    /// The one piece, and unit, of a wrap.
+    fn wrap_piece(
+        &mut self,
+        owner: &str,
+        old: &[Item],
+        new: &[Item],
+        units: &mut Vec<Unit>,
+    ) -> Piece {
+        let edit = self.edit(owner);
+        let span = |items: &[Item]| {
+            items
+                .first()
+                .zip(items.last())
+                .map(|(first, last)| first.slot.start..last.slot.end)
+        };
+        units.push(Unit::statements(
+            edit,
+            old.iter().map(|item| item.core.clone()).collect(),
+            new.iter().map(|item| item.core.clone()).collect(),
+            old.iter()
+                .chain(new)
+                .filter_map(|item| match item.kind {
+                    ItemKind::Statement(kind) => Some(kind),
+                    ItemKind::Entity(_) => None,
+                })
+                .collect(),
+        ));
+        Piece::Statement {
+            old: span(old),
+            new: span(new),
+            edit,
+        }
+    }
+
+    /// The pieces of a region of items that differ: statements that are the
+    /// same statement changed pair up, the ones between them by position.
+    fn region_pieces(
+        &mut self,
+        owner: &str,
+        (region_old, region_new): (&[Item], &[Item]),
+        (old_keys, new_keys): (&[Key], &[Key]),
+        units: &mut Vec<Unit>,
+    ) -> Result<Vec<Piece>> {
+        let mut likes = like_statements(old_keys, new_keys).into_iter().peekable();
+        let (mut old_next, mut new_next) = (0, 0);
+        let mut pieces = Vec::new();
+        loop {
+            let (old_end, new_end) = likes
+                .peek()
+                .copied()
+                .unwrap_or((region_old.len(), region_new.len()));
+            let items = (
+                region_old.get(old_next).filter(|_| old_next < old_end),
+                region_new.get(new_next).filter(|_| new_next < new_end),
+            );
+            let (old_item, new_item) = match items {
+                (None, None) => match likes.next() {
+                    Some((old, new)) => (region_old.get(old), region_new.get(new)),
+                    None => break,
+                },
+                items => items,
+            };
+            match (old_item, new_item) {
+                (None, None) => break,
+                (Some(item), _) if matches!(item.kind, ItemKind::Entity(_)) => {
+                    pieces.extend(self.entity_pieces(item, false)?);
+                    old_next += 1;
+                }
+                (_, Some(item)) if matches!(item.kind, ItemKind::Entity(_)) => {
+                    pieces.extend(self.entity_pieces(item, true)?);
+                    new_next += 1;
+                }
+                _ => {
+                    let edit = self.edit(owner);
+                    // A statement that lines of its neighbours moved
+                    // across is in the region but did not change: it
+                    // stays whichever side the edit picks.
+                    let unchanged = old_item
+                        .zip(new_item)
+                        .is_some_and(|(old, new)| self.same(&old.slot, &new.slot));
+                    if !unchanged {
+                        units.push(Unit::statements(
+                            edit,
+                            old_item.iter().map(|item| item.core.clone()).collect(),
+                            new_item.iter().map(|item| item.core.clone()).collect(),
+                            old_item
+                                .iter()
+                                .chain(&new_item)
+                                .filter_map(|item| match item.kind {
+                                    ItemKind::Statement(kind) => Some(kind),
+                                    ItemKind::Entity(_) => None,
+                                })
+                                .collect(),
+                        ));
+                    }
+                    pieces.push(Piece::Statement {
+                        old: old_item.map(|item| item.slot.clone()),
+                        new: new_item.map(|item| item.slot.clone()),
+                        edit,
+                    });
+                    old_next += usize::from(old_item.is_some());
+                    new_next += usize::from(new_item.is_some());
+                }
+            }
+        }
+        Ok(pieces)
+    }
+
+    /// The edit of an unchanged item whose whitespace changed when no
+    /// neighbouring change explains it.
+    fn own_edit(&mut self, own: Own, owner: &str, units: &mut Vec<Unit>, is_root: bool) -> EditId {
+        match own {
+            Own::Statement { old, new, kind } => {
+                let edit = self.edit(owner);
+                units.push(Unit::statements(edit, vec![old], vec![new], vec![kind]));
+                edit
+            }
+            Own::Entity { pair, lead, trail } => {
+                let (old_lead, new_lead) = &lead;
+                let new_indentation = indentation(self.new.text().get(new_lead.clone()));
+                // The layout of a key or heading, or a new indentation, is the
+                // entity's own change, not the file's.
+                if self.old.language.is_data()
+                    || indentation(self.old.text().get(old_lead.clone())) != new_indentation
+                {
+                    let edit = self.placement(pair);
+                    self.leads.insert(pair, edit);
+                    return edit;
+                }
+                // A member that kept its indentation while its container
+                // moved to a new one changed its place in the container: the
+                // move takes that with it.
+                match self
+                    .relocation
+                    .filter(|_| indentation(Some(&self.rebased_old(old_lead))) != new_indentation)
+                {
+                    Some(relocation) => relocation,
+                    None => self.orphan_whitespace(Some(lead), trail, units, is_root),
+                }
+            }
+        }
+    }
+
+    fn entity_pieces(&mut self, item: &Item, is_new: bool) -> Result<Vec<Piece>> {
+        let ItemKind::Entity(index) = item.kind else {
+            bail!("not an entity");
+        };
+        if let Some(pair) = self.pair_of(is_new, index) {
+            return Ok(vec![self.placed_piece(item, pair, is_new)]);
+        }
+        let id = self
+            .side(is_new)
+            .entities()
+            .get(index)
+            .context("entity")?
+            .id
+            .clone();
+        let edit = self.edit(&id);
+        let mut members = Vec::new();
+        self.moved_members(index, is_new, &mut members)?;
+        // The members that moved out of (or into) an entity found on one side
+        // only go where their own move puts them; the entity keeps the rest.
+        let mut pieces = Vec::new();
+        let mut text_from = item.slot.start;
+        let own_text = |pieces: &mut Vec<Piece>, range: Range<usize>| {
+            if !range.is_empty() {
+                pieces.push(Piece::Statement {
+                    old: (!is_new).then(|| range.clone()),
+                    new: is_new.then_some(range),
+                    edit,
+                });
+            }
+        };
+        for (member, pair) in members {
+            own_text(&mut pieces, text_from..member.slot.start);
+            text_from = member.slot.end;
+            let piece = self.placed_piece(&member, pair, is_new);
+            // A member left without the entity that encloses it is code out
+            // of place (a method outside its class): the entity is deleted
+            // only after the member left, the member placed in it only once
+            // it is added.
+            self.requires.push(if is_new {
+                (piece.edit(), edit)
+            } else {
+                (edit, piece.edit())
+            });
+            pieces.push(piece);
+        }
+        own_text(&mut pieces, text_from..item.slot.end);
+        Ok(pieces)
+    }
+
+    /// An entity of a pair, which a move takes out of or puts into place.
+    fn placed_piece(&mut self, item: &Item, pair: usize, is_new: bool) -> Piece {
+        Piece::Entity {
+            text: item.slot.start..item.core.start,
+            trail: item.core.end..item.slot.end,
+            child: Some(pair + 1),
+            edit: self.placement(pair),
+            is_new,
+        }
+    }
+
+    /// The members of an entity found on one side only that have a pair
+    /// elsewhere, in order, looking into members that are on one side too.
+    fn moved_members(
+        &self,
+        index: usize,
+        is_new: bool,
+        members: &mut Vec<(Item, usize)>,
+    ) -> Result<()> {
+        let Some(shape) = self.side(is_new).shape(Some(index), false)? else {
+            return Ok(());
+        };
+        for item in shape.items {
+            let ItemKind::Entity(child) = item.kind else {
+                continue;
+            };
+            match self.pair_of(is_new, child) {
+                Some(pair) => members.push((item, pair)),
+                None => self.moved_members(child, is_new, members)?,
+            }
+        }
+        Ok(())
+    }
+
+    /// A whitespace change around an entity that nothing else explains
+    /// belongs to the module entity, as a unit of its own: the blank lines of
+    /// its `lead` that changed, and the entity's last line when the end of
+    /// it (`trail`: a carriage return, trailing spaces) changed.
+    fn orphan_whitespace(
+        &mut self,
+        lead: Option<OldAndNew>,
+        trail: Option<OldAndNew>,
+        units: &mut Vec<Unit>,
+        is_root: bool,
+    ) -> EditId {
+        let module = self.module.clone();
+        let edit = self.edit(&module);
+        let lead = lead.filter(|(old, new)| !self.same(old, new));
+        let line_end = |side: &SideTree, trail: &Range<usize>| {
+            side.text_of(trail).split('\n').next().map(str::to_owned)
+        };
+        let trail = trail.filter(|(old, new)| line_end(self.old, old) != line_end(self.new, new));
+        let blank_lines = |side: &SideTree, lead: Range<usize>| {
+            let text = side.text_of(&lead);
+            // The newline that ends the line before the lead is not a blank
+            // line; at the start of the file there is no such line.
+            let starts_line =
+                lead.start == 0 || side.text().get(lead.start - 1..lead.start) == Some("\n");
+            let first = if starts_line {
+                Some(0)
+            } else {
+                text.find('\n').map(|at| at + 1)
+            };
+            let last = text.rfind('\n').map(|at| at + 1);
+            first
+                .zip(last)
+                .filter(|(first, last)| first < last)
+                .map(|(first, last)| lead.start + first..lead.start + last)
+        };
+        let lines = |side: &SideTree, is_new: bool| -> Vec<_> {
+            let pick = |(old, new): &OldAndNew| if is_new { new.clone() } else { old.clone() };
+            let lead = lead.as_ref().and_then(|lead| blank_lines(side, pick(lead)));
+            lead.into_iter().chain(trail.as_ref().map(pick)).collect()
+        };
+        let unit = Unit::statements(
+            edit,
+            lines(self.old, false),
+            lines(self.new, true),
+            Vec::new(),
+        );
+        if is_root {
+            units.push(unit);
+        } else {
+            self.nested_orphans.push(unit);
+        }
+        edit
+    }
+}
+
+/// The alignment of two sides' items. Entities that pairing keeps in place
+/// anchor it, so a statement that moved past one is the statement's change,
+/// as pairing sees it, not the entity's; statements align between anchors.
+fn anchored_alignment<'a>(
+    old_keys: &[Key<'a>],
+    new_keys: &[Key<'a>],
+) -> Vec<(DiffTag, Range<usize>, Range<usize>)> {
+    let pairs = |keys: &[Key]| -> Vec<usize> {
+        (0..keys.len())
+            .filter(|&index| matches!(keys.get(index), Some(Key::Pair(_))))
+            .collect()
+    };
+    let (old_pairs, new_pairs) = (pairs(old_keys), pairs(new_keys));
+    let keys_of = |indices: &[usize], keys: &[Key<'a>]| -> Vec<Key<'a>> {
+        indices
+            .iter()
+            .filter_map(|&index| keys.get(index).copied())
+            .collect()
+    };
+    let (old_pair_keys, new_pair_keys) =
+        (keys_of(&old_pairs, old_keys), keys_of(&new_pairs, new_keys));
+    let mut anchors: Vec<(usize, usize)> = Vec::new();
+    for operation in capture_diff_slices(Algorithm::Patience, &old_pair_keys, &new_pair_keys) {
+        let (tag, old_range, new_range) = operation.as_tag_tuple();
+        if tag == DiffTag::Equal {
+            anchors.extend(
+                old_range
+                    .zip(new_range)
+                    .filter_map(|(old, new)| Some((*old_pairs.get(old)?, *new_pairs.get(new)?))),
+            );
+        }
+    }
+    let mut alignment = Vec::new();
+    let (mut old_from, mut new_from) = (0, 0);
+    for anchor in anchors.into_iter().map(Some).chain([None]) {
+        let (old_end, new_end) = anchor.unwrap_or((old_keys.len(), new_keys.len()));
+        let (Some(old_segment), Some(new_segment)) = (
+            old_keys.get(old_from..old_end),
+            new_keys.get(new_from..new_end),
+        ) else {
+            break;
+        };
+        for (tag, old_range, new_range) in line_alignment(old_segment, new_segment) {
+            alignment.push((
+                tag,
+                old_range.start + old_from..old_range.end + old_from,
+                new_range.start + new_from..new_range.end + new_from,
+            ));
+        }
+        if let Some((old, new)) = anchor {
+            alignment.push((DiffTag::Equal, old..old + 1, new..new + 1));
+            (old_from, new_from) = (old + 1, new + 1);
+        }
+    }
+    alignment
+}
+
+/// The alignment of two sides' items by their lines, as git aligns them, so a
+/// long statement that stays outweighs a short one that moves past it.
+fn line_alignment<'a>(
+    old_keys: &[Key<'a>],
+    new_keys: &[Key<'a>],
+) -> Vec<(DiffTag, Range<usize>, Range<usize>)> {
+    let ((old_lines, old_items), (new_lines, new_items)) =
+        (item_lines(old_keys), item_lines(new_keys));
+    let mut matches = Vec::new();
+    for operation in capture_diff_slices(Algorithm::Patience, &old_lines, &new_lines) {
+        let (tag, old_range, new_range) = operation.as_tag_tuple();
+        if tag != DiffTag::Equal {
+            continue;
+        }
+        for (old, new) in old_range.clone().zip(new_range) {
+            // An item is equal only when all of its lines are.
+            if let (Some(&(old_item, 0)), Some(&(new_item, 0))) =
+                (old_items.get(old), new_items.get(new))
+                && let (Some(old_key), Some(new_key)) =
+                    (old_keys.get(old_item), new_keys.get(new_item))
+                && old_key == new_key
+                && old + line_count(old_key) <= old_range.end
+            {
+                matches.push((old_item, new_item));
+            }
+        }
+    }
+    // A statement that stays as it is while some of its lines align with
+    // another one's is still equal.
+    let mut all_matches = Vec::new();
+    let (mut old_from, mut new_from) = (0, 0);
+    for matched in matches.into_iter().map(Some).chain([None]) {
+        let (old_end, new_end) = matched.unwrap_or((old_keys.len(), new_keys.len()));
+        if let (Some(old_gap), Some(new_gap)) = (
+            old_keys.get(old_from..old_end),
+            new_keys.get(new_from..new_end),
+        ) {
+            all_matches.extend(
+                like_statements(old_gap, new_gap)
+                    .into_iter()
+                    .filter(|&(old, new)| old_gap.get(old) == new_gap.get(new))
+                    .map(|(old, new)| (old + old_from, new + new_from)),
+            );
+        }
+        if let Some((old, new)) = matched {
+            all_matches.push((old, new));
+            (old_from, new_from) = (old + 1, new + 1);
+        }
+    }
+    let mut alignment = Vec::new();
+    let (mut old_from, mut new_from) = (0, 0);
+    for matched in all_matches.into_iter().map(Some).chain([None]) {
+        let (old_end, new_end) = matched.unwrap_or((old_keys.len(), new_keys.len()));
+        let tag = match (old_from < old_end, new_from < new_end) {
+            (true, true) => Some(DiffTag::Replace),
+            (true, false) => Some(DiffTag::Delete),
+            (false, true) => Some(DiffTag::Insert),
+            (false, false) => None,
+        };
+        if let Some(tag) = tag {
+            alignment.push((tag, old_from..old_end, new_from..new_end));
+        }
+        if let Some((old, new)) = matched {
+            alignment.push((DiffTag::Equal, old..old + 1, new..new + 1));
+            (old_from, new_from) = (old + 1, new + 1);
+        }
+    }
+    alignment
+}
+
+fn line_count(key: &Key) -> usize {
+    match key {
+        Key::Statement(text) => text.lines().count().max(1),
+        _ => 1,
+    }
+}
+
+/// Each item's lines, keyed by their own text so that the lines a changed
+/// statement keeps still align, with the item and line each one is of.
+fn item_lines<'a>(keys: &[Key<'a>]) -> (Vec<Key<'a>>, Vec<(usize, usize)>) {
+    keys.iter()
+        .enumerate()
+        .flat_map(|(item, &key)| {
+            let lines: Vec<Key<'a>> = match key {
+                Key::Statement(text) if text.contains('\n') => {
+                    text.lines().map(Key::Statement).collect()
+                }
+                key => vec![key],
+            };
+            lines
+                .into_iter()
+                .enumerate()
+                .map(move |(line, line_key)| (line_key, (item, line)))
+        })
+        .unzip()
+}
+
+/// The words of some text: its runs of letters and digits.
+fn words(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|character: char| !character.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+}
+
+/// Whether a line says something, unlike a lone `{` or `)`.
+fn has_word(text: &str) -> bool {
+    words(text).next().is_some()
+}
+
+/// How many words two lists have in common, each word counted as often as
+/// both have it.
+fn shared_words(one: &[&str], other: &[&str]) -> usize {
+    let mut other = other.to_vec();
+    one.iter()
+        .filter(|word| {
+            other
+                .iter()
+                .position(|candidate| candidate == *word)
+                .map(|at| other.swap_remove(at))
+                .is_some()
+        })
+        .count()
+}
+
+/// How alike two edited one-line statements are, by the words they share,
+/// below 1 so that it never outranks a line two statements share: lines
+/// keep their own tokens, so `log(x)` that became `log(x, y)` while
+/// `connect(a)` moved past it is still `log`.
+fn like_lines(old: &Key, new: &Key) -> Option<f64> {
+    let (Key::Statement(old), Key::Statement(new)) = (old, new) else {
+        return None;
+    };
+    let (old_words, new_words): (Vec<&str>, Vec<&str>) =
+        (words(old).collect(), words(new).collect());
+    let shared = shared_words(&old_words, &new_words);
+    let most = old_words.len().max(new_words.len());
+    (shared > 0).then(|| shared as f64 / (most + 1) as f64)
+}
+
+/// Which statements of a region are the same statement changed, in order: the
+/// ones that keep more than half of their lines, or their opening line and
+/// another line that says something. A statement whose inner lines went to
+/// another (an argument extracted into a variable) is still the statement
+/// that opens the same way, which outranks the one that took the lines. A
+/// `try {` that keeps nothing else is another block, which may wrap the
+/// statements around it.
+fn like_statements<'t>(old_keys: &[Key<'t>], new_keys: &[Key<'t>]) -> Vec<(usize, usize)> {
+    let ((old_lines, old_items), (new_lines, new_items)) =
+        (item_lines(old_keys), item_lines(new_keys));
+    // Per pair: (lines shared, of which past the opening and with a word).
+    let mut shared: HashMap<(usize, usize), (usize, usize)> = HashMap::new();
+    for operation in capture_diff_slices(Algorithm::Patience, &old_lines, &new_lines) {
+        let (tag, old_range, new_range) = operation.as_tag_tuple();
+        if tag != DiffTag::Equal {
+            continue;
+        }
+        for (old, new) in old_range.zip(new_range) {
+            if let (Some(&(old_item, old_line)), Some(&(new_item, new_line))) =
+                (old_items.get(old), new_items.get(new))
+            {
+                let (all, inner) = shared.entry((old_item, new_item)).or_default();
+                *all += 1;
+                if old_line > 0
+                    && new_line > 0
+                    && matches!(old_lines.get(old), Some(Key::Statement(text)) if has_word(text))
+                {
+                    *inner += 1;
+                }
+            }
+        }
+    }
+    let shape = |key: &Key<'t>| match *key {
+        Key::Statement(text) => {
+            let opening = text
+                .lines()
+                .next()
+                .filter(|line| text.contains('\n') && has_word(line));
+            Some((line_count(key), opening))
+        }
+        _ => None,
+    };
+    let old_shapes: Vec<_> = old_keys.iter().map(shape).collect();
+    let new_shapes: Vec<_> = new_keys.iter().map(shape).collect();
+    let inner_lines = |key: &Key<'t>| -> Vec<&'t str> {
+        match *key {
+            Key::Statement(text) => text.lines().skip(1).filter(|line| has_word(line)).collect(),
+            _ => Vec::new(),
+        }
+    };
+    let old_inner: Vec<_> = old_keys.iter().map(inner_lines).collect();
+    let new_inner: Vec<_> = new_keys.iter().map(inner_lines).collect();
+    // More than any pair can share, so that opening alike outranks sharing
+    // lines, and statements that open alike rank by the lines they share.
+    let opening_bonus = old_lines.len() + new_lines.len();
+    let score = |old: usize, new: usize| {
+        let (Some(&Some((old_count, old_opening))), Some(&Some((new_count, new_opening)))) =
+            (old_shapes.get(old), new_shapes.get(new))
+        else {
+            return None;
+        };
+        let (shared, inner) = shared.get(&(old, new)).copied().unwrap_or_default();
+        if old_opening.is_some() && old_opening == new_opening {
+            if inner > 0 {
+                return Some((2 * opening_bonus + shared) as f64);
+            }
+            // The lines that went to another statement can outweigh, and so
+            // hide, the ones it kept in the region's alignment (an extracted
+            // last argument). Kept lines found apart from it rank below the
+            // ones it aligns, so a twin that opens alike does not take them.
+            let kept = shared_words(
+                old_inner.get(old).map_or(&[][..], Vec::as_slice),
+                new_inner.get(new).map_or(&[][..], Vec::as_slice),
+            );
+            if kept > 0 {
+                return Some((opening_bonus + kept) as f64);
+            }
+        }
+        if old_count == 1 && new_count == 1 {
+            return like_lines(old_keys.get(old)?, new_keys.get(new)?);
+        }
+        (4 * shared > old_count + new_count).then_some(shared as f64)
+    };
+    like_pairs(old_keys.len(), new_keys.len(), score)
+}
+
+/// Where an identifier of a unit may be found, for a dependency check.
+struct Use<'a, 'p> {
+    container: usize,
+    unit: usize,
+    names: &'a Names<'p>,
+}
+
+struct Dependency<'p> {
+    name: &'p str,
+    /// The unit of `Use::container` taken to declare `name`.
+    declaring: usize,
+    container: usize,
+    user: usize,
+}
+
+/// The identifiers of every container's units, and of its whole spans.
+pub(crate) struct ContainerNames<'p> {
+    old_whole: Names<'p>,
+    new_whole: Names<'p>,
+    old_units: Vec<Names<'p>>,
+    new_units: Vec<Names<'p>>,
+}
+
+fn uses<'a, 'p>(units: &'a [Names<'p>], container: usize) -> Vec<Use<'a, 'p>> {
+    units
+        .iter()
+        .enumerate()
+        .map(|(unit, names)| Use {
+            container,
+            unit,
+            names,
+        })
+        .collect()
+}
+
+/// The names that `declarers` (units of `container`) hold and `elsewhere`
+/// lacks, each with the unit where it first occurs, which is taken to declare
+/// it, and every other unit of `users` that holds it.
+fn dependencies<'p>(
+    container: usize,
+    declarers: &[Names<'p>],
+    elsewhere: &Names,
+    users: &[Use],
+) -> Vec<Dependency<'p>> {
+    let mut names: Vec<&str> = declarers.iter().flat_map(HashMap::keys).copied().collect();
+    names.sort_unstable();
+    names.dedup();
+    let mut found = Vec::new();
+    for name in names {
+        if elsewhere.contains_key(name) {
+            continue;
+        }
+        let Some((_, declaring)) = declarers
+            .iter()
+            .enumerate()
+            .filter_map(|(index, names)| Some((*names.get(name)?, index)))
+            .min()
+        else {
+            continue;
+        };
+        for user in users {
+            if user.names.contains_key(name)
+                && (user.container, user.unit) != (container, declaring)
+            {
+                found.push(Dependency {
+                    name,
+                    declaring,
+                    container: user.container,
+                    user: user.unit,
+                });
+            }
+        }
+    }
+    found
+}
+
+impl StagePlan {
+    /// `Err` when the file cannot be staged entity by entity; the message is
+    /// the reason. `module` is the id of the module entity.
+    pub(crate) fn new(
+        language: Language,
+        module: String,
+        old: Option<Parsed>,
+        new: Option<Parsed>,
+        pairs: &[Pair],
+    ) -> Result<Self> {
+        let (mut old, mut new) = (SideTree::new(language, old), SideTree::new(language, new));
+        let mut builder = Builder {
+            old: &old,
+            new: &new,
+            pair_of_old: pairs
+                .iter()
+                .enumerate()
+                .map(|(index, pair)| (pair.old, index))
+                .collect(),
+            pair_of_new: pairs
+                .iter()
+                .enumerate()
+                .map(|(index, pair)| (pair.new, index))
+                .collect(),
+            moved: pairs
+                .iter()
+                .enumerate()
+                .filter(|(_, pair)| pair.moved)
+                .map(|(index, _)| index)
+                .collect(),
+            pair_ids: pairs
+                .iter()
+                .map(|pair| {
+                    new.entities()
+                        .get(pair.new)
+                        .map(|entity| entity.id.clone())
+                        .unwrap_or_default()
+                })
+                .collect(),
+            owners: Vec::new(),
+            placements: HashMap::new(),
+            leads: HashMap::new(),
+            module: module.clone(),
+            nested_orphans: Vec::new(),
+            bases: None,
+            relocation: None,
+            requires: Vec::new(),
+        };
+        let mut embedded = Vec::new();
+        let mut containers = vec![builder.container(
+            &module,
+            take_embedded(shapes(&old, &new, None, None)?, 0, &mut embedded),
+            (0..old.text().len(), 0..new.text().len()),
+            true,
+            None,
+            None,
+        )?];
+        let mut container_of = HashMap::from([(module, 0)]);
+        let mut nested_in_whole: Vec<(usize, String)> = Vec::new();
+        let mut stages_with: HashMap<String, String> = HashMap::new();
+        for (index, pair) in pairs.iter().enumerate() {
+            let (Some(old_entity), Some(new_entity)) =
+                (old.entities().get(pair.old), new.entities().get(pair.new))
+            else {
+                continue;
+            };
+            // A member that sits in another container on the other side (one
+            // on one side only, or another pair) moves, whatever pairing
+            // says; separators and keywords can change with it.
+            let crosses = |pair: &Pair| {
+                let parent_pair =
+                    |side: &SideTree, pairs: &HashMap<usize, usize>, entity: usize| {
+                        side.entities()
+                            .get(entity)
+                            .and_then(|entity| entity.parent)
+                            .map(|parent| pairs.get(&parent).copied())
+                    };
+                match (
+                    parent_pair(&old, &builder.pair_of_old, pair.old),
+                    parent_pair(&new, &builder.pair_of_new, pair.new),
+                ) {
+                    (Some(Some(old_parent)), Some(Some(new_parent))) => old_parent != new_parent,
+                    (None, None) => false,
+                    _ => true,
+                }
+            };
+            let moved =
+                std::iter::successors(Some(pair.new), |&entity| new.entities().get(entity)?.parent)
+                    .filter_map(|entity| pairs.get(*builder.pair_of_new.get(&entity)?))
+                    .find(|ancestor| ancestor.moved || crosses(ancestor));
+            let (old_span, new_span) = (
+                old.staged_span(pair.old).context("unknown entity")?,
+                new.staged_span(pair.new).context("unknown entity")?,
+            );
+            let bases = moved.and_then(|moved| {
+                let moved_bases = Bases::of(
+                    &old,
+                    &new,
+                    old.staged_span(moved.old)?.start,
+                    new.staged_span(moved.new)?.start,
+                )?;
+                // A member that did not follow its container to the new
+                // indentation keeps its own, even an unchanged one.
+                let own = Bases::at(&old, &new, old_span.start, new_span.start).filter(|own| {
+                    own.old
+                        .strip_prefix(moved_bases.old.as_str())
+                        .is_none_or(|rest| format!("{}{rest}", moved_bases.new) != own.new)
+                });
+                Some(own.unwrap_or(moved_bases))
+            });
+            let relocation =
+                (crosses(pair) || pair.moved && bases.is_some()).then(|| builder.placement(index));
+            containers.push(builder.container(
+                &new_entity.id,
+                take_embedded(
+                    shapes(&old, &new, Some(pair.old), Some(pair.new))?,
+                    index + 1,
+                    &mut embedded,
+                ),
+                (old_span, new_span),
+                false,
+                bases,
+                relocation,
+            )?);
+            // The layout in front of the entity, or a move of an entity that
+            // also changed, is a unit of its own, so that its units add up to
+            // the entity; a move alone is staged as the whole entity.
+            let (old_start, new_start) = (old_entity.span.start_byte, new_entity.span.start_byte);
+            let lead = builder.leads.get(&index).copied();
+            let moves = builder
+                .placements
+                .get(&index)
+                .copied()
+                .filter(|&edit| lead != Some(edit))
+                .filter(|_| containers.last().is_some_and(|last| !last.units.is_empty()));
+            // A new indentation of the line the entity's own header changes
+            // is part of that change: one line is one unit.
+            let header_on_first_line = containers.last().and_then(|container| {
+                container
+                    .units
+                    .iter()
+                    .find(|unit| {
+                        unit.kind == UnitKind::Header
+                            && (unit.old.iter().any(|range| range.contains(&old_start))
+                                || unit.new.iter().any(|range| range.contains(&new_start)))
+                    })
+                    .map(|unit| unit.edit)
+            });
+            let lead = match lead.zip(header_on_first_line) {
+                Some((edit, header)) => {
+                    builder.requires.push((edit, header));
+                    builder.requires.push((header, edit));
+                    None
+                }
+                None => lead,
+            };
+            if let Some(container) = containers.last_mut() {
+                for (edit, moves) in [(moves, true), (lead, false)] {
+                    if let Some(edit) = edit {
+                        container.units.insert(
+                            0,
+                            Unit {
+                                moves,
+                                ..Unit::header(edit, old_start..old_start, new_start..new_start)
+                            },
+                        );
+                    }
+                }
+            }
+            // An entity changed whole holds its members' text on both sides:
+            // a member that moved out of or into it goes with it.
+            if let Some(whole) = containers
+                .last()
+                .filter(|container| container.parts.is_empty())
+                .and_then(|container| container.header)
+            {
+                let (old_span, new_span) = (old.staged_span(pair.old), new.staged_span(pair.new));
+                let within = |side: &SideTree, entity: usize, span: &Option<Range<usize>>| {
+                    side.staged_span(entity)
+                        .zip(span.as_ref())
+                        .is_some_and(|(inner, outer)| {
+                            outer.start <= inner.start && inner.end <= outer.end
+                        })
+                };
+                for (other, member) in pairs.iter().enumerate() {
+                    let inside = (
+                        within(&old, member.old, &old_span),
+                        within(&new, member.new, &new_span),
+                    );
+                    if other == index || inside == (false, false) {
+                        continue;
+                    }
+                    if inside == (true, true) {
+                        // A member of an entity it cannot be split out of
+                        // has no units; staging it stages that entity.
+                        nested_in_whole.push((other, new_entity.id.clone()));
+                    } else {
+                        let placement = builder.placement(other);
+                        builder.requires.push((whole, placement));
+                        builder.requires.push((placement, whole));
+                    }
+                }
+                // A member on one side only (the only key of a mapping that
+                // became empty) is text of the entity too.
+                for (side, span, pair_of) in [
+                    (&old, &old_span, &builder.pair_of_old),
+                    (&new, &new_span, &builder.pair_of_new),
+                ] {
+                    for (member, entity) in side.entities().iter().enumerate() {
+                        if !pair_of.contains_key(&member)
+                            && entity.id != new_entity.id
+                            && within(side, member, span)
+                        {
+                            stages_with.insert(entity.id.clone(), new_entity.id.clone());
+                        }
+                    }
+                }
+            }
+            container_of.insert(new_entity.id.clone(), index + 1);
+        }
+        for (member, whole) in nested_in_whole {
+            if let Some(container) = containers.get_mut(member + 1) {
+                container.units.clear();
+                stages_with.insert(container.owner.clone(), whole);
+            }
+        }
+        // A declaration that sits in one statement on the old side and in
+        // another on the new side makes them one change.
+        let mut holding: BTreeMap<(usize, String), (Vec<EditId>, Option<usize>)> = BTreeMap::new();
+        for embedded in &embedded {
+            let side = builder.side(embedded.is_new);
+            let (Some(enclosing), Some(span), Some(id)) = (
+                containers.get(embedded.container),
+                side.staged_span(embedded.entity),
+                staging_id(&builder, embedded.is_new, embedded.entity),
+            ) else {
+                continue;
+            };
+            let held = holding.entry((embedded.container, id)).or_default();
+            held.0
+                .extend(enclosing.statement_edits(embedded.is_new, &span));
+            held.1 = builder.pair_of(embedded.is_new, embedded.entity);
+        }
+        // Each edit merged away, with the edit it became.
+        let mut became: HashMap<EditId, EditId> = HashMap::new();
+        let mut moved_across = Vec::new();
+        for ((container, _), (edits, pair)) in holding {
+            let current = |edit: EditId| {
+                std::iter::successors(Some(edit), |edit| became.get(edit).copied())
+                    .last()
+                    .unwrap_or(edit)
+            };
+            let edits: HashSet<EditId> = edits.into_iter().map(current).collect();
+            let Some(&into) = edits.iter().min() else {
+                continue;
+            };
+            let merged: HashSet<EditId> = edits.into_iter().filter(|&edit| edit != into).collect();
+            if merged.is_empty() {
+                continue;
+            }
+            if let Some(container) = containers.get_mut(container) {
+                builder.merge_edits(&mut container.parts, &mut container.units, &merged, into);
+            }
+            became.extend(merged.into_iter().map(|edit| (edit, into)));
+            moved_across.extend(
+                pair.and_then(|pair| pairs.get(pair))
+                    .map(|pair| (pair.old, pair.new)),
+            );
+        }
+        // A declaration inside a statement is staged with the statement: its
+        // edits are tied to the statement's, and it has no units.
+        let mut edits_of: HashMap<&str, Vec<EditId>> = HashMap::new();
+        for (edit, owner) in builder.owners.iter().enumerate() {
+            edits_of.entry(owner).or_default().push(edit);
+        }
+        let mut stages_edits: HashMap<String, HashSet<EditId>> = HashMap::new();
+        let mut inside_statement = HashSet::new();
+        let mut requires = Vec::new();
+        let mut top_level_edits: HashSet<EditId> = HashSet::new();
+        let mut top_level_spans = Vec::new();
+        for Embedded {
+            is_new,
+            entity,
+            container,
+        } in embedded
+        {
+            let side = builder.side(is_new);
+            let (Some(enclosing), Some(span)) =
+                (containers.get(container), side.staged_span(entity))
+            else {
+                continue;
+            };
+            let statement_edits = enclosing.statement_edits(is_new, &span);
+            // The module gathers unrelated statements, so a top-level
+            // declaration (a spec of a `var ( ... )` group) stages only the
+            // statement it is in.
+            let top_level = container == 0;
+            let owner = enclosing.owner.clone();
+            if top_level {
+                top_level_edits.extend(&statement_edits);
+                top_level_spans.push((is_new, span));
+            }
+            for member in side.with_descendants(entity) {
+                let Some(id) = staging_id(&builder, is_new, member) else {
+                    continue;
+                };
+                for &edit in edits_of.get(id.as_str()).into_iter().flatten() {
+                    for &statement in &statement_edits {
+                        requires.extend([(edit, statement), (statement, edit)]);
+                    }
+                }
+                if let Some(container) = container_of
+                    .get(&id)
+                    .and_then(|&index| containers.get_mut(index))
+                {
+                    container.units.clear();
+                }
+                if top_level {
+                    stages_edits
+                        .entry(id.clone())
+                        .or_default()
+                        .extend(&statement_edits);
+                } else {
+                    stages_with.insert(id.clone(), owner.clone());
+                }
+                inside_statement.insert(id);
+            }
+        }
+        builder.requires.append(&mut requires);
+        // A statement whose only change is the declarations in it shows as
+        // those declarations, not as the module.
+        let own_text = |is_new: bool, range: Option<&Range<usize>>| {
+            let side = builder.side(is_new);
+            let held: Vec<Range<usize>> = top_level_spans
+                .iter()
+                .filter(|(span_is_new, _)| *span_is_new == is_new)
+                .map(|(_, span)| span.clone())
+                .collect();
+            range.map(|range| side.text_without(range, &held))
+        };
+        let carriers = containers
+            .first()
+            .into_iter()
+            .flat_map(Container::statement_pieces)
+            .filter(|(old_range, new_range, edit)| {
+                top_level_edits.contains(edit)
+                    && own_text(false, *old_range) == own_text(true, *new_range)
+            })
+            .map(|(_, _, edit)| edit)
+            .collect();
+        if let Some(root) = containers.first_mut() {
+            root.units.append(&mut builder.nested_orphans);
+        }
+        let owners = builder.owners;
+        let requires = builder.requires;
+        for side in [&mut old, &mut new] {
+            if let Some(parsed) = &mut side.parsed {
+                parsed.syntax.release();
+            }
+        }
+        let mut plan = Self {
+            old,
+            new,
+            owners,
+            containers,
+            container_of,
+            requires,
+            stages_with,
+            stages_edits,
+            inside_statement,
+            carriers,
+            moved_across,
+        };
+        // A move that does not change where the entity sits (a Go method
+        // whose receiver changed) is no unit.
+        let unmoved: HashSet<EditId> = plan
+            .containers
+            .iter()
+            .flat_map(|container| &container.units)
+            .filter(|unit| unit.kind == UnitKind::Header && unit.old.iter().all(Range::is_empty))
+            .map(|unit| unit.edit)
+            .filter(|&edit| plan.compose(&HashSet::from([edit])) == plan.old.text())
+            .collect();
+        for container in &mut plan.containers {
+            container.units.retain(|unit| !unmoved.contains(&unit.edit));
+        }
+        let everything: HashSet<EditId> = (0..plan.owners.len()).collect();
+        if plan.compose(&HashSet::new()) != plan.old.text()
+            || plan.compose(&everything) != plan.new.text()
+        {
+            bail!("semdiff's alignment does not reproduce the file, refusing to stage by entity");
+        }
+        Ok(plan)
+    }
+
+    fn side(&self, is_new: bool) -> &SideTree {
+        if is_new { &self.new } else { &self.old }
+    }
+
+    fn compose(&self, selected: &HashSet<EditId>) -> String {
+        let mut out = String::new();
+        self.compose_container(0, selected, &mut out, None);
+        out
+    }
+
+    /// `rebase`: the bases of the moved entity being composed and the side it
+    /// is placed on, whose indentation the other side's text takes.
+    fn compose_container(
+        &self,
+        index: usize,
+        selected: &HashSet<EditId>,
+        out: &mut String,
+        rebase: Option<(&Bases, bool)>,
+    ) {
+        let Some(container) = self.containers.get(index) else {
+            return;
+        };
+        let on = |edit: Option<EditId>| edit.is_some_and(|edit| selected.contains(&edit));
+        let push = |out: &mut String, is_new: bool, text: &str| match rebase {
+            Some((bases, onto_new)) if is_new != onto_new => {
+                let at_line_start = out.is_empty() || out.ends_with('\n');
+                out.push_str(&bases.rebase(text, is_new, at_line_start));
+            }
+            _ => out.push_str(text),
+        };
+        let header = on(container.header);
+        let frame = container.frame(header);
+        push(out, header, self.side(header).text_of(&frame.head));
+        let joiner = RefCell::new(Joiner::default());
+        // Before an item is placed: the separator its list puts after the
+        // entry before it, and the line break that the last item of a side
+        // may lack (the end of a file without one, a Python block): an item
+        // that starts a line on its side, the side's first one too, and is
+        // placed after it brings the line break. An empty one places nothing
+        // to break for.
+        let begin_item = |out: &mut String, is_new: bool, item: Range<usize>| {
+            let side = self.side(is_new);
+            let start = item.start;
+            let list = &container.frame(is_new).list;
+            if let Some(ListItem::Entry(joint)) = list.items.get(&start) {
+                joiner.borrow_mut().entry(out, is_new, joint, &list.joint);
+            }
+            let starts_line = !item.is_empty()
+                && start
+                    .checked_sub(1)
+                    .is_none_or(|before| side.text().get(before..start) == Some("\n"));
+            if starts_line && !out.is_empty() && !out.ends_with('\n') {
+                out.push_str(side.line_break);
+            }
+        };
+        // A trail whose line break closes the last line of its side's block
+        // closes nothing when the item placed last brought its own.
+        let push_part = |out: &mut String, is_new: bool, part: &Range<usize>, is_trail: bool| {
+            let side = self.side(is_new);
+            let closes_line = is_trail
+                && part
+                    .start
+                    .checked_sub(1)
+                    .is_some_and(|before| side.text().get(before..part.start) != Some("\n"));
+            let text = side.text_of(part);
+            let text = match text.strip_prefix(side.line_break) {
+                Some(rest) if closes_line && out.ends_with('\n') => rest,
+                _ => text,
+            };
+            push(out, is_new, text);
+        };
+        // Places `range` of a side, without the joint of the entry it holds.
+        let place = |out: &mut String, is_new: bool, range: &Range<usize>, is_trail: bool| {
+            let joint = joiner.borrow_mut().take_joint(is_new, range);
+            match joint {
+                Some(joint) => {
+                    push_part(out, is_new, &(range.start..joint.start), is_trail);
+                    let separator = self.side(is_new).text_of(&joint);
+                    joiner.borrow_mut().owe(separator, out.len());
+                    push_part(out, is_new, &(joint.end..range.end), is_trail);
+                }
+                None => push_part(out, is_new, range, is_trail),
+            }
+        };
+        for part in &container.parts {
+            match part {
+                Part::Statement { old, new, edit } => {
+                    let is_new = on(*edit);
+                    let range = if is_new { new } else { old };
+                    begin_item(out, is_new, range.clone());
+                    place(out, is_new, range, false);
+                }
+                Part::Entity {
+                    old_lead,
+                    new_lead,
+                    old_trail,
+                    new_trail,
+                    edit,
+                    trail_edit,
+                    child,
+                } => {
+                    let is_new = on(*edit);
+                    let trail_is_new = trail_edit.map_or(is_new, |edit| on(Some(edit)));
+                    let (lead, trail) = (
+                        if is_new { new_lead } else { old_lead },
+                        if trail_is_new { new_trail } else { old_trail },
+                    );
+                    let item_end = if is_new { new_trail.end } else { old_trail.end };
+                    begin_item(out, is_new, lead.start..item_end);
+                    push(out, is_new, self.side(is_new).text_of(lead));
+                    // A member placed on the side its moved container is
+                    // placed on sits at its own indentation there.
+                    let rebase = rebase.map(|(bases, onto_new)| {
+                        let own = self
+                            .containers
+                            .get(*child)
+                            .and_then(|child| child.bases.as_ref())
+                            .filter(|_| is_new == onto_new);
+                        (own.unwrap_or(bases), onto_new)
+                    });
+                    self.compose_container(*child, selected, out, rebase);
+                    place(out, trail_is_new, trail, true);
+                }
+                Part::Region(pieces) => {
+                    for piece in pieces {
+                        match piece {
+                            Piece::Statement { old, new, edit } => {
+                                let is_new = selected.contains(edit);
+                                if let Some(range) = if is_new { new } else { old } {
+                                    begin_item(out, is_new, range.clone());
+                                    place(out, is_new, range, false);
+                                }
+                            }
+                            Piece::Entity {
+                                text,
+                                trail,
+                                child,
+                                edit,
+                                is_new,
+                            } if selected.contains(edit) == *is_new => {
+                                begin_item(out, *is_new, text.start..trail.end);
+                                push(out, *is_new, self.side(*is_new).text_of(text));
+                                if let Some(child) = child {
+                                    let placed = self
+                                        .containers
+                                        .get(*child)
+                                        .and_then(|child| child.bases.as_ref())
+                                        .map(|bases| (bases, *is_new));
+                                    self.compose_container(
+                                        *child,
+                                        selected,
+                                        out,
+                                        placed.or(rebase),
+                                    );
+                                }
+                                place(out, *is_new, trail, true);
+                            }
+                            Piece::Entity { .. } => {}
+                        }
+                    }
+                }
+            }
+        }
+        push(out, header, self.side(header).text_of(&frame.tail));
+    }
+
+    fn selection(&self, entity: &str, units: &[usize]) -> Result<HashSet<EditId>> {
+        if let Some(edits) = self.stages_edits.get(entity) {
+            if edits.is_empty() || !units.is_empty() {
+                bail!("{entity} has no change units and nothing to stage of its own");
+            }
+            return Ok(edits.clone());
+        }
+        let mut entity = entity;
+        while let Some(whole) = self.stages_with.get(entity) {
+            entity = whole;
+        }
+        if units.is_empty() {
+            let edits: HashSet<EditId> = self
+                .owners
+                .iter()
+                .enumerate()
+                .filter(|(_, owner)| owner.as_str() == entity)
+                .map(|(edit, _)| edit)
+                .collect();
+            if edits.is_empty() {
+                bail!("{entity} has nothing to stage");
+            }
+            return Ok(edits);
+        }
+        let container = self
+            .container_of
+            .get(entity)
+            .and_then(|&index| self.containers.get(index))
+            .with_context(|| format!("{entity} has no change units"))?;
+        units
+            .iter()
+            .map(|&number| {
+                number
+                    .checked_sub(1)
+                    .and_then(|index| container.units.get(index))
+                    .map(|unit| unit.edit)
+                    .with_context(|| {
+                        format!(
+                            "{entity} has {} change units, no unit {number}",
+                            container.units.len()
+                        )
+                    })
+            })
+            .collect()
+    }
+
+    /// `edits` with the edits they require to be staged too (when
+    /// `reverse`, to be unstaged too: the edits that require them).
+    fn with_required(&self, mut edits: HashSet<EditId>, reverse: bool) -> HashSet<EditId> {
+        loop {
+            let missing: Vec<EditId> = self
+                .requires
+                .iter()
+                .map(|&(edit, required)| {
+                    if reverse {
+                        (required, edit)
+                    } else {
+                        (edit, required)
+                    }
+                })
+                .filter(|(edit, required)| edits.contains(edit) && !edits.contains(required))
+                .map(|(_, required)| required)
+                .collect();
+            if missing.is_empty() {
+                return edits;
+            }
+            edits.extend(missing);
+        }
+    }
+
+    pub(crate) fn change_units(&self, entity: &str) -> Vec<ChangeUnit> {
+        self.container_of
+            .get(entity)
+            .and_then(|&index| self.containers.get(index))
+            .map(|container| {
+                container
+                    .units
+                    .iter()
+                    .enumerate()
+                    .map(|(index, unit)| ChangeUnit {
+                        index: index + 1,
+                        kind: unit.kind,
+                        old_lines: self.old.lines(&unit.old).filter(|_| !unit.moves),
+                        new_lines: self.new.lines(&unit.new).filter(|_| !unit.moves),
+                        statement_kinds: self.statement_kind_names(&unit.statement_kinds),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// The distinct names of the grammar kinds `kinds`, in order. A kind the
+    /// grammar does not know is shown by its id.
+    fn statement_kind_names(&self, kinds: &[u16]) -> Vec<String> {
+        let grammar = self.new.language.grammar();
+        let mut names: Vec<String> = Vec::new();
+        for &kind in kinds {
+            let name = grammar
+                .node_kind_for_id(kind)
+                .map_or_else(|| kind.to_string(), str::to_owned);
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        names
+    }
+
+    /// Each declaration that sits in one statement on the old side and in
+    /// another on the new side, with the sides' parses.
+    pub(crate) fn moved_across(&self) -> impl Iterator<Item = (&Parsed, usize, &Parsed, usize)> {
+        self.old
+            .parsed
+            .as_ref()
+            .zip(self.new.parsed.as_ref())
+            .into_iter()
+            .flat_map(|(old, new)| {
+                self.moved_across
+                    .iter()
+                    .map(move |&(old_index, new_index)| (old, old_index, new, new_index))
+            })
+    }
+
+    pub(crate) fn is_inside_statement(&self, entity: &str) -> bool {
+        self.inside_statement.contains(entity)
+    }
+
+    pub(crate) fn owns_edits(&self, entity: &str) -> bool {
+        self.owners.iter().any(|owner| owner == entity)
+    }
+
+    /// Whether the module entity stages a change of its own: whitespace, the
+    /// file's end, or a statement, not only declarations inside a statement
+    /// (a spec of a `var ( ... )` group), which show as their own entities.
+    pub(crate) fn module_changes_own_text(&self) -> bool {
+        let Some(module) = self.containers.first() else {
+            return false;
+        };
+        self.owners
+            .iter()
+            .enumerate()
+            .any(|(edit, owner)| *owner == module.owner && !self.carriers.contains(&edit))
+    }
+
+    /// Whether the entity whose text holds the byte at `at` of a side (the
+    /// innermost one, or the module outside every entity) has nothing to
+    /// stage.
+    pub(crate) fn stages_nothing_at(&self, is_new: bool, at: usize) -> bool {
+        let side = self.side(is_new);
+        let innermost = side
+            .entities()
+            .iter()
+            .enumerate()
+            .filter_map(|(index, entity)| Some((side.staged_span(index)?, entity)))
+            .filter(|(span, _)| span.contains(&at))
+            .min_by_key(|(span, _)| span.len())
+            .map(|(_, entity)| entity.id.as_str());
+        innermost
+            .or_else(|| self.containers.first().map(|root| root.owner.as_str()))
+            .is_none_or(|entity| !self.owns_edits(entity))
+    }
+
+    /// The whitespace changes the module entity owns.
+    pub(crate) fn orphan_lines(&self) -> Vec<LinePair> {
+        self.containers
+            .first()
+            .map(|module| self.change_units(&module.owner))
+            .unwrap_or_default()
+            .iter()
+            .filter(|unit| unit.kind == UnitKind::Statements && unit.statement_kinds.is_empty())
+            .map(ChangeUnit::lines)
+            .collect()
+    }
+
+    /// The entity whose edit puts the byte at `at` of a side in or out of the
+    /// composed text: the one `semdiff patch` stages that byte with.
+    pub(crate) fn owner_at(&self, is_new: bool, at: usize) -> Option<&str> {
+        self.owners
+            .get(self.edit_at(is_new, at)?)
+            .map(String::as_str)
+    }
+
+    /// `owner_at`, with the change unit (1-based) whose lines hold the byte.
+    /// A move has no lines.
+    pub(crate) fn owner_and_unit_at(
+        &self,
+        is_new: bool,
+        at: usize,
+    ) -> Option<(&str, Option<usize>)> {
+        let edit = self.edit_at(is_new, at)?;
+        let owner = self.owners.get(edit)?;
+        let unit = self
+            .container_of
+            .get(owner)
+            .and_then(|&index| self.containers.get(index))
+            .and_then(|container| {
+                container
+                    .units
+                    .iter()
+                    .position(|unit| unit.edit == edit && !unit.moves)
+            })
+            .map(|index| index + 1);
+        Some((owner, unit))
+    }
+
+    /// The edit that puts the byte at `at` of a side in or out of the
+    /// composed text. Leading blank lines and line breaks go with the item
+    /// their slot belongs to.
+    fn edit_at(&self, is_new: bool, at: usize) -> Option<EditId> {
+        let contains = |range: &Range<usize>| range.contains(&at);
+        let side = |old, new| if is_new { new } else { old };
+        let edit = self.containers.iter().find_map(|container| {
+            let frame = if is_new {
+                &container.new
+            } else {
+                &container.old
+            };
+            if container.head_changed
+                && contains(&frame.head)
+                && !contains(&frame.edited_head)
+                && let Some(edit) = self.edit_at(is_new, frame.head.end)
+            {
+                return Some(edit);
+            }
+            let header = container.header.filter(|_| {
+                (container.head_changed && contains(&frame.head))
+                    || (container.tail_changed && contains(&frame.tail))
+            });
+            header.or_else(|| {
+                container.parts.iter().find_map(|part| match part {
+                    Part::Statement { old, new, edit } => edit.filter(|_| contains(side(old, new))),
+                    Part::Entity {
+                        old_lead,
+                        new_lead,
+                        old_trail,
+                        new_trail,
+                        edit,
+                        ..
+                    } => edit.filter(|_| {
+                        contains(side(old_lead, new_lead)) || contains(side(old_trail, new_trail))
+                    }),
+                    Part::Region(pieces) => pieces.iter().find_map(|piece| match piece {
+                        Piece::Statement { old, new, edit } => (if is_new { new } else { old })
+                            .as_ref()
+                            .is_some_and(contains)
+                            .then_some(*edit),
+                        Piece::Entity {
+                            text,
+                            trail,
+                            edit,
+                            is_new: piece_is_new,
+                            ..
+                        } => (*piece_is_new == is_new && (contains(text) || contains(trail)))
+                            .then_some(*edit),
+                    }),
+                })
+            })
+        });
+        // The lines of an entity placed elsewhere come from its own
+        // container, unchanged ones with no edit, but placing it moves them.
+        let placed = || {
+            self.containers
+                .iter()
+                .flat_map(|container| &container.parts)
+                .filter_map(|part| match part {
+                    Part::Region(pieces) => Some(pieces),
+                    _ => None,
+                })
+                .flatten()
+                .find_map(|piece| match piece {
+                    Piece::Entity {
+                        text,
+                        trail,
+                        child: Some(_),
+                        edit,
+                        is_new: piece_is_new,
+                    } if *piece_is_new == is_new && (text.start..trail.end).contains(&at) => {
+                        Some(*edit)
+                    }
+                    _ => None,
+                })
+        };
+        edit.or_else(placed)
+    }
+
+    /// The identifiers of every container, computed once for `warnings`.
+    pub(crate) fn names(&self) -> Vec<ContainerNames<'_>> {
+        fn unit_names<'s>(side: &'s SideTree, units: &[Unit], is_new: bool) -> Vec<Names<'s>> {
+            units
+                .iter()
+                .map(|unit| side.identifiers(if is_new { &unit.new } else { &unit.old }))
+                .collect()
+        }
+        self.containers
+            .iter()
+            .map(|container| ContainerNames {
+                old_whole: self
+                    .old
+                    .identifiers(std::slice::from_ref(&container.old.span)),
+                new_whole: self
+                    .new
+                    .identifiers(std::slice::from_ref(&container.new.span)),
+                old_units: unit_names(&self.old, &container.units, false),
+                new_units: unit_names(&self.new, &container.units, true),
+            })
+            .collect()
+    }
+
+    /// The hazards of staging `entity`: units that depend on each other, and
+    /// units that leave a syntax error.
+    pub(crate) fn warnings(&self, entity: &str, names: &[ContainerNames]) -> Vec<StagingWarning> {
+        let mut warnings = self.dependency_warnings(entity, names);
+        let Some(container) = self
+            .container_of
+            .get(entity)
+            .and_then(|&index| self.containers.get(index))
+        else {
+            return warnings;
+        };
+        for (position, unit) in container.units.iter().enumerate() {
+            if self.leaves_error(self.with_required(HashSet::from([unit.edit]), false)) {
+                warnings.push(StagingWarning::syntax_error(Some(position + 1)));
+            }
+        }
+        if let Ok(edits) = self.selection(entity, &[])
+            && self.leaves_error(self.with_required(edits, false))
+        {
+            warnings.push(StagingWarning::syntax_error(None));
+        }
+        warnings
+    }
+
+    /// Dependencies are judged by identifier tokens alone (no scopes, no
+    /// types).
+    fn dependency_warnings(&self, entity: &str, names: &[ContainerNames]) -> Vec<StagingWarning> {
+        let Some(&index) = self.container_of.get(entity) else {
+            return Vec::new();
+        };
+        let Some(own) = names.get(index) else {
+            return Vec::new();
+        };
+        let new_uses = uses(&own.new_units, index);
+        let old_uses = uses(&own.old_units, index);
+        let mut warnings: Vec<StagingWarning> =
+            dependencies(index, &own.new_units, &own.old_whole, &new_uses)
+                .iter()
+                .map(|found| {
+                    StagingWarning::uses_introduced(
+                        found.user + 1,
+                        found.declaring + 1,
+                        found.name,
+                        None,
+                    )
+                })
+                .collect();
+        warnings.extend(
+            dependencies(index, &own.old_units, &own.new_whole, &old_uses)
+                .iter()
+                .map(|found| {
+                    StagingWarning::removes_still_used(
+                        found.declaring + 1,
+                        found.user + 1,
+                        found.name,
+                        None,
+                    )
+                }),
+        );
+        if let (Some(module), Some(module_names)) = (self.containers.first(), names.first()) {
+            if index == 0 {
+                // A module unit removing a name that a unit of another entity
+                // still uses.
+                let users: Vec<Use> = names
+                    .iter()
+                    .enumerate()
+                    .skip(1)
+                    .flat_map(|(other, other_names)| uses(&other_names.old_units, other))
+                    .collect();
+                warnings.extend(
+                    dependencies(0, &module_names.old_units, &module_names.new_whole, &users)
+                        .iter()
+                        .map(|found| {
+                            StagingWarning::removes_still_used(
+                                found.declaring + 1,
+                                found.user + 1,
+                                found.name,
+                                self.containers
+                                    .get(found.container)
+                                    .map(|other| other.owner.as_str()),
+                            )
+                        }),
+                );
+            } else {
+                // A unit using a name that a module unit introduces.
+                warnings.extend(
+                    dependencies(
+                        0,
+                        &module_names.new_units,
+                        &module_names.old_whole,
+                        &new_uses,
+                    )
+                    .iter()
+                    .map(|found| {
+                        StagingWarning::uses_introduced(
+                            found.user + 1,
+                            found.declaring + 1,
+                            found.name,
+                            Some((&module.owner, self.old.language.module_name())),
+                        )
+                    }),
+                );
+            }
+        }
+        warnings
+    }
+
+    /// The dependency warnings that staging (or, with `reverse`, unstaging)
+    /// `units` of `entity` runs into. A dependency across entities counts
+    /// only when staging: whether the other entity's unit is staged is not
+    /// known here.
+    fn applicable_warnings(
+        &self,
+        entity: &str,
+        units: &[usize],
+        reverse: bool,
+    ) -> Vec<StagingWarning> {
+        let count = self
+            .container_of
+            .get(entity)
+            .and_then(|&index| self.containers.get(index))
+            .map_or(0, |container| container.units.len());
+        let selected = |unit: Option<usize>| {
+            unit.is_some_and(|unit| units.contains(&unit) || (units.is_empty() && unit <= count))
+        };
+        self.dependency_warnings(entity, &self.names())
+            .into_iter()
+            .filter(|warning| {
+                let across = warning.related_entity.is_some();
+                match (warning.kind, reverse) {
+                    (WarningKind::UsesIntroduced, false) => {
+                        selected(warning.unit) && (across || !selected(warning.related_unit))
+                    }
+                    (WarningKind::UsesIntroduced, true) => {
+                        !across && !selected(warning.unit) && selected(warning.related_unit)
+                    }
+                    (WarningKind::RemovesStillUsed, false) => {
+                        selected(warning.unit) && (across || !selected(warning.related_unit))
+                    }
+                    (WarningKind::RemovesStillUsed, true) => {
+                        !across && !selected(warning.unit) && selected(warning.related_unit)
+                    }
+                    _ => false,
+                }
+            })
+            .collect()
+    }
+
+    fn leaves_error(&self, selected: HashSet<EditId>) -> bool {
+        self.has_error(&self.compose(&selected))
+    }
+
+    /// Composed texts differ from the old side in few places, so they are
+    /// parsed incrementally from its tree: one parse per change unit adds up.
+    fn has_error(&self, text: &str) -> bool {
+        let language = self.old.language;
+        match &self.old.parsed {
+            Some(old) => reparse_tree(language, old.syntax.tree(), &old.source, text),
+            None => parse_tree(language, text),
+        }
+        .is_none_or(|tree| language.has_syntax_error(&tree, text))
+    }
+}
+
+/// The entities of a file that can be staged, and how.
+pub(crate) fn staging_file(file: &FileChange) -> StagingFile {
+    let plan = file.plan.as_ref().ok();
+    let lines = FileLines::new(
+        file.old_text.as_deref().unwrap_or_default(),
+        file.new_text.as_deref().unwrap_or_default(),
+        plan,
+        &file.entities,
+    );
+    let names = plan.map(StagePlan::names).unwrap_or_default();
+    let entities = file
+        .entities
+        .iter()
+        .map(|entity| {
+            let units = plan
+                .map(|plan| plan.change_units(&entity.id))
+                .unwrap_or_default();
+            let unit_lines: Vec<LinePair> = units.iter().map(ChangeUnit::lines).collect();
+            StagingEntity {
+                id: entity.id.clone(),
+                kind: entity.kind.clone(),
+                change: entity.change,
+                breadcrumb: entity.breadcrumb.clone(),
+                old_span: entity.old_span.clone(),
+                new_span: entity.new_span.clone(),
+                lines: lines
+                    .as_ref()
+                    .map(|lines| {
+                        lines
+                            .runs_of(entity, &unit_lines)
+                            .into_iter()
+                            .map(|(old, new)| LineRun {
+                                old: line_range(&old),
+                                new: line_range(&new),
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+                units,
+                warnings: plan
+                    .map(|plan| plan.warnings(&entity.id, &names))
+                    .unwrap_or_default(),
+            }
+        })
+        .collect();
+    StagingFile {
+        path: file.path.clone(),
+        old_path: file.old_path.clone(),
+        status: file.status,
+        stageable: plan.is_some(),
+        warnings: file
+            .plan
+            .as_ref()
+            .err()
+            .map(|reason| StagingWarning::unstageable(reason.clone()))
+            .into_iter()
+            .collect(),
+        entities,
+    }
+}
+
+fn line_range(range: &Range<usize>) -> Option<LineRange> {
+    (!range.is_empty()).then(|| LineRange {
+        start_line: range.start,
+        end_line: range.end - 1,
+    })
+}
+
+/// What to put in the index (or take out of it).
+pub struct PatchRequest {
+    pub entity: String,
+    /// 1-based change units; empty for the whole entity.
+    pub units: Vec<usize>,
+    /// Remove the change from the side it is on, instead of adding it to the
+    /// other.
+    pub reverse: bool,
+}
+
+pub struct StagedPatch {
+    pub text: String,
+    /// The hazards of the change this patch makes to the index.
+    pub warnings: Vec<StagingWarning>,
+    /// The other entities whose changes it stages (or unstages) too, as the
+    /// file would break without them.
+    pub also: Vec<String>,
+}
+
+/// A patch for `git apply` (`--cached` to stage or unstage): the text the
+/// file has now (the old side, or the new one when reversing) against that
+/// text with the chosen changes applied or removed.
+pub(crate) fn patch(file: &FileChange, request: &PatchRequest) -> Result<StagedPatch> {
+    let plan = file
+        .plan
+        .as_ref()
+        .map_err(|reason| anyhow!(reason.clone()))?;
+    let selected = plan.with_required(
+        plan.selection(&request.entity, &request.units)?,
+        request.reverse,
+    );
+    let mut also: Vec<String> = selected
+        .iter()
+        .filter_map(|&edit| plan.owners.get(edit))
+        .filter(|owner| **owner != request.entity)
+        .cloned()
+        .collect();
+    also.sort();
+    also.dedup();
+    let result = if request.reverse {
+        let remaining = (0..plan.owners.len())
+            .filter(|edit| !selected.contains(edit))
+            .collect();
+        plan.compose(&remaining)
+    } else {
+        plan.compose(&selected)
+    };
+
+    let mut warnings = plan.applicable_warnings(&request.entity, &request.units, request.reverse);
+    if plan.has_error(&result) {
+        warnings.push(StagingWarning::syntax_error(
+            (!request.reverse && request.units.len() == 1)
+                .then(|| request.units.first().copied())
+                .flatten(),
+        ));
+    }
+
+    let old = FileSide {
+        path: file.old_path.as_deref().unwrap_or(&file.path),
+        text: file.old_text.as_deref(),
+        mode: file.old_mode,
+    };
+    let new = FileSide {
+        path: &file.path,
+        text: file.new_text.as_deref(),
+        mode: file.new_mode,
+    };
+    let (base, target) = if request.reverse {
+        (new, old)
+    } else {
+        (old, new)
+    };
+    // Reaching the other side entirely also reaches its path (a rename), its
+    // mode, or its absence (a deleted file).
+    let finished = result == target.text.unwrap_or_default();
+    let exists = target.text.is_some() || !finished;
+    let result = FileSide {
+        path: if finished { target.path } else { base.path },
+        text: exists.then_some(result.as_str()),
+        mode: if finished || base.text.is_none() {
+            target.mode
+        } else {
+            base.mode
+        },
+    };
+    if base.text.is_some() == result.text.is_some()
+        && base.path == result.path
+        && base.mode == result.mode
+        && base.text.unwrap_or_default() == result.text.unwrap_or_default()
+    {
+        bail!("{} changes nothing", request.entity);
+    }
+    Ok(StagedPatch {
+        text: unified_diff(&base, &result)?,
+        warnings,
+        also,
+    })
+}
+
+struct FileSide<'a> {
+    path: &'a str,
+    text: Option<&'a str>,
+    mode: Option<u32>,
+}
+
+fn unified_diff(base: &FileSide, result: &FileSide) -> Result<String> {
+    let mut options = DiffOptions::new();
+    options.context_lines(3).indent_heuristic(true);
+    let mut patch = Patch::from_buffers(
+        base.text.unwrap_or_default().as_bytes(),
+        Some(Path::new(base.path)),
+        result.text.unwrap_or_default().as_bytes(),
+        Some(Path::new(result.path)),
+        Some(&mut options),
+    )?;
+    let mut hunks = String::new();
+    patch.print(&mut |_, _, line| {
+        match line.origin_value() {
+            DiffLineType::FileHeader => {}
+            DiffLineType::Context | DiffLineType::Addition | DiffLineType::Deletion => {
+                hunks.push(line.origin());
+                hunks.push_str(&String::from_utf8_lossy(line.content()));
+            }
+            _ => hunks.push_str(&String::from_utf8_lossy(line.content())),
+        }
+        true
+    })?;
+
+    let mode = |side: &FileSide| format!("{:o}", side.mode.unwrap_or(0o100644));
+    let mut out = format!(
+        "diff --git {} {}\n",
+        quote(&format!("a/{}", base.path)),
+        quote(&format!("b/{}", result.path))
+    );
+    // git ends a name containing a space with a tab, so `git apply` can tell
+    // where the name stops.
+    let name = |prefix: &str, path: &str| {
+        let quoted = quote(&format!("{prefix}/{path}"));
+        if quoted.contains(' ') && !quoted.starts_with('"') {
+            format!("{quoted}\t")
+        } else {
+            quoted
+        }
+    };
+    let (from, to) = match (base.text.is_some(), result.text.is_some()) {
+        (false, _) => {
+            out += &format!("new file mode {}\n", mode(result));
+            ("/dev/null".to_owned(), name("b", result.path))
+        }
+        (true, false) => {
+            out += &format!("deleted file mode {}\n", mode(base));
+            (name("a", base.path), "/dev/null".to_owned())
+        }
+        (true, true) => {
+            if base.mode != result.mode {
+                out += &format!("old mode {}\nnew mode {}\n", mode(base), mode(result));
+            }
+            if base.path != result.path {
+                out += &format!(
+                    "rename from {}\nrename to {}\n",
+                    quote(base.path),
+                    quote(result.path)
+                );
+            }
+            (name("a", base.path), name("b", result.path))
+        }
+    };
+    if !hunks.is_empty() {
+        out += &format!("--- {from}\n+++ {to}\n{hunks}");
+    }
+    Ok(out)
+}
+
+/// git's C-style quoting of a path with bytes it does not print as they are.
+fn quote(path: &str) -> String {
+    if path
+        .bytes()
+        .all(|byte| (0x20..0x7f).contains(&byte) && byte != b'"' && byte != b'\\')
+    {
+        return path.to_owned();
+    }
+    let mut out = String::from("\"");
+    for byte in path.bytes() {
+        match byte {
+            b'"' => out.push_str("\\\""),
+            b'\\' => out.push_str("\\\\"),
+            b'\n' => out.push_str("\\n"),
+            b'\t' => out.push_str("\\t"),
+            0x20..0x7f => out.push(char::from(byte)),
+            _ => out.push_str(&format!("\\{byte:03o}")),
+        }
+    }
+    out.push('"');
+    out
+}

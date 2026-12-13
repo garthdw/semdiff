@@ -1,0 +1,17 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: visible(&text)
+---
+␛]1717;1␇␛]1717;1;f;;;src/limits.ts␇src/limits.ts · TypeScript · 2 entities
+
+␛]1717;1;s;;src/limits.ts::module::imports;src/limits.ts␇␛]1717;1;b;src/limits.ts::module::imports;module;src/limits.ts␇␛]1717;1;e;1-1;1-1;src/limits.ts␇␛]1717;1;e;8-8;8-8;src/limits.ts␇── module L1
+␛]1717;1;s;1;src/limits.ts::module::imports;src/limits.ts␇␛]1717;1;e;1-1;1-1;src/limits.ts␇u1 ─ ~ import { log{+, warn+} } from "./log";
+
+␛]1717;1;s;;src/limits.ts::function::total;src/limits.ts␇␛]1717;1;b;src/limits.ts::function::total;total;src/limits.ts␇␛]1717;1;e;5-5;5-5;src/limits.ts␇── L3–6
+␛]1717;1;s;;src/limits.ts::function::total;src/limits.ts␇␛]1717;1;c;3;;src/limits.ts␇       export function total(a: number, b: number): number {
+␛]1717;1;s;;src/limits.ts::function::total;src/limits.ts␇␛]1717;1;c;4;;src/limits.ts␇         log("total");
+␛]1717;1;s;1;src/limits.ts::function::total;src/limits.ts␇␛]1717;1;e;5-5;5-5;src/limits.ts␇u1 ─ ~   return a + b{+ + 1+};
+␛]1717;1;s;;src/limits.ts::function::total;src/limits.ts␇␛]1717;1;c;6;;src/limits.ts␇       }
+
+␛]1717;1;s;;src/limits.ts::module::imports;src/limits.ts␇␛]1717;1;b;src/limits.ts::module::imports;module;src/limits.ts␇── module L8
+␛]1717;1;s;2;src/limits.ts::module::imports;src/limits.ts␇␛]1717;1;e;8-8;8-8;src/limits.ts␇u2 ─ ~ register(total, {+20+}[-10-]);

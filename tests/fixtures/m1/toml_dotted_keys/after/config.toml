@@ -1,0 +1,9 @@
+title = "Shop"
+server . host = "0.0.0.0"
+server.port = 8080
+'cache.ttl' = 120
+server.tls = true
+
+[logging]
+level.default = "debug"
+level.sql = "warn"

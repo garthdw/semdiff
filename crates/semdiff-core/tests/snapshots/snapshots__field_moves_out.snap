@@ -1,0 +1,53 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/t.ts",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "typescript",
+      "entities": [
+        {
+          "id": "src/t.ts::class::b::x",
+          "oldId": "src/t.ts::class::a::x",
+          "kind": "field",
+          "change": "moved",
+          "renamed": false,
+          "moved": true,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/t.ts",
+            "b",
+            "x"
+          ],
+          "oldBreadcrumb": [
+            "src/t.ts",
+            "a",
+            "x"
+          ],
+          "oldSpan": {
+            "startLine": 2,
+            "endLine": 2,
+            "startByte": 19,
+            "endByte": 24
+          },
+          "newSpan": {
+            "startLine": 5,
+            "endLine": 5,
+            "startByte": 47,
+            "endByte": 52
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

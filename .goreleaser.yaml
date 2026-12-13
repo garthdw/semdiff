@@ -1,0 +1,46 @@
+version: 2
+
+builds:
+  - id: semdiff
+    builder: rust
+    binary: semdiff
+    # The release workflow builds each target in parallel; this only stages them.
+    tool: ./scripts/prebuilt-cargo
+    command: build
+    # Required in a workspace, though the shim ignores it.
+    flags:
+      - --package=semdiff
+    targets:
+      - aarch64-apple-darwin
+      - x86_64-unknown-linux-musl
+      - aarch64-unknown-linux-musl
+
+archives:
+  - id: semdiff
+    formats: [tar.gz]
+    files:
+      - README.md
+      - LICENSE-APACHE
+      - LICENSE-MIT
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  sort: asc
+
+brews:
+  - name: semdiff
+    repository:
+      owner: garthdw
+      name: homebrew-tap
+      branch: main
+      token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
+    directory: Formula
+    homepage: "https://github.com/garthdw/semdiff"
+    description: "Diff viewer for git that shows changed functions, classes and keys"
+    license: "MIT OR Apache-2.0"
+    install: |
+      bin.install "semdiff"
+    test: |
+      assert_match version.to_s, shell_output("#{bin}/semdiff --version")

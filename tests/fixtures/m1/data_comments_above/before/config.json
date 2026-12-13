@@ -1,0 +1,6 @@
+{
+  "name": "app",
+  // Where logs go.
+  "logs": "/var/log",
+  "port": 80
+}

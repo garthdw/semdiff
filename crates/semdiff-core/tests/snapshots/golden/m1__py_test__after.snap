@@ -1,0 +1,81 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "math_utils.py": [
+    {
+      "id": "math_utils.py::function::double",
+      "kind": "function",
+      "name": "double",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 2,
+      "startByte": 0,
+      "endByte": 39,
+      "structuralHash": "5afbd0b6e3565e05"
+    }
+  ],
+  "test_math_utils.py": [
+    {
+      "id": "test_math_utils.py::function::test_double",
+      "kind": "function",
+      "name": "test_double",
+      "parent": null,
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 8,
+      "startByte": 49,
+      "endByte": 119,
+      "structuralHash": "63b9662e69b97e8b"
+    },
+    {
+      "id": "test_math_utils.py::class::TestDouble",
+      "kind": "class",
+      "name": "TestDouble",
+      "parent": null,
+      "receiver": null,
+      "startLine": 11,
+      "endLine": 13,
+      "startByte": 122,
+      "endByte": 200,
+      "structuralHash": "b4b7acb716a8ea9a"
+    },
+    {
+      "id": "test_math_utils.py::class::TestDouble::test_negative",
+      "kind": "method",
+      "name": "test_negative",
+      "parent": "test_math_utils.py::class::TestDouble",
+      "receiver": null,
+      "startLine": 12,
+      "endLine": 13,
+      "startByte": 144,
+      "endByte": 200,
+      "structuralHash": "74b3cf3920c46786"
+    },
+    {
+      "id": "test_math_utils.py::class::DoubleCase",
+      "kind": "class",
+      "name": "DoubleCase",
+      "parent": null,
+      "receiver": null,
+      "startLine": 16,
+      "endLine": 19,
+      "startByte": 203,
+      "endByte": 342,
+      "structuralHash": "c1ed34e6b850c2ee"
+    },
+    {
+      "id": "test_math_utils.py::class::DoubleCase::test_zero",
+      "kind": "method",
+      "name": "test_zero",
+      "parent": "test_math_utils.py::class::DoubleCase",
+      "receiver": null,
+      "startLine": 17,
+      "endLine": 19,
+      "startByte": 244,
+      "endByte": 342,
+      "structuralHash": "e0f3a1aba779c7bf"
+    }
+  ]
+}

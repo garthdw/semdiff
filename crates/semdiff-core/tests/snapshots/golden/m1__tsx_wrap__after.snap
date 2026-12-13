@@ -1,0 +1,43 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/Panel.tsx": [
+    {
+      "id": "src/Panel.tsx::function::Panel",
+      "kind": "function",
+      "name": "Panel",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 17,
+      "startByte": 28,
+      "endByte": 347,
+      "structuralHash": "8605a70c31828183"
+    },
+    {
+      "id": "src/Panel.tsx::function::Banner",
+      "kind": "function",
+      "name": "Banner",
+      "parent": null,
+      "receiver": null,
+      "startLine": 19,
+      "endLine": 30,
+      "startByte": 349,
+      "endByte": 555,
+      "structuralHash": "3937e5e4f008b8f2"
+    },
+    {
+      "id": "src/Panel.tsx::function::Toolbar",
+      "kind": "function",
+      "name": "Toolbar",
+      "parent": null,
+      "receiver": null,
+      "startLine": 32,
+      "endLine": 39,
+      "startByte": 557,
+      "endByte": 685,
+      "structuralHash": "283b05d18b55aa6a"
+    }
+  ]
+}

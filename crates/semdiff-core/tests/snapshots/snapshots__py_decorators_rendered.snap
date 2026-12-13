@@ -1,0 +1,17 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+assertion_line: 281
+expression: "render(& report, & plain())"
+---
+views.py · Python · 2 entities
+
+── L14–16
+~ @app.route("/items"{+, methods=["GET"]+})
+- @login_required
+  def items():
+      return load("items.json")
+
+── plain L19–21
++ @cached
+  def plain():
+      return 1

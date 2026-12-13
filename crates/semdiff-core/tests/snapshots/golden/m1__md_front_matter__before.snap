@@ -1,0 +1,31 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "post.md": [
+    {
+      "id": "post.md::frontmatter::front matter",
+      "kind": "frontmatter",
+      "name": "front matter",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 4,
+      "startByte": 0,
+      "endByte": 33,
+      "structuralHash": null
+    },
+    {
+      "id": "post.md::section::Heading",
+      "kind": "section",
+      "name": "Heading",
+      "parent": null,
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 9,
+      "startByte": 54,
+      "endByte": 70,
+      "structuralHash": "bdef240e224f0ac8"
+    }
+  ]
+}

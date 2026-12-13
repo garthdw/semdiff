@@ -1,0 +1,31 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/m.ts": [
+    {
+      "id": "src/m.ts::function::beta",
+      "kind": "function",
+      "name": "beta",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 3,
+      "startByte": 0,
+      "endByte": 67,
+      "structuralHash": "91f86ea5f4fe44be"
+    },
+    {
+      "id": "src/m.ts::function::alpha",
+      "kind": "function",
+      "name": "alpha",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 7,
+      "startByte": 71,
+      "endByte": 124,
+      "structuralHash": "907d1b9a39f421f7"
+    }
+  ]
+}

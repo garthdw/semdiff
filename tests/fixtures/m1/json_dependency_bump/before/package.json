@@ -1,0 +1,12 @@
+{
+  "name": "playground",
+  "version": "1.4.0",
+  "dependencies": {
+    "@acme/component-styles": "^2.10.1",
+    "vue": "^3.4.0"
+  },
+  "scripts": {
+    "build": "vite build",
+    "test": "vitest run"
+  }
+}

@@ -1,0 +1,82 @@
+---
+title: Languages
+description: The languages semdiff supports, what counts as an entity in each, and their known limits.
+page_type: reference
+weight: 90
+---
+
+# Languages
+
+| Language | Name | Files | Consumers |
+|----------|------|-------|-----------|
+| TypeScript | `typescript`, `tsx` | `.ts`, `.mts`, `.cts`, `.tsx` | yes |
+| JavaScript | `javascript`, `flow` | `.js`, `.jsx`, `.mjs`, `.cjs` | yes |
+| Rust | `rust` | `.rs` | yes |
+| Go | `go` | `.go` | yes |
+| Python | `python` | `.py`, `.pyi` | yes |
+| Lua | `lua` | `.lua` | by name |
+| JSON | `json` | `.json`, `.jsonc` | no |
+| YAML | `yaml` | `.yml`, `.yaml` | no |
+| TOML | `toml` | `.toml` | no |
+| Markdown | `markdown` | `.md`, `.markdown` | no |
+
+Use the name in the [config file](configuration.md#languages) and in [`.gitattributes`](configuration.md#choosing-a-files-language). Any other file appears as a plain line diff.
+
+In every language, comments directly above an entity belong to it. A blank line in between separates them.
+
+## TypeScript and JavaScript
+
+- Functions, classes, methods, interfaces, types and enums are entities. So are functions stored in variables or in objects, and tests written with `describe`, `it` and `test`.
+- The order of JSX attributes, destructured properties, object keys, imports and exports has no effect, so a pure reorder shows as `reordered`. Order does count in a list with a spread such as `{...rest}`.
+- semdiff ignores line breaks and indentation around JSX text.
+- semdiff parses a JavaScript file with `@flow` in its first comment as `flow`. Types that only Flow has, such as `?T`, are still syntax errors.
+
+## Rust
+
+- Functions, types, traits, modules, constants and macros are entities.
+- A method appears as `Cart › total`. In a trait implementation it appears as `Display for Cart › fmt`.
+- Attributes belong to the item below them.
+- Functions marked `#[test]` are tests.
+
+## Go
+
+- A method appears under its type, as `Cart › Add`, even when the type is in another file.
+- Each name in a `const ( … )` or `var ( … )` group is an entity. The fields of a struct are part of the struct.
+- `Test`, `Benchmark`, `Example` and `Fuzz` functions in `_test.go` files are tests.
+- A call through an interface can show as a possible consumer.
+
+## Python
+
+- Functions, classes and methods are entities, including nested ones. Decorators and docstrings belong to them.
+- Constants and imports at the top level appear under `module`.
+- Moving a statement in or out of a block is a change. Indenting a whole body by the same amount is formatting.
+- Functions named `test_*` and methods of `unittest.TestCase` are tests.
+
+## Lua
+
+- A function stored in a table appears under that table. `function M.price()` is `M › price`, and `function M:total()` is `M › total`.
+- Everything outside a named function appears under `module`, including `describe` and `it` blocks.
+- semdiff also searches by name for consumers, so every count includes possible ones.
+- A mention of the entity in a `*_spec.lua` or `*_test.lua` file counts as a test.
+
+## JSON and YAML
+
+- Keys and list items are entities, named by their path: `jobs › test › steps[1]`.
+- A list or object written on one line is a single value.
+- Changed keys with the same parent share one heading.
+- Commas between entries don't count as changes by themselves.
+
+## TOML
+
+- Each table is an entity with its full name, such as `tool.ruff`. Its keys are entities inside it.
+- Tables in a `[[bin]]` list appear as `bin[0]` and `bin[1]`. semdiff matches them by content, so a new table at the front doesn't change the others.
+
+## Markdown
+
+- Each heading starts an entity that holds its text and smaller headings.
+- Text before the first heading appears under `intro`.
+- semdiff compares prose word by word.
+
+## Cargo features
+
+Each parser is a Cargo feature, and all are on by default: `lang-typescript` (which includes JavaScript), `lang-rust`, `lang-go`, `lang-python`, `lang-lua`, `lang-json`, `lang-yaml`, `lang-toml` and `lang-markdown`. [Installation](installation.md#install-with-cargo) shows how to build with fewer.

@@ -1,0 +1,11 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+pay.py · Python · 1 entity
+
+── L1–4
+  def checkout(items):
+~     {+subtotal =+}[-return-] sum(items)
++     note = items.subtotal
++     return subtotal

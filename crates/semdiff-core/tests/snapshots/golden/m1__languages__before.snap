@@ -1,0 +1,57 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/Button.tsx": [
+    {
+      "id": "src/Button.tsx::function::Button",
+      "kind": "function",
+      "name": "Button",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 3,
+      "startByte": 0,
+      "endByte": 107,
+      "structuralHash": "fb65768d2d6da811"
+    }
+  ],
+  "src/legacy.js": [
+    {
+      "id": "src/legacy.js::class::Store",
+      "kind": "class",
+      "name": "Store",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 9,
+      "startByte": 0,
+      "endByte": 136,
+      "structuralHash": "84a9ed95fcea8b82"
+    },
+    {
+      "id": "src/legacy.js::class::Store::fetchAll",
+      "kind": "method",
+      "name": "fetchAll",
+      "parent": "src/legacy.js::class::Store",
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 4,
+      "startByte": 23,
+      "endByte": 90,
+      "structuralHash": "cff4b117bb909bb0"
+    },
+    {
+      "id": "src/legacy.js::class::Store::size",
+      "kind": "method",
+      "name": "size",
+      "parent": "src/legacy.js::class::Store",
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 8,
+      "startByte": 94,
+      "endByte": 134,
+      "structuralHash": "2ce0eb31b7168996"
+    }
+  ]
+}

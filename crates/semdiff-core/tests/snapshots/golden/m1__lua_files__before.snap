@@ -1,0 +1,33 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "lua/gone.lua": [
+    {
+      "id": "lua/gone.lua::function::M.legacy_total",
+      "kind": "function",
+      "name": "legacy_total",
+      "parent": null,
+      "receiver": "M",
+      "startLine": 3,
+      "endLine": 9,
+      "startByte": 14,
+      "endByte": 144,
+      "structuralHash": "f3fe95e009f2e201"
+    }
+  ],
+  "lua/keep.lua": [
+    {
+      "id": "lua/keep.lua::function::M.one",
+      "kind": "function",
+      "name": "one",
+      "parent": null,
+      "receiver": "M",
+      "startLine": 3,
+      "endLine": 5,
+      "startByte": 14,
+      "endByte": 45,
+      "structuralHash": "d9c5470385fa968a"
+    }
+  ]
+}

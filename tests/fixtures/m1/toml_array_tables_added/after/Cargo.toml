@@ -1,0 +1,18 @@
+[package]
+name = "shop"
+
+[[bin]]
+name = "server"
+path = "src/server.rs"
+
+[[bin]]
+name = "cli"
+path = "src/cli.rs"
+required-features = ["cli"]
+
+[[bin]]
+name = "worker"
+path = "src/worker.rs"
+
+[[test]]
+name = "api"

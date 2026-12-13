@@ -1,0 +1,115 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "cart/cart.go": [
+    {
+      "id": "cart/cart.go::constant::MaxItems",
+      "kind": "constant",
+      "name": "MaxItems",
+      "parent": null,
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 9,
+      "startByte": 53,
+      "endByte": 67,
+      "structuralHash": "2baab4bbcac851f3"
+    },
+    {
+      "id": "cart/cart.go::constant::TaxRate",
+      "kind": "constant",
+      "name": "TaxRate",
+      "parent": null,
+      "receiver": null,
+      "startLine": 10,
+      "endLine": 10,
+      "startByte": 69,
+      "endByte": 83,
+      "structuralHash": "a032dc0d30eac903"
+    },
+    {
+      "id": "cart/cart.go::variable::ErrEmpty",
+      "kind": "variable",
+      "name": "ErrEmpty",
+      "parent": null,
+      "receiver": null,
+      "startLine": 13,
+      "endLine": 13,
+      "startByte": 87,
+      "endByte": 126,
+      "structuralHash": "d0c39a93f6a59f70"
+    },
+    {
+      "id": "cart/cart.go::type::Item",
+      "kind": "type",
+      "name": "Item",
+      "parent": null,
+      "receiver": null,
+      "startLine": 15,
+      "endLine": 20,
+      "startByte": 128,
+      "endByte": 231,
+      "structuralHash": "3db4cfb5d3123cb7"
+    },
+    {
+      "id": "cart/cart.go::type::Priced",
+      "kind": "type",
+      "name": "Priced",
+      "parent": null,
+      "receiver": null,
+      "startLine": 22,
+      "endLine": 25,
+      "startByte": 233,
+      "endByte": 291,
+      "structuralHash": "788c6a7e9e547983"
+    },
+    {
+      "id": "cart/cart.go::type::Cart",
+      "kind": "type",
+      "name": "Cart",
+      "parent": null,
+      "receiver": null,
+      "startLine": 27,
+      "endLine": 30,
+      "startByte": 293,
+      "endByte": 343,
+      "structuralHash": "197886b562a3cf15"
+    },
+    {
+      "id": "cart/cart.go::type::Cart::Add",
+      "kind": "method",
+      "name": "Add",
+      "parent": null,
+      "receiver": "Cart",
+      "startLine": 32,
+      "endLine": 35,
+      "startByte": 345,
+      "endByte": 447,
+      "structuralHash": "855d0fa3f14cae95"
+    },
+    {
+      "id": "cart/cart.go::type::Cart::Total",
+      "kind": "method",
+      "name": "Total",
+      "parent": null,
+      "receiver": "Cart",
+      "startLine": 37,
+      "endLine": 43,
+      "startByte": 449,
+      "endByte": 595,
+      "structuralHash": "4c0e3dac81bf896d"
+    },
+    {
+      "id": "cart/cart.go::function::Describe",
+      "kind": "function",
+      "name": "Describe",
+      "parent": null,
+      "receiver": null,
+      "startLine": 45,
+      "endLine": 51,
+      "startByte": 597,
+      "endByte": 760,
+      "structuralHash": "fba8cdf9f2821c02"
+    }
+  ]
+}

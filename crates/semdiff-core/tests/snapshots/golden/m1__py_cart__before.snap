@@ -1,0 +1,91 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "cart.py": [
+    {
+      "id": "cart.py::class::Item",
+      "kind": "class",
+      "name": "Item",
+      "parent": null,
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 13,
+      "startByte": 99,
+      "endByte": 174,
+      "structuralHash": "062f751171417398"
+    },
+    {
+      "id": "cart.py::class::Cart",
+      "kind": "class",
+      "name": "Cart",
+      "parent": null,
+      "receiver": null,
+      "startLine": 16,
+      "endLine": 33,
+      "startByte": 177,
+      "endByte": 624,
+      "structuralHash": "05b67e3083f364fb"
+    },
+    {
+      "id": "cart.py::class::Cart::__init__",
+      "kind": "method",
+      "name": "__init__",
+      "parent": "cart.py::class::Cart",
+      "receiver": null,
+      "startLine": 19,
+      "endLine": 21,
+      "startByte": 217,
+      "endByte": 309,
+      "structuralHash": "4e30362760380316"
+    },
+    {
+      "id": "cart.py::class::Cart::add",
+      "kind": "method",
+      "name": "add",
+      "parent": "cart.py::class::Cart",
+      "receiver": null,
+      "startLine": 23,
+      "endLine": 26,
+      "startByte": 315,
+      "endByte": 450,
+      "structuralHash": "c57c2c2b1f659482"
+    },
+    {
+      "id": "cart.py::class::Cart::total",
+      "kind": "method",
+      "name": "total",
+      "parent": "cart.py::class::Cart",
+      "receiver": null,
+      "startLine": 28,
+      "endLine": 30,
+      "startByte": 456,
+      "endByte": 578,
+      "structuralHash": "48fe278cc0c2d4ef"
+    },
+    {
+      "id": "cart.py::class::Cart::clear",
+      "kind": "method",
+      "name": "clear",
+      "parent": "cart.py::class::Cart",
+      "receiver": null,
+      "startLine": 32,
+      "endLine": 33,
+      "startByte": 584,
+      "endByte": 624,
+      "structuralHash": "e9abf8bdb0f7c4a0"
+    },
+    {
+      "id": "cart.py::function::format_price",
+      "kind": "function",
+      "name": "format_price",
+      "parent": null,
+      "receiver": null,
+      "startLine": 36,
+      "endLine": 37,
+      "startByte": 627,
+      "endByte": 680,
+      "structuralHash": "978f9d6e499f1e01"
+    }
+  ]
+}

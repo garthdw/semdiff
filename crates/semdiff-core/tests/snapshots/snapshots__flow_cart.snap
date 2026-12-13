@@ -1,0 +1,129 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/cart.js",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "flow",
+      "entities": [
+        {
+          "id": "src/cart.js::type::Cart",
+          "kind": "type",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/cart.js",
+            "Cart"
+          ],
+          "oldSpan": {
+            "startLine": 7,
+            "endLine": 10,
+            "startByte": 61,
+            "endByte": 123
+          },
+          "newSpan": {
+            "startLine": 7,
+            "endLine": 11,
+            "startByte": 61,
+            "endByte": 143
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 123,
+                "endByte": 140,
+                "startLine": 10,
+                "startColumn": 2,
+                "endLine": 10,
+                "endColumn": 19
+              }
+            ]
+          }
+        },
+        {
+          "id": "src/cart.js::function::addItem",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/cart.js",
+            "addItem"
+          ],
+          "oldSpan": {
+            "startLine": 12,
+            "endLine": 14,
+            "startByte": 125,
+            "endByte": 232
+          },
+          "newSpan": {
+            "startLine": 13,
+            "endLine": 19,
+            "startByte": 145,
+            "endByte": 301
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 257,
+                "endByte": 294,
+                "startLine": 16,
+                "startColumn": 32,
+                "endLine": 17,
+                "endColumn": 35
+              }
+            ]
+          }
+        },
+        {
+          "id": "src/cart.js::function::CartTotal",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/cart.js",
+            "CartTotal"
+          ],
+          "oldSpan": {
+            "startLine": 16,
+            "endLine": 18,
+            "startByte": 234,
+            "endByte": 351
+          },
+          "newSpan": {
+            "startLine": 21,
+            "endLine": 23,
+            "startByte": 303,
+            "endByte": 436
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 410,
+                "endByte": 425,
+                "startLine": 22,
+                "startColumn": 45,
+                "endLine": 22,
+                "endColumn": 60
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,139 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "lua/doc.lua",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "lua",
+      "entities": [
+        {
+          "id": "lua/doc.lua::module::imports",
+          "kind": "module",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "lua/doc.lua",
+            "module"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 22,
+            "startByte": 0,
+            "endByte": 220
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 23,
+            "startByte": 0,
+            "endByte": 282
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 224,
+                "endByte": 231,
+                "startLine": 17,
+                "startColumn": 11,
+                "endLine": 17,
+                "endColumn": 18
+              }
+            ]
+          }
+        },
+        {
+          "id": "lua/doc.lua::function::M.add",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "lua/doc.lua",
+            "M",
+            "add"
+          ],
+          "oldSpan": {
+            "startLine": 3,
+            "endLine": 7,
+            "startByte": 14,
+            "endByte": 94
+          },
+          "newSpan": {
+            "startLine": 3,
+            "endLine": 8,
+            "startByte": 14,
+            "endByte": 123
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 34,
+                "endByte": 42,
+                "startLine": 3,
+                "startColumn": 20,
+                "endLine": 3,
+                "endColumn": 28
+              },
+              {
+                "startByte": 64,
+                "endByte": 83,
+                "startLine": 5,
+                "startColumn": 0,
+                "endLine": 5,
+                "endColumn": 19
+              }
+            ]
+          }
+        },
+        {
+          "id": "lua/doc.lua::function::M.sub",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "lua/doc.lua",
+            "M",
+            "sub"
+          ],
+          "oldSpan": {
+            "startLine": 9,
+            "endLine": 14,
+            "startByte": 96,
+            "endByte": 156
+          },
+          "newSpan": {
+            "startLine": 10,
+            "endLine": 15,
+            "startByte": 125,
+            "endByte": 211
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 142,
+                "endByte": 167,
+                "startLine": 11,
+                "startColumn": 12,
+                "endLine": 11,
+                "endColumn": 37
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

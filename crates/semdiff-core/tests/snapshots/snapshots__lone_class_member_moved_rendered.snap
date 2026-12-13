@@ -1,0 +1,33 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+src/shapes.ts · TypeScript · 4 entities
+
+  ↕ Circle › label⇢Triangle › label
+
+── L1–9 deleted
+- export class Square {
+  ⋯ area, moved to Circle
+- 
+-   perimeter(side: number): number {
+-     return 4 * side;
+-   }
+- }
+
+── Square › area → Circle › area moved L2 → L2, unchanged
++ export class Circle {
+›   area(side: number): number {
+  ⋯ 2 unchanged lines
+  }
+
+── L7–15 added
++ export class Triangle {
+  ⋯ label, moved from Circle
++ 
++   sides(): number {
++     return 3;
++   }
++ }
+
+── Circle › label → Triangle › label moved L12 → L8, unchanged

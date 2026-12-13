@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+notes.py · Python · 3 entities
+
+── L1–3
+~ # adds {+two+}[-one-]
+  def add(value):
+~     return value + {+2+}[-1-]
+
+── module L6
+~ # detached {+again+}
+
+── Box › grow L13–16
+~     # grows the box {+a lot+}
+      @staticmethod
+~     def grow(size):  # {+copy+}[-in place-]
+~         return size + {+2+}[-1-]

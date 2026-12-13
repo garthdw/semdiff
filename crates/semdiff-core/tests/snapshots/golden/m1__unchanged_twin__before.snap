@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/t.ts": [
+    {
+      "id": "src/t.ts::class::load",
+      "kind": "class",
+      "name": "load",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 4,
+      "startByte": 50,
+      "endByte": 71,
+      "structuralHash": "4aa5d5ef85530690"
+    }
+  ]
+}

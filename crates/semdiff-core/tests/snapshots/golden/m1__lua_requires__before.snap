@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "lua/view.lua": [
+    {
+      "id": "lua/view.lua::function::M.show",
+      "kind": "function",
+      "name": "show",
+      "parent": null,
+      "receiver": "M",
+      "startLine": 6,
+      "endLine": 8,
+      "startByte": 73,
+      "endByte": 145,
+      "structuralHash": "e0fb7fad555d9855"
+    }
+  ]
+}

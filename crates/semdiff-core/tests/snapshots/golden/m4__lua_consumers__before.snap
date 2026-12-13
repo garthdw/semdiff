@@ -1,0 +1,95 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "lua/cart/init.lua": [
+    {
+      "id": "lua/cart/init.lua::function::round",
+      "kind": "function",
+      "name": "round",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 5,
+      "startByte": 14,
+      "endByte": 92,
+      "structuralHash": "771f04d6333c70e5"
+    },
+    {
+      "id": "lua/cart/init.lua::function::M.format_price",
+      "kind": "function",
+      "name": "format_price",
+      "parent": null,
+      "receiver": "M",
+      "startLine": 7,
+      "endLine": 9,
+      "startByte": 94,
+      "endByte": 169,
+      "structuralHash": "41c546efa89defc1"
+    },
+    {
+      "id": "lua/cart/init.lua::function::M:total",
+      "kind": "function",
+      "name": "total",
+      "parent": null,
+      "receiver": "M",
+      "startLine": 11,
+      "endLine": 17,
+      "startByte": 171,
+      "endByte": 310,
+      "structuralHash": "81f2fe4fbb9076d0"
+    },
+    {
+      "id": "lua/cart/init.lua::function::M.unused",
+      "kind": "function",
+      "name": "unused",
+      "parent": null,
+      "receiver": "M",
+      "startLine": 19,
+      "endLine": 21,
+      "startByte": 312,
+      "endByte": 348,
+      "structuralHash": "6f44e0ff51ff2b50"
+    },
+    {
+      "id": "lua/cart/init.lua::function::M.tally",
+      "kind": "function",
+      "name": "tally",
+      "parent": null,
+      "receiver": "M",
+      "startLine": 23,
+      "endLine": 25,
+      "startByte": 350,
+      "endByte": 413,
+      "structuralHash": "d2723123ff1c8742"
+    }
+  ],
+  "lua/checkout/init.lua": [
+    {
+      "id": "lua/checkout/init.lua::function::M.receipt",
+      "kind": "function",
+      "name": "receipt",
+      "parent": null,
+      "receiver": "M",
+      "startLine": 5,
+      "endLine": 7,
+      "startByte": 44,
+      "endByte": 121,
+      "structuralHash": "c24bae7ca3c2ef59"
+    }
+  ],
+  "spec/cart_spec.lua": [
+    {
+      "id": "spec/cart_spec.lua::function::helper",
+      "kind": "function",
+      "name": "helper",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 5,
+      "startByte": 30,
+      "endByte": 98,
+      "structuralHash": "9ee75e3f73d56cef"
+    }
+  ]
+}

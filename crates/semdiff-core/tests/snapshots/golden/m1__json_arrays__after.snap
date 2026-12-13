@@ -1,0 +1,175 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "matrix.json": [
+    {
+      "id": "matrix.json::property::os",
+      "kind": "property",
+      "name": "os",
+      "parent": null,
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 2,
+      "startByte": 4,
+      "endByte": 39,
+      "structuralHash": "baea72a88e5dc4a3"
+    },
+    {
+      "id": "matrix.json::property::include",
+      "kind": "property",
+      "name": "include",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 20,
+      "startByte": 43,
+      "endByte": 324,
+      "structuralHash": "0d63534d4bd1d0dd"
+    },
+    {
+      "id": "matrix.json::property::include::c20744e6",
+      "kind": "item",
+      "name": "0",
+      "parent": "matrix.json::property::include",
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 7,
+      "startByte": 60,
+      "endByte": 117,
+      "structuralHash": "c20744e64b746d95"
+    },
+    {
+      "id": "matrix.json::property::include::c20744e6::name",
+      "kind": "property",
+      "name": "name",
+      "parent": "matrix.json::property::include::c20744e6",
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 5,
+      "startByte": 68,
+      "endByte": 82,
+      "structuralHash": "dddd1e1edbffc298"
+    },
+    {
+      "id": "matrix.json::property::include::c20744e6::run",
+      "kind": "property",
+      "name": "run",
+      "parent": "matrix.json::property::include::c20744e6",
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 6,
+      "startByte": 90,
+      "endByte": 111,
+      "structuralHash": "f70ba50d9b6e9a5f"
+    },
+    {
+      "id": "matrix.json::property::include::8058f4e5",
+      "kind": "item",
+      "name": "1",
+      "parent": "matrix.json::property::include",
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 11,
+      "startByte": 123,
+      "endByte": 186,
+      "structuralHash": "8058f4e52d9c5069"
+    },
+    {
+      "id": "matrix.json::property::include::8058f4e5::name",
+      "kind": "property",
+      "name": "name",
+      "parent": "matrix.json::property::include::8058f4e5",
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 9,
+      "startByte": 131,
+      "endByte": 146,
+      "structuralHash": "603e660e6c0ec990"
+    },
+    {
+      "id": "matrix.json::property::include::8058f4e5::run",
+      "kind": "property",
+      "name": "run",
+      "parent": "matrix.json::property::include::8058f4e5",
+      "receiver": null,
+      "startLine": 10,
+      "endLine": 10,
+      "startByte": 154,
+      "endByte": 180,
+      "structuralHash": "7dab665c33bf8441"
+    },
+    {
+      "id": "matrix.json::property::include::23e00fdb",
+      "kind": "item",
+      "name": "2",
+      "parent": "matrix.json::property::include",
+      "receiver": null,
+      "startLine": 12,
+      "endLine": 15,
+      "startByte": 192,
+      "endByte": 259,
+      "structuralHash": "23e00fdb60a89026"
+    },
+    {
+      "id": "matrix.json::property::include::23e00fdb::name",
+      "kind": "property",
+      "name": "name",
+      "parent": "matrix.json::property::include::23e00fdb",
+      "receiver": null,
+      "startLine": 13,
+      "endLine": 13,
+      "startByte": 200,
+      "endByte": 214,
+      "structuralHash": "015d803fb6fb7659"
+    },
+    {
+      "id": "matrix.json::property::include::23e00fdb::run",
+      "kind": "property",
+      "name": "run",
+      "parent": "matrix.json::property::include::23e00fdb",
+      "receiver": null,
+      "startLine": 14,
+      "endLine": 14,
+      "startByte": 222,
+      "endByte": 253,
+      "structuralHash": "8a43442d0cfd2e49"
+    },
+    {
+      "id": "matrix.json::property::include::db97df48",
+      "kind": "item",
+      "name": "3",
+      "parent": "matrix.json::property::include",
+      "receiver": null,
+      "startLine": 16,
+      "endLine": 19,
+      "startByte": 265,
+      "endByte": 320,
+      "structuralHash": "db97df4839c94a4e"
+    },
+    {
+      "id": "matrix.json::property::include::db97df48::name",
+      "kind": "property",
+      "name": "name",
+      "parent": "matrix.json::property::include::db97df48",
+      "receiver": null,
+      "startLine": 17,
+      "endLine": 17,
+      "startByte": 273,
+      "endByte": 286,
+      "structuralHash": "66dd4f9a9258e7fc"
+    },
+    {
+      "id": "matrix.json::property::include::db97df48::run",
+      "kind": "property",
+      "name": "run",
+      "parent": "matrix.json::property::include::db97df48",
+      "receiver": null,
+      "startLine": 18,
+      "endLine": 18,
+      "startByte": 294,
+      "endByte": 314,
+      "structuralHash": "40843128405845ae"
+    }
+  ]
+}

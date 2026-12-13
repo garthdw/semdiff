@@ -1,0 +1,67 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/t.ts": [
+    {
+      "id": "src/t.ts::class::A",
+      "kind": "class",
+      "name": "A",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 5,
+      "startByte": 0,
+      "endByte": 37,
+      "structuralHash": "2c2ce020a6775ef4"
+    },
+    {
+      "id": "src/t.ts::class::A::x",
+      "kind": "method",
+      "name": "x",
+      "parent": "src/t.ts::class::A",
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 4,
+      "startByte": 12,
+      "endByte": 35,
+      "structuralHash": "8c9fd5fde1a97b1f"
+    },
+    {
+      "id": "src/t.ts::class::B",
+      "kind": "class",
+      "name": "B",
+      "parent": null,
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 6,
+      "startByte": 38,
+      "endByte": 48,
+      "structuralHash": "4aa5d5ef85530690"
+    },
+    {
+      "id": "src/t.ts::class::C",
+      "kind": "class",
+      "name": "C",
+      "parent": null,
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 11,
+      "startByte": 49,
+      "endByte": 86,
+      "structuralHash": "b060e3e6c1c5eb69"
+    },
+    {
+      "id": "src/t.ts::class::C::z",
+      "kind": "method",
+      "name": "z",
+      "parent": "src/t.ts::class::C",
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 10,
+      "startByte": 61,
+      "endByte": 84,
+      "structuralHash": "e3e8ca8a5215e891"
+    }
+  ]
+}

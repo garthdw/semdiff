@@ -1,0 +1,67 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/shapes.ts": [
+    {
+      "id": "src/shapes.ts::class::Square",
+      "kind": "class",
+      "name": "Square",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 9,
+      "startByte": 0,
+      "endByte": 144,
+      "structuralHash": "0781d7346df5686d"
+    },
+    {
+      "id": "src/shapes.ts::class::Square::area",
+      "kind": "method",
+      "name": "area",
+      "parent": "src/shapes.ts::class::Square",
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 4,
+      "startByte": 24,
+      "endByte": 80,
+      "structuralHash": "3caee7c85e83d5a5"
+    },
+    {
+      "id": "src/shapes.ts::class::Square::perimeter",
+      "kind": "method",
+      "name": "perimeter",
+      "parent": "src/shapes.ts::class::Square",
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 8,
+      "startByte": 84,
+      "endByte": 142,
+      "structuralHash": "2558c90b411d8b7d"
+    },
+    {
+      "id": "src/shapes.ts::class::Circle",
+      "kind": "class",
+      "name": "Circle",
+      "parent": null,
+      "receiver": null,
+      "startLine": 11,
+      "endLine": 15,
+      "startByte": 146,
+      "endByte": 213,
+      "structuralHash": "19ed85f864ae6ef6"
+    },
+    {
+      "id": "src/shapes.ts::class::Circle::label",
+      "kind": "method",
+      "name": "label",
+      "parent": "src/shapes.ts::class::Circle",
+      "receiver": null,
+      "startLine": 12,
+      "endLine": 14,
+      "startByte": 170,
+      "endByte": 211,
+      "structuralHash": "8ca8c2f186c63e3c"
+    }
+  ]
+}

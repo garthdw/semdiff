@@ -1,0 +1,12 @@
+name: app
+# Seconds before a request gives up.
+timeout: 30
+# Where logs go, rotated daily.
+logs: /var/log
+port: 80
+jobs:
+  build:
+    runs: linux
+  # Ships it.
+  deploy:
+    runs: linux

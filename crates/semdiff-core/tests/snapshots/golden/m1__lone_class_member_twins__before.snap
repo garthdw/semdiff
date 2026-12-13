@@ -1,0 +1,67 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/edges.ts": [
+    {
+      "id": "src/edges.ts::class::Keep",
+      "kind": "class",
+      "name": "Keep",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 5,
+      "startByte": 0,
+      "endByte": 55,
+      "structuralHash": "db14ee30061864af"
+    },
+    {
+      "id": "src/edges.ts::class::Keep::k",
+      "kind": "method",
+      "name": "k",
+      "parent": "src/edges.ts::class::Keep",
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 4,
+      "startByte": 22,
+      "endByte": 53,
+      "structuralHash": "37ef5acb3adee863"
+    },
+    {
+      "id": "src/edges.ts::class::Twins",
+      "kind": "class",
+      "name": "Twins",
+      "parent": null,
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 15,
+      "startByte": 57,
+      "endByte": 148,
+      "structuralHash": "7e67fe742eba7e66"
+    },
+    {
+      "id": "src/edges.ts::class::Twins::z#1",
+      "kind": "method",
+      "name": "z",
+      "parent": "src/edges.ts::class::Twins",
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 10,
+      "startByte": 80,
+      "endByte": 111,
+      "structuralHash": "8ffccc7bba517413"
+    },
+    {
+      "id": "src/edges.ts::class::Twins::z#2",
+      "kind": "method",
+      "name": "z",
+      "parent": "src/edges.ts::class::Twins",
+      "receiver": null,
+      "startLine": 12,
+      "endLine": 14,
+      "startByte": 115,
+      "endByte": 146,
+      "structuralHash": "e872fc54ea9a258a"
+    }
+  ]
+}

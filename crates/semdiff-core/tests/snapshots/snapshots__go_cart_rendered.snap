@@ -1,0 +1,18 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+assertion_line: 247
+expression: "render(& report, & plain())"
+---
+cart/cart.go · Go · 2 entities
+
+── L10
+~ 	TaxRate  = 0.2{+5+}
+
+── Cart L32–38
+  // Add puts an item in the cart.
+  func (c *Cart[T]) Add(item Item) {
++ 	if item.Quantity == 0 {
++ 		item.Quantity = 1
++ 	}
+  	c.items = append(c.items, item)
+  }

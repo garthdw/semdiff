@@ -1,0 +1,25 @@
+---
+title: Make a release
+description: Publish a new version with prebuilt binaries and an updated Homebrew formula.
+page_type: guide
+weight: 45
+---
+
+# Make a release
+
+Publishing a GitHub release starts the `release` workflow. It builds the binaries, attaches them to the release and updates the formula in `garthdw/homebrew-tap`.
+
+## Prerequisites
+
+- The `release` environment of the repository has the secret `HOMEBREW_TAP_GITHUB_TOKEN`, a token that can write to the tap.
+
+## Publish a version
+
+1. Set `version` in the root `Cargo.toml`, and run `cargo build` to update `Cargo.lock`.
+2. Merge that change into `main`.
+3. Create a GitHub release with the tag `v<version>`. The workflow stops if the tag and `Cargo.toml` differ.
+4. When the workflow finishes, run `brew install garthdw/tap/semdiff` and `semdiff --version`.
+
+## Try the packaging first
+
+`goreleaser release --snapshot --clean` builds the archives and the formula into `dist/` without publishing anything. It expects the binaries under `prebuilt/semdiff-<target>/`, where the workflow puts them.

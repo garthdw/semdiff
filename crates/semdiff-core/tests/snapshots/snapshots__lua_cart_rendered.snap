@@ -1,0 +1,32 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+assertion_line: 323
+expression: "render(& report, & plain())"
+---
+lua/cart.lua · Lua · 4 entities
+
+── L3–5
+  local function round(amount)
+~   return math.floor(amount * 100 + 0.5) / 100{+.0+}
+  end
+
+── M L7–10
+~ --- Formats an amount as {+US+} dollars.
+  function M.format_price(amount)
+    return string.format("$%.2f", amount)
+  end
+
+── M L12–16
+  function M.add(items, item)
++   assert(item.price >= 0, 'negative price')
+    table.insert(items, item)
+    return items
+  end
+
+── M › total L18–24
+  ⋯ 2 unchanged lines
+    for _, item in ipairs(self.items) do
+      sum = sum + item.price * item.quantity
+    end
+~   return round(sum{+ * (1 + self.tax)+})
+  end

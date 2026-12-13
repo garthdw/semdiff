@@ -1,0 +1,125 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/math.rs",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "rust",
+      "entities": [
+        {
+          "id": "src/math.rs::function::double",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/math.rs",
+            "double"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 3,
+            "startByte": 0,
+            "endByte": 50
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 3,
+            "startByte": 0,
+            "endByte": 54
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 45,
+                "endByte": 48,
+                "startLine": 2,
+                "startColumn": 10,
+                "endLine": 2,
+                "endColumn": 13
+              }
+            ],
+            "new": [
+              {
+                "startByte": 45,
+                "endByte": 52,
+                "startLine": 2,
+                "startColumn": 10,
+                "endLine": 2,
+                "endColumn": 17
+              }
+            ]
+          }
+        },
+        {
+          "id": "src/math.rs::module::tests::doubles",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/math.rs",
+            "tests",
+            "doubles"
+          ],
+          "oldSpan": {
+            "startLine": 9,
+            "endLine": 12,
+            "startByte": 100,
+            "endByte": 166
+          },
+          "newSpan": {
+            "startLine": 9,
+            "endLine": 13,
+            "startByte": 104,
+            "endByte": 206
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 173,
+                "endByte": 200,
+                "startLine": 12,
+                "startColumn": 8,
+                "endLine": 12,
+                "endColumn": 35
+              }
+            ]
+          }
+        },
+        {
+          "id": "src/math.rs::module::tests::doubles_zero",
+          "kind": "function",
+          "change": "added",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/math.rs",
+            "tests",
+            "doubles_zero"
+          ],
+          "newSpan": {
+            "startLine": 15,
+            "endLine": 18,
+            "startByte": 212,
+            "endByte": 283
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+assertion_line: 219
+expression: "render(& report, & plain())"
+---
+src/cart.ts · TypeScript · 2 entities
+
+  ↕ Cart › total   ↕ Cart › add
+
+── Cart › total moved L12 → L4, unchanged
+── Cart › add moved L4 → L12, unchanged

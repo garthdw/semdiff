@@ -1,0 +1,125 @@
+---
+title: Configuration
+description: Every setting in semdiff's config file, and how a repository chooses a file's language.
+page_type: reference
+weight: 60
+---
+
+# Configuration
+
+semdiff works without a config file. To create one and open it in your editor, run:
+
+```sh
+$EDITOR "$(semdiff config init)"
+```
+
+The new file holds every setting, commented out, so nothing changes until you uncomment a line. Command-line flags win over the file.
+
+## File location
+
+semdiff reads the first of these that applies:
+
+1. The path given with `--config`.
+2. The path in `$SEMDIFF_CONFIG`, unless it is empty.
+3. `$XDG_CONFIG_HOME/semdiff/config.toml`.
+4. `~/.config/semdiff/config.toml`.
+
+A path you name yourself must exist. If a default file is missing, semdiff uses its defaults. An unknown setting or an invalid value is an error that names the file and the setting.
+
+## Display
+
+These settings go at the top of the file, before any `[table]`:
+
+| Setting | Default | Flag | Description |
+|---------|---------|------|-------------|
+| `theme` | `"dark"` | `--theme` | Colours for a `"dark"` or `"light"` background. |
+| `context` | `3` | `--context` | Unchanged lines to keep around each change. |
+| `icons` | `"plain"` | `--icons` | Symbols in a file's list of entities. `"nerd"` needs a [Nerd Font](https://www.nerdfonts.com). |
+| `emphasis` | `true` | `--emphasis`, `--no-emphasis` | Gives changed words a coloured background. With `false`, only their text has a colour. |
+
+## Languages
+
+In the `[languages]` table, set a language to `false` to show its files as plain line diffs:
+
+```toml
+[languages]
+python = false
+```
+
+[Languages](languages.md) lists the names.
+
+## Colours
+
+Each setting in the `[colors]` table replaces one of the theme's colours, written as `"#rrggbb"`:
+
+| Setting | Dark theme | Applies to |
+|---------|------------|------------|
+| `removed_foreground` | `#ff9999` | Text of removed lines. |
+| `removed_emphasis` | `#a3303c` | Background of removed words. |
+| `added_foreground` | `#98e098` | Text of added lines. |
+| `added_emphasis` | `#2e8b4a` | Background of added words. |
+| `moved_foreground` | `#e5c07b` | Moved lines, and the heading of a moved entity. |
+| `renamed_foreground` | `#56b6c2` | The heading of a renamed entity. |
+
+## Collapsing
+
+The `[collapse]` table decides which entities shrink to a heading or a single line:
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `renamed` | `true` | Entities whose name changed and nothing else. |
+| `formatting` | `true` | Entities whose formatting changed and nothing else. |
+| `moved` | `true` | Entities that moved without changing. |
+| `deleted` | `false` | Deleted entities, shown as their first line and a line count. |
+
+## Updating the file
+
+`semdiff config migrate` adds the settings that your file doesn't have yet, such as those from a newer version of semdiff. It adds them commented out, lists them, and changes nothing else.
+
+## The whole file
+
+This is the file that `semdiff config init` writes:
+
+```toml
+# semdiff config. Uncomment a line to change it; command-line flags override it.
+
+# theme = "dark"          # dark | light (as --theme)
+# context = 3             # unchanged lines kept around each change (as -U)
+# icons = "plain"         # plain | nerd: file header change symbols; nerd needs a Nerd Font
+# emphasis = true         # false: changed tokens take their line's colour, not a background
+
+[languages]               # turn off a compiled-in language: it is diffed as plain lines
+# python = false          # typescript, tsx, javascript, flow, rust, go, python, lua, json, yaml, markdown, ferric-content, toml
+
+[colors]                  # #rrggbb, replaces the theme's colour
+# removed_foreground = "#ff9999"   # tint of removed lines
+# removed_emphasis = "#a3303c"     # background of removed tokens
+# added_foreground = "#98e098"
+# added_emphasis = "#2e8b4a"
+# moved_foreground = "#e5c07b"     # moved lines; header words of a move
+# renamed_foreground = "#56b6c2"   # header words of a rename
+
+[collapse]                # true shows one line instead of the body
+# renamed = true          # rename-only entities: the header line
+# formatting = true       # formatting-only entities
+# moved = true            # move-only entities in their parent
+# deleted = false         # deleted entities: their first line and a line count
+```
+
+## Choosing a file's language
+
+semdiff picks a language by file extension. A repository can override that in its `.gitattributes`:
+
+```gitattributes
+*.conf        semdiff=yaml
+*.jsonc       linguist-language=JSON
+generated/**  -semdiff
+```
+
+| Attribute | Effect |
+|-----------|--------|
+| `semdiff=<name>` | Uses that language, by its name in [Languages](languages.md). |
+| `linguist-language=<name>` | Uses the language GitHub shows, if semdiff supports it. `semdiff` wins when a file has both. |
+| `-semdiff` | Goes back to the file extension. |
+
+semdiff reports an unknown `semdiff` name on stderr, and then uses the extension. It reads the `.gitattributes` files in your working tree, `.git/info/attributes` and the file named by `core.attributesFile`.

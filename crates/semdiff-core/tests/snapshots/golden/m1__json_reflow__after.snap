@@ -1,0 +1,55 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "package.json": [
+    {
+      "id": "package.json::property::name",
+      "kind": "property",
+      "name": "name",
+      "parent": null,
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 2,
+      "startByte": 4,
+      "endByte": 17,
+      "structuralHash": "ff79ae60ec28fb9c"
+    },
+    {
+      "id": "package.json::property::msw",
+      "kind": "property",
+      "name": "msw",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 7,
+      "startByte": 21,
+      "endByte": 79,
+      "structuralHash": "6792bf2cb8705e65"
+    },
+    {
+      "id": "package.json::property::msw::workerDirectory",
+      "kind": "property",
+      "name": "workerDirectory",
+      "parent": "package.json::property::msw",
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 6,
+      "startByte": 34,
+      "endByte": 75,
+      "structuralHash": "4cf4089119a1832c"
+    },
+    {
+      "id": "package.json::property::msw::workerDirectory::7761055e",
+      "kind": "item",
+      "name": "0",
+      "parent": "package.json::property::msw::workerDirectory",
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 5,
+      "startByte": 61,
+      "endByte": 69,
+      "structuralHash": "7761055e687f806c"
+    }
+  ]
+}

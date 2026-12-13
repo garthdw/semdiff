@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "spec/cart_spec.lua": [
+    {
+      "id": "spec/cart_spec.lua::function::item",
+      "kind": "function",
+      "name": "item",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 5,
+      "startByte": 30,
+      "endByte": 101,
+      "structuralHash": "0e38af6b28c26ea8"
+    }
+  ]
+}

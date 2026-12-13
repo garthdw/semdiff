@@ -1,0 +1,127 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "config.json": [
+    {
+      "id": "config.json::property::server",
+      "kind": "property",
+      "name": "server",
+      "parent": null,
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 9,
+      "startByte": 4,
+      "endByte": 135,
+      "structuralHash": "825f873703dbfcf8"
+    },
+    {
+      "id": "config.json::property::server::host",
+      "kind": "property",
+      "name": "host",
+      "parent": "config.json::property::server",
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 3,
+      "startByte": 20,
+      "endByte": 39,
+      "structuralHash": "0e752913ed0cd161"
+    },
+    {
+      "id": "config.json::property::server::port",
+      "kind": "property",
+      "name": "port",
+      "parent": "config.json::property::server",
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 4,
+      "startByte": 45,
+      "endByte": 57,
+      "structuralHash": "3db20628ec6884cd"
+    },
+    {
+      "id": "config.json::property::server::tls",
+      "kind": "property",
+      "name": "tls",
+      "parent": "config.json::property::server",
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 8,
+      "startByte": 63,
+      "endByte": 131,
+      "structuralHash": "cb11306de7c9a417"
+    },
+    {
+      "id": "config.json::property::server::tls::enabled",
+      "kind": "property",
+      "name": "enabled",
+      "parent": "config.json::property::server::tls",
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 6,
+      "startByte": 78,
+      "endByte": 94,
+      "structuralHash": "7cb46cb88a6d0a97"
+    },
+    {
+      "id": "config.json::property::server::tls::cert",
+      "kind": "property",
+      "name": "cert",
+      "parent": "config.json::property::server::tls",
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 7,
+      "startByte": 102,
+      "endByte": 125,
+      "structuralHash": "7f472bfa34947e17"
+    },
+    {
+      "id": "config.json::property::logging",
+      "kind": "property",
+      "name": "logging",
+      "parent": null,
+      "receiver": null,
+      "startLine": 10,
+      "endLine": 13,
+      "startByte": 139,
+      "endByte": 198,
+      "structuralHash": "7b41afde8fe3079f"
+    },
+    {
+      "id": "config.json::property::logging::level",
+      "kind": "property",
+      "name": "level",
+      "parent": "config.json::property::logging",
+      "receiver": null,
+      "startLine": 11,
+      "endLine": 11,
+      "startByte": 156,
+      "endByte": 171,
+      "structuralHash": "338fe64b5ca93c8d"
+    },
+    {
+      "id": "config.json::property::logging::file",
+      "kind": "property",
+      "name": "file",
+      "parent": "config.json::property::logging",
+      "receiver": null,
+      "startLine": 12,
+      "endLine": 12,
+      "startByte": 177,
+      "endByte": 194,
+      "structuralHash": "0dab38a7fde91bca"
+    },
+    {
+      "id": "config.json::property::legacy",
+      "kind": "property",
+      "name": "legacy",
+      "parent": null,
+      "receiver": null,
+      "startLine": 14,
+      "endLine": 14,
+      "startByte": 202,
+      "endByte": 216,
+      "structuralHash": "204879162dc9215a"
+    }
+  ]
+}

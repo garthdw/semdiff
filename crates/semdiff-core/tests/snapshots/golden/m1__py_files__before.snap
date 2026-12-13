@@ -1,0 +1,33 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "keep.py": [
+    {
+      "id": "keep.py::function::keep",
+      "kind": "function",
+      "name": "keep",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 2,
+      "startByte": 0,
+      "endByte": 24,
+      "structuralHash": "1c60ebb09b1a5e8f"
+    }
+  ],
+  "old.py": [
+    {
+      "id": "old.py::function::old",
+      "kind": "function",
+      "name": "old",
+      "parent": null,
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 5,
+      "startByte": 12,
+      "endByte": 45,
+      "structuralHash": "299ccc7a12d52f1e"
+    }
+  ]
+}

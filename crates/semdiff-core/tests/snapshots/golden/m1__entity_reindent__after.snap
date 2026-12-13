@@ -1,0 +1,31 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/shapes.ts": [
+    {
+      "id": "src/shapes.ts::function::area",
+      "kind": "function",
+      "name": "area",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 3,
+      "startByte": 2,
+      "endByte": 76,
+      "structuralHash": "903bd5004bcdeb97"
+    },
+    {
+      "id": "src/shapes.ts::function::perimeter",
+      "kind": "function",
+      "name": "perimeter",
+      "parent": null,
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 6,
+      "startByte": 77,
+      "endByte": 158,
+      "structuralHash": "46eebe1f46938d34"
+    }
+  ]
+}

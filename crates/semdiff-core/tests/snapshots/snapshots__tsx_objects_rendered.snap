@@ -1,0 +1,17 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+src/Theme.tsx · TSX · 3 entities
+
+  ≡ base
+
+── base L1 reordered
+
+── L3
+~ export const merged = { [-...base, -]color: "blue", {+...base, +}size: 2 };
+
+── L7–9
+  export function Chip({ kind }: Props) {
+~   return <i title={"{+Second+}[-First-] tip"} data-kind={'plain'} />;
+  }

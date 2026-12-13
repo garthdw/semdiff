@@ -1,0 +1,83 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/consts.ts",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "typescript",
+      "entities": [
+        {
+          "id": "src/consts.ts::module::imports",
+          "kind": "module",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/consts.ts",
+            "module"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 4,
+            "startByte": 0,
+            "endByte": 54
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 7,
+            "startByte": 0,
+            "endByte": 98
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 76,
+                "endByte": 98,
+                "startLine": 7,
+                "startColumn": 0,
+                "endLine": 7,
+                "endColumn": 22
+              }
+            ]
+          }
+        },
+        {
+          "id": "src/consts.ts::variable::b",
+          "kind": "variable",
+          "change": "moved",
+          "renamed": false,
+          "moved": true,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/consts.ts",
+            "b"
+          ],
+          "oldSpan": {
+            "startLine": 6,
+            "endLine": 6,
+            "startByte": 56,
+            "endByte": 75
+          },
+          "newSpan": {
+            "startLine": 2,
+            "endLine": 2,
+            "startByte": 5,
+            "endByte": 24
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

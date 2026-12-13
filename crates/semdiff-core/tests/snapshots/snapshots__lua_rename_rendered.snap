@@ -1,0 +1,9 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+lua/cart.lua · Lua · 1 entity
+
+  → M › format_price⇢format_money
+
+── M › format_price → format_money L7–10 renamed, body unchanged

@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "p.go": [
+    {
+      "id": "p.go::function::F",
+      "kind": "function",
+      "name": "F",
+      "parent": null,
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 11,
+      "startByte": 47,
+      "endByte": 107,
+      "structuralHash": "b0b8efcb649f2062"
+    }
+  ]
+}

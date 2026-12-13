@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/bar.rs": [
+    {
+      "id": "src/bar.rs::function::coffee_bar",
+      "kind": "function",
+      "name": "coffee_bar",
+      "parent": null,
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 22,
+      "startByte": 78,
+      "endByte": 562,
+      "structuralHash": "d6357c583ab3bc26"
+    }
+  ]
+}

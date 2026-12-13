@@ -1,0 +1,112 @@
+---
+title: Architecture
+description: How semdiff turns two versions of a file into an entity diff, a patch and a list of consumers, and why it works that way.
+page_type: concept
+weight: 100
+---
+
+# Architecture
+
+semdiff is a library, `semdiff-core`, with a thin command line on top, `semdiff`. The library holds all behaviour, so tests reach everything without starting a process.
+
+```mermaid
+flowchart LR
+  input[Input] --> extract[Parse and extract] --> pair[Pair] --> diff[Token diff] --> report[Report]
+  report --> json[JSON]
+  report --> render[Text]
+  diff --> staging[Stage plan]
+  staging --> render
+  staging --> patch[Patch]
+  impact[Impact graph] -- cached counts --> render
+```
+
+All paths below are in `crates/semdiff-core/src`.
+
+## Input
+
+`git.rs` reads changes through libgit2. It covers the working tree, the index, commits and ranges. `integration.rs` covers callers that bring their own input: git's external diff arguments, a unified diff on stdin, or two texts as JSON. Each ends up as the same pair of texts with a path.
+
+`languages.rs` then picks a language from `.gitattributes` or the file extension. A file without a language goes straight to the renderer as a line diff.
+
+## Extraction
+
+[tree-sitter](https://tree-sitter.github.io) parses both versions. `extract.rs` walks each tree and collects **entities**: the functions, classes, keys or sections that the language plugin recognises. Each gets an ID, a name, a parent, a range of text and a hash of its structure. The hash ignores the entity's own name, so a renamed entity keeps it.
+
+Text outside every entity, such as imports, belongs to one synthetic entity for the file, called `module` in code. Every changed line therefore has an owner, which staging depends on.
+
+A parse stops after 500 ms, and the file becomes a line diff. Files that take this long are rare, because the limit is several times what a clean file of 50,000 lines needs.
+
+## Pairing
+
+`pairing.rs` decides which old entity became which new one:
+
+1. Entities with the same parent, kind and name pair first.
+2. Among the rest, an old and a new entity pair as a rename when they have the same structure or share at least half their content.
+3. Entities whose order changed among their siblings, or whose parent changed, count as moved. semdiff marks the smallest set of moves that explains the new order.
+
+Configuration files and Markdown pair from the top down. An entry pairs only inside its parent, because `name` under one key has nothing to do with `name` under another. List items pair by content before position, so inserting an item at the front doesn't change the rest.
+
+semdiff finds moves within one file only.
+
+## Token diff
+
+`tokens.rs` compares the leaves of the two syntax trees inside each pair, with a patience diff. Comparing tokens instead of characters keeps a highlight from starting in the middle of a word. semdiff first splits strings, comments and prose into words, so an edit inside a message marks only the words that changed.
+
+Whitespace is not a token, which is how semdiff recognises a change in formatting. Python is the exception: the first token of a statement carries its indentation depth.
+
+The language plugin can mark a list as unordered, such as JSX attributes or imports. Its items then match by name.
+
+semdiff doesn't search for the smallest edit between whole syntax trees. Pairing entities first gives most of the benefit, in less time and with results that are easier to predict.
+
+## Report
+
+`diff.rs` runs these steps and builds the report in `model.rs`. `--json` prints that report. It leaves out a class whose only changes are inside its methods, because each method has its own entry.
+
+## Rendering
+
+`render.rs` turns the report into text. It does no input or output, which makes its results reproducible in snapshot tests. [Rendering rules](contributing/rendering.md) defines what it draws.
+
+For programs that stage from the rendered text, it adds an invisible record to each row that says which lines, entity and change unit the row shows. [Row records](contributing/row-records.md) describes the format.
+
+## Staging
+
+`staging.rs` aligns the two versions by entity and statement, and turns the differences into independent edits. Each edit belongs to one entity, and the edits of an entity are its change units.
+
+To build a patch, semdiff applies the chosen edits to the old text and diffs the result against it. This has two benefits over filtering git's hunks:
+
+- A hunk can match the closing brace of one function with that of another. Edits follow the syntax, so a patch for one function never carries the brace of its neighbour.
+- semdiff can check the result. Applying no edits has to give the old file and applying all of them the new one, or semdiff refuses to stage the file by entity.
+
+The plan also finds names that one unit introduces and another uses, which become [warnings](staging.md#warnings).
+
+## Consumers
+
+`graph.rs` builds a graph of the working tree, with an edge from each entity to each entity that it uses. It resolves a use through the file's declarations, its imports, declared types and module paths. It never links two entities only because they share a name.
+
+That rule means some real uses have no edge. `completeness.rs` covers the gap: it scans for every mention of the name, and reports the ones that no edge explains as possible callers. An answer is either complete or says what is missing.
+
+`impact.rs` combines the two into a report. For a deleted entity, which the working tree no longer has, it matches by name instead.
+
+The completeness scan and the dependents query began as ports from sem-cli by Ataraxy Labs. `crates/semdiff-core/third-party` holds its licences.
+
+## Caches
+
+Building the graph can take longer than anyone wants to wait for a diff, so a render only reads counts from a cache. When the cache has none for the current state, the render starts `semdiff impact --warm` in the background and carries on.
+
+Both caches live in `.git/semdiff`, shared by the worktrees of a repository:
+
+- **Counts**, in `impact_cache.rs`, keyed by the commit and the state of every changed file.
+- **Analysis**, in `analysis_cache.rs`, with the entities and references of each file, keyed by its content. After an edit, semdiff parses only the changed files again.
+
+A damaged cache file counts as missing, and never changes an answer.
+
+## Language plugins
+
+Each language is one file in `languages/`, which implements the `LanguagePlugin` trait behind its own Cargo feature. The rest of the crate never names a language. When a language needs special treatment, the trait gets a method with a default that suits most languages. [Add a language](contributing/adding-a-language.md) lists the steps.
+
+## Limits
+
+- Moves between files appear as a deletion and an addition.
+- The graph infers no types. It follows declared types, and the return types of functions and methods.
+- The graph doesn't read dependencies outside the repository.
+- A syntax error in either version of a file rules out staging by entity.

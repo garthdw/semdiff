@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "lua/config.lua": [
+    {
+      "id": "lua/config.lua::function::M.currency",
+      "kind": "function",
+      "name": "currency",
+      "parent": null,
+      "receiver": "M",
+      "startLine": 10,
+      "endLine": 12,
+      "startByte": 121,
+      "endByte": 175,
+      "structuralHash": "28d26e642a2e0800"
+    }
+  ]
+}

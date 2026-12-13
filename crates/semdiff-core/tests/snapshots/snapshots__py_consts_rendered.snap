@@ -1,0 +1,17 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+config.py · Python · 1 entity
+
+── module L1–6
+  import os
+  
+~ DEBUG = {+True+}[-False-]
+  RETRIES = 3
+  NAME = "app"
+~ TIMEOUT = {+60+}[-30-]
+
+── module L13–14
+  if __name__ == "__main__":
+~     print(timeout(){+, DEBUG+})

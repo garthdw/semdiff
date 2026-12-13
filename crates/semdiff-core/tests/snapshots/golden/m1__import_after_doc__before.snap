@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/d.ts": [
+    {
+      "id": "src/d.ts::enum::Divergence",
+      "kind": "enum",
+      "name": "Divergence",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 9,
+      "startByte": 26,
+      "endByte": 108,
+      "structuralHash": "ac60aa40b59b074e"
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "tsconfig.jsonc": [
+    {
+      "id": "tsconfig.jsonc::property::compilerOptions",
+      "kind": "property",
+      "name": "compilerOptions",
+      "parent": null,
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 6,
+      "startByte": 4,
+      "endByte": 108,
+      "structuralHash": "ec2e3111282758b1"
+    },
+    {
+      "id": "tsconfig.jsonc::property::compilerOptions::target",
+      "kind": "property",
+      "name": "target",
+      "parent": "tsconfig.jsonc::property::compilerOptions",
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 4,
+      "startByte": 52,
+      "endByte": 85,
+      "structuralHash": "649d7964fc1a9f1b"
+    },
+    {
+      "id": "tsconfig.jsonc::property::compilerOptions::strict",
+      "kind": "property",
+      "name": "strict",
+      "parent": "tsconfig.jsonc::property::compilerOptions",
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 5,
+      "startByte": 90,
+      "endByte": 104,
+      "structuralHash": "204879162dc9215a"
+    }
+  ]
+}

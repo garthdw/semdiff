@@ -1,0 +1,96 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "lua/config.lua",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "lua",
+      "entities": [
+        {
+          "id": "lua/config.lua::module::imports",
+          "kind": "module",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "lua/config.lua",
+            "module"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 14,
+            "startByte": 0,
+            "endByte": 185
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 14,
+            "startByte": 0,
+            "endByte": 185
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 41,
+                "endByte": 42,
+                "startLine": 3,
+                "startColumn": 12,
+                "endLine": 3,
+                "endColumn": 13
+              },
+              {
+                "startByte": 81,
+                "endByte": 82,
+                "startLine": 7,
+                "startColumn": 15,
+                "endLine": 7,
+                "endColumn": 16
+              },
+              {
+                "startByte": 113,
+                "endByte": 116,
+                "startLine": 8,
+                "startColumn": 27,
+                "endLine": 8,
+                "endColumn": 30
+              }
+            ],
+            "new": [
+              {
+                "startByte": 41,
+                "endByte": 42,
+                "startLine": 3,
+                "startColumn": 12,
+                "endLine": 3,
+                "endColumn": 13
+              },
+              {
+                "startByte": 81,
+                "endByte": 82,
+                "startLine": 7,
+                "startColumn": 15,
+                "endLine": 7,
+                "endColumn": 16
+              },
+              {
+                "startByte": 113,
+                "endByte": 116,
+                "startLine": 8,
+                "startColumn": 27,
+                "endLine": 8,
+                "endColumn": 30
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

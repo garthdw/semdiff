@@ -1,0 +1,91 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/shape.rs": [
+    {
+      "id": "src/shape.rs::struct::Circle",
+      "kind": "struct",
+      "name": "Circle",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 3,
+      "startByte": 0,
+      "endByte": 38,
+      "structuralHash": "717c71824e334a66"
+    },
+    {
+      "id": "src/shape.rs::impl::Circle#1",
+      "kind": "impl",
+      "name": "Circle",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 13,
+      "startByte": 40,
+      "endByte": 205,
+      "structuralHash": "aec017b791ee0604"
+    },
+    {
+      "id": "src/shape.rs::impl::Circle#1::new",
+      "kind": "method",
+      "name": "new",
+      "parent": "src/shape.rs::impl::Circle#1",
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 8,
+      "startByte": 58,
+      "endByte": 123,
+      "structuralHash": "5d35d422d1a9fa40"
+    },
+    {
+      "id": "src/shape.rs::impl::Circle#1::area",
+      "kind": "method",
+      "name": "area",
+      "parent": "src/shape.rs::impl::Circle#1",
+      "receiver": null,
+      "startLine": 10,
+      "endLine": 12,
+      "startByte": 129,
+      "endByte": 203,
+      "structuralHash": "a2f924637a703c1d"
+    },
+    {
+      "id": "src/shape.rs::impl::Circle#2",
+      "kind": "impl",
+      "name": "Circle",
+      "parent": null,
+      "receiver": null,
+      "startLine": 15,
+      "endLine": 23,
+      "startByte": 207,
+      "endByte": 371,
+      "structuralHash": "d2e616b8d0c68f6c"
+    },
+    {
+      "id": "src/shape.rs::impl::Circle#2::scale",
+      "kind": "method",
+      "name": "scale",
+      "parent": "src/shape.rs::impl::Circle#2",
+      "receiver": null,
+      "startLine": 16,
+      "endLine": 18,
+      "startByte": 225,
+      "endByte": 300,
+      "structuralHash": "bb60627d254d1e12"
+    },
+    {
+      "id": "src/shape.rs::impl::Circle#2::diameter",
+      "kind": "method",
+      "name": "diameter",
+      "parent": "src/shape.rs::impl::Circle#2",
+      "receiver": null,
+      "startLine": 20,
+      "endLine": 22,
+      "startByte": 306,
+      "endByte": 369,
+      "structuralHash": "e4c9d786f5ff1511"
+    }
+  ]
+}

@@ -1,0 +1,121 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "matrix.json",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "json",
+      "entities": [
+        {
+          "id": "matrix.json::property::os",
+          "kind": "property",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "matrix.json",
+            "os"
+          ],
+          "oldSpan": {
+            "startLine": 2,
+            "endLine": 2,
+            "startByte": 4,
+            "endByte": 28
+          },
+          "newSpan": {
+            "startLine": 2,
+            "endLine": 2,
+            "startByte": 4,
+            "endByte": 39
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 27,
+                "endByte": 38,
+                "startLine": 2,
+                "startColumn": 25,
+                "endLine": 2,
+                "endColumn": 36
+              }
+            ]
+          }
+        },
+        {
+          "id": "matrix.json::property::include::8058f4e5",
+          "kind": "item",
+          "change": "added",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "matrix.json",
+            "include[1]"
+          ],
+          "newSpan": {
+            "startLine": 8,
+            "endLine": 11,
+            "startByte": 123,
+            "endByte": 186
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "matrix.json::property::include::23e00fdb::run",
+          "oldId": "matrix.json::property::include::36794447::run",
+          "kind": "property",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "matrix.json",
+            "include[2]",
+            "run"
+          ],
+          "oldBreadcrumb": [
+            "matrix.json",
+            "include[1]",
+            "run"
+          ],
+          "oldSpan": {
+            "startLine": 10,
+            "endLine": 10,
+            "startByte": 142,
+            "endByte": 159
+          },
+          "newSpan": {
+            "startLine": 14,
+            "endLine": 14,
+            "startByte": 222,
+            "endByte": 253
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 238,
+                "endByte": 252,
+                "startLine": 14,
+                "startColumn": 22,
+                "endLine": 14,
+                "endColumn": 36
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

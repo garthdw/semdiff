@@ -1,0 +1,91 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "consts.go": [
+    {
+      "id": "consts.go::constant::ModeRead",
+      "kind": "constant",
+      "name": "ModeRead",
+      "parent": null,
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 4,
+      "startByte": 25,
+      "endByte": 40,
+      "structuralHash": "773169748be3f233"
+    },
+    {
+      "id": "consts.go::constant::ModeWrite",
+      "kind": "constant",
+      "name": "ModeWrite",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 5,
+      "startByte": 42,
+      "endByte": 51,
+      "structuralHash": "cbb4afec41da8deb"
+    },
+    {
+      "id": "consts.go::constant::ModeAppend",
+      "kind": "constant",
+      "name": "ModeAppend",
+      "parent": null,
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 6,
+      "startByte": 53,
+      "endByte": 63,
+      "structuralHash": "cbb4afec41da8deb"
+    },
+    {
+      "id": "consts.go::constant::ModeExec",
+      "kind": "constant",
+      "name": "ModeExec",
+      "parent": null,
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 7,
+      "startByte": 65,
+      "endByte": 73,
+      "structuralHash": "cbb4afec41da8deb"
+    },
+    {
+      "id": "consts.go::variable::Version",
+      "kind": "variable",
+      "name": "Version",
+      "parent": null,
+      "receiver": null,
+      "startLine": 11,
+      "endLine": 11,
+      "startByte": 84,
+      "endByte": 99,
+      "structuralHash": "4c13e5a3fc6de081"
+    },
+    {
+      "id": "consts.go::variable::Debug",
+      "kind": "variable",
+      "name": "Debug",
+      "parent": null,
+      "receiver": null,
+      "startLine": 12,
+      "endLine": 12,
+      "startByte": 101,
+      "endByte": 116,
+      "structuralHash": "181696130d13b9d7"
+    },
+    {
+      "id": "consts.go::constant::Limit",
+      "kind": "constant",
+      "name": "Limit",
+      "parent": null,
+      "receiver": null,
+      "startLine": 15,
+      "endLine": 15,
+      "startByte": 120,
+      "endByte": 136,
+      "structuralHash": "bdb479cd3926f508"
+    }
+  ]
+}

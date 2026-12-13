@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "lua/fmt.lua": [
+    {
+      "id": "lua/fmt.lua::function::M.sum",
+      "kind": "function",
+      "name": "sum",
+      "parent": null,
+      "receiver": "M",
+      "startLine": 3,
+      "endLine": 9,
+      "startByte": 14,
+      "endByte": 117,
+      "structuralHash": "b2aec8701bbdebf7"
+    }
+  ]
+}

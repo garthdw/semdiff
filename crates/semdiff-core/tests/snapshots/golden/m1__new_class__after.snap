@@ -1,0 +1,55 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/shapes.ts": [
+    {
+      "id": "src/shapes.ts::function::area",
+      "kind": "function",
+      "name": "area",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 3,
+      "startByte": 0,
+      "endByte": 88,
+      "structuralHash": "8420f31207f13d0a"
+    },
+    {
+      "id": "src/shapes.ts::class::Circle",
+      "kind": "class",
+      "name": "Circle",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 11,
+      "startByte": 90,
+      "endByte": 183,
+      "structuralHash": "edbd44c0b4ad857d"
+    },
+    {
+      "id": "src/shapes.ts::class::Circle::radius",
+      "kind": "field",
+      "name": "radius",
+      "parent": "src/shapes.ts::class::Circle",
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 6,
+      "startByte": 114,
+      "endByte": 124,
+      "structuralHash": "e2df10c199f392ec"
+    },
+    {
+      "id": "src/shapes.ts::class::Circle::diameter",
+      "kind": "method",
+      "name": "diameter",
+      "parent": "src/shapes.ts::class::Circle",
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 10,
+      "startByte": 129,
+      "endByte": 181,
+      "structuralHash": "16d90e669d75d489"
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+src/join.ts · TypeScript · 1 entity
+
+── src/join.ts › module L1–2
+- import { b } from "./b";
+  // a
+  import { a } from "./a";
+
+src/lead.ts · TypeScript · 1 entity
+
+── src/lead.ts L2 added
++ export const total = (load: number) => load * 2;

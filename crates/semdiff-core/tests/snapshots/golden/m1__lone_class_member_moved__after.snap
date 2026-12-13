@@ -1,0 +1,67 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/shapes.ts": [
+    {
+      "id": "src/shapes.ts::class::Circle",
+      "kind": "class",
+      "name": "Circle",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 5,
+      "startByte": 0,
+      "endByte": 82,
+      "structuralHash": "d811835ce5b3972e"
+    },
+    {
+      "id": "src/shapes.ts::class::Circle::area",
+      "kind": "method",
+      "name": "area",
+      "parent": "src/shapes.ts::class::Circle",
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 4,
+      "startByte": 24,
+      "endByte": 80,
+      "structuralHash": "3caee7c85e83d5a5"
+    },
+    {
+      "id": "src/shapes.ts::class::Triangle",
+      "kind": "class",
+      "name": "Triangle",
+      "parent": null,
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 15,
+      "startByte": 84,
+      "endByte": 192,
+      "structuralHash": "5956869081e99e7e"
+    },
+    {
+      "id": "src/shapes.ts::class::Triangle::label",
+      "kind": "method",
+      "name": "label",
+      "parent": "src/shapes.ts::class::Triangle",
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 10,
+      "startByte": 110,
+      "endByte": 151,
+      "structuralHash": "8ca8c2f186c63e3c"
+    },
+    {
+      "id": "src/shapes.ts::class::Triangle::sides",
+      "kind": "method",
+      "name": "sides",
+      "parent": "src/shapes.ts::class::Triangle",
+      "receiver": null,
+      "startLine": 12,
+      "endLine": 14,
+      "startByte": 155,
+      "endByte": 190,
+      "structuralHash": "0feee9c572475273"
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "p.go",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "go",
+      "entities": [
+        {
+          "id": "p.go::module::imports",
+          "kind": "module",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "p.go",
+            "module"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 6,
+            "startByte": 0,
+            "endByte": 39
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 7,
+            "startByte": 0,
+            "endByte": 45
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 28,
+                "endByte": 32,
+                "startLine": 5,
+                "startColumn": 1,
+                "endLine": 5,
+                "endColumn": 5
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/t.ts": [
+    {
+      "id": "src/t.ts::class::load#1",
+      "kind": "class",
+      "name": "load",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 2,
+      "startByte": 0,
+      "endByte": 21,
+      "structuralHash": "4aa5d5ef85530690"
+    },
+    {
+      "id": "src/t.ts::class::load#2",
+      "kind": "class",
+      "name": "load",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 7,
+      "startByte": 72,
+      "endByte": 102,
+      "structuralHash": "6a99cb1ce2958813"
+    },
+    {
+      "id": "src/t.ts::class::load#2::a",
+      "kind": "field",
+      "name": "a",
+      "parent": "src/t.ts::class::load#2",
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 6,
+      "startByte": 94,
+      "endByte": 99,
+      "structuralHash": "d8e2b4c3388bc4ff"
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/tabs.tsx": [
+    {
+      "id": "src/tabs.tsx::function::Tabs",
+      "kind": "function",
+      "name": "Tabs",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 10,
+      "startByte": 0,
+      "endByte": 298,
+      "structuralHash": "04fe390f1a62b369"
+    }
+  ]
+}

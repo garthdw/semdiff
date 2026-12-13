@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/a.tsx": [
+    {
+      "id": "src/a.tsx::function::Save",
+      "kind": "function",
+      "name": "Save",
+      "parent": null,
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 6,
+      "startByte": 63,
+      "endByte": 155,
+      "structuralHash": "c7a44c3e01fc4415"
+    }
+  ]
+}

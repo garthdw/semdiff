@@ -1,0 +1,14 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+settings.json · JSON · 2 entities
+
+  ↕ files › eol
+
+── editor › theme → colorTheme L5–8 renamed, body unchanged
+~     "{+colorTheme+}[-theme-]": {
+  ⋯ 2 unchanged lines
+      }
+
+── files › eol moved L13 → L11, unchanged

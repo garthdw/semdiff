@@ -1,0 +1,45 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "fresh.py": [
+    {
+      "id": "fresh.py::class::Fresh",
+      "kind": "class",
+      "name": "Fresh",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 3,
+      "startByte": 0,
+      "endByte": 53,
+      "structuralHash": "1ccde41d698a147c"
+    },
+    {
+      "id": "fresh.py::class::Fresh::hello",
+      "kind": "method",
+      "name": "hello",
+      "parent": "fresh.py::class::Fresh",
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 3,
+      "startByte": 17,
+      "endByte": 53,
+      "structuralHash": "26813ad90a800090"
+    }
+  ],
+  "keep.py": [
+    {
+      "id": "keep.py::function::keep",
+      "kind": "function",
+      "name": "keep",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 2,
+      "startByte": 0,
+      "endByte": 24,
+      "structuralHash": "1c60ebb09b1a5e8f"
+    }
+  ]
+}

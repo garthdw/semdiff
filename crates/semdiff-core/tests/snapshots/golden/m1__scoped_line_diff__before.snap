@@ -1,0 +1,9 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "deep.conf": null,
+  "menu.conf": null,
+  "outline.txt": null,
+  "top.conf": null
+}

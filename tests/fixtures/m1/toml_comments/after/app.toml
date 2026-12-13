@@ -1,0 +1,11 @@
+# Application settings.
+name = "shop" # the shown name
+
+# Where to listen, and on what.
+[server]
+port = 9090
+
+# How to log things.
+[log]
+# Verbosity from error to trace.
+level = "debug"

@@ -1,0 +1,31 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/Save.tsx": [
+    {
+      "id": "src/Save.tsx::function::Save",
+      "kind": "function",
+      "name": "Save",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 3,
+      "startByte": 0,
+      "endByte": 140,
+      "structuralHash": "8e2e8358dd8dc4bf"
+    },
+    {
+      "id": "src/Save.tsx::function::Cancel",
+      "kind": "function",
+      "name": "Cancel",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 14,
+      "startByte": 142,
+      "endByte": 301,
+      "structuralHash": "2fdb8ccb28ed3152"
+    }
+  ]
+}

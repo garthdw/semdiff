@@ -1,0 +1,55 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/math.ts": [
+    {
+      "id": "src/math.ts::function::double",
+      "kind": "function",
+      "name": "double",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 4,
+      "startByte": 0,
+      "endByte": 84,
+      "structuralHash": "f90872b94e8bd53e"
+    },
+    {
+      "id": "src/math.ts::class::Calc",
+      "kind": "class",
+      "name": "Calc",
+      "parent": null,
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 11,
+      "startByte": 86,
+      "endByte": 187,
+      "structuralHash": "2a8f2318b87d8b38"
+    },
+    {
+      "id": "src/math.ts::class::Calc::triple",
+      "kind": "method",
+      "name": "triple",
+      "parent": "src/math.ts::class::Calc",
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 10,
+      "startByte": 108,
+      "endByte": 185,
+      "structuralHash": "f606469945ee2810"
+    },
+    {
+      "id": "src/math.ts::function::quad",
+      "kind": "function",
+      "name": "quad",
+      "parent": null,
+      "receiver": null,
+      "startLine": 15,
+      "endLine": 17,
+      "startByte": 208,
+      "endByte": 275,
+      "structuralHash": "8aed934d811cecf7"
+    }
+  ]
+}

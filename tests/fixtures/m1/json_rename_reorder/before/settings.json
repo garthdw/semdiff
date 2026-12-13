@@ -1,0 +1,15 @@
+{
+  "editor": {
+    "tabSize": 2,
+    "wordWrap": "on",
+    "theme": {
+      "name": "dark",
+      "accent": "#3366ff"
+    }
+  },
+  "files": {
+    "exclude": ["dist", "node_modules"],
+    "autoSave": "off",
+    "eol": "\n"
+  }
+}

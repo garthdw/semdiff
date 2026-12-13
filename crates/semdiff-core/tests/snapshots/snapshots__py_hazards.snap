@@ -1,0 +1,72 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "pay.py",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "python",
+      "entities": [
+        {
+          "id": "pay.py::function::checkout",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "pay.py",
+            "checkout"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 2,
+            "startByte": 0,
+            "endByte": 42
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 4,
+            "startByte": 0,
+            "endByte": 92
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 25,
+                "endByte": 31,
+                "startLine": 2,
+                "startColumn": 4,
+                "endLine": 2,
+                "endColumn": 10
+              }
+            ],
+            "new": [
+              {
+                "startByte": 25,
+                "endByte": 35,
+                "startLine": 2,
+                "startColumn": 4,
+                "endLine": 2,
+                "endColumn": 14
+              },
+              {
+                "startByte": 51,
+                "endByte": 92,
+                "startLine": 3,
+                "startColumn": 4,
+                "endLine": 4,
+                "endColumn": 19
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

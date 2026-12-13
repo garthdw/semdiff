@@ -1,0 +1,9 @@
+jobs:
+  a:
+    steps:
+      - name: x
+        run: y
+
+  # The b job.
+  b:
+    run: z

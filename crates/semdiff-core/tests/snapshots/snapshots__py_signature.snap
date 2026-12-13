@@ -1,0 +1,177 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "greet.py",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "python",
+      "entities": [
+        {
+          "id": "greet.py::function::greet",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "greet.py",
+            "greet"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 2,
+            "startByte": 0,
+            "endByte": 44
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 2,
+            "startByte": 0,
+            "endByte": 68
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 29,
+                "endByte": 34,
+                "startLine": 2,
+                "startColumn": 12,
+                "endLine": 2,
+                "endColumn": 17
+              }
+            ],
+            "new": [
+              {
+                "startByte": 14,
+                "endByte": 32,
+                "startLine": 1,
+                "startColumn": 14,
+                "endLine": 1,
+                "endColumn": 32
+              },
+              {
+                "startByte": 46,
+                "endByte": 56,
+                "startLine": 2,
+                "startColumn": 11,
+                "endLine": 2,
+                "endColumn": 21
+              }
+            ]
+          }
+        },
+        {
+          "id": "greet.py::function::shout",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "greet.py",
+            "shout"
+          ],
+          "oldSpan": {
+            "startLine": 5,
+            "endLine": 6,
+            "startByte": 47,
+            "endByte": 104
+          },
+          "newSpan": {
+            "startLine": 5,
+            "endLine": 6,
+            "startByte": 71,
+            "endByte": 152
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 69,
+                "endByte": 70,
+                "startLine": 5,
+                "startColumn": 22,
+                "endLine": 5,
+                "endColumn": 23
+              }
+            ],
+            "new": [
+              {
+                "startByte": 93,
+                "endByte": 109,
+                "startLine": 5,
+                "startColumn": 22,
+                "endLine": 5,
+                "endColumn": 38
+              },
+              {
+                "startByte": 144,
+                "endByte": 152,
+                "startLine": 6,
+                "startColumn": 32,
+                "endLine": 6,
+                "endColumn": 40
+              }
+            ]
+          }
+        },
+        {
+          "id": "greet.py::function::new_name",
+          "oldId": "greet.py::function::old_name",
+          "kind": "function",
+          "change": "renamed",
+          "renamed": true,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "greet.py",
+            "new_name"
+          ],
+          "oldBreadcrumb": [
+            "greet.py",
+            "old_name"
+          ],
+          "oldSpan": {
+            "startLine": 13,
+            "endLine": 14,
+            "startByte": 160,
+            "endByte": 201
+          },
+          "newSpan": {
+            "startLine": 13,
+            "endLine": 14,
+            "startByte": 208,
+            "endByte": 249
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 164,
+                "endByte": 172,
+                "startLine": 13,
+                "startColumn": 4,
+                "endLine": 13,
+                "endColumn": 12
+              }
+            ],
+            "new": [
+              {
+                "startByte": 212,
+                "endByte": 220,
+                "startLine": 13,
+                "startColumn": 4,
+                "endLine": 13,
+                "endColumn": 12
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

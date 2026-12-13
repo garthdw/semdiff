@@ -1,0 +1,185 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/cart.spec.ts": [
+    {
+      "id": "src/cart.spec.ts::test_suite::cart",
+      "kind": "test_suite",
+      "name": "cart",
+      "parent": null,
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 8,
+      "startByte": 86,
+      "endByte": 195,
+      "structuralHash": "9cfd8263d0cf6904"
+    },
+    {
+      "id": "src/cart.spec.ts::test_suite::cart::formats prices",
+      "kind": "test",
+      "name": "formats prices",
+      "parent": "src/cart.spec.ts::test_suite::cart",
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 7,
+      "startByte": 113,
+      "endByte": 191,
+      "structuralHash": "1ac412d797ffa362"
+    }
+  ],
+  "src/cart.ts": [
+    {
+      "id": "src/cart.ts::function::formatPrice",
+      "kind": "function",
+      "name": "formatPrice",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 3,
+      "startByte": 0,
+      "endByte": 116,
+      "structuralHash": "2d2bc7c225c9a701"
+    },
+    {
+      "id": "src/cart.ts::class::Cart",
+      "kind": "class",
+      "name": "Cart",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 11,
+      "startByte": 118,
+      "endByte": 254,
+      "structuralHash": "35504d70941c64c0"
+    },
+    {
+      "id": "src/cart.ts::class::Cart::items",
+      "kind": "field",
+      "name": "items",
+      "parent": "src/cart.ts::class::Cart",
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 6,
+      "startByte": 140,
+      "endByte": 160,
+      "structuralHash": "6c084ca1f8e7f8b2"
+    },
+    {
+      "id": "src/cart.ts::class::Cart::addItem",
+      "kind": "method",
+      "name": "addItem",
+      "parent": "src/cart.ts::class::Cart",
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 10,
+      "startByte": 165,
+      "endByte": 252,
+      "structuralHash": "f40f0433c0fcacbb"
+    }
+  ],
+  "src/checkout.spec.ts": [
+    {
+      "id": "src/checkout.spec.ts::test::renders",
+      "kind": "test",
+      "name": "renders",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 7,
+      "startByte": 106,
+      "endByte": 175,
+      "structuralHash": "fe5b0f8f9f6128a7"
+    }
+  ],
+  "src/checkout.ts": [
+    {
+      "id": "src/checkout.ts::function::onAdd",
+      "kind": "function",
+      "name": "onAdd",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 6,
+      "startByte": 58,
+      "endByte": 170,
+      "structuralHash": "96a4526f728b2206"
+    },
+    {
+      "id": "src/checkout.ts::function::summary",
+      "kind": "function",
+      "name": "summary",
+      "parent": null,
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 10,
+      "startByte": 172,
+      "endByte": 255,
+      "structuralHash": "52f254fa105eb3a9"
+    },
+    {
+      "id": "src/checkout.ts::function::render",
+      "kind": "function",
+      "name": "render",
+      "parent": null,
+      "receiver": null,
+      "startLine": 12,
+      "endLine": 14,
+      "startByte": 257,
+      "endByte": 328,
+      "structuralHash": "0151888e1a092fd0"
+    }
+  ],
+  "src/events.ts": [
+    {
+      "id": "src/events.ts::variable::table",
+      "kind": "variable",
+      "name": "table",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 1,
+      "startByte": 0,
+      "endByte": 42,
+      "structuralHash": "fd5d0843407c9d2d"
+    },
+    {
+      "id": "src/events.ts::function::lazyFormat",
+      "kind": "function",
+      "name": "lazyFormat",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 6,
+      "startByte": 44,
+      "endByte": 191,
+      "structuralHash": "41679ec96b7582f8"
+    },
+    {
+      "id": "src/events.ts::function::register",
+      "kind": "function",
+      "name": "register",
+      "parent": null,
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 10,
+      "startByte": 193,
+      "endByte": 270,
+      "structuralHash": "cc33e29fbb3098cb"
+    }
+  ],
+  "src/quick-add.ts": [
+    {
+      "id": "src/quick-add.ts::function::submit",
+      "kind": "function",
+      "name": "submit",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 5,
+      "startByte": 39,
+      "endByte": 117,
+      "structuralHash": "563264c880369341"
+    }
+  ]
+}

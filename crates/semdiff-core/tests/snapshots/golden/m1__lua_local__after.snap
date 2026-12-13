@@ -1,0 +1,43 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "lua/helpers.lua": [
+    {
+      "id": "lua/helpers.lua::function::trim",
+      "kind": "function",
+      "name": "trim",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 3,
+      "startByte": 0,
+      "endByte": 73,
+      "structuralHash": "f0fa1c5329533708"
+    },
+    {
+      "id": "lua/helpers.lua::function::shout",
+      "kind": "function",
+      "name": "shout",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 7,
+      "startByte": 75,
+      "endByte": 128,
+      "structuralHash": "5937d440ad844027"
+    },
+    {
+      "id": "lua/helpers.lua::function::whisper",
+      "kind": "function",
+      "name": "whisper",
+      "parent": null,
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 11,
+      "startByte": 130,
+      "endByte": 178,
+      "structuralHash": "7be60a9fa56a5c10"
+    }
+  ]
+}

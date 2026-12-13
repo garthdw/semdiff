@@ -1,0 +1,4 @@
+- name: a
+- name: b
+- name: cargo_registry
+  value: sparse+https://example.com/cargo/index/

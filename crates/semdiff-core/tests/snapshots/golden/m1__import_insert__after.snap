@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "x.ts": [
+    {
+      "id": "x.ts::variable::x",
+      "kind": "variable",
+      "name": "x",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 5,
+      "startByte": 70,
+      "endByte": 93,
+      "structuralHash": "2103c4f0691b59d2"
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  // compiler settings
+  "compilerOptions": {
+    "target": "es2020", // old target
+    "strict": true
+  }
+}

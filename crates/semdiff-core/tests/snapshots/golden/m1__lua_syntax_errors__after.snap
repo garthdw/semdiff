@@ -1,0 +1,31 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "lua/broken.lua": [
+    {
+      "id": "lua/broken.lua::function::M.a",
+      "kind": "function",
+      "name": "a",
+      "parent": null,
+      "receiver": "M",
+      "startLine": 3,
+      "endLine": 5,
+      "startByte": 14,
+      "endByte": 44,
+      "structuralHash": "dd1ff9ab4985e5b0"
+    },
+    {
+      "id": "lua/broken.lua::function::M.b",
+      "kind": "function",
+      "name": "b",
+      "parent": null,
+      "receiver": "M",
+      "startLine": 7,
+      "endLine": 9,
+      "startByte": 46,
+      "endByte": 75,
+      "structuralHash": "e08e9ef6ad99e64c"
+    }
+  ]
+}

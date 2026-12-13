@@ -1,0 +1,555 @@
+---
+source: crates/semdiff-core/tests/graph_golden.rs
+---
+{
+  "grep": {
+    "\\bItem\\b": [
+      "cart/cart.py:1",
+      "tests/test_cart.py:3",
+      "tests/test_cart.py:17"
+    ],
+    "\\btest_price\\b": [
+      "tests/test_cart.py:25"
+    ]
+  },
+  "impacts": {
+    "cart/cart.py::class::Cart": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [
+          "1 checkout/checkout.py::function::receipt function receipt checkout/checkout.py:4-5"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "direct tests/test_cart.py::class::TestCart::test_total method test_total tests/test_cart.py:15-18"
+        ]
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [
+          "1 checkout/checkout.py::function::receipt function receipt checkout/checkout.py:4-5"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "direct tests/test_cart.py::class::TestCart::test_total method test_total tests/test_cart.py:15-18"
+        ]
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [
+          "1 checkout/checkout.py::function::receipt function receipt checkout/checkout.py:4-5"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "direct tests/test_cart.py::class::TestCart::test_total method test_total tests/test_cart.py:15-18"
+        ]
+      }
+    },
+    "cart/cart.py::class::Cart::__init__": {
+      "depth 0": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "constructor",
+            "detail": "`__init__` runs on every construction `Cart(...)` (and of its subclasses), which the call graph does not follow"
+          }
+        ],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "constructor",
+            "detail": "`__init__` runs on every construction `Cart(...)` (and of its subclasses), which the call graph does not follow"
+          }
+        ],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "constructor",
+            "detail": "`__init__` runs on every construction `Cart(...)` (and of its subclasses), which the call graph does not follow"
+          }
+        ],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "cart/cart.py::class::Cart::add": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "direct tests/test_cart.py::class::TestCart::test_total method test_total tests/test_cart.py:15-18"
+        ]
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "direct tests/test_cart.py::class::TestCart::test_total method test_total tests/test_cart.py:15-18"
+        ]
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "direct tests/test_cart.py::class::TestCart::test_total method test_total tests/test_cart.py:15-18"
+        ]
+      }
+    },
+    "cart/cart.py::class::Cart::label": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "cart/cart.py::class::Cart::total": {
+      "depth 0": {
+        "complete": false,
+        "dependents": [
+          "1 cart/cart.py::class::Cart::label method label cart/cart.py:22-23",
+          "1 checkout/checkout.py::function::receipt function receipt checkout/checkout.py:4-5"
+        ],
+        "incompleteBecause": [
+          {
+            "code": "untyped_member_calls",
+            "detail": "1 member call with an untyped receiver (may be another class's member)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "checkout/checkout.py",
+            "kind": "function",
+            "line": 8,
+            "name": "tally",
+            "sites": [
+              {
+                "kind": "member_call",
+                "line": 9
+              }
+            ]
+          }
+        ],
+        "tests": [
+          "direct tests/test_cart.py::class::TestCart::test_total method test_total tests/test_cart.py:15-18"
+        ]
+      },
+      "depth 1": {
+        "complete": false,
+        "dependents": [
+          "1 cart/cart.py::class::Cart::label method label cart/cart.py:22-23",
+          "1 checkout/checkout.py::function::receipt function receipt checkout/checkout.py:4-5"
+        ],
+        "incompleteBecause": [
+          {
+            "code": "untyped_member_calls",
+            "detail": "1 member call with an untyped receiver (may be another class's member)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "checkout/checkout.py",
+            "kind": "function",
+            "line": 8,
+            "name": "tally",
+            "sites": [
+              {
+                "kind": "member_call",
+                "line": 9
+              }
+            ]
+          }
+        ],
+        "tests": [
+          "direct tests/test_cart.py::class::TestCart::test_total method test_total tests/test_cart.py:15-18"
+        ]
+      },
+      "depth 2": {
+        "complete": false,
+        "dependents": [
+          "1 cart/cart.py::class::Cart::label method label cart/cart.py:22-23",
+          "1 checkout/checkout.py::function::receipt function receipt checkout/checkout.py:4-5"
+        ],
+        "incompleteBecause": [
+          {
+            "code": "untyped_member_calls",
+            "detail": "1 member call with an untyped receiver (may be another class's member)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "checkout/checkout.py",
+            "kind": "function",
+            "line": 8,
+            "name": "tally",
+            "sites": [
+              {
+                "kind": "member_call",
+                "line": 9
+              }
+            ]
+          }
+        ],
+        "tests": [
+          "direct tests/test_cart.py::class::TestCart::test_total method test_total tests/test_cart.py:15-18"
+        ]
+      }
+    },
+    "cart/cart.py::class::Item": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "direct tests/test_cart.py::class::TestCart::test_total method test_total tests/test_cart.py:15-18"
+        ]
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "direct tests/test_cart.py::class::TestCart::test_total method test_total tests/test_cart.py:15-18"
+        ]
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "direct tests/test_cart.py::class::TestCart::test_total method test_total tests/test_cart.py:15-18"
+        ]
+      }
+    },
+    "cart/cart.py::class::Item::__init__": {
+      "depth 0": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "constructor",
+            "detail": "`__init__` runs on every construction `Item(...)` (and of its subclasses), which the call graph does not follow"
+          }
+        ],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "constructor",
+            "detail": "`__init__` runs on every construction `Item(...)` (and of its subclasses), which the call graph does not follow"
+          }
+        ],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "constructor",
+            "detail": "`__init__` runs on every construction `Item(...)` (and of its subclasses), which the call graph does not follow"
+          }
+        ],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "cart/cart.py::function::format_price": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [
+          "1 cart/cart.py::class::Cart::label method label cart/cart.py:22-23",
+          "1 checkout/checkout.py::function::receipt function receipt checkout/checkout.py:4-5",
+          "1 tests/test_cart.py::function::helper_for_tests function helper_for_tests tests/test_cart.py:10-11"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "direct tests/test_cart.py::function::test_format_price function test_format_price tests/test_cart.py:6-7",
+          "direct tests/test_cart.py::class::TestCart::test_label method test_label tests/test_cart.py:20-21",
+          "direct tests/test_cart.py::class::CartCase::test_price method test_price tests/test_cart.py:25-26"
+        ]
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [
+          "1 cart/cart.py::class::Cart::label method label cart/cart.py:22-23",
+          "1 checkout/checkout.py::function::receipt function receipt checkout/checkout.py:4-5",
+          "1 tests/test_cart.py::function::helper_for_tests function helper_for_tests tests/test_cart.py:10-11"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "direct tests/test_cart.py::function::test_format_price function test_format_price tests/test_cart.py:6-7",
+          "direct tests/test_cart.py::class::TestCart::test_label method test_label tests/test_cart.py:20-21",
+          "direct tests/test_cart.py::class::CartCase::test_price method test_price tests/test_cart.py:25-26"
+        ]
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [
+          "1 cart/cart.py::class::Cart::label method label cart/cart.py:22-23",
+          "1 checkout/checkout.py::function::receipt function receipt checkout/checkout.py:4-5",
+          "1 tests/test_cart.py::function::helper_for_tests function helper_for_tests tests/test_cart.py:10-11"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "direct tests/test_cart.py::function::test_format_price function test_format_price tests/test_cart.py:6-7",
+          "direct tests/test_cart.py::class::TestCart::test_label method test_label tests/test_cart.py:20-21",
+          "direct tests/test_cart.py::class::CartCase::test_price method test_price tests/test_cart.py:25-26"
+        ]
+      }
+    },
+    "checkout/checkout.py::function::receipt": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "checkout/checkout.py::function::tally": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "tests/test_cart.py::class::CartCase": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "tests/test_cart.py::class::CartCase::test_price": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "tests/test_cart.py::class::TestCart": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "tests/test_cart.py::class::TestCart::test_label": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "tests/test_cart.py::class::TestCart::test_total": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "tests/test_cart.py::function::helper_for_tests": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "tests/test_cart.py::function::test_format_price": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    }
+  }
+}
