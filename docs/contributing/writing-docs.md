@@ -67,13 +67,15 @@ The `#` heading repeats the title for readers on GitHub. The site hides it.
 
 - Write headings in sentence case, and don't go deeper than `###`.
 - Put code, file names, flags and values in code font.
-- Give each code block a language. Use `text` for semdiff's output.
+- Give each code block a language. Use `text` for semdiff's output without colour.
 - Use a list for three or more parallel items, and a table for items that share properties.
 - Use British spelling: colour, behaviour, recognise.
 
 ## Examples
 
 Take an example from a fixture, so that a reader can reproduce it with `scripts/example`. Copy semdiff's real output instead of writing it by hand. Don't use code from other projects.
+
+Where colour matters, show a screenshot instead of a `text` block. `scripts/docs-images` draws every image in `docs/media/` from the fixtures. To add an image, add a line to the script. Run it again after a change to semdiff's output.
 
 ## Check a change
 

@@ -156,5 +156,15 @@ def test_fixture_box_lines_are_one_path_per_colour_and_weight(rendered):
     assert strokes and len(strokes) == len(set(strokes))
 
 
+@pytest.mark.parametrize("columns, cells", [("0", 3), ("10", 10)])
+def test_columns_is_a_least_width(tmp_path, columns, cells):
+    source, target = tmp_path / "in.txt", tmp_path / "out.svg"
+    source.write_text("abc\n")
+    subprocess.run([sys.executable, "-I", str(SCRIPTS / "ansi2svg.py"), str(source), str(target),
+                    "", columns], check=True)
+    width = ElementTree.parse(target).getroot().get("width")
+    assert width == f"{ansi2svg.PAD * 2 + cells * ansi2svg.CELL_W:.0f}"
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main(["-q", "-p", "no:cacheprovider", __file__]))
