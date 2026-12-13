@@ -4000,9 +4000,10 @@ fn diff_rows<'a>(old: Run<'a, '_>, new: Run<'a, '_>, emphasis: &Emphasis) -> Vec
         // Last, so that it only pairs lines nothing else did.
         let trimmed = align(plain, &old_trimmed, &new_trimmed);
         // A value swapped at the end of a line may move its `,` or `;`
-        // across lines (an argument extracted into a statement), and a span
-        // removed before one leaves its space (`'a' [-as any-],`). A line
-        // changed whole keys only with itself, as in `line_key`.
+        // across lines (an argument extracted into a statement), and a removed
+        // span leaves its space: before a closer (`'a' [-as any-],`), or beside
+        // the one after it (`f(a) [-else-] {`). A line changed whole keys only
+        // with itself, as in `line_key`.
         let bare = |keys: &[(Cow<'a, str>, bool)], trimmed: &[Cow<'a, str>], side: char| {
             keys.iter()
                 .zip(trimmed)
@@ -4010,7 +4011,7 @@ fn diff_rows<'a>(old: Run<'a, '_>, new: Run<'a, '_>, emphasis: &Emphasis) -> Vec
                     if *whole {
                         format!("{side}{key}")
                     } else {
-                        without_space_before_closers(key.trim_end_matches(SEPARATORS))
+                        without_loose_space(key.trim_end_matches(SEPARATORS))
                     }
                 })
                 .collect::<Vec<String>>()
@@ -5034,22 +5035,25 @@ fn changed_and_kept(text: &str, spans: &[Range<usize>]) -> (usize, usize) {
 
 const CLOSERS: [char; 5] = [',', ';', ')', ']', '}'];
 
-/// `text` without the whitespace right before a `,`, `;` or closing bracket.
-fn without_space_before_closers(text: &str) -> String {
+/// `text` without the whitespace right before a `,`, `;` or closing bracket,
+/// and with one space for any other run of it.
+fn without_loose_space(text: &str) -> String {
     let mut bare = String::with_capacity(text.len());
-    let mut pending = String::new();
+    let mut spaced = false;
     for character in text.chars() {
         if character.is_whitespace() {
-            pending.push(character);
+            spaced = true;
             continue;
         }
-        if !CLOSERS.contains(&character) {
-            bare.push_str(&pending);
+        if spaced && !CLOSERS.contains(&character) {
+            bare.push(' ');
         }
-        pending.clear();
+        spaced = false;
         bare.push(character);
     }
-    bare.push_str(&pending);
+    if spaced {
+        bare.push(' ');
+    }
     bare
 }
 
@@ -6573,9 +6577,10 @@ mod tests {
     }
 
     #[test]
-    fn spaces_before_closers_are_dropped_but_not_others() {
-        assert_eq!(without_space_before_closers("f('a' , b )"), "f('a', b)");
-        assert_eq!(without_space_before_closers("a b"), "a b");
+    fn loose_spaces_are_dropped() {
+        assert_eq!(without_loose_space("f('a' , b )"), "f('a', b)");
+        assert_eq!(without_loose_space("a b"), "a b");
+        assert_eq!(without_loose_space("f(a)  {"), "f(a) {");
     }
 
     #[test]

@@ -847,6 +847,8 @@ per_fixture! {
     rust_items: 13, 7;
     #[cfg(feature = "lang-rust")]
     rust_kept_one_side: 2, 2;
+    #[cfg(feature = "lang-rust")]
+    rust_condition_edits: 2, 2;
     rust_macros: 4, 2;
     #[cfg(feature = "lang-rust")]
     rust_syntax_errors: 0, 0;
