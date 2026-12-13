@@ -12,13 +12,15 @@ Publishing a GitHub release starts the `release` workflow. It builds the binarie
 ## Prerequisites
 
 - The `release` environment of the repository has the secret `HOMEBREW_TAP_GITHUB_TOKEN`, a token that can write to the tap.
+- The environment has a required reviewer, so nothing reaches the release or the tap without approval.
 
 ## Publish a version
 
 1. Set `version` in the root `Cargo.toml`, and run `cargo build` to update `Cargo.lock`.
 2. Merge that change into `main`.
 3. Create a GitHub release with the tag `v<version>`. The workflow stops if the tag and `Cargo.toml` differ.
-4. When the workflow finishes, run `brew install garthdw/tap/semdiff` and `semdiff --version`.
+4. After the workflow builds the binaries, it waits. Open its run on GitHub, choose **Review deployments**, and approve `release`. Until then, the release has no binaries.
+5. When the workflow finishes, run `brew install garthdw/tap/semdiff` and `semdiff --version`.
 
 ## Try the packaging first
 
