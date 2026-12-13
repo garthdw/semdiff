@@ -21,11 +21,11 @@ const STATUS_COLORS: Record<string, string> = {
 
 const selection = atom(
   { plugin: 'semdiff', key: 'selection' } as const,
-  { scope: 'uncommitted', path: null } as Selection,
-  { shape: 'selection-1' },
+  { folder: '.', scope: 'uncommitted', path: null } as Selection,
+  { shape: 'selection-2' },
 )
 const view = atom({ plugin: 'semdiff', key: 'view' } as const, null as View | null, {
-  shape: 'view-1',
+  shape: 'view-2',
 })
 
 let latestRefresh = 0
@@ -34,6 +34,7 @@ async function refresh($: EngineInterface) {
   const ticket = ++latestRefresh
   const loaded = await loadView($, await read($, selection)).catch(
     (error: unknown): View => ({
+      root: null,
       files: [],
       hiddenFiles: 0,
       unmerged: [],
@@ -49,6 +50,14 @@ async function refresh($: EngineInterface) {
 async function select($: EngineInterface, change: Partial<Selection>) {
   await update($, selection, current => ({ ...current, ...change }))
   await refresh($)
+}
+
+async function absoluteFolder($: EngineInterface, folder: string) {
+  // `.` stays as it is, to follow a session that moves to another folder.
+  if (folder === '.' || folder.startsWith('/')) return folder
+  if (/^~(\/|$)/.test(folder)) return `${await $.env.get('HOME')}${folder.slice(1)}`
+
+  return `${await $.session.cwd()}/${folder}`
 }
 
 let pending: { cancel: () => void } | undefined
@@ -80,9 +89,12 @@ export const register: Register = (on, { openOnDesktop: opensOnDesktop }) => {
     await $.command.register({
       name: 'semdiff',
       description: 'Show the changes by entity in a pane',
+      argumentHint: '[folder]',
     })
     const started = await next(e)
     if (opensOnDesktop) await openOnDesktop($)
+    // A reload, which `/cd` causes, keeps the pane open but drops the refresh it was due.
+    refreshSoon($)
 
     return started
   })
@@ -94,11 +106,20 @@ export const register: Register = (on, { openOnDesktop: opensOnDesktop }) => {
     return next(e)
   })
 
-  on('command.run', { command: 'semdiff' }, async $ => {
+  on('command.run', { command: 'semdiff' }, async ($, e) => {
+    const folder = e.args.trim()
     await $.ui.open(PANE)
-    await refresh($)
+    await select($, folder ? { folder: await absoluteFolder($, folder), path: null } : {})
 
     return { text: 'semdiff pane opened.' }
+  })
+
+  on('command.run', { command: 'cd' }, async ($, e, next) => {
+    const ran = await next(e)
+    // This hook still runs in the old folder; the timer's refresh reads the new one.
+    refreshSoon($)
+
+    return ran
   })
 
   on('tool.call', async ($, e, next) => {
@@ -183,6 +204,11 @@ export const register: Register = (on, { openOnDesktop: opensOnDesktop }) => {
 
     return (
       <Box flexDirection="column" gap={1}>
+        <Box key="root">
+          <Text dimColor wrap="truncate-start">
+            {shown?.root ?? selected.folder}
+          </Text>
+        </Box>
         <Box gap={1}>
           {SCOPES.map(({ scope, label }) => (
             <Button

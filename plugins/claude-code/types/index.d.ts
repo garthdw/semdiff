@@ -1,6 +1,6 @@
 export type Scope = 'uncommitted' | 'branch'
 
-export type Selection = { scope: Scope; path: string | null }
+export type Selection = { folder: string; scope: Scope; path: string | null }
 
 export type EntityRow = { sign: string; name: string; note: string; line: number | null }
 
@@ -15,6 +15,7 @@ export type FileRow = {
 export type Body = { path: string; text: string; hiddenLines: number }
 
 export type View = {
+  root: string | null
   files: FileRow[]
   hiddenFiles: number
   unmerged: string[]

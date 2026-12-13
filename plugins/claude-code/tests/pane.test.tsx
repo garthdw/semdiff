@@ -39,7 +39,7 @@ const REPORT = {
   ],
 }
 
-type Ran = { argv: readonly string[]; stdin?: string }
+type Ran = { argv: readonly string[]; cwd?: string; stdin?: string }
 
 function world(
   on: On,
@@ -63,6 +63,8 @@ function world(
 
     return { value: { isPlaced: true } }
   })
+  on('session.cwd', () => ({ value: '/repo' }))
+  on('env.get', () => ({ value: '/home/me' }))
   on('session.surfaces', () => ({ value: surfaces }))
   on('session.attach', (_, e) => ({ clientId: e.clientId }))
   on('command.run', () => ({ text: '' }))
@@ -71,8 +73,12 @@ function world(
   on('tool.call', () => ({ result: {} }) as never)
   on('fs.read', () => ({ value: 'let a = "\\n"\n' }))
   on('process.run', (_, e) => {
-    ran.push({ argv: e.argv, stdin: e.init?.stdin })
-    if (e.argv.includes('--show-toplevel')) return answer('/repo\n')
+    ran.push({ argv: e.argv, cwd: e.init?.cwd, stdin: e.init?.stdin })
+    if (e.argv.includes('--show-toplevel')) {
+      const folder = e.argv[e.argv.indexOf('-C') + 1]
+
+      return answer(folder === '.' ? '/repo\n' : `${folder}\n`)
+    }
     if (e.argv.includes('merge-base')) {
       return branches.includes(e.argv.at(-1) ?? '')
         ? answer('abc123\n')
@@ -94,14 +100,17 @@ function world(
 const OPENS = { options: { openOnDesktop: true } }
 const START = { cwd: '/repo', surface: 'desktop', isInteractive: true } as const
 
-async function openPane($: Engine) {
-  await $.session.start(START)
-  await $.command.run({
-    command: 'semdiff',
-    args: '',
+const runCommand = ($: Engine, command: string, args: string) =>
+  $.command.run({
+    command,
+    args,
     origin: { kind: 'composer' },
     presentation: { isFullscreen: false, columns: 80 },
   })
+
+async function openPane($: Engine, folder = '') {
+  await $.session.start(START)
+  await runCommand($, 'semdiff', folder)
 }
 
 test('lists entities, and opens a file in semdiff’s own colours', async ($, on) => {
@@ -233,4 +242,44 @@ test('says which base branches it looked for', async ($, on) => {
   await ui.press({ key: 'scope:branch' })
   expect(await ui.find({ type: 'Text', text: /No base branch found/ })).toBeDefined()
   await ui.unmount()
+})
+
+test('shows the repository of the folder it is given, until given another', async ($, on) => {
+  const { ran } = world(on)
+  const reportFolder = () => ran.findLast(({ argv }) => argv.includes('--json'))?.cwd
+
+  for (const [folder, root] of [
+    ['', '/repo'],
+    ['~/other', '/home/me/other'],
+    ['', '/home/me/other'],
+    ['../sibling', '/repo/../sibling'],
+    ['.', '/repo'],
+  ] as const) {
+    await openPane($, folder)
+    expect(reportFolder()).toBe(root)
+
+    const ui = await $.ui.mount(PANE)
+    expect((await ui.find({ key: 'root' }))?.text).toBe(root)
+    await ui.unmount()
+  }
+})
+
+test('refreshes when the session moves to another folder', async ($, on) => {
+  const clock = mock.clock(on)
+  const { ran } = world(on)
+  const reports = () => ran.filter(({ argv }) => argv.includes('--json')).length
+  await openPane($)
+
+  await runCommand($, 'cd', '/other')
+  await clock.advance(1000)
+  expect(reports()).toBe(2)
+})
+
+test('refreshes a pane that was open before the plugin reloaded', async ($, on) => {
+  const clock = mock.clock(on)
+  const { ran } = world(on)
+
+  await $.session.start(START)
+  await clock.advance(1000)
+  expect(ran.filter(({ argv }) => argv.includes('--json')).length).toBe(1)
 })

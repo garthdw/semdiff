@@ -46,6 +46,16 @@ Both comparisons include untracked files. The pane refreshes by itself after Cla
 
 The pane shows up to 150 files, and 800 lines of each diff. To read the rest, run `semdiff` in a terminal.
 
+## Show another repository
+
+The pane shows the repository that the session is in, and names it at the top. When you move the session with `/cd`, the pane follows. To show a repository without moving the session, such as a worktree, pass its folder:
+
+```text
+/semdiff ~/projects/shop
+```
+
+The pane stays on that repository for the rest of the session. To return to the session's own repository, run `/semdiff .`.
+
 ## Change the colours
 
 The pane uses the colours and the other settings in semdiff's [config file](configuration.md). If Claude Code has a light theme, set `theme = "light"` there.

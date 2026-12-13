@@ -109,7 +109,9 @@ function clip(path: string, text: string): Body {
 }
 
 export async function loadView($: EngineInterface, selection: Selection): Promise<View> {
-  const cwd = (await run($, ['git', 'rev-parse', '--show-toplevel'])).trim()
+  const cwd = (
+    await run($, ['git', '-C', selection.folder, 'rev-parse', '--show-toplevel'])
+  ).trim()
   const revision = await baseRevision($, selection.scope, cwd)
   const [json, untracked] = await Promise.all([
     run($, ['semdiff', '--json', revision], { cwd }),
@@ -133,6 +135,7 @@ export async function loadView($: EngineInterface, selection: Selection): Promis
   const selected = files.find(file => file.path === selection.path)
 
   return {
+    root: cwd,
     files: files.slice(0, MAX_FILES),
     hiddenFiles: Math.max(0, files.length - MAX_FILES),
     unmerged: report.unmerged ?? [],
