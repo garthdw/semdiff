@@ -380,33 +380,25 @@ export const register: Register = (on, { openOnDesktop: opensOnDesktop }) => {
           <Box mono flexDirection="column">
             {sectionsOf(rows.map(textOf)).map(({ first, end, hasHeading }) => (
               <Box key={`section:${first}`} flexDirection="column">
-                {rows.slice(first, end).map(diffRow)}
                 {hasHeading && (
-                  <Box
-                    position="absolute"
-                    top={0}
-                    right={0}
-                    display="none"
-                    hover={{ display: 'flex' }}
-                  >
-                    <Button
-                      key={`quote:${first}`}
-                      label="Add to chat"
-                      plain
-                      onPress={() => quoteSection($, file, shown, first)}
-                    >
-                      {/* Opaque, as it can cover the end of a long heading. */}
-                      <Box
-                        {...tile(true)}
-                        backgroundColor="userMessageBackground"
-                        paddingX="sm"
-                        paddingY={0}
+                  <Box columnGap={2}>
+                    <Box flexShrink={1} minWidth={0}>
+                      {styled(rows[first] ?? [])}
+                    </Box>
+                    {/* One row high, so that showing it doesn't move the code below. */}
+                    <Box flexShrink={0} display="none" hover={{ display: 'flex' }}>
+                      <Button
+                        key={`quote:${first}`}
+                        label="Add to chat"
+                        plain
+                        onPress={() => quoteSection($, file, shown, first)}
                       >
-                        <Text>Add to chat</Text>
-                      </Box>
-                    </Button>
+                        <Text color="suggestion">Add to chat</Text>
+                      </Button>
+                    </Box>
                   </Box>
                 )}
+                {rows.slice(hasHeading ? first + 1 : first, end).map(diffRow)}
               </Box>
             ))}
           </Box>
@@ -442,7 +434,7 @@ export const register: Register = (on, { openOnDesktop: opensOnDesktop }) => {
               </Box>
             </Button>
           </Box>
-          <Box columnGap="sm">
+          <Box columnGap={1}>
             <Text dimColor size="footnote">{`${changedFiles} in`}</Text>
             <Box key="root" flexShrink={1} minWidth={0}>
               <Text dimColor size="footnote" wrap="truncate-start">
