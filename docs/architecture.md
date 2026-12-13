@@ -87,7 +87,7 @@ That rule means some real uses have no edge. `completeness.rs` covers the gap: i
 
 `impact.rs` combines the two into a report. For a deleted entity, which the working tree no longer has, it matches by name instead.
 
-The completeness scan and the dependents query began as ports from sem-cli by Ataraxy Labs. `crates/semdiff-core/third-party` holds its licences.
+The completeness scan and the dependents query began as ports from [sem](https://github.com/Ataraxy-Labs/sem) by Ataraxy Labs, the project that inspired semdiff. `crates/semdiff-core/third-party` holds its licences.
 
 ## Caches
 

@@ -49,6 +49,10 @@ To stage changes from the diff, [set up poorgit](docs/poorgit.md). To get semdif
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## Acknowledgements
+
+[sem](https://github.com/Ataraxy-Labs/sem) by Ataraxy Labs inspired semdiff: it showed how much clearer a change is as functions and classes than as lines. Parts of semdiff's impact analysis are adapted from its code.
+
 ## Licence
 
 Licensed under either the [Apache License, Version 2.0](LICENSE-APACHE) or the [MIT license](LICENSE-MIT), at your option.
