@@ -335,7 +335,7 @@ test('adds a tab for another repository that Claude edits', async ($, on) => {
   expect(await ui.find({ key: 'tab:session' })).toBeUndefined()
 
   await edit($, '/other/src/b.ts')
-  expect((await ui.find({ key: 'tab:session' }))?.text).toBe('repo')
+  expect((await ui.find({ key: 'tab:session' }))?.text).toBe('repo session')
   expect((await ui.find({ key: 'tab:/other' }))?.text).toBe('other')
   expect(reportFolder(ran)).toBe('/repo')
 

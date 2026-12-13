@@ -305,14 +305,19 @@ export const register: Register = (on, { openOnDesktop: opensOnDesktop }) => {
         <Box key={`tile:${root ?? 'session'}`} padding={0} {...tile(isSelected)}>
           <Button
             key={`tab:${root ?? 'session'}`}
-            label={name}
+            label={root === null ? `${name} session` : name}
             plain
             onPress={() => select($, { root, path: null })}
           >
-            <Box {...tilePadding}>
+            <Box alignItems="center" columnGap="xs" {...tilePadding}>
               <Text weight={isSelected ? 'semibold' : 'regular'} dimColor={!isSelected}>
                 {name}
               </Text>
+              {root === null && (
+                <Text dimColor size="footnote">
+                  session
+                </Text>
+              )}
             </Box>
           </Button>
           {root !== null && (
