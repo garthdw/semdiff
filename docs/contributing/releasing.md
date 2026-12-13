@@ -22,4 +22,9 @@ Publishing a GitHub release starts the `release` workflow. It builds the binarie
 
 ## Try the packaging first
 
-`goreleaser release --snapshot --clean` builds the archives and the formula into `dist/` without publishing anything. It expects the binaries under `prebuilt/semdiff-<target>/`, where the workflow puts them.
+`goreleaser release --snapshot --clean` builds the archives and the formula into `dist/` without publishing anything. It expects two things that the workflow prepares:
+
+- the binaries under `prebuilt/semdiff-<target>/`
+- `THIRD-PARTY-LICENSES`, which `scripts/third-party-licenses` writes
+
+Each archive contains the licences of the code in the binary. A dependency with a new licence stops the script until you add that licence to `accepted` in `about.toml`.
