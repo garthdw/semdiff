@@ -12,3 +12,4 @@ JSON
 YAML
 TOML
 Nerd Font
+Claude Code

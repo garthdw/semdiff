@@ -19,7 +19,7 @@ A line-based diff shows a renamed method as a deletion and an addition. semdiff 
 2. Run `semdiff` in a git repository with unstaged changes.
 3. Read [Reading a diff](reading-a-diff.md) to learn what each symbol means.
 
-To stage changes from the diff, [set up poorgit](poorgit.md).
+To stage changes from the diff, [set up poorgit](poorgit.md). To follow what an agent changes, [add semdiff to Claude Code](claude-code.md).
 
 ## Using semdiff
 
@@ -28,6 +28,7 @@ To stage changes from the diff, [set up poorgit](poorgit.md).
 - [Staging](staging.md): how semdiff splits a change into pieces that you can stage.
 - [Consumers](consumers.md): who uses the code you changed, and how far to trust the answer.
 - [Use semdiff in poorgit](poorgit.md): the configuration and the keys.
+- [Use semdiff in Claude Code](claude-code.md): a pane that lists what Claude changed.
 
 ## Reference
 

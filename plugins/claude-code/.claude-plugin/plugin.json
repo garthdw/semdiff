@@ -1,0 +1,19 @@
+{
+  "name": "semdiff",
+  "version": "0.1.0",
+  "description": "Shows a repository's changes by entity in a pane beside the chat",
+  "author": { "name": "Garth de Wet" },
+  "homepage": "https://docs.dewet.dev/semdiff/claude-code/",
+  "repository": "https://github.com/garthdw/semdiff",
+  "license": "MIT OR Apache-2.0",
+  "keywords": ["diff", "git", "review"],
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "openOnDesktop": {
+      "type": "boolean",
+      "title": "Open in the desktop app",
+      "description": "Open the pane when a desktop session starts in a git repository",
+      "default": false
+    }
+  }
+}

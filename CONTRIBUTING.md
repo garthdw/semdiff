@@ -28,6 +28,7 @@ scripts/example cart
 | `crates/semdiff` | The command line |
 | `tests/fixtures/` | Examples of changes, which the tests run on |
 | `docs/` | The docs, which `docs-site/` builds into a site |
+| `plugins/claude-code/` | The [Claude Code plugin](plugins/claude-code/README.md) |
 | `scripts/` | Tools for trying changes and checking the docs |
 
 Read [Architecture](docs/architecture.md) first. The [contributor docs](docs/contributing/_index.md) cover [testing](docs/contributing/testing.md), [adding a language](docs/contributing/adding-a-language.md) and the [rendering rules](docs/contributing/rendering.md).
@@ -47,6 +48,7 @@ cargo fmt --check
 cargo clippy --workspace --all-targets
 cargo test --workspace
 scripts/docs            # if you changed the docs
+just test-plugin        # if you changed the Claude Code plugin
 ```
 
 With [just](https://just.systems) installed, `just check` runs the first three. `just` lists the other recipes.

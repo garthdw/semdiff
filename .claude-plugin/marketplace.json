@@ -1,0 +1,12 @@
+{
+  "name": "semdiff",
+  "description": "The Claude Code plugin for semdiff",
+  "owner": { "name": "Garth de Wet" },
+  "plugins": [
+    {
+      "name": "semdiff",
+      "description": "Shows a repository's changes by entity in a pane beside the chat",
+      "source": "./plugins/claude-code"
+    }
+  ]
+}

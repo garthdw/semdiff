@@ -42,6 +42,12 @@ docs-images:
 test-scripts:
     uv run scripts/ansi2svg_test.py
 
+# Check the Claude Code plugin and run its tests
+test-plugin:
+    claude plugin validate --strict .
+    claude plugin validate --strict plugins/claude-code
+    claude plugin test plugins/claude-code
+
 # Build a release with symbols, for samply
 profile:
     cargo build --profile profiling
