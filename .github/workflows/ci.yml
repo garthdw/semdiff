@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # A pull request's checkout is its merge into the base branch.
+  BASE: ${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}
+
 jobs:
   changes:
     runs-on: ubuntu-latest
@@ -23,9 +27,6 @@ jobs:
 
       # A test compares docs/configuration.md with the code, so it counts as code.
       - id: diff
-        env:
-          # A pull request's checkout is its merge into the base branch.
-          BASE: ${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}
         run: |
           changed() { ! git diff --quiet "$BASE" HEAD -- "$@"; }
           {
