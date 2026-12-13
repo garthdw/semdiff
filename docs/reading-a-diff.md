@@ -9,15 +9,11 @@ weight: 20
 
 semdiff groups a file's changes by **entity**: a function, class, method, configuration key or Markdown section. Each changed entity gets a heading, and semdiff highlights only the words that changed.
 
-The examples here use semdiff's plain output, which marks removed text as `[-this-]` and added text as `{+this+}`. In a terminal, colours replace those brackets.
+The screenshots here show semdiff's default [colours](#colours) in a dark terminal. Without colour, such as in a file, semdiff marks removed text as `[-this-]` and added text as `{+this+}`.
 
 ## The top of a file
 
-```text
-src/cart.ts · TypeScript · 9 entities
-
-  ↕ Cart › clear   → Cart › removeItem⇢deleteItem   ≡ Cart › total
-```
+![The top of src/cart.ts: TypeScript, 9 entities. Below it, Cart › clear in amber has moved, removeItem in cyan is now deleteItem, and Cart › total in grey has new formatting](media/file-header.png)
 
 The first line names the file, its language and how many entities changed. The second lists the entities that need no reading, because nothing inside them changed:
 
@@ -63,35 +59,19 @@ A count such as `↳ 3 consumers · 1 test` after a heading tells you who uses t
 
 A `~` line saves you from comparing a `-` line and a `+` line by eye:
 
-```text
-~ export function formatPrice(cents: number{+, currency = "$"+}): string {
-~   return {+currency+}[-"$"-] + (cents / 100).toFixed(2);
-```
+![Two lines marked ~. In the first, the new parameter has a green background. In the second, currency has a green background, and the old dollar string after it a red one with a line through it](media/changed-in-part.png)
 
 The first line gained a parameter. On the second, `currency` replaced `"$"`. New text comes before the text it replaces, so the line reads as the code now stands.
 
 When most of a line changed, a `~` line would be hard to read. semdiff then shows the old line and the new one, without highlights:
 
-```text
--       throw new Error("invalid quantity");
-+       warn("invalid quantity for " + item.name);
-```
+![A red line marked - that throws an error, above a green line marked + that calls warn](media/replaced-line.png)
 
 ### Lines that moved
 
 When lines move inside an entity, semdiff marks where they were and where they are now:
 
-```text
-── Cart L34–40
-    summary(): string {
-‹     const names = this.items.map((item) => item.name);
-      if (this.items.length === 0) {
-        return "empty";
-      }
-›     const names = this.items.map((item) => item.name);
-      return names.join(", ");
-    }
-```
+![The line that declares names appears twice in amber: dimmed and marked ‹ above an if statement, and bright and marked › below it. The lines around it are grey](media/moved-line.png)
 
 ### Hidden lines
 
@@ -105,14 +85,7 @@ semdiff shows three unchanged lines around each change and counts the rest. To s
 
 Putting an `if` around existing code indents every line inside it. semdiff shows only the lines that you added:
 
-```text
-── L1–5
-  export function a() {
-+   if (item) {
-      const a = 0;
-+   }
-  }
-```
+![The first and last lines of an if statement are green and marked +. The line inside it is grey, without a marker](media/wrapped-code.png)
 
 In Python, where indentation decides what a line belongs to, a line that leaves its block counts as a change.
 
@@ -143,15 +116,10 @@ Some files appear as a plain line diff, without entities. The first line of the 
 
 In a plain line diff, semdiff still marks the words that changed. Where it can, it names the enclosing blocks from the indentation:
 
-```text
-── menu › main › items
-              }
-              quit {
-                  label: "Quit";
-~                 key: "{+x+}[-q-]";
-              }
-```
+![A heading reads menu › main › items. Below it, in a line marked ~, the new key x has a green background and the old key q a red one](media/line-diff.png)
 
 ## Images
 
-semdiff shows the old and new version of a PNG, JPEG, GIF, WebP or SVG side by side, with their sizes. kitty and Ghostty show the real image. Other terminals show an approximation made of coloured blocks.
+semdiff shows the old and new version of a PNG, JPEG, GIF, WebP or SVG side by side, with their sizes. kitty and Ghostty show the real image. Other terminals show an approximation made of coloured blocks:
+
+![The old and new versions of assets/shapes.png side by side, drawn in coloured blocks. The header gives the size of each](media/image-preview.png)

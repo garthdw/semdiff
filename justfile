@@ -1,0 +1,51 @@
+set positional-arguments
+
+# List the recipes
+default:
+    @just --list --unsorted
+
+# Run what CI runs on the code
+check:
+    cargo fmt --check
+    cargo clippy --workspace --all-targets --locked -- -D warnings
+    cargo test --workspace --locked
+
+# Format the code
+fmt:
+    cargo fmt
+
+# Run the tests, such as `just test -p semdiff-core --test staging`
+test *args:
+    cargo test "$@"
+
+# Show a fixture's diff, such as `just example cart --json`
+example *args:
+    scripts/example "$@"
+
+# Open a fixture in poorgit
+poorgit fixture="cart":
+    scripts/example --poorgit "$1"
+
+# Lint the docs, check their links and build the site
+docs:
+    scripts/docs
+
+# Preview the docs at http://localhost:1313
+docs-serve:
+    scripts/docs serve
+
+# Redraw the screenshots in docs/media
+docs-images:
+    scripts/docs-images
+
+# Test the scripts
+test-scripts:
+    uv run scripts/ansi2svg_test.py
+
+# Build a release with symbols, for samply
+profile:
+    cargo build --profile profiling
+
+# Install semdiff from this checkout
+install:
+    cargo install --path crates/semdiff --locked

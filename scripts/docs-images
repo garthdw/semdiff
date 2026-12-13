@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Regenerate the screenshots in docs/media from the fixtures.
+#
+#   scripts/docs-images
+#
+# Run it after a change to semdiff's colours, symbols or rows. Needs python3,
+# rsvg-convert (`brew install librsvg`) and the CaskaydiaMono Nerd Font Mono
+# font, without which every image changes.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+# The defaults, whatever the user's own config says.
+export SEMDIFF_CONFIG=/dev/null
+# Pages scale images to fit, so images of one width keep one text size.
+columns=80
+
+work="$(mktemp -d "${TMPDIR:-/tmp}/semdiff-docs-images.XXXXXX")"
+trap 'rm -rf "$work"' EXIT
+
+# diff_of <fixture> <path>: semdiff's output without the line scripts/example adds.
+diff_of() {
+  scripts/example "$1" --staged --color=always --images=blocks --width="$columns" -- "$2" | tail -n +2
+}
+
+# rows <first> <last>: the rows from the first that matches <first> to the next
+# that matches <last>, both regular expressions on the text without colours.
+rows() {
+  FIRST="$1" LAST="$2" awk '
+    { text = $0; gsub(/\033\[[0-9;]*m/, "", text) }
+    !started && text ~ ENVIRON["FIRST"] { started = 1 }
+    started && !ended { print }
+    started && text ~ ENVIRON["LAST"] { ended = 1 }
+    END { if (!ended) { print "no rows from " ENVIRON["FIRST"] " to " ENVIRON["LAST"] > "/dev/stderr"; exit 1 } }
+  '
+}
+
+# image <name> [title] [columns]: draws the rows on stdin as docs/media/<name>.png.
+image() {
+  cat >"$work/$1.txt"
+  python3 -I scripts/ansi2svg.py "$work/$1.txt" "$work/$1.svg" "${2:-}" "${3:-$columns}"
+  rsvg-convert -z 2 "$work/$1.svg" -o "docs/media/$1.png"
+}
+
+diff_of cart src/cart.ts >"$work/cart"
+image cart semdiff 0 <"$work/cart"
+rows '^src/cart.ts' 'Cart › clear' <"$work/cart" | image file-header
+rows 'function formatPrice' 'return' <"$work/cart" | image changed-in-part
+rows 'throw new Error' 'warn' <"$work/cart" | image replaced-line
+rows '^── Cart L34' '^    [}]$' <"$work/cart" | image moved-line
+diff_of wrap_in_if src/wrap.ts | rows '^── L1' '^  [}]$' | image wrapped-code
+diff_of scoped_line_diff menu.conf | rows '› items$' '^          [}]$' | image line-diff
+diff_of images assets/shapes.png | image image-preview

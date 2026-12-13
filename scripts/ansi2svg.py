@@ -1,8 +1,9 @@
 """Render a terminal capture with SGR attributes (tmux capture-pane -e) as SVG.
 
-usage: python3 -I scripts/ansi2svg.py <capture.txt> <out.svg> [title]
+usage: python3 -I scripts/ansi2svg.py <capture.txt> <out.svg> [title] [columns]
 
-Used by scripts/screenshot. The font is CaskaydiaMono Nerd Font Mono when
+The image is as wide as its longest row, or `columns` cells if that is more.
+Used by scripts/screenshot and scripts/docs-images. The font is CaskaydiaMono Nerd Font Mono when
 installed (for poorgit's icons), else Menlo. Block elements and box-drawing
 lines other than diagonals are drawn as shapes, since font glyphs leave gaps
 at this line height; so are text decorations, which rsvg-convert drops from
@@ -369,9 +370,10 @@ def decorations(look, x, y, length, fill):
 def main():
     source, target = sys.argv[1], sys.argv[2]
     title = sys.argv[3] if len(sys.argv) > 3 else ""
+    least_columns = int(sys.argv[4]) if len(sys.argv) > 4 else 0
     with open(source, encoding="utf-8") as handle:
         rows = parse(handle.read())
-    columns = max((column for _, column in rows), default=80)
+    columns = max(least_columns, max((column for _, column in rows), default=80))
     top = PAD + (TITLE_H if title else 0)
     w = PAD * 2 + columns * CELL_W
     h = top + PAD + len(rows) * CELL_H
@@ -399,7 +401,7 @@ def main():
             if bg:
                 out.append(
                     f'<rect x="{x:.2f}" y="{y:.2f}" width="{length:.2f}" '
-                    f'height="{CELL_H:.2f}" fill="{bg}"/>'
+                    f'height="{CELL_H:.2f}" fill="{bg}" shape-rendering="crispEdges"/>'
                 )
             if look.hidden:
                 continue
