@@ -23,6 +23,7 @@ export type View = {
   files: FileRow[]
   hiddenFiles: number
   unmerged: string[]
+  isBaseMissing: boolean
   body: Body | null
   error: string | null
 }

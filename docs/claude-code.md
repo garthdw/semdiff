@@ -40,10 +40,10 @@ Each file lists up to six changed entities. Select a file to open its diff, and 
 
 | Choice | Compares with |
 |--------|---------------|
+| **Default branch** | The commit where the branch left the default branch. The pane starts with this choice. |
 | **Last commit** | `HEAD`, which shows uncommitted changes. |
-| **Default branch** | The commit where the branch left the default branch. |
 
-Both comparisons include untracked files. The pane refreshes by itself after Claude edits a file or runs a command. Press **Refresh** after you edit a file yourself.
+In a repository without a default branch, the pane compares with the last commit and says so. Both comparisons include untracked files. The pane refreshes by itself after Claude edits a file or runs a command. Press **Refresh** after you edit a file yourself.
 
 The pane shows up to 150 files, and 800 lines of each diff. To read the rest, run `semdiff` in a terminal.
 

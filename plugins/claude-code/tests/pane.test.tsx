@@ -128,6 +128,9 @@ function world(
 const OPENS = { options: { openOnDesktop: true } }
 const START = { cwd: '/repo', surface: 'desktop', isInteractive: true } as const
 
+const reportRevision = (ran: Ran[]) =>
+  ran.findLast(({ argv }) => argv.includes('--json'))?.argv.at(-1)
+
 const runCommand = ($: Engine, command: string, args: string) =>
   $.command.run({
     command,
@@ -152,17 +155,18 @@ test('lists entities, and opens a file in semdiff’s own colours', async ($, on
 
   await ui.press({ key: 'file:src/[id].ts' })
   expect(await ui.find({ type: 'Text', text: /added line/ })).toBeDefined()
-  expect(ran.at(-1)?.argv.slice(-3)).toEqual(['HEAD', '--', 'src/\\[id\\].ts'])
+  expect(ran.at(-1)?.argv.slice(-3)).toEqual(['abc123', '--', 'src/\\[id\\].ts'])
   await ui.unmount()
 })
 
-test('compares a branch with where it left the default branch', async ($, on) => {
+test('compares with the default branch until the last commit is picked', async ($, on) => {
   const { ran } = world(on)
   await openPane($)
   const ui = await $.ui.mount(PANE)
+  expect(reportRevision(ran)).toBe('abc123')
 
-  await ui.select({ key: 'scope', value: 'branch' })
-  expect(ran.some(({ argv }) => argv.includes('--json') && argv.includes('abc123'))).toBe(true)
+  await ui.select({ key: 'scope', value: 'uncommitted' })
+  expect(reportRevision(ran)).toBe('HEAD')
   await ui.unmount()
 })
 
@@ -255,20 +259,17 @@ test('says how to install semdiff when it is missing', async ($, on) => {
 test('finds the base branch without a remote', async ($, on) => {
   const { ran } = world(on, { branches: ['master'] })
   await openPane($)
-  const ui = await $.ui.mount(PANE)
 
-  await ui.select({ key: 'scope', value: 'branch' })
-  expect(ran.some(({ argv }) => argv.includes('--json') && argv.includes('abc123'))).toBe(true)
-  await ui.unmount()
+  expect(reportRevision(ran)).toBe('abc123')
 })
 
-test('says which base branches it looked for', async ($, on) => {
-  world(on, { branches: [] })
+test('compares with the last commit when there is no default branch', async ($, on) => {
+  const { ran } = world(on, { branches: [] })
   await openPane($)
   const ui = await $.ui.mount(PANE)
 
-  await ui.select({ key: 'scope', value: 'branch' })
-  expect(await ui.find({ type: 'Text', text: /No base branch found/ })).toBeDefined()
+  expect(reportRevision(ran)).toBe('HEAD')
+  expect(await ui.find({ type: 'Text', text: /No default branch found/ })).toBeDefined()
   await ui.unmount()
 })
 

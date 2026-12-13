@@ -26,7 +26,7 @@ type Report = {
   unmerged?: string[]
 }
 
-const BASE_BRANCHES = ['origin/HEAD', 'origin/main', 'origin/master', 'main', 'master']
+export const BASE_BRANCHES = ['origin/HEAD', 'origin/main', 'origin/master', 'main', 'master']
 
 const SIGNS: Record<string, string> = { added: '+', deleted: '-', renamed: '→', moved: '↕' }
 
@@ -63,15 +63,13 @@ function entityRow(entity: Entity): EntityRow {
   }
 }
 
-async function baseRevision($: EngineInterface, scope: Selection['scope'], cwd: string) {
-  if (scope === 'uncommitted') return 'HEAD'
-
+async function branchPoint($: EngineInterface, cwd: string) {
   for (const branch of BASE_BRANCHES) {
     const base = await $.process.run(['git', 'merge-base', 'HEAD', branch], { cwd })
     if (base.exitCode === 0) return base.stdout.trim()
   }
 
-  throw new Error(`No base branch found. Looked for ${BASE_BRANCHES.join(', ')}.`)
+  return null
 }
 
 async function diffText(
@@ -122,7 +120,9 @@ async function comparison($: EngineInterface, selection: Selection) {
     await run($, ['git', '-C', selection.root ?? '.', 'rev-parse', '--show-toplevel'])
   ).trim()
 
-  return { cwd, revision: await baseRevision($, selection.scope, cwd) }
+  const base = selection.scope === 'branch' ? await branchPoint($, cwd) : 'HEAD'
+
+  return { cwd, revision: base ?? 'HEAD', isBaseMissing: base === null }
 }
 
 /** A file's diff without colours, where semdiff marks changed words with brackets. */
@@ -144,7 +144,7 @@ export function rowsSelected(rows: string[], selection: string) {
 }
 
 export async function loadView($: EngineInterface, selection: Selection): Promise<View> {
-  const { cwd, revision } = await comparison($, selection)
+  const { cwd, revision, isBaseMissing } = await comparison($, selection)
   const [json, untracked] = await Promise.all([
     run($, ['semdiff', '--json', revision], { cwd }),
     run($, ['git', 'ls-files', '--others', '--exclude-standard', '-z'], { cwd }),
@@ -172,6 +172,7 @@ export async function loadView($: EngineInterface, selection: Selection): Promis
     files: files.slice(0, MAX_FILES),
     hiddenFiles: Math.max(0, files.length - MAX_FILES),
     unmerged: report.unmerged ?? [],
+    isBaseMissing,
     body: selected ? clip(selected.path, await diffText($, selected, revision, cwd, 'always')) : null,
     error: null,
   }

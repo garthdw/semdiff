@@ -5,7 +5,7 @@ import type { FileRow, Repository, Scope, Selection, View } from '../types'
 import { parseAnsi, splitIndent } from './ansi'
 import type { Span } from './ansi'
 import { expandHome, parentFolder, repositoriesWritten, repositoryRoot } from './repositories'
-import { loadPlainRows, loadView, rowsSelected } from './semdiff'
+import { BASE_BRANCHES, loadPlainRows, loadView, rowsSelected } from './semdiff'
 
 const PANE = { id: 'semdiff', title: 'semdiff' }
 const SETTLE_MS = 300
@@ -13,8 +13,8 @@ const SETTLE_MS = 300
 const MAX_INDENT = 24
 const EDITING_TOOLS = ['Edit', 'Write', 'NotebookEdit', 'Bash']
 const SCOPES: { value: Scope; label: string; empty: string }[] = [
-  { value: 'uncommitted', label: 'Last commit', empty: 'No uncommitted changes.' },
   { value: 'branch', label: 'Default branch', empty: 'No changes since the default branch.' },
+  { value: 'uncommitted', label: 'Last commit', empty: 'No uncommitted changes.' },
 ]
 const STATUS_COLORS: Record<string, string> = {
   added: 'success',
@@ -25,11 +25,11 @@ const STATUS_COLORS: Record<string, string> = {
 
 const selection = atom(
   { plugin: 'semdiff', key: 'selection' } as const,
-  { root: null, scope: 'uncommitted', path: null } as Selection,
-  { shape: 'selection-3' },
+  { root: null, scope: 'branch', path: null } as Selection,
+  { shape: 'selection-4' },
 )
 const view = atom({ plugin: 'semdiff', key: 'view' } as const, null as View | null, {
-  shape: 'view-3',
+  shape: 'view-4',
 })
 
 // The other repositories that have a tab, or had one that was closed.
@@ -50,6 +50,7 @@ async function refresh($: EngineInterface) {
       files: [],
       hiddenFiles: 0,
       unmerged: [],
+      isBaseMissing: false,
       body: null,
       error: error instanceof Error ? error.message : String(error),
     }),
@@ -212,6 +213,8 @@ export const register: Register = (on, { openOnDesktop: opensOnDesktop }) => {
     )
     const count = shown ? shown.files.length + shown.hiddenFiles : 0
 
+    const shownScope = shown?.isBaseMissing ? 'uncommitted' : selected.scope
+
     if (e.props.placement === 'widget') {
       return <Text>{count === 1 ? '1 file changed' : `${count} files changed`}</Text>
     }
@@ -340,7 +343,12 @@ export const register: Register = (on, { openOnDesktop: opensOnDesktop }) => {
           <Text color="warning">{`Merge conflicts: ${shown.unmerged.join(', ')}`}</Text>
         )}
         {shown && !shown.error && count === 0 && (
-          <Text dimColor>{SCOPES.find(({ value }) => value === selected.scope)?.empty}</Text>
+          <Text dimColor>{SCOPES.find(({ value }) => value === shownScope)?.empty}</Text>
+        )}
+        {shown?.isBaseMissing && (
+          <Text dimColor>
+            {`No default branch found, so this shows uncommitted changes. Looked for ${BASE_BRANCHES.join(', ')}.`}
+          </Text>
         )}
         {shown?.files.map(file => (
           <Box flexDirection="column">
