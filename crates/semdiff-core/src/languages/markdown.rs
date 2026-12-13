@@ -70,8 +70,7 @@ impl LanguagePlugin for Markdown {
             head_end: 0,
             statements: syntax
                 .root()
-                .map(named_children)
-                .unwrap_or_default()
+                .map_or_default(named_children)
                 .into_iter()
                 .filter(|section| {
                     section.kind() == "section" && markdown_heading(*section).is_none()
@@ -164,7 +163,7 @@ fn sections(extractor: &mut Extractor, container: Node, parent: Option<usize>) {
 }
 
 /// The heading of a section, which only the sections under a heading have.
-fn markdown_heading<'t>(section: Node<'t>) -> Option<Node<'t>> {
+fn markdown_heading(section: Node<'_>) -> Option<Node<'_>> {
     section
         .children()
         .next()

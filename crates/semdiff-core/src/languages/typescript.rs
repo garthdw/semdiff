@@ -117,7 +117,7 @@ impl LanguagePlugin for Script {
     }
 
     fn dialect(&self, source: &str) -> Option<super::Language> {
-        (std::ptr::eq(self, &JAVASCRIPT) && has_flow_pragma(source))
+        (std::ptr::eq(self, &raw const JAVASCRIPT) && has_flow_pragma(source))
             .then_some(&FLOW as super::Language)
     }
 
@@ -999,7 +999,7 @@ impl<'s> Classifier<'s> {
     fn re_export<'t>(&self, specifier: Node<'t>) -> Option<Found<'t>> {
         let statement = specifier
             .parent()
-            .and_then(|clause| clause.parent())
+            .and_then(Node::parent)
             .filter(|statement| statement.kind() == "export_statement")?;
         let source = statement.child_by_field_name("source")?;
         if unquoted(source, self.source).is_empty() {
@@ -1233,7 +1233,7 @@ fn overloads_start(implementation: Node, source: &str) -> Option<usize> {
             .is_some_and(|other| node_text(other, source) == name)
     })
     .last()
-    .map(|signature| signature.start_byte())
+    .map(Node::start_byte)
 }
 
 /// The start of the `export` and `declare` keywords around a declaration,
@@ -1242,7 +1242,7 @@ fn keywords_start(node: Node) -> Option<usize> {
     std::iter::successors(node.parent(), |parent| parent.parent())
         .take_while(|parent| matches!(parent.kind(), "export_statement" | "ambient_declaration"))
         .last()
-        .map(|statement| statement.start_byte())
+        .map(Node::start_byte)
 }
 
 fn method_kind(method: Node) -> &'static str {
@@ -1334,7 +1334,7 @@ fn first_identifier(node: Node) -> Option<Node> {
 /// The text of `attr="…"` and `attr={"…"}`: compared by word like prose,
 /// unlike other strings.
 fn is_jsx_attribute_string(node: Node) -> bool {
-    let Some(container) = node.parent().and_then(|string| string.parent()) else {
+    let Some(container) = node.parent().and_then(Node::parent) else {
         return false;
     };
     match container.kind() {
@@ -1605,15 +1605,14 @@ fn binds(slot: Slot) -> bool {
                 | "enum_declaration"
                 | "internal_module"
                 | "module",
-            Some("name"),
+            Some("name")
         ) | ("required_parameter" | "optional_parameter", Some("pattern"))
             | ("arrow_function" | "catch_clause", Some("parameter"))
-            | ("for_in_statement", Some("left"))
-            | ("pair_pattern", Some("value"))
             | (
-                "assignment_pattern" | "object_assignment_pattern",
+                "for_in_statement" | "assignment_pattern" | "object_assignment_pattern",
                 Some("left")
             )
+            | ("pair_pattern", Some("value"))
             | ("array_pattern" | "rest_pattern" | "formal_parameters", _)
     )
 }
@@ -2076,7 +2075,7 @@ fn dynamic_imports(declarator: Node, source: &str, found: &mut References) {
     };
     let within = std::iter::successors(declarator.parent(), |node| node.parent())
         .find(|ancestor| FUNCTIONS.contains(&ancestor.kind()))
-        .map(|function| function.byte_range());
+        .map(Node::byte_range);
     let mut import = |local: Node, member: Option<&str>| {
         found.imports.push(Import {
             within: within.clone(),
@@ -2097,7 +2096,7 @@ fn dynamic_imports(declarator: Node, source: &str, found: &mut References) {
 /// object pattern bound to a loaded module: `a`, `b: c`, `d = x`, `e: f = x`.
 /// `None` for an entry that destructures further or gathers the rest: its
 /// names are locals.
-fn destructured_import<'t>(entry: Node<'t>) -> Option<(Node<'t>, Node<'t>)> {
+fn destructured_import(entry: Node<'_>) -> Option<(Node<'_>, Node<'_>)> {
     match entry.kind() {
         "shorthand_property_identifier_pattern" => Some((entry, entry)),
         "object_assignment_pattern" => {
@@ -2314,11 +2313,12 @@ fn commonjs_exports(assignment: Node, source: &str, found: &mut References) {
                 }
             }
         }
-        CommonJsExport::Default(_) => match loaded_module(value, source) {
-            Some(module) => found.exports.push(Export::All {
-                module: module.to_owned(),
-            }),
-            None => {
+        CommonJsExport::Default(_) => {
+            if let Some(module) = loaded_module(value, source) {
+                found.exports.push(Export::All {
+                    module: module.to_owned(),
+                });
+            } else {
                 offer("default", value);
                 // `require("m").a` has no local name: the members are those
                 // of what the module offers as `default`, the alias above.
@@ -2332,7 +2332,7 @@ fn commonjs_exports(assignment: Node, source: &str, found: &mut References) {
                     });
                 }
             }
-        },
+        }
     }
 }
 

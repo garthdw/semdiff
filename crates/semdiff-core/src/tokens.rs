@@ -281,13 +281,13 @@ impl<L: LanguagePlugin + ?Sized> Collector<'_, L> {
         let blocks = nesting.blocks + usize::from(in_block);
         let name_id = node
             .child_by_field_name(language.name_field(node.kind()))
-            .map(|name| name.id());
+            .map(Node::id);
         let name_parts: Vec<_> = if is_name {
             language
                 .qualified_name_fields()
                 .iter()
                 .filter_map(|field| node.child_by_field_name(field))
-                .map(|child| child.id())
+                .map(Node::id)
                 .collect()
         } else {
             Vec::new()
@@ -633,12 +633,11 @@ fn groups_of<'a>(side: &Side<'a>, keyed: &Keyed) -> Vec<Group<'a>> {
         let Some(member) = side.leaves.get(leaf).and_then(|leaf| leaf.member) else {
             continue;
         };
-        let at = match groups.iter().position(|(group, _)| *group == member.group) {
-            Some(at) => at,
-            None => {
-                groups.push((member.group, BTreeMap::new()));
-                groups.len() - 1
-            }
+        let at = if let Some(at) = groups.iter().position(|(group, _)| *group == member.group) {
+            at
+        } else {
+            groups.push((member.group, BTreeMap::new()));
+            groups.len() - 1
         };
         if let Some((_, members)) = groups.get_mut(at) {
             members.entry(member.index).or_default().push(leaf);
@@ -1114,7 +1113,7 @@ fn line_keys<'k>(keyed: &Keyed<'k>, lines: &[Range<usize>]) -> Vec<Vec<Key<'k>>>
 }
 
 fn positions_of(lines: &[Range<usize>]) -> impl Iterator<Item = usize> + '_ {
-    lines.iter().flat_map(|line| line.clone())
+    lines.iter().flat_map(Clone::clone)
 }
 
 /// The positions of the lines `range` of `lines`, changed as whole lines.

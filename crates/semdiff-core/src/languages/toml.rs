@@ -93,7 +93,7 @@ impl LanguagePlugin for Toml {
     fn file_body(&self, syntax: &Syntax, source: &str) -> Body {
         let root = syntax.root();
         Body {
-            collection: root.map(|root| root.kind_id()),
+            collection: root.map(Node::kind_id),
             head_end: 0,
             statements: root.map_or_else(Vec::new, |root| {
                 statements(root, source)
@@ -203,14 +203,14 @@ fn is_inline_value_node(node: Node, source: &str) -> bool {
 }
 
 /// The key of a pair, or the header of a table.
-fn key_child<'t>(node: Node<'t>) -> Option<Node<'t>> {
+fn key_child(node: Node<'_>) -> Option<Node<'_>> {
     named_children(node)
         .into_iter()
         .find(|child| matches!(child.kind(), "bare_key" | "dotted_key" | "quoted_key"))
 }
 
 /// The value of a pair: its last child past a trailing comment.
-fn value_child<'t>(pair: Node<'t>) -> Option<Node<'t>> {
+fn value_child(pair: Node<'_>) -> Option<Node<'_>> {
     named_children(pair)
         .into_iter()
         .rfind(|child| child.kind() != "comment")

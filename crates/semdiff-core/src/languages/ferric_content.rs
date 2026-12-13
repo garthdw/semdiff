@@ -172,10 +172,7 @@ fn statements(container: Node, source: &str) -> Vec<(Range<usize>, u16)> {
                     trimmed(source, first.start_byte()..last.end_byte()),
                     statement.kind_id(),
                 )],
-                _ => line
-                    .iter()
-                    .map(|node| self::statement(*node, source))
-                    .collect(),
+                _ => line.iter().map(|node| statement(*node, source)).collect(),
             }
         })
         .collect()

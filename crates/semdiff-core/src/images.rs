@@ -1,6 +1,12 @@
 //! Previews of image files: decoding, and drawing as text rows either with
 //! half blocks or as kitty graphics placed by Unicode placeholders.
 
+#![expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "cells are at most `DIACRITICS.len()` a side, and colours and sizes are positive"
+)]
+
 use std::io::Cursor;
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
@@ -100,28 +106,25 @@ pub(crate) struct Picture<'a> {
 }
 
 pub(crate) fn probe(bytes: &[u8], format: Format) -> Result<Picture<'_>> {
-    let (width, height) = match format.raster() {
-        Some(raster) => {
-            let (decoder, orientation) = oriented_decoder(bytes, raster)?;
-            let (width, height) = decoder.dimensions();
-            if matches!(
-                orientation,
-                Orientation::Rotate90
-                    | Orientation::Rotate270
-                    | Orientation::Rotate90FlipH
-                    | Orientation::Rotate270FlipH
-            ) {
-                (height, width)
-            } else {
-                (width, height)
-            }
+    let (width, height) = if let Some(raster) = format.raster() {
+        let (decoder, orientation) = oriented_decoder(bytes, raster)?;
+        let (width, height) = decoder.dimensions();
+        if matches!(
+            orientation,
+            Orientation::Rotate90
+                | Orientation::Rotate270
+                | Orientation::Rotate90FlipH
+                | Orientation::Rotate270FlipH
+        ) {
+            (height, width)
+        } else {
+            (width, height)
         }
+    } else {
         // Without fonts text is left out, which does not change the size.
-        None => {
-            let size = usvg::Tree::from_data(bytes, &usvg::Options::default())?.size();
-            let round = |length: f32| (length.round() as u32).clamp(1, MAX_SIDE);
-            (round(size.width()), round(size.height()))
-        }
+        let size = usvg::Tree::from_data(bytes, &usvg::Options::default())?.size();
+        let round = |length: f32| (length.round() as u32).clamp(1, MAX_SIDE);
+        (round(size.width()), round(size.height()))
     };
     ensure!(width > 0 && height > 0, "image has no area");
     Ok(Picture {

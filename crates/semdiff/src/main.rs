@@ -1,3 +1,7 @@
+// Doc comments here are the `--help` text, which shows backticks as they are.
+#![allow(clippy::doc_markdown)]
+
+use std::collections::HashMap;
 use std::ffi::OsString;
 use std::io::{IsTerminal, Read, Write};
 use std::path::{Path, PathBuf};
@@ -415,7 +419,7 @@ fn render_options(args: &Args, config: Config) -> RenderOptions {
         osc1717: std::env::var(osc1717e::ENV_VAR)
             .is_ok_and(|versions| osc1717e::is_requested_by(&versions)),
         file_header: !args.no_header,
-        impact: Default::default(),
+        impact: HashMap::new(),
     }
 }
 
@@ -461,7 +465,7 @@ fn diff_output(args: &Args, external: Option<ExternalDiff>, config: Config) -> R
 
     let options = RenderOptions {
         impact: if args.json {
-            Default::default()
+            HashMap::new()
         } else {
             // Badges are best effort: without our own path there is no warm-up.
             // `SEMDIFF_NO_WARM` is for throwaway repositories, which a detached

@@ -9,6 +9,9 @@ description = "Entity-aware diffs, staging patches and impact analysis, the libr
 [lib]
 path = "src/semdiff_core.rs"
 
+[lints]
+workspace = true
+
 [features]
 default = [
   "lang-typescript",

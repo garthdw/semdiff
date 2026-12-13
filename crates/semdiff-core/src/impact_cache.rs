@@ -68,8 +68,7 @@ fn state_key(repo: &Repository, workdir: &Path) -> Result<String> {
         .head()
         .ok()
         .and_then(|head| head.target())
-        .map(|oid| oid.to_string())
-        .unwrap_or_default();
+        .map_or_default(|oid| oid.to_string());
     let mut options = StatusOptions::new();
     options.include_untracked(true).recurse_untracked_dirs(true);
     let mut paths: Vec<String> = repo

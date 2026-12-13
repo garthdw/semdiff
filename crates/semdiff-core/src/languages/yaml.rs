@@ -68,7 +68,7 @@ impl LanguagePlugin for Yaml {
     ) -> Option<Layout<'a>> {
         let layout = layout(source, span, false, true);
         let compact = entity_node(syntax, span, &["block_mapping_pair", "block_sequence_item"])
-            .and_then(|node| node.parent())
+            .and_then(Node::parent)
             .is_some_and(|collection| {
                 let before = source.get(..collection.start_byte()).unwrap_or_default();
                 !before
@@ -105,7 +105,7 @@ impl LanguagePlugin for Yaml {
                 let content = yaml_content(*document).filter(is_block_collection);
                 let head_end = content.map_or(0, |content| head_end(root, content, source));
                 Body {
-                    collection: content.map(|content| content.kind_id()),
+                    collection: content.map(Node::kind_id),
                     head_end,
                     statements: content.map_or_else(Vec::new, |content| {
                         collection_statements(root, content, head_end, source)
@@ -244,7 +244,7 @@ fn collection_statements(
         .collect()
 }
 
-fn is_block_collection<'t>(content: &Node<'t>) -> bool {
+fn is_block_collection(content: &Node<'_>) -> bool {
     matches!(content.kind(), "block_mapping" | "block_sequence")
 }
 
@@ -323,7 +323,7 @@ fn yaml_value(extractor: &mut Extractor, node: Node, parent: Option<usize>) {
 }
 
 /// The value under `node`, past anchors, tags and comments.
-fn yaml_content<'t>(node: Node<'t>) -> Option<Node<'t>> {
+fn yaml_content(node: Node<'_>) -> Option<Node<'_>> {
     let mut node = node;
     while matches!(node.kind(), "block_node" | "flow_node" | "document") {
         node = named_children(node)

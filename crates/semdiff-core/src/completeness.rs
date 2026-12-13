@@ -435,12 +435,8 @@ pub(crate) fn scan_file(
     let mut line_number = 1;
     let mut scanned_to = 0;
     for at in found {
-        line_number += bytes
-            .get(scanned_to..at)
-            .unwrap_or_default()
-            .iter()
-            .filter(|&&byte| byte == b'\n')
-            .count();
+        let passed = bytes.get(scanned_to..at).unwrap_or_default();
+        line_number += memchr::memchr_iter(b'\n', passed).count();
         scanned_to = at;
         let (line_start, line_end) = line_bounds(bytes, at);
         let Some(line_text) = source.get(line_start..line_end) else {

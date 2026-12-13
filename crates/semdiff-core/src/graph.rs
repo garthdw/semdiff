@@ -22,8 +22,8 @@ use crate::analysis_cache::analyse_worktree;
 use crate::completeness::Words;
 use crate::extract::Entity;
 use crate::languages::{
-    Chain, Export, FileIndex, Implements, Import, Language, Languages, Name, Names, Qualifier,
-    Reference, Returned, Start, Step, TypeElement, is_manifest, map_in_parallel,
+    Chain, Export, FileIndex, Implements, Import, Language, LanguagePlugin, Languages, Name, Names,
+    Qualifier, Reference, Returned, Start, Step, TypeElement, is_manifest, map_in_parallel,
 };
 
 /// The most entities `Graph::impact_bounded` returns.
@@ -907,7 +907,7 @@ impl<T> Scoped<T> {
     fn span(&self) -> usize {
         self.within
             .as_ref()
-            .map_or(usize::MAX, |within| within.len())
+            .map_or(usize::MAX, ExactSizeIterator::len)
     }
 }
 
@@ -1162,7 +1162,7 @@ impl<'a> Resolver<'a> {
             .nodes
             .iter()
             .zip(&self.keys.owner)
-            .filter(|(node, _)| self.is_kind_of(node, |language| language.owner_kinds()))
+            .filter(|(node, _)| self.is_kind_of(node, LanguagePlugin::owner_kinds))
             .filter_map(|(node, key)| Some((self.scope(&node.file), key.as_deref()?)))
             .collect();
         let mut embeds_outside = HashSet::new();
@@ -1465,7 +1465,7 @@ impl<'a> Resolver<'a> {
             return Some((self.scope(&node.file), key));
         }
         let parent = node.parent?;
-        self.is_kind_of(self.nodes.get(parent)?, |language| language.owner_kinds())
+        self.is_kind_of(self.nodes.get(parent)?, LanguagePlugin::owner_kinds)
             .then(|| self.owner_of(parent))?
     }
 
@@ -1610,7 +1610,7 @@ impl<'a> Resolver<'a> {
             return Vec::new();
         };
         let mut holders = Vec::new();
-        if self.is_kind_of(node, |language| language.owner_kinds())
+        if self.is_kind_of(node, LanguagePlugin::owner_kinds)
             && let Some((scope, key)) = self.owner_of(entity)
         {
             holders.push(Holder::Type(scope, Cow::Borrowed(key)));
@@ -1657,7 +1657,7 @@ impl<'a> Resolver<'a> {
         if let Some(spelled) = self.types.returns.get(&callee) {
             return Some(self.type_holders(&node.file, spelled, 0));
         }
-        self.is_kind_of(node, |language| language.constructor_kinds())
+        self.is_kind_of(node, LanguagePlugin::constructor_kinds)
             .then(|| self.entity_holders(callee))
     }
 
@@ -2629,14 +2629,13 @@ impl<'a> Session<'_, 'a> {
         let mut awaited = Vec::new();
         for holder in holders {
             let key = (holder.clone(), step);
-            let next = match self.memo.steps.get(&key) {
-                Some(known) => known.clone(),
-                None => {
-                    let (mut next, called) = self.resolver.step_of(holder, step);
-                    next.extend(self.returned_holders(&called));
-                    self.memo.steps.insert(key, next.clone());
-                    next
-                }
+            let next = if let Some(known) = self.memo.steps.get(&key) {
+                known.clone()
+            } else {
+                let (mut next, called) = self.resolver.step_of(holder, step);
+                next.extend(self.returned_holders(&called));
+                self.memo.steps.insert(key, next.clone());
+                next
             };
             if step == Step::Awaited {
                 awaited.extend(next);
@@ -5864,8 +5863,7 @@ mod tests {
             .entities()
             .iter()
             .find(|node| node.name == name)
-            .map(|node| node.id.clone())
-            .unwrap_or_default()
+            .map_or_default(|node| node.id.clone())
     }
 
     #[cfg(feature = "lang-lua")]

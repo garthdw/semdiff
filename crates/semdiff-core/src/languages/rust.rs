@@ -139,7 +139,7 @@ impl LanguagePlugin for Rust {
         Body {
             collection: None,
             head_end: 0,
-            statements: syntax.root().map(rust_statements).unwrap_or_default(),
+            statements: syntax.root().map_or_default(rust_statements),
         }
     }
 
@@ -192,8 +192,7 @@ impl LanguagePlugin for Rust {
         Some(Manifest {
             name: library_name
                 .or(cargo.package.map(|package| package.name))
-                .map(|name| crate_name(&name))
-                .unwrap_or_default(),
+                .map_or_default(|name| crate_name(&name)),
             root,
             renamed,
             ..Manifest::default()
@@ -580,7 +579,7 @@ fn bind_locals<'s>(
     let value = matches!(kind, "let_declaration" | "let_condition" | "for_expression")
         .then(|| node.child_by_field_name("value"))
         .flatten();
-    let from = value.map_or(0, |value| value.end_byte());
+    let from = value.map_or(0, Node::end_byte);
     match kind {
         "parameter" | "let_declaration" => {
             if let Some(pattern) = node.child_by_field_name("pattern") {
@@ -721,7 +720,7 @@ fn walk<'tree>(
             let within = context
                 .enclosing()
                 .find(|ancestor| matches!(ancestor.kind(), "function_item" | "mod_item"))
-                .map(|item| item.byte_range());
+                .map(Node::byte_range);
             let offers = within.is_none()
                 && node
                     .children()

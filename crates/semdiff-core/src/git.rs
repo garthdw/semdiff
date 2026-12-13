@@ -161,8 +161,7 @@ pub fn read_changes(
     let prefix = directory
         .canonicalize()?
         .strip_prefix(workdir.canonicalize()?)
-        .map(Path::to_path_buf)
-        .unwrap_or_default();
+        .map_or_default(Path::to_path_buf);
 
     let mut options = DiffOptions::new();
     for pathspec in pathspecs {

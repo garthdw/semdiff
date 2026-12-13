@@ -341,19 +341,16 @@ fn analyse_all(
             let facts = postcard::from_bytes(entry.facts).ok()?;
             Some((facts, entry))
         });
-        match reused {
+        if let Some((facts, entry)) = reused {
             // A hit is written again only to say it was used today.
-            Some((facts, entry)) => {
-                let stale = entry.used < cache.today;
-                (facts, stale.then_some(Cow::Borrowed(entry.facts)))
-            }
-            None => {
-                let facts = facts(path, source, test_dirs, languages);
-                let blob = postcard::to_stdvec(&facts)
-                    .inspect_err(|error| eprintln!("semdiff: cannot encode {path}: {error}"))
-                    .ok();
-                (facts, blob.map(Cow::Owned))
-            }
+            let stale = entry.used < cache.today;
+            (facts, stale.then_some(Cow::Borrowed(entry.facts)))
+        } else {
+            let facts = facts(path, source, test_dirs, languages);
+            let blob = postcard::to_stdvec(&facts)
+                .inspect_err(|error| eprintln!("semdiff: cannot encode {path}: {error}"))
+                .ok();
+            (facts, blob.map(Cow::Owned))
         }
     });
     let (found, blobs): (Vec<_>, Vec<_>) = results.into_iter().unzip();
@@ -491,7 +488,7 @@ mod tests {
 
     /// A path whose key, for `text`, is in another shard than each of `others`.
     fn path_beside(text: &str, others: &[u128]) -> String {
-        (0..)
+        (0..10_000)
             .map(|index| format!("other-{index}.txt"))
             .find(|path| {
                 let shard = shard_of(key_of(path, text));

@@ -1,6 +1,7 @@
 allow-private-module-inception = true
 avoid-breaking-exported-api = false
 ignore-interior-mutability = []
+doc-valid-idents = ["CommonJS", ".."]
 disallowed-methods = [
   { path = "serde_json::from_reader", reason = "Parsing from a buffer is much slower than first reading the buffer into a Vec/String, see https://github.com/serde-rs/json/issues/160#issuecomment-253446892. Use `serde_json::from_slice` instead." },
   { path = "serde_json_lenient::from_reader", reason = "Parsing from a buffer is much slower than first reading the buffer into a Vec/String, see https://github.com/serde-rs/json/issues/160#issuecomment-253446892, Use `serde_json_lenient::from_slice` instead." },

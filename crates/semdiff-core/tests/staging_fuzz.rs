@@ -9,6 +9,8 @@
 //! `replayed_history_stages_and_renders` runs the same checks on the files of
 //! real commits in every language (`scripts/replay-corpus` fetches a corpus).
 #![cfg(feature = "lang-typescript")]
+// The picks come from matching on an `&Edit`.
+#![allow(clippy::trivially_copy_pass_by_ref)]
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -340,15 +342,12 @@ fn percent_decode(text: &str) -> String {
             .get(..2)
             .and_then(|hex| std::str::from_utf8(hex).ok())
             .and_then(|hex| u8::from_str_radix(hex, 16).ok());
-        match (byte, hex) {
-            (b'%', Some(decoded)) => {
-                bytes.push(decoded);
-                rest = tail.get(2..).unwrap_or_default();
-            }
-            _ => {
-                bytes.push(byte);
-                rest = tail;
-            }
+        if let (b'%', Some(decoded)) = (byte, hex) {
+            bytes.push(decoded);
+            rest = tail.get(2..).unwrap_or_default();
+        } else {
+            bytes.push(byte);
+            rest = tail;
         }
     }
     String::from_utf8_lossy(&bytes).into_owned()
@@ -1433,9 +1432,9 @@ fn bindings(text: &str, node: tree_sitter::Node) -> Vec<(String, Binding)> {
             .collect()
     };
     match node.kind() {
-        "export_statement" => field(node, "declaration")
-            .map(|declaration| bindings(text, declaration))
-            .unwrap_or_default(),
+        "export_statement" => {
+            field(node, "declaration").map_or_default(|declaration| bindings(text, declaration))
+        }
         "function_declaration" | "generator_function_declaration" => named("", Binding::Value),
         "class_declaration" | "abstract_class_declaration" => named("", Binding::Class),
         "interface_declaration" => named("", Binding::Interface),
@@ -2062,8 +2061,7 @@ fn replay_cases(
     let mut seen = BTreeSet::new();
     let name = root
         .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
+        .map_or_default(|name| name.to_string_lossy().into_owned());
     let start = cases.len();
     for commit in walk.take(commits) {
         let commit = repo.find_commit(commit?)?;
@@ -2135,9 +2133,10 @@ fn replayed_history_stages_and_renders() -> Result<()> {
     };
     let commits = limit_from_env("SEMDIFF_REPLAY_COMMITS");
     let limit = limit_from_env("SEMDIFF_REPLAY_LIMIT");
-    let out = std::env::var("SEMDIFF_REPLAY_OUT")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/replay"));
+    let out = std::env::var("SEMDIFF_REPLAY_OUT").map_or_else(
+        |_| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/replay"),
+        PathBuf::from,
+    );
     fs::create_dir_all(out.join("cases"))?;
     let mut cases = Vec::new();
     for root in std::env::split_paths(&repos) {
@@ -2150,7 +2149,7 @@ fn replayed_history_stages_and_renders() -> Result<()> {
     let results = std::sync::Mutex::new(Vec::new());
     std::panic::set_hook(Box::new(|_| {}));
     std::thread::scope(|scope| {
-        for _ in 0..std::thread::available_parallelism().map_or(4, |count| count.get()) {
+        for _ in 0..std::thread::available_parallelism().map_or(4, std::num::NonZero::get) {
             scope.spawn(|| {
                 loop {
                     let number = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -2158,8 +2157,7 @@ fn replayed_history_stages_and_renders() -> Result<()> {
                     let started = std::time::Instant::now();
                     let name = Path::new(&case.path)
                         .file_name()
-                        .map(|name| name.to_string_lossy().into_owned())
-                        .unwrap_or_default();
+                        .map_or_default(|name| name.to_string_lossy().into_owned());
                     let verdicts = std::panic::catch_unwind(|| {
                         LANGUAGES.set(case.languages.clone());
                         let checks = replay_checks(&name, &case.old, &case.new);
@@ -2221,8 +2219,7 @@ fn replayed_history_stages_and_renders() -> Result<()> {
             fs::create_dir_all(&directory)?;
             let extension = Path::new(&case.path)
                 .extension()
-                .map(|extension| extension.to_string_lossy())
-                .unwrap_or_default();
+                .map_or_default(|extension| extension.to_string_lossy());
             fs::write(directory.join(format!("old.{extension}")), &case.old)?;
             fs::write(directory.join(format!("new.{extension}")), &case.new)?;
             let mut log = fs::read_to_string(directory.join("errors.txt")).unwrap_or_default();

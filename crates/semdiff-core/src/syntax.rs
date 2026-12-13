@@ -154,7 +154,7 @@ impl Syntax {
             // A comment can end the subtree of the node before it: what
             // follows it is then the next sibling of an ancestor.
             start = std::iter::successors(Some(comment), |node| node.parent())
-                .find_map(|node| node.next_sibling())?
+                .find_map(SyntaxNode::next_sibling)?
                 .start_byte();
         }
     }
@@ -510,7 +510,7 @@ mod tests {
         assert_eq!(node.child_count() > 0, flat.has_children());
         assert_eq!(
             Node::parent(&node).map(range),
-            flat.parent().map(|parent| parent.byte_range())
+            flat.parent().map(SyntaxNode::byte_range)
         );
         // Against the cursor: `Node::child_by_field_name` answers otherwise
         // around hidden nodes (`field_lookups_answer_as_the_cursor_does`).
@@ -520,8 +520,7 @@ mod tests {
                 node.children_by_field_name(field, &mut cursor)
                     .next()
                     .map(range),
-                flat.child_by_field_name(field)
-                    .map(|child| child.byte_range()),
+                flat.child_by_field_name(field).map(SyntaxNode::byte_range),
                 "field {field} of {} at {:?}",
                 flat.kind(),
                 flat.byte_range()
@@ -529,7 +528,7 @@ mod tests {
         }
         assert_eq!(
             Node::named_child(&node, 0).map(range),
-            flat.named_child(0).map(|child| child.byte_range())
+            flat.named_child(0).map(SyntaxNode::byte_range)
         );
         assert_eq!(
             tree_sitter_hash(node, source, &[]),
@@ -581,7 +580,7 @@ mod tests {
                     .map(|found| Node::byte_range(&found)),
                 syntax
                     .descendant_for_byte_range(start, end)
-                    .map(|found| found.byte_range()),
+                    .map(SyntaxNode::byte_range),
                 "{name}: {start}..{end}"
             );
         }

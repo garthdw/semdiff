@@ -22,7 +22,7 @@ use crate::completeness::{
 pub use crate::completeness::{Kind, PossibleCaller, Reason, Site, Verdict};
 use crate::git::open_repository;
 use crate::graph::{Graph, Node, find_files};
-use crate::languages::{Languages, map_in_parallel};
+use crate::languages::{LanguagePlugin, Languages, map_in_parallel};
 
 /// More files than this mentioning a name are not all classified.
 const MAX_SCANNED_FILES: usize = 4000;
@@ -246,15 +246,14 @@ impl Repository {
             // A file already read is not read again; an unreadable one is
             // skipped, as a file that vanished since the walk would be.
             let read;
-            let bytes = match sources.and_then(|sources| sources.get(file)) {
-                Some(source) => source.as_bytes(),
-                None => {
-                    let Ok(bytes) = std::fs::read(self.root.join(file)) else {
-                        return Vec::new();
-                    };
-                    read = bytes;
-                    &read
-                }
+            let bytes = if let Some(source) = sources.and_then(|sources| sources.get(file)) {
+                source.as_bytes()
+            } else {
+                let Ok(bytes) = std::fs::read(self.root.join(file)) else {
+                    return Vec::new();
+                };
+                read = bytes;
+                &read
             };
             if bytes.contains(&0) {
                 return Vec::new();
@@ -282,7 +281,7 @@ impl Built {
             // Config can name code but holds no dynamic lookup.
             let is_data = languages
                 .for_path(file)
-                .is_some_and(|language| language.is_data());
+                .is_some_and(LanguagePlugin::is_data);
             if is_data {
                 return Vec::new();
             }
@@ -732,7 +731,7 @@ mod tests {
         assert_eq!(impact.entity.id, "vouch.go::type::State::Vouch");
         assert_eq!(impact.entity.file, "vouch.go");
         let mut dependents = dependent_ids(&impact);
-        dependents.sort();
+        dependents.sort_unstable();
         assert_eq!(
             dependents,
             [
@@ -827,7 +826,7 @@ mod tests {
             .collect();
         let files: Vec<&str> = hits.iter().map(|(file, _)| file.as_str()).collect();
         let mut sorted = files.clone();
-        sorted.sort();
+        sorted.sort_unstable();
         assert_eq!(files, sorted);
         assert!(hits.contains(&("src/cart.ts".to_owned(), 1)), "{hits:?}");
         assert!(repository.grep(r"\bnothingMentionsThis\b")?.is_empty());

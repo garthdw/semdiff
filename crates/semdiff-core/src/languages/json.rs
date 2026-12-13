@@ -81,7 +81,7 @@ impl LanguagePlugin for Json {
             .and_then(json_root)
             .filter(|value| matches!(value.kind(), "object" | "array"));
         Body {
-            collection: value.map(|value| value.kind_id()),
+            collection: value.map(Node::kind_id),
             head_end: value.map_or(0, |value| value.start_byte() + 1),
             statements: value.map_or_else(Vec::new, |value| statements(value, source)),
         }
@@ -185,7 +185,7 @@ fn json_value(extractor: &mut Extractor, value: Node, parent: Option<usize>) {
 
 /// A JSON object or array on one line (not the whole file): its parts are
 /// one value, since they share a line with it and with each other.
-fn is_inline_json<'t>(node: Node<'t>, source: &str) -> bool {
+fn is_inline_json(node: Node<'_>, source: &str) -> bool {
     matches!(node.kind(), "object" | "array")
         && node
             .parent()
@@ -195,7 +195,7 @@ fn is_inline_json<'t>(node: Node<'t>, source: &str) -> bool {
             .is_some_and(|text| !text.contains('\n'))
 }
 
-fn json_root<'t>(document: Node<'t>) -> Option<Node<'t>> {
+fn json_root(document: Node<'_>) -> Option<Node<'_>> {
     named_children(document)
         .into_iter()
         .find(|node| node.kind() != "comment")

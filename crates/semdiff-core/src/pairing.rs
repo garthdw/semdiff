@@ -313,6 +313,7 @@ fn pair_by_name<'a>(
             // Twins are told apart by the ordinals of their ids, so a group
             // is the entities that share an id but for its ordinal.
             type Key<'a> = (&'a Chain<'a>, &'a str, Option<Option<usize>>);
+            #[expect(clippy::option_option)]
             fn key<'a>(candidate: &'a Candidate<'_>, parent: Option<Option<usize>>) -> Key<'a> {
                 (&candidate.chain, candidate.own_id, parent)
             }
