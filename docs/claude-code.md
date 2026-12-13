@@ -34,27 +34,39 @@ A plugin that you install in the terminal also loads in the desktop app's local 
 
 ## Read the changes
 
-Each file lists up to six changed entities. Select a file to open its diff, and select it again to close the diff. [Reading a diff](reading-a-diff.md) explains the symbols.
+Each file lists up to six changed entities. Select a file to open its diff, and select it again to close the diff. [Reading a diff](reading-a-diff.md) explains the symbols. Long lines wrap.
 
-| Button | Action |
-|--------|--------|
-| **Uncommitted** | Compares the working tree with the last commit. |
-| **Branch** | Compares the working tree with the commit where the branch left the default branch. |
-| **Refresh** | Reads the changes again. |
+**Compare with** sets what the pane compares the working tree with:
+
+| Choice | Compares with |
+|--------|---------------|
+| **Last commit** | `HEAD`, which shows uncommitted changes. |
+| **Default branch** | The commit where the branch left the default branch. |
 
 Both comparisons include untracked files. The pane refreshes by itself after Claude edits a file or runs a command. Press **Refresh** after you edit a file yourself.
 
 The pane shows up to 150 files, and 800 lines of each diff. To read the rest, run `semdiff` in a terminal.
 
-## Show another repository
+## Ask Claude about a change
 
-The pane shows the repository that the session is in, and names it at the top. When you move the session with `/cd`, the pane follows. To show a repository without moving the session, such as a worktree, pass its folder:
+1. Open a file's diff, and select the lines that you want to ask about.
+2. Press **Add to chat**. The message box gets the file's path and a quote of those lines.
+
+Without a selection, **Add to chat** adds only the path.
+
+## Work with several repositories
+
+The pane starts with the repository that the session is in. When you move the session with `/cd`, the pane follows.
+
+When Claude changes a file in another repository or worktree, the pane adds a tab for it. To add a tab yourself, pass a folder:
 
 ```text
 /semdiff ~/projects/shop
 ```
 
-The pane stays on that repository for the rest of the session. To return to the session's own repository, run `/semdiff .`.
+To close a tab, press **✕** next to it. It stays closed until you pass its folder to `/semdiff` again. To return to the session's own repository, select its tab or run `/semdiff .`.
+
+For a shell command, the pane looks only in the repositories whose folders the command names. It misses a repository that a script writes to, and a command that runs in the background.
 
 ## Change the colours
 

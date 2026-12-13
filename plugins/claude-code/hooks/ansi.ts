@@ -64,3 +64,21 @@ export function parseAnsi(source: string): Span[][] {
     return spans
   })
 }
+
+/** Splits a row after its marker and indentation, so that wrapped code can align with it. */
+export function splitIndent(spans: Span[], maxIndent: number): [Span[], Span[]] {
+  const row = spans.map(span => span.text).join('')
+  let left = Math.min(row.match(/^\S? \s*/)?.[0].length ?? 0, maxIndent)
+  const indent: Span[] = []
+  const code: Span[] = []
+
+  for (const span of spans) {
+    const head = span.text.slice(0, left)
+    const tail = span.text.slice(left)
+    if (head) indent.push({ ...span, text: head })
+    if (tail) code.push({ ...span, text: tail })
+    left -= head.length
+  }
+
+  return [indent, code]
+}

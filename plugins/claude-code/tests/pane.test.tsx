@@ -2,7 +2,9 @@ import type { On, RenderSurface } from 'claude-code'
 import type { Engine } from 'claude-code/testing'
 import { expect, mock, test } from 'claude-code/testing'
 
-import { parseAnsi } from '../hooks/ansi'
+import { parseAnsi, splitIndent } from '../hooks/ansi'
+import { foldersNamedIn } from '../hooks/repositories'
+import { rowsSelected } from '../hooks/semdiff'
 
 const PANE = {
   plugin: 'semdiff',
@@ -49,10 +51,14 @@ function world(
     surfaces = ['desktop'] as RenderSurface[],
     isSemdiffMissing = false,
     branches = ['origin/HEAD'],
+    repositories = ['/repo', '/other', '/home/me/shop'],
+    written = {} as Record<string, number>,
+    selected = undefined as string | undefined,
   } = {},
 ) {
   const ran: Ran[] = []
   const opened: string[] = []
+  const filled: string[] = []
   const answer = (stdout: string) => ({
     value: { exitCode: 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false },
   })
@@ -63,6 +69,12 @@ function world(
 
     return { value: { isPlaced: true } }
   })
+  on('ui.selection', () => ({ value: selected === undefined ? undefined : { text: selected } }))
+  on('prompt.fill', (_, e) => {
+    filled.push(e.text)
+
+    return { isFilled: true, text: e.text, cursor: e.text.length }
+  })
   on('session.cwd', () => ({ value: '/repo' }))
   on('env.get', () => ({ value: '/home/me' }))
   on('session.surfaces', () => ({ value: surfaces }))
@@ -71,13 +83,21 @@ function world(
   on('ui.panes', () => ({ value: [{ id: 'semdiff', title: 'semdiff', isShown: true, isFocused: false, isPlaced: true }] }) as never)
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('tool.call', () => ({ result: {} }) as never)
+  on('fs.stat', (_, e) => ({
+    value: { kind: 'file', size: 1, isLink: false, mtimeMs: written[e.path] ?? 0 },
+  }))
   on('fs.read', () => ({ value: 'let a = "\\n"\n' }))
   on('process.run', (_, e) => {
     ran.push({ argv: e.argv, cwd: e.init?.cwd, stdin: e.init?.stdin })
     if (e.argv.includes('--show-toplevel')) {
       const folder = e.argv[e.argv.indexOf('-C') + 1]
 
-      return answer(folder === '.' ? '/repo\n' : `${folder}\n`)
+      const path = folder === '.' ? '/repo' : folder
+      const root = repositories.find(one => path === one || path?.startsWith(`${one}/`))
+
+      return root
+        ? answer(`${root}\n`)
+        : { value: { ...answer('').value, exitCode: 128, stderr: 'not a git repository' } }
     }
     if (e.argv.includes('merge-base')) {
       return branches.includes(e.argv.at(-1) ?? '')
@@ -85,16 +105,24 @@ function world(
         : { value: { ...answer('').value, exitCode: 128, stderr: 'Not a valid object name' } }
     }
     if (e.argv.includes('ls-files')) return answer(untracked)
+    if (e.argv.includes('status')) {
+      const root = `${e.argv[e.argv.indexOf('-C') + 1]}/`
+      const paths = Object.keys(written).filter(path => path.startsWith(root))
+
+      return answer(paths.map(path => ` M ${path.slice(root.length)}\0`).join(''))
+    }
     if (isSemdiffMissing) return { deny: 'ENOENT: Executable not found in $PATH: "semdiff"' }
     if (failure) {
       return { value: { ...answer('').value, exitCode: 1, stderr: failure } }
     }
     if (e.argv.includes('--json')) return answer(JSON.stringify(REPORT))
 
+    if (e.argv.includes('--color=never')) return answer('+ added line\n')
+
     return answer('\x1b[38;2;94;255;108m+ added line\x1b[0m\n')
   })
 
-  return { ran, opened }
+  return { ran, opened, filled }
 }
 
 const OPENS = { options: { openOnDesktop: true } }
@@ -133,7 +161,7 @@ test('compares a branch with where it left the default branch', async ($, on) =>
   await openPane($)
   const ui = await $.ui.mount(PANE)
 
-  await ui.press({ key: 'scope:branch' })
+  await ui.select({ key: 'scope', value: 'branch' })
   expect(ran.some(({ argv }) => argv.includes('--json') && argv.includes('abc123'))).toBe(true)
   await ui.unmount()
 })
@@ -229,7 +257,7 @@ test('finds the base branch without a remote', async ($, on) => {
   await openPane($)
   const ui = await $.ui.mount(PANE)
 
-  await ui.press({ key: 'scope:branch' })
+  await ui.select({ key: 'scope', value: 'branch' })
   expect(ran.some(({ argv }) => argv.includes('--json') && argv.includes('abc123'))).toBe(true)
   await ui.unmount()
 })
@@ -239,29 +267,41 @@ test('says which base branches it looked for', async ($, on) => {
   await openPane($)
   const ui = await $.ui.mount(PANE)
 
-  await ui.press({ key: 'scope:branch' })
+  await ui.select({ key: 'scope', value: 'branch' })
   expect(await ui.find({ type: 'Text', text: /No base branch found/ })).toBeDefined()
   await ui.unmount()
 })
 
-test('shows the repository of the folder it is given, until given another', async ($, on) => {
+const reportFolder = (ran: Ran[]) => ran.findLast(({ argv }) => argv.includes('--json'))?.cwd
+const edit = ($: Engine, file_path: string) =>
+  $.tool.call({ tool: 'Edit', file_path, old_string: 'a', new_string: 'b' })
+
+test('opens a tab for the folder it is given', async ($, on) => {
   const { ran } = world(on)
-  const reportFolder = () => ran.findLast(({ argv }) => argv.includes('--json'))?.cwd
 
   for (const [folder, root] of [
     ['', '/repo'],
-    ['~/other', '/home/me/other'],
-    ['', '/home/me/other'],
-    ['../sibling', '/repo/../sibling'],
+    ['~/shop/src', '/home/me/shop'],
+    ['', '/home/me/shop'],
     ['.', '/repo'],
   ] as const) {
     await openPane($, folder)
-    expect(reportFolder()).toBe(root)
+    expect(reportFolder(ran)).toBe(root)
 
     const ui = await $.ui.mount(PANE)
     expect((await ui.find({ key: 'root' }))?.text).toBe(root)
     await ui.unmount()
   }
+})
+
+test('refuses a folder outside every repository', async ($, on) => {
+  const { opened } = world(on)
+  await $.session.start(START)
+
+  expect((await runCommand($, 'semdiff', '/outside'))?.text).toBe(
+    '/outside is not in a git repository.',
+  )
+  expect(opened).toEqual([])
 })
 
 test('refreshes when the session moves to another folder', async ($, on) => {
@@ -282,4 +322,120 @@ test('refreshes a pane that was open before the plugin reloaded', async ($, on) 
   await $.session.start(START)
   await clock.advance(1000)
   expect(ran.filter(({ argv }) => argv.includes('--json')).length).toBe(1)
+})
+
+test('adds a tab for another repository that Claude edits', async ($, on) => {
+  const { ran } = world(on)
+  await openPane($)
+  const ui = await $.ui.mount(PANE)
+
+  await edit($, '/repo/src/a.ts')
+  await edit($, '/outside/notes.md')
+  expect(await ui.find({ key: 'tab:session' })).toBeUndefined()
+
+  await edit($, '/other/src/b.ts')
+  expect((await ui.find({ key: 'tab:session' }))?.text).toBe('repo')
+  expect((await ui.find({ key: 'tab:/other' }))?.text).toBe('other')
+  expect(reportFolder(ran)).toBe('/repo')
+
+  await ui.press({ key: 'tab:/other' })
+  expect(reportFolder(ran)).toBe('/other')
+  await ui.press({ key: 'tab:session' })
+  expect(reportFolder(ran)).toBe('/repo')
+  await ui.unmount()
+})
+
+test('closes a tab until it is asked for again', async ($, on) => {
+  const { ran } = world(on)
+  await openPane($, '/other')
+  const ui = await $.ui.mount(PANE)
+
+  await ui.press({ key: 'close:/other' })
+  expect(reportFolder(ran)).toBe('/repo')
+  await edit($, '/other/src/b.ts')
+  expect(await ui.find({ key: 'tab:/other' })).toBeUndefined()
+
+  await runCommand($, 'semdiff', '/other')
+  expect(await ui.find({ key: 'tab:/other' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('adds a tab for a repository that a shell command wrote to', async ($, on) => {
+  const clock = mock.clock(on)
+  const written: Record<string, number> = { '/other/old.ts': clock.now() - 5000 }
+  world(on, { written })
+  await openPane($)
+  const ui = await $.ui.mount(PANE)
+
+  await $.tool.call({ tool: 'Bash', command: 'cat /other/old.ts' })
+  await clock.advance(1000)
+  expect(await ui.find({ key: 'tab:/other' })).toBeUndefined()
+
+  written['/other/new.ts'] = clock.now()
+  await $.tool.call({ tool: 'Bash', command: 'cd /other && echo hi > new.ts' })
+  await clock.advance(1000)
+  expect(await ui.find({ key: 'tab:/other' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('finds the folders that a shell command names', async () => {
+  const command = [
+    'W=~/shop; cd "$HOME/other" && cp ../a.txt /tmp/b',
+    "echo 'x' >/repo/c.txt; curl https://example.com/d; ls src/e; cd ..",
+  ].join('\n')
+
+  expect(foldersNamedIn(command, '/home/me')).toEqual([
+    '/home/me/shop',
+    '/home/me/other',
+    '../a.txt',
+    '/tmp/b',
+    '/repo/c.txt',
+    '..',
+  ])
+})
+
+test('splits a row into its indentation and its code', async () => {
+  const green = '#00ff00'
+
+  expect(splitIndent([{ text: '+     total(', color: green }, { text: 'cart)' }], 40)).toEqual([
+    [{ text: '+     ', color: green }],
+    [{ text: 'total(', color: green }, { text: 'cart)' }],
+  ])
+  expect(splitIndent([{ text: '~ ' }, { text: '    ab' }], 4)).toEqual([
+    [{ text: '~ ' }, { text: '  ' }],
+    [{ text: '  ab' }],
+  ])
+  expect(splitIndent([{ text: '── total' }], 40)).toEqual([[], [{ text: '── total' }]])
+})
+
+test('adds the selected rows of a diff to the chat', async ($, on) => {
+  const { filled } = world(on, { selected: 'added\nline' })
+  await openPane($)
+  const ui = await $.ui.mount(PANE)
+
+  await ui.press({ key: 'file:src/[id].ts' })
+  await ui.press({ key: 'add-to-chat' })
+  expect(filled).toEqual(['`src/[id].ts`:\n```diff\n+ added line\n```\n'])
+  await ui.unmount()
+})
+
+test('adds only the path when the selection is elsewhere', async ($, on) => {
+  const { filled } = world(on, { selected: 'something from the chat' })
+  await openPane($, '/other')
+  const ui = await $.ui.mount(PANE)
+
+  await ui.press({ key: 'file:src/[id].ts' })
+  await ui.press({ key: 'add-to-chat' })
+  expect(filled).toEqual(['`/other/src/[id].ts` '])
+  await ui.unmount()
+})
+
+test('finds the rows that a selection covers, whatever its line breaks', async () => {
+  const rows = ['+ let a = 1', '', '+ let b = 2', '+ let c = 3']
+
+  expect(rowsSelected(rows, 'a =\n 1\n+\nlet b')).toEqual({ first: 0, last: 2 })
+  expect(rowsSelected(rows, 'let c')).toEqual({ first: 3, last: 3 })
+  expect(rowsSelected(['+ "🚀"', '+ b'], 'b')).toEqual({ first: 1, last: 1 })
+  expect(rowsSelected(rows, 'missing')).toBeNull()
+  expect(rowsSelected(rows, '  ')).toBeNull()
 })

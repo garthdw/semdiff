@@ -9,7 +9,8 @@ This plugin opens a pane beside the chat with the repository's changes, listed b
 | Path | Holds |
 | --- | --- |
 | `hooks/register.tsx` | The pane, the command and what refreshes them |
-| `hooks/semdiff.ts` | The calls to git and semdiff |
+| `hooks/semdiff.ts` | The calls to semdiff, and what the pane shows from them |
+| `hooks/repositories.ts` | The search for repositories that Claude's shell commands wrote to |
 | `hooks/ansi.ts` | The conversion of semdiff's colours to styled text |
 | `types/index.d.ts` | The values that the pane keeps for a session |
 

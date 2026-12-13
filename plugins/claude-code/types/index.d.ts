@@ -1,6 +1,9 @@
 export type Scope = 'uncommitted' | 'branch'
 
-export type Selection = { folder: string; scope: Scope; path: string | null }
+// No `root` is the session's own repository, which changes as the session moves.
+export type Selection = { root: string | null; scope: Scope; path: string | null }
+
+export type Repository = { root: string; isClosed: boolean }
 
 export type EntityRow = { sign: string; name: string; note: string; line: number | null }
 
@@ -16,6 +19,7 @@ export type Body = { path: string; text: string; hiddenLines: number }
 
 export type View = {
   root: string | null
+  sessionRoot: string | null
   files: FileRow[]
   hiddenFiles: number
   unmerged: string[]
@@ -25,6 +29,10 @@ export type View = {
 
 declare module 'claude-code' {
   interface PluginState {
-    semdiff: { selection: Shaped<Selection>; view: Shaped<View | null> }
+    semdiff: {
+      selection: Shaped<Selection>
+      view: Shaped<View | null>
+      repositories: Shaped<Repository[]>
+    }
   }
 }

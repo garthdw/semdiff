@@ -1,6 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import type { Body, EntityRow, FileRow, Selection, View } from '../types'
+import { repositoryRoot } from './repositories'
 
 // State and a drawing each hold about 100,000 characters.
 const MAX_FILES = 150
@@ -73,8 +74,14 @@ async function baseRevision($: EngineInterface, scope: Selection['scope'], cwd: 
   throw new Error(`No base branch found. Looked for ${BASE_BRANCHES.join(', ')}.`)
 }
 
-async function diffText($: EngineInterface, file: FileRow, revision: string, cwd: string) {
-  const argv = ['semdiff', '--color', 'always', '--images', 'never', '--no-header']
+async function diffText(
+  $: EngineInterface,
+  file: FileRow,
+  revision: string,
+  cwd: string,
+  color: 'always' | 'never',
+) {
+  const argv = ['semdiff', `--color=${color}`, '--images=never', '--no-header']
 
   if (file.status === 'untracked') {
     const text = await $.fs.read(`${cwd}/${file.path}`)
@@ -94,8 +101,10 @@ async function diffText($: EngineInterface, file: FileRow, revision: string, cwd
   return run($, [...argv, revision, '--', ...paths], { cwd })
 }
 
+const rowsOf = (text: string) => text.replace(/^\n+|\s+$/g, '').split('\n')
+
 function clip(path: string, text: string): Body {
-  const lines = text.replace(/^\n+|\s+$/g, '').split('\n')
+  const lines = rowsOf(text)
   const shown: string[] = []
   let characters = 0
 
@@ -108,11 +117,34 @@ function clip(path: string, text: string): Body {
   return { path, text: shown.join('\n'), hiddenLines: lines.length - shown.length }
 }
 
-export async function loadView($: EngineInterface, selection: Selection): Promise<View> {
+async function comparison($: EngineInterface, selection: Selection) {
   const cwd = (
-    await run($, ['git', '-C', selection.folder, 'rev-parse', '--show-toplevel'])
+    await run($, ['git', '-C', selection.root ?? '.', 'rev-parse', '--show-toplevel'])
   ).trim()
-  const revision = await baseRevision($, selection.scope, cwd)
+
+  return { cwd, revision: await baseRevision($, selection.scope, cwd) }
+}
+
+/** A file's diff without colours, where semdiff marks changed words with brackets. */
+export async function loadPlainRows($: EngineInterface, selection: Selection, file: FileRow) {
+  const { cwd, revision } = await comparison($, selection)
+
+  return rowsOf(await diffText($, file, revision, cwd, 'never'))
+}
+
+/** The rows that a selection covers. A surface can break a selection's lines in other places. */
+export function rowsSelected(rows: string[], selection: string) {
+  const wanted = selection.replace(/\s/g, '')
+  const owners = rows.flatMap((row, index) => row.replace(/\s/g, '').split('').map(() => index))
+  const start = rows.join('').replace(/\s/g, '').indexOf(wanted)
+  const first = owners[start]
+  const last = owners[start + wanted.length - 1]
+
+  return wanted === '' || first === undefined || last === undefined ? null : { first, last }
+}
+
+export async function loadView($: EngineInterface, selection: Selection): Promise<View> {
+  const { cwd, revision } = await comparison($, selection)
   const [json, untracked] = await Promise.all([
     run($, ['semdiff', '--json', revision], { cwd }),
     run($, ['git', 'ls-files', '--others', '--exclude-standard', '-z'], { cwd }),
@@ -136,10 +168,11 @@ export async function loadView($: EngineInterface, selection: Selection): Promis
 
   return {
     root: cwd,
+    sessionRoot: selection.root === null ? cwd : await repositoryRoot($, '.'),
     files: files.slice(0, MAX_FILES),
     hiddenFiles: Math.max(0, files.length - MAX_FILES),
     unmerged: report.unmerged ?? [],
-    body: selected ? clip(selected.path, await diffText($, selected, revision, cwd)) : null,
+    body: selected ? clip(selected.path, await diffText($, selected, revision, cwd, 'always')) : null,
     error: null,
   }
 }
