@@ -1,0 +1,43 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "styles.css": [
+    {
+      "id": "styles.css::rule::.cart",
+      "kind": "rule",
+      "name": ".cart",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 3,
+      "startByte": 0,
+      "endByte": 25,
+      "structuralHash": "ec4e4e53e56c2a3a"
+    },
+    {
+      "id": "styles.css::rule::.item",
+      "kind": "rule",
+      "name": ".item",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 7,
+      "startByte": 27,
+      "endByte": 52,
+      "structuralHash": "839d57c6acfe3c51"
+    },
+    {
+      "id": "styles.css::rule::.total",
+      "kind": "rule",
+      "name": ".total",
+      "parent": null,
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 11,
+      "startByte": 54,
+      "endByte": 77,
+      "structuralHash": "99f3b574a31d98ca"
+    }
+  ]
+}

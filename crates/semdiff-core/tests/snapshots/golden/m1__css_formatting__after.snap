@@ -1,0 +1,67 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "styles.css": [
+    {
+      "id": "styles.css::rule::.cart",
+      "kind": "rule",
+      "name": ".cart",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 4,
+      "startByte": 0,
+      "endByte": 41,
+      "structuralHash": "c96dc9b1a054eb71"
+    },
+    {
+      "id": "styles.css::rule::.item>.name,.item>.price",
+      "kind": "rule",
+      "name": ".item>.name, .item>.price",
+      "parent": null,
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 8,
+      "startByte": 43,
+      "endByte": 85,
+      "structuralHash": "99f3b574a31d98ca"
+    },
+    {
+      "id": "styles.css::rule::.total",
+      "kind": "rule",
+      "name": ".total",
+      "parent": null,
+      "receiver": null,
+      "startLine": 10,
+      "endLine": 12,
+      "startByte": 87,
+      "endByte": 111,
+      "structuralHash": "ca351e966d0898bf"
+    },
+    {
+      "id": "styles.css::at_rule::@media (min-width:600px)",
+      "kind": "at_rule",
+      "name": "@media (min-width: 600px)",
+      "parent": null,
+      "receiver": null,
+      "startLine": 14,
+      "endLine": 16,
+      "startByte": 113,
+      "endByte": 169,
+      "structuralHash": "e435c8f62b95c280"
+    },
+    {
+      "id": "styles.css::at_rule::@media (min-width:600px)::.cart",
+      "kind": "rule",
+      "name": ".cart",
+      "parent": "styles.css::at_rule::@media (min-width:600px)",
+      "receiver": null,
+      "startLine": 15,
+      "endLine": 15,
+      "startByte": 143,
+      "endByte": 167,
+      "structuralHash": "cd3bdd32f2d2cb69"
+    }
+  ]
+}

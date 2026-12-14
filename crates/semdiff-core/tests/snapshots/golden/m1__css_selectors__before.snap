@@ -1,0 +1,91 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "styles.css": [
+    {
+      "id": "styles.css::rule::.cart>.sum",
+      "kind": "rule",
+      "name": ".cart > .sum",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 4,
+      "startByte": 0,
+      "endByte": 43,
+      "structuralHash": "f0147d969933680a"
+    },
+    {
+      "id": "styles.css::rule::.item,.row",
+      "kind": "rule",
+      "name": ".item, .row",
+      "parent": null,
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 9,
+      "startByte": 45,
+      "endByte": 76,
+      "structuralHash": "e4269f233794c510"
+    },
+    {
+      "id": "styles.css::rule::.note .label",
+      "kind": "rule",
+      "name": ".note .label",
+      "parent": null,
+      "receiver": null,
+      "startLine": 11,
+      "endLine": 15,
+      "startByte": 78,
+      "endByte": 148,
+      "structuralHash": "bea301be5ca0fc89"
+    },
+    {
+      "id": "styles.css::at_rule::@media (min-width:600px)",
+      "kind": "at_rule",
+      "name": "@media (min-width: 600px)",
+      "parent": null,
+      "receiver": null,
+      "startLine": 17,
+      "endLine": 25,
+      "startByte": 150,
+      "endByte": 245,
+      "structuralHash": "ac4b077ed2229e81"
+    },
+    {
+      "id": "styles.css::at_rule::@media (min-width:600px)::.cart",
+      "kind": "rule",
+      "name": ".cart",
+      "parent": "styles.css::at_rule::@media (min-width:600px)",
+      "receiver": null,
+      "startLine": 18,
+      "endLine": 20,
+      "startByte": 180,
+      "endByte": 210,
+      "structuralHash": "65f3b595e3b6eaf0"
+    },
+    {
+      "id": "styles.css::at_rule::@media (min-width:600px)::.item",
+      "kind": "rule",
+      "name": ".item",
+      "parent": "styles.css::at_rule::@media (min-width:600px)",
+      "receiver": null,
+      "startLine": 22,
+      "endLine": 24,
+      "startByte": 214,
+      "endByte": 243,
+      "structuralHash": "839d57c6acfe3c51"
+    },
+    {
+      "id": "styles.css::rule::.badge",
+      "kind": "rule",
+      "name": ".badge",
+      "parent": null,
+      "receiver": null,
+      "startLine": 27,
+      "endLine": 29,
+      "startByte": 247,
+      "endByte": 271,
+      "structuralHash": "ca351e966d0898bf"
+    }
+  ]
+}

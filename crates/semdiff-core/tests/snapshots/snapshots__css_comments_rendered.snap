@@ -1,0 +1,18 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+styles.css · CSS · 2 entities
+
+── L3–6
+~ /* The box {+around the cart+}. */
+  .cart {
+~   color: black; /* {+main+}[-body-] text */
+  }
+
+── L8–12
++ /* One row. */
+  .item {
+~   /* Keeps {+the+} rows apart. */
+    padding: 2px;
+  }

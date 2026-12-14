@@ -24,6 +24,7 @@ default = [
   "lang-lua",
   "lang-ferric-content",
   "lang-toml",
+  "lang-css",
 ]
 lang-typescript = ["dep:tree-sitter-typescript", "dep:tree-sitter-javascript", "any-language"]
 lang-rust = ["dep:tree-sitter-rust", "any-language"]
@@ -35,6 +36,7 @@ lang-markdown = ["dep:tree-sitter-md", "any-language"]
 lang-lua = ["dep:tree-sitter-lua", "any-language"]
 lang-ferric-content = ["dep:tree-sitter-ferric-content", "any-language"]
 lang-toml = ["dep:tree-sitter-toml-ng", "any-language"]
+lang-css = ["dep:tree-sitter-css", "any-language"]
 # Set by every language: code that only languages use is dead without one.
 any-language = []
 
@@ -54,6 +56,7 @@ serde_json.workspace = true
 similar.workspace = true
 toml.workspace = true
 tree-sitter.workspace = true
+tree-sitter-css = { workspace = true, optional = true }
 tree-sitter-go = { workspace = true, optional = true }
 tree-sitter-javascript = { workspace = true, optional = true }
 tree-sitter-json = { workspace = true, optional = true }

@@ -1,0 +1,12 @@
+.cart{padding:10px;color:black}
+
+.item > .name,
+.item > .price {
+    margin: 0;
+}
+
+.total { color: red; }
+
+@media (min-width:600px) {
+.cart { padding: 20px; }
+}

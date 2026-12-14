@@ -1,0 +1,30 @@
+.button {
+  color: black;
+}
+
+.button-primary {
+  color: white;
+}
+
+.button-danger,
+.button-delete {
+  color: red;
+}
+
+.link {
+  color: blue;
+}
+
+@media print {
+  .button {
+    display: none;
+  }
+
+  .link {
+    color: black;
+  }
+
+  .total {
+    font-weight: bold;
+  }
+}

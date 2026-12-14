@@ -1,0 +1,75 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "styles.css",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "css",
+      "entities": [
+        {
+          "id": "styles.css::rule::.button",
+          "kind": "rule",
+          "change": "moved",
+          "renamed": false,
+          "moved": true,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "styles.css",
+            ".button"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 3,
+            "startByte": 0,
+            "endByte": 27
+          },
+          "newSpan": {
+            "startLine": 10,
+            "endLine": 12,
+            "startByte": 87,
+            "endByte": 114
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "styles.css::at_rule::@media print::.button",
+          "kind": "rule",
+          "change": "moved",
+          "renamed": false,
+          "moved": true,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "styles.css",
+            "@media print",
+            ".button"
+          ],
+          "oldSpan": {
+            "startLine": 19,
+            "endLine": 21,
+            "startByte": 159,
+            "endByte": 191
+          },
+          "newSpan": {
+            "startLine": 27,
+            "endLine": 29,
+            "startByte": 231,
+            "endByte": 263
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}
