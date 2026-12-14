@@ -1,5 +1,6 @@
 mod analysis;
 mod analysis_cache;
+mod changed_files;
 mod completeness;
 mod config;
 mod data_formats;

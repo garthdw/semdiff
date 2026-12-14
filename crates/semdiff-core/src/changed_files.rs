@@ -1,0 +1,503 @@
+//! The files `git status` lists, remembered between runs: it opens and lists
+//! every directory one after the other, which is most of a small render.
+//!
+//! The list holds as long as nothing it was made from changed: HEAD, the
+//! index, the ignore files, the tracked files, and the directories, whose
+//! modification time changes when a file appears in them. Checking their
+//! stat data needs no listing and runs in parallel. Anything else (the first
+//! run, an edit, a commit) asks git again.
+
+use std::fs::{self, Metadata};
+use std::path::{Path, PathBuf};
+use std::sync::mpsc;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use anyhow::Result;
+use git2::{FileMode, Repository, StatusOptions};
+use ignore::{WalkBuilder, WalkState};
+use serde::{Deserialize, Serialize};
+
+use crate::git::user_file;
+use crate::graph::relative_path;
+use crate::impact_cache::write_atomically;
+use crate::languages::map_in_parallel;
+
+/// Named by its format: bump it when the shape of `Remembered` changes.
+const FILE: &str = "changed-files-1.bin";
+
+/// Longer than a tick of the clock that file systems stamp files with. Two
+/// changes within a tick leave the same stamp, so a list made this soon after
+/// a change may miss the next one.
+const CLOCK_TICK: Duration = Duration::from_millis(100);
+
+/// Times are since the epoch.
+#[derive(Serialize, Deserialize, PartialEq, Eq)]
+struct Stamp {
+    size: u64,
+    modified: Duration,
+    /// Unlike `modified`, no program can set it back.
+    changed: Duration,
+}
+
+impl Stamp {
+    /// `None` for a missing file.
+    fn of(path: &Path) -> Option<Self> {
+        let metadata = fs::symlink_metadata(path).ok()?;
+        let modified = metadata.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
+        Some(Self {
+            size: metadata.len(),
+            modified,
+            changed: changed_at(&metadata).unwrap_or(modified),
+        })
+    }
+}
+
+#[cfg(unix)]
+fn changed_at(metadata: &Metadata) -> Option<Duration> {
+    use std::os::unix::fs::MetadataExt;
+
+    Some(Duration::new(
+        metadata.ctime().try_into().ok()?,
+        metadata.ctime_nsec().try_into().ok()?,
+    ))
+}
+
+#[cfg(not(unix))]
+fn changed_at(_: &Metadata) -> Option<Duration> {
+    None
+}
+
+/// By path, relative to the working tree or absolute outside it.
+type Stamps = Vec<(String, Option<Stamp>)>;
+
+#[derive(Serialize, Deserialize)]
+struct Remembered {
+    head: String,
+    /// `git_files`, whose paths the configuration can change.
+    git_files: Vec<String>,
+    /// Everything the list was made from, `git_files` included.
+    watched: Stamps,
+    changed: Vec<String>,
+}
+
+impl Remembered {
+    fn holds(&self, head: &str, git_files: &[String], workdir: &Path) -> bool {
+        self.head == head
+            && self.git_files == git_files
+            && map_in_parallel(&self.watched, |(path, stamp)| {
+                Stamp::of(&workdir.join(path)) == *stamp
+            })
+            .into_iter()
+            .all(|same| same)
+    }
+}
+
+/// The paths `git status` lists: those that differ between HEAD, the index
+/// and the working tree, and the untracked ones. A path that is not UTF-8 is
+/// left out: the graph cannot read it either.
+pub(crate) struct ChangedFiles {
+    /// The commit, empty before the first one.
+    pub(crate) head: String,
+    pub(crate) paths: Vec<String>,
+    git_files: Vec<String>,
+    /// When git was asked, since the epoch. `None` for a remembered list.
+    listed: Option<Duration>,
+}
+
+impl ChangedFiles {
+    pub(crate) fn of(repo: &Repository, workdir: &Path) -> Result<Self> {
+        let head = repo
+            .head()
+            .ok()
+            .and_then(|head| head.target())
+            .map_or_default(|oid| oid.to_string());
+        let git_files = git_files(repo);
+        if let Ok(bytes) = fs::read(file(repo))
+            && let Ok(remembered) = postcard::from_bytes::<Remembered>(&bytes)
+            && remembered.holds(&head, &git_files, workdir)
+        {
+            return Ok(Self {
+                head,
+                paths: remembered.changed,
+                git_files,
+                listed: None,
+            });
+        }
+        let listed = SystemTime::now().duration_since(UNIX_EPOCH)?;
+        let mut options = StatusOptions::new();
+        options.include_untracked(true).recurse_untracked_dirs(true);
+        let paths = repo
+            .statuses(Some(&mut options))?
+            .iter()
+            .filter_map(|entry| entry.path().ok().map(str::to_owned))
+            .collect();
+        Ok(Self {
+            head,
+            paths,
+            git_files,
+            listed: Some(listed),
+        })
+    }
+
+    /// Keeps the list for the next run. This costs over half of listing it,
+    /// so it is for a state that will be asked for again.
+    pub(crate) fn remember(self, repo: &Repository, workdir: &Path) -> Result<()> {
+        let Some(listed) = self.listed else {
+            return Ok(());
+        };
+        let Some(watched) = watched(repo, workdir, &self.git_files)? else {
+            return Ok(());
+        };
+        // The stamps are newer than the list, so they must show no change
+        // since it was made.
+        let settled = watched
+            .iter()
+            .filter_map(|(_, stamp)| stamp.as_ref())
+            .all(|stamp| stamp.changed + CLOCK_TICK < listed);
+        if !settled {
+            return Ok(());
+        }
+        let remembered = Remembered {
+            head: self.head,
+            git_files: self.git_files,
+            watched,
+            changed: self.paths,
+        };
+        write_atomically(&file(repo), &postcard::to_stdvec(&remembered)?)
+    }
+}
+
+/// In the worktree's own git dir: each has its own index and files.
+fn file(repo: &Repository) -> PathBuf {
+    repo.path().join("semdiff").join(FILE)
+}
+
+/// The index and the ignore files outside the working tree, symlinks (as
+/// dotfiles often are) resolved.
+fn git_files(repo: &Repository) -> Vec<String> {
+    [
+        repo.path().join("index"),
+        repo.commondir().join("info").join("exclude"),
+    ]
+    .into_iter()
+    .chain(user_file(repo, "core.excludesFile", "ignore"))
+    .map(|file| {
+        fs::canonicalize(&file)
+            .unwrap_or(file)
+            .to_string_lossy()
+            .into_owned()
+    })
+    .collect()
+}
+
+/// The stamps of what the list is made from. `None` when a directory cannot
+/// be read, or with a submodule: its state is in its own git dir.
+fn watched(repo: &Repository, workdir: &Path, git_files: &[String]) -> Result<Option<Stamps>> {
+    let index = repo.index()?;
+    if index
+        .iter()
+        .any(|entry| entry.mode == u32::from(FileMode::Commit))
+    {
+        return Ok(None);
+    }
+    let Some(listed) = directories_and_ignore_files(workdir) else {
+        return Ok(None);
+    };
+    let paths: Vec<String> = listed
+        .iter()
+        .map(|path| relative_path(workdir, path))
+        .chain(
+            index
+                .iter()
+                .filter_map(|entry| String::from_utf8(entry.path).ok()),
+        )
+        .chain(git_files.iter().cloned())
+        .collect();
+    let stamps = map_in_parallel(&paths, |path| Stamp::of(&workdir.join(path)));
+    Ok(Some(paths.into_iter().zip(stamps).collect()))
+}
+
+/// Every directory git does not ignore, and its `.gitignore`, which can be
+/// ignored itself.
+fn directories_and_ignore_files(workdir: &Path) -> Option<Vec<PathBuf>> {
+    let (sender, receiver) = mpsc::channel();
+    WalkBuilder::new(workdir)
+        .hidden(false)
+        .ignore(false)
+        .parents(false)
+        .filter_entry(|entry| entry.file_name() != ".git")
+        .build_parallel()
+        .run(|| {
+            let sender = sender.clone();
+            Box::new(move |entry| {
+                let found = match entry {
+                    Ok(entry) if entry.file_type().is_some_and(|kind| kind.is_dir()) => {
+                        Some(entry.into_path())
+                    }
+                    Ok(_) => return WalkState::Continue,
+                    Err(_) => None,
+                };
+                match sender.send(found) {
+                    Ok(()) => WalkState::Continue,
+                    Err(_) => WalkState::Quit,
+                }
+            })
+        });
+    drop(sender);
+    let mut paths: Vec<PathBuf> = receiver.into_iter().collect::<Option<_>>()?;
+    let ignore_files: Vec<PathBuf> = paths
+        .iter()
+        .map(|directory| directory.join(".gitignore"))
+        .filter(|file| file.exists())
+        .collect();
+    paths.extend(ignore_files);
+    Some(paths)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::thread;
+    use std::time::Instant;
+
+    use super::*;
+
+    struct Tree {
+        directory: tempfile::TempDir,
+        repo: Repository,
+    }
+
+    impl Tree {
+        /// Two tracked files, one of them in an ignored directory, and an
+        /// empty directory.
+        fn new() -> Result<Self> {
+            let directory = tempfile::tempdir()?;
+            let repo = Repository::init(directory.path())?;
+            let tree = Self { directory, repo };
+            // The user's own must not decide what the tests see.
+            let excludes = tree.repo.path().join("excludes");
+            tree.repo
+                .config()?
+                .set_str("core.excludesFile", &excludes.to_string_lossy())?;
+            tree.write(".gitignore", "ignored/\n")?;
+            tree.write("src/a.txt", "a\n")?;
+            tree.write("ignored/kept.txt", "kept\n")?;
+            fs::create_dir(tree.path("empty"))?;
+            let mut index = tree.repo.index()?;
+            for path in [".gitignore", "src/a.txt", "ignored/kept.txt"] {
+                index.add_path(Path::new(path))?;
+            }
+            index.write()?;
+            let written = index.write_tree()?;
+            let author = git2::Signature::now("test", "test@example.com")?;
+            tree.repo.commit(
+                Some("HEAD"),
+                &author,
+                &author,
+                "base",
+                &tree.repo.find_tree(written)?,
+                &[],
+            )?;
+            Ok(tree)
+        }
+
+        fn path(&self, path: &str) -> PathBuf {
+            self.directory.path().join(path)
+        }
+
+        fn write(&self, path: &str, text: &str) -> Result<()> {
+            let path = self.path(path);
+            if let Some(parent) = path.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            Ok(fs::write(path, text)?)
+        }
+
+        fn changed(&self) -> Result<Vec<String>> {
+            Ok(ChangedFiles::of(&self.repo, self.directory.path())?.paths)
+        }
+
+        fn list_and_remember(&self) -> Result<Vec<String>> {
+            let files = ChangedFiles::of(&self.repo, self.directory.path())?;
+            let paths = files.paths.clone();
+            files.remember(&self.repo, self.directory.path())?;
+            Ok(paths)
+        }
+
+        /// Lists the files once the last change is old enough to remember.
+        fn remember(&self) -> Result<Vec<String>> {
+            thread::sleep(CLOCK_TICK * 2);
+            let changed = self.list_and_remember()?;
+            assert!(file(&self.repo).is_file());
+            Ok(changed)
+        }
+    }
+
+    #[test]
+    fn an_unchanged_tree_is_not_listed_again() -> Result<()> {
+        let tree = Tree::new()?;
+        tree.write("new.txt", "")?;
+        assert_eq!(tree.remember()?, ["new.txt"]);
+        let mut remembered: Remembered = postcard::from_bytes(&fs::read(file(&tree.repo))?)?;
+        remembered.changed = vec!["from the file".to_owned()];
+        fs::write(file(&tree.repo), postcard::to_stdvec(&remembered)?)?;
+        assert_eq!(tree.changed()?, ["from the file"]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_list_made_right_after_a_change_is_not_remembered() -> Result<()> {
+        let tree = Tree::new()?;
+        let before = Instant::now();
+        tree.write("new.txt", "")?;
+        assert_eq!(tree.list_and_remember()?, ["new.txt"]);
+        let remembered = file(&tree.repo).exists();
+        // A busy machine can take longer than the tick.
+        assert!(!remembered || before.elapsed() > CLOCK_TICK);
+        Ok(())
+    }
+
+    #[test]
+    fn every_change_git_status_sees_is_noticed() -> Result<()> {
+        type Change = fn(&Tree) -> Result<()>;
+        let changes: &[(&str, Change, &[&str])] = &[
+            (
+                "edit",
+                |tree| tree.write("src/a.txt", "b\n"),
+                &["src/a.txt"],
+            ),
+            (
+                "edit that keeps the size and modification time",
+                |tree| {
+                    let path = tree.path("src/a.txt");
+                    let modified = fs::metadata(&path)?.modified()?;
+                    fs::write(&path, "b\n")?;
+                    Ok(fs::File::options()
+                        .write(true)
+                        .open(path)?
+                        .set_modified(modified)?)
+                },
+                if cfg!(unix) { &["src/a.txt"] } else { &[] },
+            ),
+            (
+                "edit in an ignored directory",
+                |tree| tree.write("ignored/kept.txt", "changed\n"),
+                &["ignored/kept.txt"],
+            ),
+            (
+                "deletion",
+                |tree| Ok(fs::remove_file(tree.path("src/a.txt"))?),
+                &["src/a.txt"],
+            ),
+            (
+                "new file",
+                |tree| tree.write("src/new.txt", ""),
+                &["src/new.txt"],
+            ),
+            (
+                "new file in an empty directory",
+                |tree| tree.write("empty/new.txt", ""),
+                &["empty/new.txt"],
+            ),
+            (
+                "new file in a new directory",
+                |tree| tree.write("one/two/new.txt", ""),
+                &["one/two/new.txt"],
+            ),
+            (
+                "ignored file no longer ignored",
+                |tree| {
+                    tree.write("ignored/other.txt", "")?;
+                    tree.write(".gitignore", "\n")
+                },
+                &[".gitignore", "ignored/other.txt"],
+            ),
+            (
+                "removal from the index",
+                |tree| {
+                    let mut index = tree.repo.index()?;
+                    index.remove_path(Path::new("ignored/kept.txt"))?;
+                    Ok(index.write()?)
+                },
+                &["ignored/kept.txt"],
+            ),
+        ];
+        for (name, change, expected) in changes {
+            let tree = Tree::new()?;
+            assert!(tree.remember()?.is_empty(), "{name}");
+            change(&tree)?;
+            assert_eq!(tree.changed()?, *expected, "{name}");
+            assert_eq!(tree.remember()?, *expected, "{name}, remembered");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_change_to_an_ignore_file_outside_the_tree_is_noticed() -> Result<()> {
+        for name in ["info/exclude", "excludes"] {
+            let tree = Tree::new()?;
+            let file = tree.repo.path().join(name);
+            fs::write(&file, "new.txt\n")?;
+            tree.write("new.txt", "")?;
+            assert!(tree.remember()?.is_empty(), "{name}");
+            fs::write(&file, "")?;
+            assert_eq!(tree.changed()?, ["new.txt"], "{name}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_self_ignoring_gitignore_is_watched() -> Result<()> {
+        let tree = Tree::new()?;
+        tree.write("local/.gitignore", "*\n")?;
+        tree.write("local/new.txt", "")?;
+        assert!(tree.remember()?.is_empty());
+        tree.write("local/.gitignore", ".gitignore\n")?;
+        assert_eq!(tree.changed()?, ["local/new.txt"]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_change_after_the_listing_is_not_remembered_over() -> Result<()> {
+        let tree = Tree::new()?;
+        thread::sleep(CLOCK_TICK * 2);
+        let files = ChangedFiles::of(&tree.repo, tree.directory.path())?;
+        tree.write("src/a.txt", "b\n")?;
+        files.remember(&tree.repo, tree.directory.path())?;
+        assert_eq!(tree.changed()?, ["src/a.txt"]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_damaged_file_counts_as_missing() -> Result<()> {
+        let tree = Tree::new()?;
+        tree.write("new.txt", "")?;
+        tree.remember()?;
+        for bytes in [&b""[..], b"damaged"] {
+            fs::write(file(&tree.repo), bytes)?;
+            assert_eq!(tree.changed()?, ["new.txt"]);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_tree_with_a_submodule_is_always_listed() -> Result<()> {
+        let tree = Tree::new()?;
+        let mut index = tree.repo.index()?;
+        let mut entry = index
+            .get_path(Path::new("src/a.txt"), 0)
+            .ok_or_else(|| anyhow::anyhow!("not in the index"))?;
+        entry.path = b"module".to_vec();
+        entry.mode = FileMode::Commit.into();
+        entry.id = tree
+            .repo
+            .head()?
+            .target()
+            .ok_or_else(|| anyhow::anyhow!("no commit"))?;
+        index.add(&entry)?;
+        index.write()?;
+        thread::sleep(CLOCK_TICK * 2);
+        assert_eq!(tree.list_and_remember()?, ["module"]);
+        assert!(!file(&tree.repo).exists());
+        Ok(())
+    }
+}
