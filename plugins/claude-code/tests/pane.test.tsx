@@ -300,6 +300,14 @@ test('opens a tab for the folder it is given', async ($, on) => {
   }
 })
 
+test('opens without adding to the transcript', async ($, on) => {
+  const { opened } = world(on)
+  await $.session.start(START)
+
+  expect((await runCommand($, 'semdiff', ''))?.text).toBeUndefined()
+  expect(opened).toEqual(['semdiff'])
+})
+
 test('refuses a folder outside every repository', async ($, on) => {
   const { opened } = world(on)
   await $.session.start(START)

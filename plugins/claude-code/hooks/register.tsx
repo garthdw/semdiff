@@ -225,7 +225,7 @@ export const register: Register = (on, { openOnDesktop: opensOnDesktop }) => {
       await refresh($)
     }
 
-    return { text: 'semdiff pane opened.' }
+    return {}
   })
 
   on('command.run', { command: 'cd' }, async ($, e, next) => {
