@@ -55,6 +55,7 @@ function world(
     written = {} as Record<string, number>,
     selected = undefined as string | undefined,
     diff = '+ added line',
+    pane = { isOpen: false, isShown: true },
   } = {},
 ) {
   const ran: Ran[] = []
@@ -67,8 +68,14 @@ function world(
   on('command.register', () => ({ value: { command: 'semdiff' } }))
   on('ui.open', (_, e) => {
     opened.push(e.id)
+    pane.isOpen = true
 
     return { value: { isPlaced: true } }
+  })
+  on('ui.close', () => {
+    pane.isOpen = false
+
+    return { value: undefined }
   })
   on('ui.selection', () => ({ value: selected === undefined ? undefined : { text: selected } }))
   on('prompt.fill', (_, e) => {
@@ -82,7 +89,11 @@ function world(
   on('session.surfaces', () => ({ value: surfaces }))
   on('session.attach', (_, e) => ({ clientId: e.clientId }))
   on('command.run', () => ({ text: '' }))
-  on('ui.panes', () => ({ value: [{ id: 'semdiff', title: 'semdiff', isShown: true, isFocused: false, isPlaced: true }] }) as never)
+  on('ui.panes', () => ({
+    value: pane.isOpen
+      ? [{ id: 'semdiff', title: 'semdiff', isShown: pane.isShown, isFocused: false, isPlaced: true }]
+      : [],
+  }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('tool.call', () => ({ result: {} }) as never)
   on('fs.stat', (_, e) => ({
@@ -283,7 +294,8 @@ const edit = ($: Engine, file_path: string) =>
   $.tool.call({ tool: 'Edit', file_path, old_string: 'a', new_string: 'b' })
 
 test('opens a tab for the folder it is given', async ($, on) => {
-  const { ran } = world(on)
+  const pane = { isOpen: false, isShown: true }
+  const { ran } = world(on, { pane })
 
   for (const [folder, root] of [
     ['', '/repo'],
@@ -297,6 +309,7 @@ test('opens a tab for the folder it is given', async ($, on) => {
     const ui = await $.ui.mount(PANE)
     expect((await ui.find({ key: 'root' }))?.text).toBe(root)
     await ui.unmount()
+    pane.isOpen = false
   }
 })
 
@@ -306,6 +319,37 @@ test('opens without adding to the transcript', async ($, on) => {
 
   expect((await runCommand($, 'semdiff', ''))?.text).toBeUndefined()
   expect(opened).toEqual(['semdiff'])
+})
+
+test('closes the pane when it is on screen', async ($, on) => {
+  const pane = { isOpen: false, isShown: true }
+  const { opened } = world(on, { pane })
+  await openPane($)
+
+  expect((await runCommand($, 'semdiff', ''))?.text).toBeUndefined()
+  expect(pane.isOpen).toBe(false)
+
+  await runCommand($, 'semdiff', '')
+  expect(pane.isOpen).toBe(true)
+  expect(opened).toEqual(['semdiff', 'semdiff'])
+})
+
+test('keeps the pane open when it is behind another one', async ($, on) => {
+  const pane = { isOpen: true, isShown: false }
+  const { opened } = world(on, { pane })
+  await openPane($)
+
+  expect(pane.isOpen).toBe(true)
+  expect(opened).toEqual(['semdiff'])
+})
+
+test('keeps the pane open when it is given a folder', async ($, on) => {
+  const pane = { isOpen: true, isShown: true }
+  const { ran } = world(on, { pane })
+  await openPane($, '/other')
+
+  expect(pane.isOpen).toBe(true)
+  expect(reportFolder(ran)).toBe('/other')
 })
 
 test('refuses a folder outside every repository', async ($, on) => {
@@ -331,7 +375,7 @@ test('refreshes when the session moves to another folder', async ($, on) => {
 
 test('refreshes a pane that was open before the plugin reloaded', async ($, on) => {
   const clock = mock.clock(on)
-  const { ran } = world(on)
+  const { ran } = world(on, { pane: { isOpen: true, isShown: true } })
 
   await $.session.start(START)
   await clock.advance(1000)
@@ -415,12 +459,14 @@ test('adds a tab for a scratchpad repository only when asked', async ($, on) => 
 
 test('drops the tab of a repository that was deleted', async ($, on) => {
   const repositories = ['/repo', '/other', '/home/me/shop']
-  const { ran } = world(on, { repositories })
+  const pane = { isOpen: false, isShown: true }
+  const { ran } = world(on, { repositories, pane })
   await openPane($, '/home/me/shop')
   await openPane($, '/other')
   const ui = await $.ui.mount(PANE)
 
   repositories.splice(repositories.indexOf('/other'), 1)
+  pane.isOpen = false
   await runCommand($, 'semdiff', '')
   expect(await ui.find({ key: 'tab:/other' })).toBeUndefined()
   expect(await ui.find({ key: 'tab:/home/me/shop' })).toBeDefined()

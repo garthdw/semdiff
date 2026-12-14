@@ -193,7 +193,7 @@ export const register: Register = (on, { openOnDesktop: opensOnDesktop }) => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: 'semdiff',
-      description: 'Show the changes by entity in a pane',
+      description: 'Show or hide the changes by entity in a pane',
       argumentHint: '[folder]',
       immediate: true,
     })
@@ -220,6 +220,8 @@ export const register: Register = (on, { openOnDesktop: opensOnDesktop }) => {
 
       await $.ui.open(PANE)
       await showRepository($, root)
+    } else if ((await $.ui.panes()).some(pane => pane.id === PANE.id && pane.isShown)) {
+      await $.ui.close({ id: PANE.id })
     } else {
       await $.ui.open(PANE)
       await refresh($)
