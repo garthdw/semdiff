@@ -551,9 +551,7 @@ impl NamePairing<'_, '_> {
 /// Paired by name, the wrapper would be compared with a body it does not
 /// have, and the renamed one would show as added. A namesake that does not
 /// name the renamed entity may as well be the old one edited: small bodies
-/// such as `return null;` or `{}` look alike by chance. Entities with
-/// members are left to the name passes: their members pair by name a depth
-/// later, and would follow the old name into the wrapper.
+/// such as `return null;` or `{}` look alike by chance.
 fn pair_renamed_beside_namesake<'s, 'a>(
     old_side: &'s [Candidate<'a>],
     new_side: &'s [Candidate<'a>],
@@ -579,10 +577,6 @@ fn pair_renamed_beside_namesake<'s, 'a>(
         .iter()
         .map(|candidate| (&candidate.chain, candidate.own_id))
         .collect();
-    let has_members = |side: &[Candidate], index: usize| {
-        side.iter()
-            .any(|member| member.entity.parent == Some(index))
-    };
     let mut in_order: Vec<_> = old_names.iter().collect();
     in_order.sort_by_key(|(_, indices)| indices.first().copied());
     for (name, old_indices) in in_order {
@@ -597,8 +591,7 @@ fn pair_renamed_beside_namesake<'s, 'a>(
         else {
             continue;
         };
-        if has_members(old_side, old_index)
-            || !same_owner(old_candidate, namesake, old_of_new)
+        if !same_owner(old_candidate, namesake, old_of_new)
             || same_structure(old_candidate, namesake)
         {
             continue;
@@ -612,11 +605,10 @@ fn pair_renamed_beside_namesake<'s, 'a>(
             .filter(|(new_name, _)| !old_scope.contains(*new_name) && new_name.0 == name.0)
             .flat_map(|(_, indices)| indices)
             .filter_map(|&index| Some((index, new_side.get(index)?)))
-            .filter(|&(index, candidate)| {
+            .filter(|(_, candidate)| {
                 !candidate.taken.get()
                     && same_kind(old_candidate.entity, candidate.entity)
                     && names_it(candidate)
-                    && !has_members(new_side, index)
                     && same_owner(old_candidate, candidate, old_of_new)
                     && same_structure(old_candidate, candidate)
             })
@@ -1485,12 +1477,12 @@ mod tests {
             "export class Edge { a() { return build(1); } }\n",
             "export class Synth { a() { return build(1); } }\nexport class Edge extends Synth { a() { return super.a(); } }\n",
         );
-        assert!(
-            changes
-                .iter()
-                .all(|(change, _)| !matches!(change, ChangeKind::Moved | ChangeKind::Renamed)),
-            "{changes:?}"
-        );
+        let expected = [
+            (ChangeKind::Renamed, "a.ts::class::Synth"),
+            (ChangeKind::Added, "a.ts::class::Edge"),
+        ]
+        .map(|(change, id)| (change, id.to_owned()));
+        assert_eq!(changes, expected);
     }
 
     #[test]
