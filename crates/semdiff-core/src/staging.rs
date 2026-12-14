@@ -232,6 +232,25 @@ impl SideTree {
         self.staged_spans.get(index).cloned()
     }
 
+    /// The whole lines of `lead`, the whitespace before an item.
+    fn blank_lines(&self, lead: &Range<usize>) -> Option<Range<usize>> {
+        let text = self.text_of(lead);
+        // The newline that ends the line before the lead is not a blank
+        // line; at the start of the file there is no such line.
+        let starts_line =
+            lead.start == 0 || self.text().get(lead.start - 1..lead.start) == Some("\n");
+        let first = if starts_line {
+            Some(0)
+        } else {
+            text.find('\n').map(|at| at + 1)
+        };
+        let last = text.rfind('\n').map(|at| at + 1);
+        first
+            .zip(last)
+            .filter(|(first, last)| first < last)
+            .map(|(first, last)| lead.start + first..lead.start + last)
+    }
+
     /// The lines that `ranges` span.
     fn lines(&self, ranges: &[Range<usize>]) -> Option<LineRange> {
         let parsed = self.parsed.as_ref()?;
@@ -2022,26 +2041,9 @@ impl Builder<'_> {
             side.text_of(trail).split('\n').next().map(str::to_owned)
         };
         let trail = trail.filter(|(old, new)| line_end(self.old, old) != line_end(self.new, new));
-        let blank_lines = |side: &SideTree, lead: Range<usize>| {
-            let text = side.text_of(&lead);
-            // The newline that ends the line before the lead is not a blank
-            // line; at the start of the file there is no such line.
-            let starts_line =
-                lead.start == 0 || side.text().get(lead.start - 1..lead.start) == Some("\n");
-            let first = if starts_line {
-                Some(0)
-            } else {
-                text.find('\n').map(|at| at + 1)
-            };
-            let last = text.rfind('\n').map(|at| at + 1);
-            first
-                .zip(last)
-                .filter(|(first, last)| first < last)
-                .map(|(first, last)| lead.start + first..lead.start + last)
-        };
         let lines = |side: &SideTree, is_new: bool| -> Vec<_> {
             let pick = |(old, new): &OldAndNew| if is_new { new.clone() } else { old.clone() };
-            let lead = lead.as_ref().and_then(|lead| blank_lines(side, pick(lead)));
+            let lead = lead.as_ref().and_then(|lead| side.blank_lines(&pick(lead)));
             lead.into_iter().chain(trail.as_ref().map(pick)).collect()
         };
         let unit = Unit::statements(
@@ -3162,7 +3164,10 @@ impl StagePlan {
         is_new: bool,
         at: usize,
     ) -> Option<(&str, Option<usize>)> {
-        let edit = self.edit_at(is_new, at)?;
+        self.owner_and_unit_of(self.edit_at(is_new, at)?)
+    }
+
+    fn owner_and_unit_of(&self, edit: EditId) -> Option<(&str, Option<usize>)> {
         let owner = self.owners.get(edit)?;
         let unit = self
             .container_of
