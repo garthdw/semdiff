@@ -38,6 +38,10 @@ pub struct FileChange {
     /// as a line diff (`supported` is false).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub parse_timed_out: bool,
+    /// A side is minified, so the file is shown as a line diff (`supported`
+    /// is false).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub minified: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub language: Option<&'static str>,
     pub entities: Vec<EntityChange>,

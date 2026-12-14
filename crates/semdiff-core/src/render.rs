@@ -2453,6 +2453,9 @@ impl<'a> Renderer<'a> {
             let details = format!(
                 "{stats}{}{}",
                 match file.language {
+                    Some(language) if file.minified => {
+                        format!("{} · minified, line diff", language_label(language))
+                    }
                     Some(language) if file.parse_timed_out => {
                         format!(
                             "{} · too slow to parse, line diff",

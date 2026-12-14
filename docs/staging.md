@@ -79,7 +79,7 @@ A warning never blocks staging. It compares names inside the file only, so it ca
 
 ## Files without entities
 
-semdiff can't stage by entity in a file with a syntax error, a binary file or a language without a parser. `semdiff patch` then fails and says why. Stage such a file by line or by hunk instead.
+semdiff can't stage by entity in a file with a syntax error, a minified file, a binary file or a language without a parser. `semdiff patch` then fails and says why. Stage such a file by line or by hunk instead.
 
 ## How a patch stays exact
 
