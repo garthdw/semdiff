@@ -41,7 +41,7 @@ The comparison of kept and changed text counts characters other than whitespace.
 - When the first word of the line changed on both sides, such as `log(id);` to `if (id) {`, the two lines are separate statements, and become a `-` and a `+` row.
 - When each change replaces one name with another around the same punctuation, the line stays one `~` row: `~ {+s+}[-c-].{+Side+}[-Radius-] *= factor`.
 
-Lines without a partner come in groups, removed lines before added lines.
+Lines without a partner come in groups, removed lines before added lines. Siblings that now take more lines each keep their own group (`tsx_reflow_neighbours`).
 
 ### Smaller marks
 

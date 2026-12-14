@@ -4946,6 +4946,54 @@ fn insert_removed<'a>(rows: &mut Vec<Row<'a>>, old_text: &[&'a str], number: usi
     rows.insert(at, whole_line(Side::Removed, old_text, number));
 }
 
+/// How many lines of each run come before the first line break that both
+/// have at the same place in the code they kept, between two siblings.
+/// Siblings laid out anew next to each other are one run, and an old line of
+/// the second belongs below the new lines of the first.
+fn shared_line_break(old: Run, new: Run, emphasis: &Emphasis) -> Option<(usize, usize)> {
+    if !emphasis.is_tokens() {
+        return None;
+    }
+    // The code kept up to the end of each line.
+    let kept = |side, run: Run| -> Vec<String> {
+        let mut kept = String::new();
+        run.lines
+            .iter()
+            .enumerate()
+            .map(|(offset, line)| {
+                let spans = emphasis.spans(side, run.index + offset);
+                kept.extend(
+                    line.char_indices()
+                        .filter(|(at, character)| {
+                            !character.is_whitespace()
+                                && !spans.iter().any(|span| span.contains(at))
+                        })
+                        .map(|(_, character)| character),
+                );
+                kept.clone()
+            })
+            .collect()
+    };
+    let (old_kept, new_kept) = (kept(Side::Removed, old), kept(Side::Added, new));
+    if old_kept.last() != new_kept.last() {
+        return None;
+    }
+    // A line indented as the first one starts a sibling of it.
+    let starts_sibling = |run: Run, line: usize| {
+        let indentation = |line: &str| line.len() - line.trim_start().len();
+        run.lines.get(line).map(|line| indentation(line))
+            == run.lines.first().map(|line| indentation(line))
+    };
+    (1..old.lines.len())
+        .filter(|&line| starts_sibling(old, line))
+        .find_map(|old_line| {
+            let kept = old_kept.get(old_line - 1).filter(|kept| !kept.is_empty())?;
+            let new_line = (1..new.lines.len())
+                .find(|&line| starts_sibling(new, line) && new_kept.get(line - 1) == Some(kept))?;
+            Some((old_line, new_line))
+        })
+}
+
 /// Rows for a run of old lines replaced by new lines.
 fn replace_rows<'a>(old: Run<'a, '_>, new: Run<'a, '_>, emphasis: &Emphasis) -> Vec<Row<'a>> {
     let by_tokens = emphasis.is_tokens();
@@ -4972,6 +5020,16 @@ fn replace_rows<'a>(old: Run<'a, '_>, new: Run<'a, '_>, emphasis: &Emphasis) -> 
                     || (new_whole && emphasis.untouched(Side::Removed, old_index, old_text))
             });
     if old.lines.len() != new.lines.len() || mismatched {
+        if let Some((old_split, new_split)) = shared_line_break(old, new, emphasis) {
+            let (old_end, new_end) = (old.lines.len(), new.lines.len());
+            let mut rows = replace_rows(old.slice(0..old_split), new.slice(0..new_split), emphasis);
+            rows.extend(replace_rows(
+                old.slice(old_split..old_end),
+                new.slice(new_split..new_end),
+                emphasis,
+            ));
+            return rows;
+        }
         let unchanged = |side, run: Run| {
             run.lines
                 .iter()
