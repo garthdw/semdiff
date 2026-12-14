@@ -195,6 +195,7 @@ export const register: Register = (on, { openOnDesktop: opensOnDesktop }) => {
       name: 'semdiff',
       description: 'Show the changes by entity in a pane',
       argumentHint: '[folder]',
+      immediate: true,
     })
     const started = await next(e)
     if (opensOnDesktop) await openOnDesktop($)
