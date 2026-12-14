@@ -3742,9 +3742,21 @@ fn opener_rows<'a>(
     if opener.is_some_and(|(line, _)| old_of(line).is_none() && added_whole(line)) {
         return None;
     }
+    let sibling = (opener.map_or(0, |(line, _)| line) + 1..span.start_line)
+        .rev()
+        .find(|&line| {
+            with_sibling
+                && text_line(new_text, line)
+                    .is_some_and(|text| indent(text) == member_indent && has_code(text))
+        });
     let mut rows = Vec::new();
+    // At the top level nothing opens the list.
+    let first = opener.or_else(|| {
+        let line = sibling?;
+        Some((line, text_line(new_text, line)?))
+    });
     // Blank lines that came with the entity aside.
-    if let Some((line, text)) = opener.filter(|(line, _)| {
+    if let Some((line, text)) = first.filter(|(line, _)| {
         tags.lines.is_some()
             && (line + 1..span.start_line).all(|gap| {
                 old_of(gap).is_some()
@@ -3760,11 +3772,6 @@ fn opener_rows<'a>(
                 old: None,
                 new: Some(line),
             },
-        });
-        let sibling = (line + 1..span.start_line).rev().find(|&gap| {
-            with_sibling
-                && text_line(new_text, gap)
-                    .is_some_and(|text| indent(text) == member_indent && has_code(text))
         });
         let mut kept = 0;
         for gap in line + 1..span.start_line {
@@ -6619,15 +6626,18 @@ fn is_inside(entity: &EntityChange, outer: &EntityChange) -> bool {
     within(&entity.old_span, &outer.old_span) || within(&entity.new_span, &outer.new_span)
 }
 
-/// Whether the entity only moved among the entries of a list, a block that
-/// `LanguagePlugin::container_key` names, whose order is what it shows (a
-/// menu's buttons).
+/// Whether the entity only moved among siblings whose order counts: the
+/// entries of a list, a block that `LanguagePlugin::container_key` names (a
+/// menu's buttons), or any of a language's where `siblings_override`.
 fn moved_in_list(entity: &EntityChange, language: Option<Language>) -> bool {
     let container_key = language.and_then(LanguagePlugin::container_key);
+    let in_list = || {
+        container_key.is_some()
+            && parent_id(entity).and_then(|parent| parent.rsplit("::").next()) == container_key
+    };
     entity.change == ChangeKind::Moved
         && !entity.reparented
-        && container_key.is_some()
-        && parent_id(entity).and_then(|parent| parent.rsplit("::").next()) == container_key
+        && (language.is_some_and(LanguagePlugin::siblings_override) || in_list())
 }
 
 /// The id of the entity `entity`'s id is built on.

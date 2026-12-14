@@ -1,0 +1,31 @@
+@import "reset.css" layer(base);
+
+.cart {
+  color: black;
+
+  [dir="rtl"] & {
+    float: left;
+  }
+}
+
+@container (width > 500px) {
+  .cart {
+    color: silver;
+  }
+}
+
+@media (width >= 600px) {
+  .total {
+    margin: 0;
+  }
+
+  .item {
+    padding: 4px;
+  }
+}
+
+@keyframes spin {
+  12.5% {
+    opacity: 0.5;
+  }
+}

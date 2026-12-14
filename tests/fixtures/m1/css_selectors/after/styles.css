@@ -1,0 +1,30 @@
+.cart > .total {
+  color: red;
+  margin: 0;
+}
+
+.item,
+.row,
+.line {
+  padding: 1px;
+}
+
+.note.label {
+  color: gray;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+@media (min-width: 720px) {
+  .cart {
+    display: grid;
+  }
+
+  .item {
+    padding: 2px;
+  }
+}
+
+ul > .badge:first-child {
+  color: red;
+}

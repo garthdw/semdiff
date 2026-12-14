@@ -1,0 +1,155 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "styles.css",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "css",
+      "entities": [
+        {
+          "id": "styles.css::rule::.added#2",
+          "kind": "rule",
+          "change": "added",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "styles.css",
+            ".added"
+          ],
+          "newSpan": {
+            "startLine": 5,
+            "endLine": 7,
+            "startByte": 28,
+            "endByte": 64
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "styles.css::rule::.removed#-2",
+          "kind": "rule",
+          "change": "deleted",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "styles.css",
+            ".removed"
+          ],
+          "oldSpan": {
+            "startLine": 13,
+            "endLine": 15,
+            "startByte": 85,
+            "endByte": 113
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "styles.css::rule::.edited#3",
+          "kind": "rule",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "styles.css",
+            ".edited"
+          ],
+          "oldSpan": {
+            "startLine": 29,
+            "endLine": 31,
+            "startByte": 201,
+            "endByte": 227
+          },
+          "newSpan": {
+            "startLine": 29,
+            "endLine": 31,
+            "startByte": 209,
+            "endByte": 235
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 220,
+                "endByte": 224,
+                "startLine": 30,
+                "startColumn": 9,
+                "endLine": 30,
+                "endColumn": 13
+              }
+            ],
+            "new": [
+              {
+                "startByte": 228,
+                "endByte": 232,
+                "startLine": 30,
+                "startColumn": 9,
+                "endLine": 30,
+                "endColumn": 13
+              }
+            ]
+          }
+        },
+        {
+          "id": "styles.css::at_rule::@media print#2::.removed",
+          "kind": "rule",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "styles.css",
+            "@media print",
+            ".removed"
+          ],
+          "oldSpan": {
+            "startLine": 40,
+            "endLine": 42,
+            "startByte": 296,
+            "endByte": 327
+          },
+          "newSpan": {
+            "startLine": 40,
+            "endLine": 42,
+            "startByte": 304,
+            "endByte": 336
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 318,
+                "endByte": 322,
+                "startLine": 41,
+                "startColumn": 11,
+                "endLine": 41,
+                "endColumn": 15
+              }
+            ],
+            "new": [
+              {
+                "startByte": 326,
+                "endByte": 331,
+                "startLine": 41,
+                "startColumn": 11,
+                "endLine": 41,
+                "endColumn": 16
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

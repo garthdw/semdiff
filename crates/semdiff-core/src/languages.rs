@@ -33,6 +33,8 @@ use crate::git::open_options;
 use crate::syntax::{Syntax, SyntaxNode};
 use crate::tokens::{self, Leaf, LeafKind};
 
+#[cfg(feature = "lang-css")]
+mod css;
 #[cfg(feature = "lang-ferric-content")]
 mod ferric_content;
 #[cfg(feature = "lang-go")]
@@ -117,6 +119,8 @@ static PLUGINS: &[&[&dyn LanguagePlugin]] = &[
     ferric_content::PLUGINS,
     #[cfg(feature = "lang-toml")]
     toml::PLUGINS,
+    #[cfg(feature = "lang-css")]
+    css::PLUGINS,
 ];
 
 /// A language semdiff can diff structurally. Every method but the identity
@@ -168,6 +172,12 @@ pub(crate) trait LanguagePlugin: Sync {
     /// parent `{}` instead.
     fn container_key(&self) -> Option<&'static str> {
         None
+    }
+
+    /// Whether a later sibling overrides an earlier one, so that moving an
+    /// entity among them shows where it went.
+    fn siblings_override(&self) -> bool {
+        false
     }
 
     /// The kinds of a record's fields, whose changes are drawn as rows of

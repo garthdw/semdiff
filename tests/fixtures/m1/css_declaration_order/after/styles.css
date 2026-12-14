@@ -1,0 +1,11 @@
+.price {
+  color: oklch(60% 0.2 30);
+  color: red;
+  margin: 0;
+}
+
+.item {
+  margin: 0;
+  margin-left: 4px;
+  padding: 2px;
+}

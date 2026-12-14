@@ -1,0 +1,31 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "styles.css": [
+    {
+      "id": "styles.css::rule::.price",
+      "kind": "rule",
+      "name": ".price",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 5,
+      "startByte": 0,
+      "endByte": 65,
+      "structuralHash": "225d585335ebe432"
+    },
+    {
+      "id": "styles.css::rule::.item",
+      "kind": "rule",
+      "name": ".item",
+      "parent": null,
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 11,
+      "startByte": 67,
+      "endByte": 125,
+      "structuralHash": "7ddc761e38753203"
+    }
+  ]
+}
