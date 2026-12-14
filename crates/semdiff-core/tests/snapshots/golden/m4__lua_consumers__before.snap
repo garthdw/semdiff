@@ -25,7 +25,7 @@ source: crates/semdiff-core/tests/golden.rs
       "endLine": 9,
       "startByte": 94,
       "endByte": 169,
-      "structuralHash": "41c546efa89defc1"
+      "structuralHash": "ac106d1c84c3bce1"
     },
     {
       "id": "lua/cart/init.lua::function::M:total",
@@ -37,7 +37,7 @@ source: crates/semdiff-core/tests/golden.rs
       "endLine": 17,
       "startByte": 171,
       "endByte": 310,
-      "structuralHash": "81f2fe4fbb9076d0"
+      "structuralHash": "56b74278948ebb75"
     },
     {
       "id": "lua/cart/init.lua::function::M.unused",
@@ -49,7 +49,7 @@ source: crates/semdiff-core/tests/golden.rs
       "endLine": 21,
       "startByte": 312,
       "endByte": 348,
-      "structuralHash": "6f44e0ff51ff2b50"
+      "structuralHash": "ea65fd468d0dad25"
     },
     {
       "id": "lua/cart/init.lua::function::M.tally",
@@ -61,7 +61,7 @@ source: crates/semdiff-core/tests/golden.rs
       "endLine": 25,
       "startByte": 350,
       "endByte": 413,
-      "structuralHash": "d2723123ff1c8742"
+      "structuralHash": "6929a79ca1407df1"
     }
   ],
   "lua/checkout/init.lua": [
@@ -75,7 +75,7 @@ source: crates/semdiff-core/tests/golden.rs
       "endLine": 7,
       "startByte": 44,
       "endByte": 121,
-      "structuralHash": "c24bae7ca3c2ef59"
+      "structuralHash": "4129ab27ed229c52"
     }
   ],
   "spec/cart_spec.lua": [

@@ -6,7 +6,7 @@ use tree_sitter::Language as Grammar;
 use super::{
     Chain, ChainSyntax, Field, FileIndex, Import, LanguagePlugin, Locals, Manifest, ModuleRules,
     Qualifier, References, Slot, Spec, Step, TestCandidate, TypeElement, bind_local, chain,
-    collect_scoped, directory_of, is_braced, join, node_text, statements,
+    collect_scoped, directory_of, is_braced, join, statements,
 };
 use crate::extract::{Entity, Extractor, Found, Owner, Scope};
 use crate::syntax::{Syntax, SyntaxNode as Node};
@@ -40,9 +40,9 @@ impl LanguagePlugin for Go {
         &GRAMMAR
     }
 
-    fn extract_entities(&self, path: &str, syntax: &Syntax, source: &str) -> Option<Vec<Entity>> {
-        let mut extractor = Extractor::code(path, source, self.comments());
-        extractor.walk(syntax.root()?, |node| go_entity(node, source));
+    fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {
+        let mut extractor = Extractor::code(path, syntax.source(), self.comments());
+        extractor.walk(syntax.root()?, go_entity);
         Some(extractor.finish())
     }
 
@@ -69,12 +69,11 @@ impl LanguagePlugin for Go {
         }
     }
 
-    fn is_delimited(&self, body: Node, text: &str) -> bool {
+    fn is_delimited(&self, body: Node) -> bool {
         if is_braced_type(body) {
-            text.get(body.byte_range())
-                .is_some_and(|body| body.ends_with('}'))
+            body.text().ends_with('}')
         } else {
-            is_braced(body, text)
+            is_braced(body)
         }
     }
 
@@ -104,10 +103,10 @@ impl LanguagePlugin for Go {
                 .any(|prefix| candidate.name.starts_with(prefix))
     }
 
-    fn references(&self, syntax: &Syntax, source: &str) -> References {
+    fn references(&self, syntax: &Syntax) -> References {
         let mut found = References::default();
         if let Some(root) = syntax.root() {
-            collect(root, Slot::default(), Role::default(), source, &mut found);
+            collect(root, Slot::default(), Role::default(), &mut found);
         }
         found
     }
@@ -134,12 +133,12 @@ impl LanguagePlugin for Go {
 
     /// The package clause, which names the package where its import path does
     /// not (`/v2`, `gopkg.in/yaml.v3`).
-    fn declared_name(&self, syntax: &Syntax, source: &str) -> Option<String> {
+    fn declared_name(&self, syntax: &Syntax) -> Option<String> {
         let clause = syntax
             .root()?
             .named_children()
             .find(|child| child.kind() == "package_clause")?;
-        Some(node_text(clause.named_child(0)?, source).to_owned())
+        Some(clause.named_child(0)?.text().to_owned())
     }
 
     fn is_manifest_name(&self, name: &str) -> bool {
@@ -171,29 +170,29 @@ impl LanguagePlugin for Go {
 }
 
 /// `Cart`, `*Cart`, `[]Cart`, `Cart[T]` and `pkg.Cart` as `Cart` or `pkg.Cart`.
-fn type_path(node: Node, source: &str) -> Option<String> {
+fn type_path(node: Node) -> Option<String> {
     match node.kind() {
-        "type_identifier" => Some(node_text(node, source).to_owned()),
-        "pointer_type" => type_path(node.named_child(0)?, source),
+        "type_identifier" => Some(node.text().to_owned()),
+        "pointer_type" => type_path(node.named_child(0)?),
         "slice_type" | "array_type" => Some(format!(
             "{}[]",
-            type_path(node.child_by_field_name("element")?, source)?
+            type_path(node.child_by_field_name("element")?)?
         )),
-        "generic_type" => type_path(node.child_by_field_name("type")?, source),
+        "generic_type" => type_path(node.child_by_field_name("type")?),
         "qualified_type" => Some(format!(
             "{}.{}",
-            node_text(node.child_by_field_name("package")?, source),
-            node_text(node.child_by_field_name("name")?, source)
+            node.child_by_field_name("package")?.text(),
+            node.child_by_field_name("name")?.text()
         )),
         _ => None,
     }
 }
 
 /// The type of `T{...}` and `&T{...}`.
-fn built_type(value: Node, source: &str) -> Option<String> {
+fn built_type(value: Node) -> Option<String> {
     match value.kind() {
-        "composite_literal" => type_path(value.child_by_field_name("type")?, source),
-        "unary_expression" => built_type(value.child_by_field_name("operand")?, source),
+        "composite_literal" => type_path(value.child_by_field_name("type")?),
+        "unary_expression" => built_type(value.child_by_field_name("operand")?),
         _ => None,
     }
 }
@@ -218,29 +217,29 @@ const CHAIN: ChainSyntax = ChainSyntax {
 
 /// The value of a local made from `value`: built by a literal, or what a call
 /// or a chain of fields gives.
-fn value_of(value: Node, source: &str) -> Option<Chain> {
-    built_type(value, source)
+fn value_of(value: Node) -> Option<Chain> {
+    built_type(value)
         .map(Chain::typed)
-        .or_else(|| chain(value, source, &CHAIN))
+        .or_else(|| chain(value, &CHAIN))
 }
 
 /// The names parameters, `:=`, `var`, `const` and `range` bind in `node`,
 /// not those of the function literals in it.
-fn bind_locals<'s>(node: Node, source: &'s str, bound: &mut Locals<'s>) {
+fn bind_locals<'s>(node: Node<'s>, bound: &mut Locals<'s>) {
     let value_at = |values: Option<Node>, index: usize| {
-        value_of(values?.named_child(u32::try_from(index).ok()?)?, source)
+        value_of(values?.named_child(u32::try_from(index).ok()?)?)
     };
     match node.kind() {
         "parameter_declaration" | "variadic_parameter_declaration" | "var_spec" | "const_spec" => {
             let declared = node
                 .child_by_field_name("type")
-                .and_then(|node| type_path(node, source))
+                .and_then(type_path)
                 .map(Chain::typed);
             for (index, name) in node.children_by_field_name("name").enumerate() {
                 let value = declared
                     .clone()
                     .or_else(|| value_at(node.child_by_field_name("value"), index));
-                bind_local(bound, node_text(name, source), value, 0);
+                bind_local(bound, name.text(), value, 0);
             }
         }
         "short_var_declaration" | "range_clause" => {
@@ -255,13 +254,13 @@ fn bind_locals<'s>(node: Node, source: &'s str, bound: &mut Locals<'s>) {
                     // `for _, v := range xs`: the second name is an element.
                     let value = if is_range {
                         (index == 1)
-                            .then(|| value_of(values?, source))
+                            .then(|| value_of(values?))
                             .flatten()
                             .map(|array| array.then(Step::Element))
                     } else {
                         value_at(values, index)
                     };
-                    bind_local(bound, node_text(name, source), value, 0);
+                    bind_local(bound, name.text(), value, 0);
                 }
             }
         }
@@ -269,7 +268,7 @@ fn bind_locals<'s>(node: Node, source: &'s str, bound: &mut Locals<'s>) {
     }
     for child in node.named_children() {
         if child.kind() != "func_literal" {
-            bind_locals(child, source, bound);
+            bind_locals(child, bound);
         }
     }
 }
@@ -294,20 +293,14 @@ fn binds(slot: Slot, role: Role) -> bool {
     }
 }
 
-fn collect<'tree>(
-    node: Node<'tree>,
-    slot: Slot<'tree>,
-    role: Role,
-    source: &str,
-    found: &mut References,
-) {
+fn collect<'tree>(node: Node<'tree>, slot: Slot<'tree>, role: Role, found: &mut References) {
     let kind = node.kind();
     collect_scoped(
         kind,
         found,
         &["function_declaration", "method_declaration", "func_literal"],
-        |found| walk(node, kind, slot, role, source, found),
-        |bound| bind_locals(node, source, bound),
+        |found| walk(node, kind, slot, role, found),
+        |bound| bind_locals(node, bound),
     );
 }
 
@@ -316,16 +309,15 @@ fn walk<'tree>(
     kind: &'tree str,
     slot: Slot<'tree>,
     role: Role,
-    source: &str,
     found: &mut References,
 ) {
     match kind {
         "import_declaration" => {
-            found.imports.extend(imports(node, source));
+            found.imports.extend(imports(node));
             return;
         }
         "identifier" | "type_identifier" if !binds(slot, role) => {
-            found.push(node.start_byte(), node_text(node, source), Qualifier::None);
+            found.push(node.start_byte(), node.text(), Qualifier::None);
         }
         "qualified_type" => {
             if let (Some(package), Some(name)) = (
@@ -334,8 +326,8 @@ fn walk<'tree>(
             ) {
                 found.push(
                     node.start_byte(),
-                    node_text(name, source),
-                    Qualifier::named(node_text(package, source)),
+                    name.text(),
+                    Qualifier::named(package.text()),
                 );
             }
             return;
@@ -345,12 +337,8 @@ fn walk<'tree>(
                 node.child_by_field_name("operand"),
                 node.child_by_field_name("field"),
             ) {
-                if let Some(value) = chain(operand, source, &CHAIN) {
-                    found.push(
-                        node.start_byte(),
-                        node_text(field, source),
-                        Qualifier::Chain(value),
-                    );
+                if let Some(value) = chain(operand, &CHAIN) {
+                    found.push(node.start_byte(), field.text(), Qualifier::Chain(value));
                 }
                 // A bare name in front is no use of its own.
                 if operand.kind() == "identifier" {
@@ -360,7 +348,7 @@ fn walk<'tree>(
         }
         "function_declaration" | "method_declaration" => {
             if let (Some(name), Some(returned)) =
-                (node.child_by_field_name("name"), first_result(node, source))
+                (node.child_by_field_name("name"), first_result(node))
             {
                 found.returns.push((name.start_byte(), returned));
             }
@@ -368,12 +356,12 @@ fn walk<'tree>(
         "type_spec" | "type_alias" => {
             if let Some(body) = node.child_by_field_name("type") {
                 match body.kind() {
-                    "struct_type" => struct_fields(body, source, found),
+                    "struct_type" => struct_fields(body, found),
                     "interface_type" => {
-                        interface_specs(body, &type_parameter_names(node, source), source, found);
+                        interface_specs(body, &type_parameter_names(node), found);
                     }
                     _ => {
-                        if let Some(underlying) = type_path(body, source) {
+                        if let Some(underlying) = type_path(body) {
                             found.underlying.push((body.start_byte(), underlying));
                         }
                     }
@@ -391,12 +379,12 @@ fn walk<'tree>(
             key: kind == "keyed_element" && named_index == 0,
             parent_is_key: kind == "literal_element" && role.key,
         };
-        collect(child, child_slot, child_role, source, found);
+        collect(child, child_slot, child_role, found);
     }
 }
 
 /// The fields of a struct type, and the types it embeds.
-fn struct_fields(body: Node, source: &str, found: &mut References) {
+fn struct_fields(body: Node, found: &mut References) {
     for list in body
         .named_children()
         .filter(|child| child.kind() == "field_declaration_list")
@@ -405,10 +393,7 @@ fn struct_fields(body: Node, source: &str, found: &mut References) {
             .named_children()
             .filter(|child| child.kind() == "field_declaration")
         {
-            let Some(declared) = field
-                .child_by_field_name("type")
-                .and_then(|declared| type_path(declared, source))
-            else {
+            let Some(declared) = field.child_by_field_name("type").and_then(type_path) else {
                 continue;
             };
             let names: Vec<Node> = field.children_by_field_name("name").collect();
@@ -423,7 +408,7 @@ fn struct_fields(body: Node, source: &str, found: &mut References) {
             for name in names {
                 found.fields.push(Field {
                     offset: field.start_byte(),
-                    name: Some(node_text(name, source).to_owned()),
+                    name: Some(name.text().to_owned()),
                     declared: declared.clone(),
                 });
             }
@@ -432,7 +417,7 @@ fn struct_fields(body: Node, source: &str, found: &mut References) {
 }
 
 /// The names of the type parameters of a `type_spec` or `type_alias`.
-fn type_parameter_names<'s>(spec: Node, source: &'s str) -> Vec<&'s str> {
+fn type_parameter_names(spec: Node<'_>) -> Vec<&str> {
     spec.child_by_field_name("type_parameters")
         .into_iter()
         .flat_map(Node::named_children)
@@ -441,19 +426,19 @@ fn type_parameter_names<'s>(spec: Node, source: &'s str) -> Vec<&'s str> {
                 .children_by_field_name("name")
                 .collect::<Vec<_>>()
         })
-        .map(|name| node_text(name, source))
+        .map(Node::text)
         .collect()
 }
 
 /// How many `[]` `node` has before one of `parameters`. Only slices count:
 /// `type_path` spells `[]*E` and `[4]E` alike as `E[]`.
-fn parameter_slice_depth(node: Node, parameters: &[&str], source: &str) -> Option<usize> {
+fn parameter_slice_depth(node: Node, parameters: &[&str]) -> Option<usize> {
     match node.kind() {
         "slice_type" => {
             let element = unparenthesized(node.child_by_field_name("element")?);
-            Some(1 + parameter_slice_depth(element, parameters, source)?)
+            Some(1 + parameter_slice_depth(element, parameters)?)
         }
-        "type_identifier" if parameters.contains(&node_text(node, source)) => Some(0),
+        "type_identifier" if parameters.contains(&node.text()) => Some(0),
         _ => None,
     }
 }
@@ -468,7 +453,7 @@ fn unparenthesized(node: Node) -> Node {
 
 /// The methods an interface lists: members that are no entity. `parameters`
 /// are the names of the interface's type parameters.
-fn interface_specs(body: Node, parameters: &[&str], source: &str, found: &mut References) {
+fn interface_specs(body: Node, parameters: &[&str], found: &mut References) {
     found.interfaces.push(body.start_byte());
     for element in body
         .named_children()
@@ -477,7 +462,7 @@ fn interface_specs(body: Node, parameters: &[&str], source: &str, found: &mut Re
         let terms: Vec<Node> = element.named_children().map(unparenthesized).collect();
         // Only a lone `T` can embed an interface, whose members it takes on.
         if let [term] = terms.as_slice()
-            && let Some(declared) = type_path(*term, source)
+            && let Some(declared) = type_path(*term)
         {
             found.fields.push(Field {
                 offset: element.start_byte(),
@@ -488,7 +473,7 @@ fn interface_specs(body: Node, parameters: &[&str], source: &str, found: &mut Re
         // `any` or an interface literal admits more types than it names.
         if terms.iter().any(|term| {
             term.kind() == "interface_type"
-                || (term.kind() == "type_identifier" && node_text(*term, source) == "any")
+                || (term.kind() == "type_identifier" && term.text() == "any")
         }) {
             continue;
         }
@@ -503,17 +488,15 @@ fn interface_specs(body: Node, parameters: &[&str], source: &str, found: &mut Re
                 let Some(approximated) = term.named_child(0).map(unparenthesized) else {
                     continue;
                 };
-                if let Some(depth) = parameter_slice_depth(approximated, parameters, source)
-                    .filter(|&depth| depth > 0)
+                if let Some(depth) =
+                    parameter_slice_depth(approximated, parameters).filter(|&depth| depth > 0)
                 {
                     restricting.parameter_slices.push(depth);
                 } else {
-                    restricting
-                        .approximations
-                        .extend(type_path(approximated, source));
+                    restricting.approximations.extend(type_path(approximated));
                 }
             } else {
-                restricting.terms.extend(type_path(term, source));
+                restricting.terms.extend(type_path(term));
             }
         }
         found.type_elements.push(restricting);
@@ -528,26 +511,26 @@ fn interface_specs(body: Node, parameters: &[&str], source: &str, found: &mut Re
         found.specs.push(Spec {
             offset: spec.start_byte(),
             span: spec.byte_range(),
-            name: node_text(name, source).to_owned(),
-            returns: first_result(spec, source),
+            name: name.text().to_owned(),
+            returns: first_result(spec),
         });
     }
 }
 
 /// The type of the first result of a function or method.
-fn first_result(declaration: Node, source: &str) -> Option<String> {
+fn first_result(declaration: Node) -> Option<String> {
     let result = declaration.child_by_field_name("result")?;
     let first = if result.kind() == "parameter_list" {
         result.named_child(0)?.child_by_field_name("type")?
     } else {
         result
     };
-    type_path(first, source)
+    type_path(first)
 }
 
 /// `import "a/b"` and `import alias "a/b"`, singly or in a list; a blank or
 /// dot import binds no name.
-fn imports(declaration: Node, source: &str) -> Vec<Import> {
+fn imports(declaration: Node) -> Vec<Import> {
     let mut specs = Vec::new();
     let mut pending = vec![declaration];
     while let Some(node) = pending.pop() {
@@ -562,12 +545,12 @@ fn imports(declaration: Node, source: &str) -> Vec<Import> {
     specs
         .into_iter()
         .filter_map(|spec| {
-            let alias = spec
-                .child_by_field_name("name")
-                .map(|alias| node_text(alias, source));
+            let alias = spec.child_by_field_name("name").map(Node::text);
             (!matches!(alias, Some("_" | "."))).then_some(Import {
                 local: alias.map(str::to_owned),
-                module: node_text(spec.child_by_field_name("path")?, source)
+                module: spec
+                    .child_by_field_name("path")?
+                    .text()
                     .trim_matches(['"', '`'])
                     .to_owned(),
                 member: None,
@@ -599,7 +582,7 @@ fn specs(declaration: Node) -> impl Iterator<Item = Node> {
 /// A parenthesized group is an entity per spec, even of one spec, so that a
 /// group keeps its shape as specs come and go; `var a = 1` is one entity
 /// spanning the whole declaration.
-fn go_entity<'t>(node: Node<'t>, source: &str) -> Option<Found<'t>> {
+fn go_entity(node: Node<'_>) -> Option<Found<'_>> {
     let (kind, name, scope, owner, body_kinds): (_, _, _, _, &'static [&'static str]) =
         match node.kind() {
             "function_declaration" => (
@@ -610,7 +593,7 @@ fn go_entity<'t>(node: Node<'t>, source: &str) -> Option<Found<'t>> {
                 &["block"],
             ),
             "method_declaration" => {
-                let (scope, owner) = receiver(node, source).unzip();
+                let (scope, owner) = receiver(node).unzip();
                 (
                     "method",
                     node.child_by_field_name("name")?,
@@ -654,20 +637,20 @@ fn go_entity<'t>(node: Node<'t>, source: &str) -> Option<Found<'t>> {
 }
 
 /// `func (c *Cart[T]) Add()` is a member of `Cart`, and its id is built on it.
-fn receiver(method: Node, source: &str) -> Option<(Scope, Owner)> {
+fn receiver(method: Node) -> Option<(Scope, Owner)> {
     let receiver = method.child_by_field_name("receiver")?;
     let declared = receiver
         .named_children()
         .find(|child| child.kind() == "parameter_declaration")?
         .child_by_field_name("type")?;
-    let type_name = type_path(declared, source)?;
+    let type_name = type_path(declared)?;
     let owner = Owner {
         kind: "type",
         name: type_name.clone(),
     };
     let scope = Scope {
         receiver: type_name,
-        name: node_text(method.child_by_field_name("name")?, source).to_owned(),
+        name: method.child_by_field_name("name")?.text().to_owned(),
     };
     Some((scope, owner))
 }
@@ -708,7 +691,7 @@ mod tests {
             let tree = parse_tree(&Go, source).expect("parse");
             let span = 0..source.len();
             let body = Go
-                .declaration_body(&Syntax::new(tree.clone(), Go.grammar()), &span, source)
+                .declaration_body(&Syntax::new(tree.clone(), source, Go.grammar()), &span)
                 .expect("body");
             assert_eq!(source.get(..body.head_end), Some(head), "{source}");
             let grammar = tree.language();

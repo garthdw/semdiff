@@ -1,0 +1,103 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "styles.css": [
+    {
+      "id": "styles.css::rule::.cart",
+      "kind": "rule",
+      "name": ".cart",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 9,
+      "startByte": 34,
+      "endByte": 99,
+      "structuralHash": "eb0d1573afd50b5c"
+    },
+    {
+      "id": "styles.css::rule::.cart::[dir=\"rtl\"] &",
+      "kind": "rule",
+      "name": "[dir=\"rtl\"] &",
+      "parent": "styles.css::rule::.cart",
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 8,
+      "startByte": 61,
+      "endByte": 97,
+      "structuralHash": "5e793d99e6df3619"
+    },
+    {
+      "id": "styles.css::at_rule::@container (width > 500px)",
+      "kind": "at_rule",
+      "name": "@container (width > 500px)",
+      "parent": null,
+      "receiver": null,
+      "startLine": 11,
+      "endLine": 15,
+      "startByte": 101,
+      "endByte": 164,
+      "structuralHash": "ced6d965eaad3a88"
+    },
+    {
+      "id": "styles.css::at_rule::@container (width > 500px)::.cart",
+      "kind": "rule",
+      "name": ".cart",
+      "parent": "styles.css::at_rule::@container (width > 500px)",
+      "receiver": null,
+      "startLine": 12,
+      "endLine": 14,
+      "startByte": 132,
+      "endByte": 162,
+      "structuralHash": "80067e54b9605b5b"
+    },
+    {
+      "id": "styles.css::at_rule::@media (width >= 600px)",
+      "kind": "at_rule",
+      "name": "@media (width >= 600px)",
+      "parent": null,
+      "receiver": null,
+      "startLine": 17,
+      "endLine": 25,
+      "startByte": 166,
+      "endByte": 256,
+      "structuralHash": "e3373fdc282ab226"
+    },
+    {
+      "id": "styles.css::at_rule::@media (width >= 600px)::.total",
+      "kind": "rule",
+      "name": ".total",
+      "parent": "styles.css::at_rule::@media (width >= 600px)",
+      "receiver": null,
+      "startLine": 18,
+      "endLine": 20,
+      "startByte": 194,
+      "endByte": 221,
+      "structuralHash": "99f3b574a31d98ca"
+    },
+    {
+      "id": "styles.css::at_rule::@media (width >= 600px)::.item",
+      "kind": "rule",
+      "name": ".item",
+      "parent": "styles.css::at_rule::@media (width >= 600px)",
+      "receiver": null,
+      "startLine": 22,
+      "endLine": 24,
+      "startByte": 225,
+      "endByte": 254,
+      "structuralHash": "db148aa32386b274"
+    },
+    {
+      "id": "styles.css::at_rule::@keyframes spin",
+      "kind": "at_rule",
+      "name": "@keyframes spin",
+      "parent": null,
+      "receiver": null,
+      "startLine": 27,
+      "endLine": 31,
+      "startByte": 258,
+      "endByte": 309,
+      "structuralHash": "2e310259a591211c"
+    }
+  ]
+}

@@ -500,6 +500,7 @@ fn a_changed_statement_pairs_with_its_new_self() -> Result<()> {
 const GIT_ALIGNS_ELSEWHERE: &[&str] = &[
     "comment_owner",
     "comment_twins",
+    "css_duplicate_selectors",
     "lead_rides",
     "reindent_after_move",
     "twin_order",
@@ -926,6 +927,7 @@ per_fixture! {
     rust_kept_one_side: 2, 2;
     #[cfg(feature = "lang-rust")]
     rust_condition_edits: 2, 2;
+    #[cfg(feature = "lang-rust")]
     rust_macros: 4, 2;
     #[cfg(feature = "lang-rust")]
     rust_syntax_errors: 0, 0;
@@ -933,6 +935,7 @@ per_fixture! {
     rust_test_module: 5, 3;
     #[cfg(feature = "lang-rust")]
     rust_reflow_units: 1, 1;
+    #[cfg(feature = "lang-rust")]
     rust_type_rename: 4, 2;
     #[cfg(feature = "lang-typescript")]
     shared_hunk: 4, 2;
@@ -1008,6 +1011,7 @@ per_fixture! {
     edited_lines_swap: 1, 1;
     #[cfg(feature = "lang-typescript")]
     joined_without_argument: 1, 1;
+    #[cfg(feature = "lang-typescript")]
     reflow_join_comma: 1, 1;
     #[cfg(feature = "lang-typescript")]
     renamed_beside_new_namesake: 1, 1;
@@ -1071,6 +1075,26 @@ per_fixture! {
     toml_comments: 1, 1;
     #[cfg(feature = "lang-toml")]
     toml_syntax_error: 0, 0;
+    #[cfg(feature = "lang-css")]
+    css_cart: 15, 8;
+    #[cfg(feature = "lang-css")]
+    css_selectors: 10, 5;
+    #[cfg(feature = "lang-css")]
+    css_duplicate_selectors: 6, 4;
+    #[cfg(feature = "lang-css")]
+    css_declaration_order: 6, 2;
+    #[cfg(feature = "lang-css")]
+    css_rule_order: 2, 2;
+    #[cfg(feature = "lang-css")]
+    css_move_into_media: 1, 1;
+    #[cfg(feature = "lang-css")]
+    css_formatting: 11, 5;
+    #[cfg(feature = "lang-css")]
+    css_comments: 6, 2;
+    #[cfg(feature = "lang-css")]
+    css_syntax_error: 0, 0;
+    #[cfg(feature = "lang-css")]
+    css_error_in_head: 11, 5;
     #[cfg(feature = "lang-markdown")]
     md_prose: 6, 2;
     #[cfg(feature = "lang-markdown")]

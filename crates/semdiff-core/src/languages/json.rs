@@ -7,7 +7,7 @@ use super::{Body, Comments, LanguagePlugin};
 use crate::data_formats::{
     DataRules, Layout, entity_node, layout, leaves_of, named_children, statements, unquoted,
 };
-use crate::extract::{Entity, Extractor};
+use crate::extract::{Entity, Extractor, words_hash};
 use crate::syntax::{Syntax, SyntaxNode as Node};
 use crate::tokens::Leaf;
 
@@ -34,8 +34,8 @@ impl LanguagePlugin for Json {
         &GRAMMAR
     }
 
-    fn extract_entities(&self, path: &str, syntax: &Syntax, source: &str) -> Option<Vec<Entity>> {
-        let mut extractor = Extractor::data(path, source, self.comments());
+    fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {
+        let mut extractor = Extractor::data(path, syntax.source(), self.comments());
         if let Some(value) = json_root(syntax.root()?) {
             json_value(&mut extractor, value, None);
         }
@@ -62,20 +62,15 @@ impl LanguagePlugin for Json {
         Some(",")
     }
 
-    fn layout_of<'a>(
-        &self,
-        _syntax: &Syntax,
-        source: &'a str,
-        span: &Range<usize>,
-    ) -> Option<Layout<'a>> {
-        Some(layout(source, span, true, true))
+    fn layout_of<'a>(&self, syntax: &'a Syntax, span: &Range<usize>) -> Option<Layout<'a>> {
+        Some(layout(syntax.source(), span, true, true))
     }
 
-    fn leaves(&self, syntax: &Syntax, source: &str) -> (Vec<Leaf>, Vec<Range<usize>>) {
-        leaves_of(self, syntax, source)
+    fn leaves(&self, syntax: &Syntax) -> (Vec<Leaf>, Vec<Range<usize>>) {
+        leaves_of(self, syntax)
     }
 
-    fn file_body(&self, syntax: &Syntax, source: &str) -> Body {
+    fn file_body(&self, syntax: &Syntax) -> Body {
         let value = syntax
             .root()
             .and_then(json_root)
@@ -83,12 +78,12 @@ impl LanguagePlugin for Json {
         Body {
             collection: value.map(Node::kind_id),
             head_end: value.map_or(0, |value| value.start_byte() + 1),
-            statements: value.map_or_else(Vec::new, |value| statements(value, source)),
+            statements: value.map_or_else(Vec::new, statements),
         }
     }
 
     /// An object or array value.
-    fn declaration_body(&self, syntax: &Syntax, span: &Range<usize>, source: &str) -> Option<Body> {
+    fn declaration_body(&self, syntax: &Syntax, span: &Range<usize>) -> Option<Body> {
         let node = entity_node(
             syntax,
             span,
@@ -101,12 +96,10 @@ impl LanguagePlugin for Json {
         } else {
             node
         };
-        (matches!(value.kind(), "object" | "array") && !is_inline_json(value, source)).then(|| {
-            Body {
-                collection: Some(value.kind_id()),
-                head_end: value.start_byte() + 1,
-                statements: statements(value, source),
-            }
+        (matches!(value.kind(), "object" | "array") && !is_inline_json(value)).then(|| Body {
+            collection: Some(value.kind_id()),
+            head_end: value.start_byte() + 1,
+            statements: statements(value),
         })
     }
 }
@@ -126,8 +119,8 @@ impl DataRules for Json {
             .flatten()
     }
 
-    fn is_inline_value(&self, node: Node, source: &str) -> bool {
-        is_inline_json(node, source)
+    fn is_inline_value(&self, node: Node) -> bool {
+        is_inline_json(node)
     }
 
     fn is_separator(&self, kind: &str) -> bool {
@@ -136,7 +129,7 @@ impl DataRules for Json {
 }
 
 fn json_value(extractor: &mut Extractor, value: Node, parent: Option<usize>) {
-    if is_inline_json(value, extractor.source) {
+    if is_inline_json(value) {
         return;
     }
     let children: Vec<Node> = named_children(value)
@@ -152,8 +145,8 @@ fn json_value(extractor: &mut Extractor, value: Node, parent: Option<usize>) {
                 ) else {
                     continue;
                 };
-                let name = unquoted(extractor.source.get(key.byte_range()).unwrap_or_default());
-                let hash = extractor.hash_of(value);
+                let name = unquoted(key.text());
+                let hash = Some(words_hash(value.text()));
                 let index = extractor.push(
                     "property",
                     name.to_owned(),
@@ -167,7 +160,7 @@ fn json_value(extractor: &mut Extractor, value: Node, parent: Option<usize>) {
         }
         "array" => {
             for (position, item) in children.into_iter().enumerate() {
-                let hash = extractor.hash_of(item);
+                let hash = Some(words_hash(item.text()));
                 let index = extractor.push(
                     "item",
                     position.to_string(),
@@ -185,14 +178,12 @@ fn json_value(extractor: &mut Extractor, value: Node, parent: Option<usize>) {
 
 /// A JSON object or array on one line (not the whole file): its parts are
 /// one value, since they share a line with it and with each other.
-fn is_inline_json(node: Node<'_>, source: &str) -> bool {
+fn is_inline_json(node: Node<'_>) -> bool {
     matches!(node.kind(), "object" | "array")
         && node
             .parent()
             .is_some_and(|parent| parent.kind() != "document")
-        && source
-            .get(node.byte_range())
-            .is_some_and(|text| !text.contains('\n'))
+        && !node.text().contains('\n')
 }
 
 fn json_root(document: Node<'_>) -> Option<Node<'_>> {

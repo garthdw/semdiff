@@ -49,10 +49,10 @@ pub(crate) enum StructuralHash {
 impl StructuralHash {
     /// The hash, computing a deferred one from `syntax`, which the entity
     /// was extracted from.
-    pub(crate) fn compute(&self, syntax: &Syntax, source: &str) -> Option<Cow<'_, str>> {
+    pub(crate) fn compute(&self, syntax: &Syntax) -> Option<Cow<'_, str>> {
         match self {
             Self::Computed(hash) => Some(Cow::Borrowed(hash)),
-            Self::Deferred(deferred) => syntax.structural_hash(deferred, source).map(Cow::Owned),
+            Self::Deferred(deferred) => syntax.structural_hash(deferred).map(Cow::Owned),
         }
     }
 }
@@ -69,11 +69,11 @@ impl Entity {
 }
 
 /// Computes the deferred hashes of `entities`, extracted from `syntax`.
-pub(crate) fn compute_hashes(entities: &mut [Entity], syntax: &Syntax, source: &str) {
+pub(crate) fn compute_hashes(entities: &mut [Entity], syntax: &Syntax) {
     for entity in entities {
         if let Some(hash @ StructuralHash::Deferred(_)) = &entity.structural_hash {
             entity.structural_hash = hash
-                .compute(syntax, source)
+                .compute(syntax)
                 .map(|hash| StructuralHash::Computed(hash.into_owned()));
         }
     }
@@ -209,6 +209,13 @@ pub(crate) enum Name<'t> {
         text: String,
         excluded: Vec<SyntaxNode<'t>>,
     },
+    /// The same, for a name whose spaces carry meaning (CSS's `.a .b`), so
+    /// the plugin says how its id spells it.
+    Spelled {
+        text: String,
+        id: String,
+        excluded: Vec<SyntaxNode<'t>>,
+    },
 }
 
 impl<'t> From<SyntaxNode<'t>> for Name<'t> {
@@ -278,7 +285,7 @@ enum Style {
 /// Builds the entities of a file.
 pub(crate) struct Extractor<'s> {
     path: &'s str,
-    pub(crate) source: &'s str,
+    source: &'s str,
     style: Style,
     /// Ranges widen over the comment lines directly above them.
     comments: Option<Comments>,
@@ -404,20 +411,16 @@ impl<'s> Extractor<'s> {
                 pending[before..].reverse();
                 continue;
             };
+            let ranges = |nodes: Vec<SyntaxNode>| -> Vec<_> {
+                nodes.iter().map(|node| node.byte_range()).collect()
+            };
             let (name, excluded, id_name) = match found.name {
-                Name::Node(name) => (
-                    self.source
-                        .get(name.byte_range())
-                        .unwrap_or_default()
-                        .to_owned(),
-                    vec![name.byte_range()],
-                    None,
-                ),
+                Name::Node(name) => (name.text().to_owned(), vec![name.byte_range()], None),
                 Name::Composed { text, excluded } => {
-                    let id_name = without_layout_spaces(&text);
-                    let excluded = excluded.iter().map(|node| node.byte_range()).collect();
-                    (text, excluded, id_name)
+                    let id_name = without_layout_spaces(&text, "<>()[]{},.:;");
+                    (text, ranges(excluded), id_name)
                 }
+                Name::Spelled { text, id, excluded } => (text, ranges(excluded), Some(id)),
             };
             let outer = found.outer.unwrap_or(node);
             let range =
@@ -626,20 +629,16 @@ impl<'s> Extractor<'s> {
             range
         }
     }
-
-    pub(crate) fn hash_of(&self, node: SyntaxNode<'_>) -> Option<String> {
-        self.source.get(node.byte_range()).map(words_hash)
-    }
 }
 
 /// A composed name as written can be spaced either way (`Foo<A, B>`,
 /// `M . f`); its id has one space where words are separated and none around
-/// brackets, `,`, `.` and `:`. `None` when there is nothing to change.
-fn without_layout_spaces(text: &str) -> Option<String> {
+/// `joints`. `None` when there is nothing to change.
+pub(crate) fn without_layout_spaces(text: &str, joints: &str) -> Option<String> {
     if !text.contains(char::is_whitespace) {
         return None;
     }
-    let is_joint = |character: char| "<>()[]{},.:;".contains(character);
+    let is_joint = |character: char| joints.contains(character);
     let mut spaced = String::with_capacity(text.len());
     let mut pending_space = false;
     for character in text.chars() {

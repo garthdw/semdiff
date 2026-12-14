@@ -19,7 +19,7 @@ use crate::model::{
 };
 use crate::pairing::Pair;
 use crate::render::FileLines;
-use crate::syntax::SyntaxNode;
+use crate::syntax::{SyntaxNode, is_comment};
 use crate::tokens::{LeafKind, like_pairs, parse_tree, reparse_tree};
 
 type EditId = usize;
@@ -71,8 +71,7 @@ impl ItemKind {
     }
 
     fn is_comment(self, language: Language) -> bool {
-        self.statement_name(language)
-            .is_some_and(|name| name.ends_with("comment"))
+        self.statement_name(language).is_some_and(is_comment)
     }
 }
 
@@ -116,7 +115,7 @@ impl SideTree {
             .collect();
         let line_break = if parsed
             .as_ref()
-            .is_some_and(|parsed| parsed.source.contains("\r\n"))
+            .is_some_and(|parsed| parsed.syntax.source().contains("\r\n"))
         {
             "\r\n"
         } else {
@@ -132,7 +131,9 @@ impl SideTree {
     }
 
     fn text(&self) -> &str {
-        self.parsed.as_ref().map_or("", |parsed| &parsed.source)
+        self.parsed
+            .as_ref()
+            .map_or("", |parsed| parsed.syntax.source())
     }
 
     fn entities(&self) -> &[Entity] {
@@ -195,7 +196,7 @@ impl SideTree {
             .is_some_and(|parent| self.language.lists_members(parent.kind()))
             && self
                 .language
-                .declaration_body(&parsed.syntax, &span, self.text())
+                .declaration_body(&parsed.syntax, &span)
                 .is_some()
     }
 
@@ -324,7 +325,7 @@ impl SideTree {
                     .collect();
                 (
                     0..self.text().len(),
-                    self.language.file_body(&parsed.syntax, &parsed.source),
+                    self.language.file_body(&parsed.syntax),
                     roots,
                 )
             }
@@ -333,7 +334,6 @@ impl SideTree {
                 let Some(body) = self.language.declaration_body(
                     &parsed.syntax,
                     &(entity.span.start_byte..entity.span.end_byte),
-                    self.text(),
                 ) else {
                     return Ok(None);
                 };
@@ -3504,7 +3504,7 @@ impl StagePlan {
     fn has_error(&self, text: &str) -> bool {
         let language = self.old.language;
         match &self.old.parsed {
-            Some(old) => reparse_tree(language, old.syntax.tree(), &old.source, text),
+            Some(old) => reparse_tree(language, old.syntax.tree(), old.syntax.source(), text),
             None => parse_tree(language, text),
         }
         .is_none_or(|tree| language.has_syntax_error(&tree, text))

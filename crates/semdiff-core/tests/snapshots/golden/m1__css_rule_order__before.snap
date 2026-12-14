@@ -1,0 +1,103 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "styles.css": [
+    {
+      "id": "styles.css::rule::.button",
+      "kind": "rule",
+      "name": ".button",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 3,
+      "startByte": 0,
+      "endByte": 27,
+      "structuralHash": "ec4e4e53e56c2a3a"
+    },
+    {
+      "id": "styles.css::rule::.button-primary",
+      "kind": "rule",
+      "name": ".button-primary",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 7,
+      "startByte": 29,
+      "endByte": 64,
+      "structuralHash": "bf8d6826f9f29d33"
+    },
+    {
+      "id": "styles.css::rule::.button-danger,.button-delete",
+      "kind": "rule",
+      "name": ".button-danger, .button-delete",
+      "parent": null,
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 12,
+      "startByte": 66,
+      "endByte": 114,
+      "structuralHash": "ca351e966d0898bf"
+    },
+    {
+      "id": "styles.css::rule::.link",
+      "kind": "rule",
+      "name": ".link",
+      "parent": null,
+      "receiver": null,
+      "startLine": 14,
+      "endLine": 16,
+      "startByte": 116,
+      "endByte": 140,
+      "structuralHash": "7b4759f8ae865586"
+    },
+    {
+      "id": "styles.css::at_rule::@media print",
+      "kind": "at_rule",
+      "name": "@media print",
+      "parent": null,
+      "receiver": null,
+      "startLine": 18,
+      "endLine": 30,
+      "startByte": 142,
+      "endByte": 265,
+      "structuralHash": "3a17ee4277ea46ed"
+    },
+    {
+      "id": "styles.css::at_rule::@media print::.button",
+      "kind": "rule",
+      "name": ".button",
+      "parent": "styles.css::at_rule::@media print",
+      "receiver": null,
+      "startLine": 19,
+      "endLine": 21,
+      "startByte": 159,
+      "endByte": 191,
+      "structuralHash": "64dbe10a48100d78"
+    },
+    {
+      "id": "styles.css::at_rule::@media print::.link",
+      "kind": "rule",
+      "name": ".link",
+      "parent": "styles.css::at_rule::@media print",
+      "receiver": null,
+      "startLine": 23,
+      "endLine": 25,
+      "startByte": 195,
+      "endByte": 224,
+      "structuralHash": "ec4e4e53e56c2a3a"
+    },
+    {
+      "id": "styles.css::at_rule::@media print::.total",
+      "kind": "rule",
+      "name": ".total",
+      "parent": "styles.css::at_rule::@media print",
+      "receiver": null,
+      "startLine": 27,
+      "endLine": 29,
+      "startByte": 228,
+      "endByte": 263,
+      "structuralHash": "742c958b48e401c8"
+    }
+  ]
+}

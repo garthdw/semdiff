@@ -13,7 +13,7 @@ use super::{
     Body, Chain, ChainSyntax, Export, Field, FileIndex, Implements, Import, LanguagePlugin, Locals,
     Manifest, ModuleRules, Package, PathMap, Qualifier, References, Slot, Start, Step, ancestors,
     bind_local, chain, collect_scoped_returning, directory_of, dotted_path, is_async, is_braced,
-    join, node_text, relative, returned_values, statements, unwrap_generic,
+    join, relative, returned_values, statements, unwrap_generic,
 };
 use crate::extract::{Entity, Extractor, Found, Name};
 use crate::syntax::{Syntax, SyntaxNode as Node};
@@ -121,10 +121,9 @@ impl LanguagePlugin for Script {
             .then_some(&FLOW as super::Language)
     }
 
-    fn extract_entities(&self, path: &str, syntax: &Syntax, source: &str) -> Option<Vec<Entity>> {
-        let mut extractor = Extractor::code(path, source, self.comments());
+    fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {
+        let mut extractor = Extractor::code(path, syntax.source(), self.comments());
         let mut classifier = Classifier {
-            source,
             implementations: HashMap::new(),
         };
         extractor.walk(syntax.root()?, |node| classifier.classify(node));
@@ -144,10 +143,10 @@ impl LanguagePlugin for Script {
         ]
     }
 
-    fn words(&self, node: Node, source: &str) -> Option<Range<usize>> {
+    fn words(&self, node: Node) -> Option<Range<usize>> {
         match node.kind() {
             "jsx_text" => {
-                let text = source.get(node.byte_range())?;
+                let text = node.text();
                 // The text takes in the line breaks and indentation around it,
                 // which JSX ignores: reflowing an element must not change it.
                 let start = node.start_byte();
@@ -164,12 +163,12 @@ impl LanguagePlugin for Script {
         }
     }
 
-    fn references(&self, syntax: &Syntax, source: &str) -> References {
+    fn references(&self, syntax: &Syntax) -> References {
         let mut found = References::default();
         if let Some(root) = syntax.root() {
-            collect(root, Slot::default(), source, &mut found);
+            collect(root, Slot::default(), &mut found);
         }
-        default_uses(syntax, source, &mut found);
+        default_uses(syntax, &mut found);
         found
     }
 
@@ -240,9 +239,9 @@ impl LanguagePlugin for Script {
     /// An object is split into its members only when it has methods, and a
     /// comma ends every member: else staging one member could leave two
     /// without a comma between them.
-    fn is_delimited(&self, body: Node, text: &str) -> bool {
+    fn is_delimited(&self, body: Node) -> bool {
         if body.kind() != "object" {
-            return is_braced(body, text);
+            return is_braced(body);
         }
         object_functions(body).next().is_some()
             && body
@@ -257,7 +256,7 @@ impl LanguagePlugin for Script {
 
     /// An object's members take the comma right behind them, as its methods'
     /// spans do: left in front of the next member, it would move with it.
-    fn declaration_parts(&self, body: Node, _text: &str) -> Option<Body> {
+    fn declaration_parts(&self, body: Node) -> Option<Body> {
         let opening = body.children().find(|child| child.kind() == "{")?;
         let mut statements = statements(body);
         if body.kind() == "object" {
@@ -822,32 +821,27 @@ const SCOPES: &[&str] = &[
 ];
 
 struct Classifier<'s> {
-    source: &'s str,
     /// Per scope node, the names of the functions it implements: an overload
     /// signature of one of them is no entity of its own.
     implementations: HashMap<usize, HashSet<&'s str>>,
 }
 
 impl<'s> Classifier<'s> {
-    fn text(&self, node: Node) -> &'s str {
-        self.source.get(node.byte_range()).unwrap_or_default()
-    }
-
     /// An entity, its members (of a class, interface, enum, namespace or
     /// function body) and the functions of its initializer included. A local
     /// variable of a function is none, and an `export` or `declare` keyword in
     /// front of a declaration is part of its span but not of its hash.
-    fn classify<'t>(&mut self, node: Node<'t>) -> Option<Found<'t>> {
+    fn classify(&mut self, node: Node<'s>) -> Option<Found<'s>> {
         let kind = match node.kind() {
-            "call_expression" => return self.test_call(node),
-            "export_specifier" => return self.re_export(node),
-            "pair" => return self.object_function(node),
-            "assignment_expression" => return self.commonjs_function(node),
+            "call_expression" => return Self::test_call(node),
+            "export_specifier" => return Self::re_export(node),
+            "pair" => return Self::object_function(node),
+            "assignment_expression" => return Self::commonjs_function(node),
             "variable_declarator" => {
                 let declaration = node
                     .parent()
                     .filter(|parent| has_several_declarators(*parent))?;
-                return self.variable(declaration, node, None);
+                return Self::variable(declaration, node, None);
             }
             "lexical_declaration" | "variable_declaration" | "using_declaration" => {
                 let mut declarators = node
@@ -856,7 +850,7 @@ impl<'s> Classifier<'s> {
                 let declarator = declarators
                     .next()
                     .filter(|_| declarators.next().is_none())?;
-                return self.variable(node, declarator, keywords_start(node));
+                return Self::variable(node, declarator, keywords_start(node));
             }
             "export_statement" => {
                 return Some(Found::new("export", first_identifier(node)?, &[]));
@@ -887,7 +881,7 @@ impl<'s> Classifier<'s> {
             .child_by_field_name("name")
             .or_else(|| node.child_by_field_name("property"))?;
         let mut found = Found::new(kind, name, BODY_KINDS);
-        found.start = overloads_start(node, self.source).or_else(|| keywords_start(node));
+        found.start = overloads_start(node).or_else(|| keywords_start(node));
         found.is_static = matches!(
             node.kind(),
             "method_definition"
@@ -908,13 +902,12 @@ impl<'s> Classifier<'s> {
     /// A variable, or the function a `const` binds. Each of several
     /// declarators is an entity of its own and spans the declarator only.
     fn variable<'t>(
-        &self,
         declaration: Node<'t>,
         declarator: Node<'t>,
         start: Option<usize>,
     ) -> Option<Found<'t>> {
         let kind = declaration_kind(declaration, declarator);
-        if kind != "function" && self.is_local(declaration) {
+        if kind != "function" && Self::is_local(declaration) {
             return None;
         }
         Some(Found {
@@ -928,15 +921,15 @@ impl<'s> Classifier<'s> {
     /// or class the module offers; the default export is named `default`. In
     /// a chain (`exports.a = exports.b = () => {}`) the innermost export names
     /// it.
-    fn commonjs_function<'t>(&self, assignment: Node<'t>) -> Option<Found<'t>> {
-        let export = module_level_export(assignment, self.source)?;
+    fn commonjs_function(assignment: Node<'_>) -> Option<Found<'_>> {
+        let export = module_level_export(assignment)?;
         let value = assigned_value(assignment)?;
         let kind = match value.kind() {
             kind if FUNCTION_VALUES.contains(&kind) => "function",
             "class" => "class",
             _ => return None,
         };
-        if inner_export_name(assignment, self.source).is_some() {
+        if inner_export_name(assignment).is_some() {
             return None;
         }
         let name = match export {
@@ -956,10 +949,10 @@ impl<'s> Classifier<'s> {
     }
 
     /// `key: () => {}` in an object that initializes a variable or a field.
-    fn object_function<'t>(&self, pair: Node<'t>) -> Option<Found<'t>> {
+    fn object_function(pair: Node<'_>) -> Option<Found<'_>> {
         let value = function_value(pair)?;
         let key = pair.child_by_field_name("key")?;
-        let name = object_key(key, self.source)?;
+        let name = object_key(key)?;
         let object = pair.parent().filter(|parent| parent.kind() == "object")?;
         let owner = object.parent()?;
         let assigned = owner
@@ -974,9 +967,9 @@ impl<'s> Classifier<'s> {
                     .parent()
                     .filter(|outer| outer.kind() == "assignment_expression")
             })
-            .any(|assignment| module_level_export(assignment, self.source).is_some()),
+            .any(|assignment| module_level_export(assignment).is_some()),
             "variable_declarator" => owner.parent().is_some_and(|declaration| {
-                has_several_declarators(declaration) || !self.is_local(declaration)
+                has_several_declarators(declaration) || !Self::is_local(declaration)
             }),
             "public_field_definition" | "field_definition" => true,
             _ => false,
@@ -996,17 +989,17 @@ impl<'s> Classifier<'s> {
 
     /// `export { a as b } from "x"`: the entity is the specifier, named by
     /// what it is exported as.
-    fn re_export<'t>(&self, specifier: Node<'t>) -> Option<Found<'t>> {
+    fn re_export(specifier: Node<'_>) -> Option<Found<'_>> {
         let statement = specifier
             .parent()
             .and_then(Node::parent)
             .filter(|statement| statement.kind() == "export_statement")?;
         let source = statement.child_by_field_name("source")?;
-        if unquoted(source, self.source).is_empty() {
+        if unquoted(source).is_empty() {
             return None;
         }
         let (original, local) = specifier_names(specifier)?;
-        let local = specifier_text(local, self.source);
+        let local = specifier_text(local);
         (!local.is_empty()).then(|| {
             Found::new(
                 "export",
@@ -1021,8 +1014,8 @@ impl<'s> Classifier<'s> {
 
     /// `describe("x", () => {})`, `it`, `test` and the hooks. A suite's
     /// callback body nests under it; the other calls are leaves.
-    fn test_call<'t>(&self, call: Node<'t>) -> Option<Found<'t>> {
-        let test = self.test_call_of(call)?;
+    fn test_call(call: Node<'_>) -> Option<Found<'_>> {
+        let test = Self::test_call_of(call)?;
         let callback = test
             .container
             .then(|| test_callback(test.arguments))
@@ -1042,10 +1035,10 @@ impl<'s> Classifier<'s> {
         Some(found)
     }
 
-    fn test_call_of<'t>(&self, call: Node<'t>) -> Option<TestCall<'t>> {
+    fn test_call_of(call: Node<'_>) -> Option<TestCall<'_>> {
         let function = call.child_by_field_name("function")?;
         let callee = match function.kind() {
-            "identifier" => self.text(function),
+            "identifier" => function.text(),
             "member_expression" => {
                 let object = function.child_by_field_name("object")?;
                 if object.kind() != "identifier"
@@ -1053,7 +1046,7 @@ impl<'s> Classifier<'s> {
                 {
                     return None;
                 }
-                self.text(object)
+                object.text()
             }
             _ => return None,
         };
@@ -1068,7 +1061,7 @@ impl<'s> Classifier<'s> {
             .find(|child| child.kind() == "arguments")?;
         let first = arguments.named_children().next()?;
         let name = match first.kind() {
-            "string" | "template_string" => unquoted(first, self.source).to_owned(),
+            "string" | "template_string" => unquoted(first).to_owned(),
             _ if kind == "test_hook" => callee.to_owned(),
             _ => return None,
         };
@@ -1082,7 +1075,7 @@ impl<'s> Classifier<'s> {
 
     /// An overload signature has an implementation of the same name among its
     /// siblings (or those of its `export` statement).
-    fn is_overload(&mut self, signature: Node) -> bool {
+    fn is_overload(&mut self, signature: Node<'s>) -> bool {
         let Some(name) = signature.child_by_field_name("name") else {
             return false;
         };
@@ -1093,8 +1086,7 @@ impl<'s> Classifier<'s> {
         let Some(scope) = anchor.parent() else {
             return false;
         };
-        let source = self.source;
-        let name = self.text(name);
+        let name = name.text();
         self.implementations
             .entry(scope.id())
             .or_insert_with(|| {
@@ -1106,9 +1098,7 @@ impl<'s> Classifier<'s> {
                             _ => sibling,
                         };
                         let name = declaration.child_by_field_name("name")?;
-                        (declaration.kind() == "function_declaration")
-                            .then(|| source.get(name.byte_range()))
-                            .flatten()
+                        (declaration.kind() == "function_declaration").then(|| name.text())
                     })
                     .collect()
             })
@@ -1119,18 +1109,18 @@ impl<'s> Classifier<'s> {
     /// locals. The nearest enclosing function, class or namespace decides
     /// (a class body or namespace ends the function's reach, a suite's
     /// callback does not begin it).
-    fn is_local(&self, declaration: Node) -> bool {
+    fn is_local(declaration: Node) -> bool {
         std::iter::successors(declaration.parent(), |node| node.parent())
             .find(|ancestor| {
                 let kind = ancestor.kind();
                 SCOPES.contains(&kind)
                     || DECLARED_FUNCTIONS.contains(&kind)
-                    || FUNCTION_VALUES.contains(&kind) && !self.is_suite_callback(*ancestor)
+                    || FUNCTION_VALUES.contains(&kind) && !Self::is_suite_callback(*ancestor)
             })
             .is_some_and(|ancestor| !SCOPES.contains(&ancestor.kind()))
     }
 
-    fn is_suite_callback(&self, function: Node) -> bool {
+    fn is_suite_callback(function: Node) -> bool {
         let Some(arguments) = function
             .parent()
             .filter(|parent| parent.kind() == "arguments")
@@ -1139,7 +1129,7 @@ impl<'s> Classifier<'s> {
         };
         arguments
             .parent()
-            .and_then(|call| self.test_call_of(call))
+            .and_then(Self::test_call_of)
             .is_some_and(|test| {
                 test.container
                     && test_callback(arguments)
@@ -1207,14 +1197,14 @@ fn declares_type(member: Node) -> bool {
 /// The start of the overload signatures right before a function's
 /// implementation: they are no entities of their own but part of its span, so
 /// that staging the function stages them.
-fn overloads_start(implementation: Node, source: &str) -> Option<usize> {
+fn overloads_start(implementation: Node) -> Option<usize> {
     if !matches!(
         implementation.kind(),
         "function_declaration" | "generator_function_declaration"
     ) {
         return None;
     }
-    let name = node_text(implementation.child_by_field_name("name")?, source);
+    let name = implementation.child_by_field_name("name")?.text();
     let anchor = implementation
         .parent()
         .filter(|parent| parent.kind() == "export_statement")
@@ -1230,7 +1220,7 @@ fn overloads_start(implementation: Node, source: &str) -> Option<usize> {
         signature
             .filter(|signature| signature.kind() == "function_signature")
             .and_then(|signature| signature.child_by_field_name("name"))
-            .is_some_and(|other| node_text(other, source) == name)
+            .is_some_and(|other| other.text() == name)
     })
     .last()
     .map(Node::start_byte)
@@ -1393,7 +1383,7 @@ const PATHS: &[&str] = &["member_expression", "nested_identifier"];
 /// `const run = require("m"); run()` and `new run()` use what `m` exports as
 /// its default; `run.f()` stays a lookup of `f`. Made once every import is
 /// known, as a call may come before the `require` it names.
-fn default_uses(syntax: &Syntax, source: &str, found: &mut References) {
+fn default_uses(syntax: &Syntax, found: &mut References) {
     let modules: HashSet<&str> = found
         .imports
         .iter()
@@ -1411,7 +1401,7 @@ fn default_uses(syntax: &Syntax, source: &str, found: &mut References) {
             _ => None,
         };
         if let Some(callee) = callee.filter(|callee| callee.kind() == "identifier") {
-            let name = node_text(callee, source);
+            let name = callee.text();
             if modules.contains(name) {
                 uses.push((callee.start_byte(), name.to_owned()));
             }
@@ -1422,55 +1412,49 @@ fn default_uses(syntax: &Syntax, source: &str, found: &mut References) {
     }
 }
 
-fn collect(node: Node, slot: Slot, source: &str, found: &mut References) {
+fn collect(node: Node, slot: Slot, found: &mut References) {
     collect_scoped_returning(
         node.kind(),
         found,
         FUNCTIONS,
-        |found| walk(node, slot, source, found),
-        |locals| bound_names(node, source, locals),
-        |_| returned_in(node, source),
+        |found| walk(node, slot, found),
+        |locals| bound_names(node, locals),
+        |_| returned_in(node),
     );
 }
 
-fn walk(node: Node, slot: Slot, source: &str, found: &mut References) {
+fn walk(node: Node, slot: Slot, found: &mut References) {
     match node.kind() {
         "import_statement" => {
-            imports(node, source, found);
+            imports(node, found);
             return;
         }
         // What an export clause names is an export, not a use.
         "export_clause" | "jsx_closing_element" => return,
-        "export_statement" => exports(node, source, found),
-        "assignment_expression" => commonjs_exports(node, source, found),
+        "export_statement" => exports(node, found),
+        "assignment_expression" => commonjs_exports(node, found),
         "variable_declarator" => {
-            dynamic_imports(node, source, found);
+            dynamic_imports(node, found);
             if is_module_level(node)
-                && let (Some(name), Some(declared)) = (
-                    node.child_by_field_name("name"),
-                    declared_type(node, source),
-                )
+                && let (Some(name), Some(declared)) =
+                    (node.child_by_field_name("name"), declared_type(node))
             {
                 found.value_types.push((name.start_byte(), declared));
             }
         }
         "identifier" | "type_identifier" | "shorthand_property_identifier" => {
-            if is_use(node, slot, source) {
-                found.push(node.start_byte(), node_text(node, source), Qualifier::None);
+            if is_use(node, slot) {
+                found.push(node.start_byte(), node.text(), Qualifier::None);
             }
         }
         "member_expression" => {
             if let (Some(object), Some(property)) = (
                 node.child_by_field_name("object"),
                 node.child_by_field_name("property"),
-            ) && !is_imported_member(node, source)
-                && let Some(qualifier) = member_qualifier(object, source)
+            ) && !is_imported_member(node)
+                && let Some(qualifier) = member_qualifier(object)
             {
-                found.push(
-                    property.start_byte(),
-                    node_text(property, source),
-                    qualifier,
-                );
+                found.push(property.start_byte(), property.text(), qualifier);
             }
         }
         // `super(..)` calls the constructor the class inherits.
@@ -1490,22 +1474,22 @@ fn walk(node: Node, slot: Slot, source: &str, found: &mut References) {
             if let (Some(module), Some(name)) = (
                 node.child_by_field_name("module"),
                 node.child_by_field_name("name"),
-            ) && let Some(path) = dotted_path(module, source, PATHS, "property")
+            ) && let Some(path) = dotted_path(module, PATHS, "property")
             {
                 let qualifier = Qualifier::named(path);
-                found.push(name.start_byte(), node_text(name, source), qualifier);
+                found.push(name.start_byte(), name.text(), qualifier);
                 let slot = Slot {
                     parent: "nested_type_identifier",
                     field: Some("module"),
                 };
-                collect(module, slot, source, found);
+                collect(module, slot, found);
             }
             return;
         }
         _ => {}
     }
     if CLASSES.contains(&node.kind()) {
-        for (name, declared) in class_fields(node, source) {
+        for (name, declared) in class_fields(node) {
             found.fields.push(Field {
                 offset: node.start_byte(),
                 name: Some(name),
@@ -1514,7 +1498,7 @@ fn walk(node: Node, slot: Slot, source: &str, found: &mut References) {
         }
     }
     if CLASSES.contains(&node.kind()) || node.kind() == "interface_declaration" {
-        for (supertype, inherits) in supertypes(node, source) {
+        for (supertype, inherits) in supertypes(node) {
             found.implements.push(Implements {
                 offset: node.start_byte(),
                 supertype,
@@ -1527,7 +1511,7 @@ fn walk(node: Node, slot: Slot, source: &str, found: &mut References) {
     {
         let declared = node
             .child_by_field_name("return_type")
-            .and_then(|returned| returned_type(returned, source));
+            .and_then(returned_type);
         if is_async(node) || declared.as_ref().is_some_and(|(_, promised)| *promised) {
             found.promised.push(name.start_byte());
         }
@@ -1547,23 +1531,23 @@ fn walk(node: Node, slot: Slot, source: &str, found: &mut References) {
             parent,
             field: child.field_name(),
         };
-        collect(child, slot, source, found);
+        collect(child, slot, found);
     }
 }
 
 /// `require("m").a` as the value of a declarator that imports it: the
 /// declarator binds the member, as `import { a }` does, and uses nothing.
-fn is_imported_member(member: Node, source: &str) -> bool {
+fn is_imported_member(member: Node) -> bool {
     member
         .parent()
         .filter(|parent| parent.kind() == "variable_declarator")
         .is_some_and(|declarator| {
             declarator.child_by_field_name("value") == Some(member)
-                && declared_import(declarator, source).is_some()
+                && declared_import(declarator).is_some()
         })
 }
 
-fn is_use(node: Node, slot: Slot, source: &str) -> bool {
+fn is_use(node: Node, slot: Slot) -> bool {
     let fills =
         |parents: &[&str], field| parents.contains(&slot.parent) && slot.field == Some(field);
     match node.kind() {
@@ -1571,7 +1555,7 @@ fn is_use(node: Node, slot: Slot, source: &str) -> bool {
             // `<div />` is an element of the platform, `<Card />` a use of
             // `Card`.
             let intrinsic = fills(&["jsx_opening_element", "jsx_self_closing_element"], "name")
-                && !node_text(node, source).starts_with(char::is_uppercase);
+                && !node.text().starts_with(char::is_uppercase);
             !intrinsic && !binds(slot)
         }
         "type_identifier" => {
@@ -1619,10 +1603,10 @@ fn binds(slot: Slot) -> bool {
 
 /// How `object.name` reaches `name`: through `this` or `super`, through a
 /// field whose type the class declares, or through a path of names.
-fn member_qualifier(object: Node, source: &str) -> Option<Qualifier> {
-    dotted_path(object, source, PATHS, "property")
+fn member_qualifier(object: Node) -> Option<Qualifier> {
+    dotted_path(object, PATHS, "property")
         .map(Qualifier::named)
-        .or_else(|| chain(object, source, &CHAIN).map(Qualifier::Chain))
+        .or_else(|| chain(object, &CHAIN).map(Qualifier::Chain))
 }
 
 const CHAIN: ChainSyntax = ChainSyntax {
@@ -1645,7 +1629,7 @@ const CHAIN: ChainSyntax = ChainSyntax {
 
 /// What a function without a declared return type returns: its `return`s, or
 /// the expression of an arrow function.
-fn returned_in(function: Node, source: &str) -> Option<(usize, Vec<(usize, Chain)>)> {
+fn returned_in(function: Node) -> Option<(usize, Vec<(usize, Chain)>)> {
     if function.child_by_field_name("return_type").is_some() {
         return None;
     }
@@ -1654,7 +1638,7 @@ fn returned_in(function: Node, source: &str) -> Option<(usize, Vec<(usize, Chain
     // An async function's promise settles to what a returned promise
     // settles to, never to the promise.
     let value = |value: Node| {
-        let returned = chain(value, source, &CHAIN)?;
+        let returned = chain(value, &CHAIN)?;
         Some(if is_async {
             returned.then(Step::Awaited)
         } else {
@@ -1683,11 +1667,11 @@ fn function_name(function: Node) -> Option<Node> {
 
 /// The type a function declares it returns, without its `Promise`, and
 /// whether it was one.
-fn returned_type(annotation: Node, source: &str) -> Option<(String, bool)> {
+fn returned_type(annotation: Node) -> Option<(String, bool)> {
     let declared = annotation.named_child(0)?;
-    match unwrap_generic(declared, source, &["Promise"], "name", "type_arguments") {
-        Some(inner) => Some((type_path(inner, source)?, true)),
-        None => Some((type_path(declared, source)?, false)),
+    match unwrap_generic(declared, &["Promise"], "name", "type_arguments") {
+        Some(inner) => Some((type_path(inner)?, true)),
+        None => Some((type_path(declared)?, false)),
     }
 }
 
@@ -1712,17 +1696,17 @@ fn is_program_statement(statement: Node) -> bool {
 
 /// The class a type annotation names, leaving out type arguments and, of a
 /// union, `null` and `undefined`.
-fn type_path(node: Node, source: &str) -> Option<String> {
+fn type_path(node: Node) -> Option<String> {
     match node.kind() {
-        "type_annotation" | "parenthesized_type" => type_path(node.named_child(0)?, source),
-        "type_identifier" | "nested_type_identifier" => Some(node_text(node, source).to_owned()),
-        "generic_type" => type_path(node.child_by_field_name("name")?, source),
-        "array_type" => Some(format!("{}[]", type_path(node.named_child(0)?, source)?)),
+        "type_annotation" | "parenthesized_type" => type_path(node.named_child(0)?),
+        "type_identifier" | "nested_type_identifier" => Some(node.text().to_owned()),
+        "generic_type" => type_path(node.child_by_field_name("name")?),
+        "array_type" => Some(format!("{}[]", type_path(node.named_child(0)?)?)),
         "union_type" => {
             let mut members = Vec::new();
-            union_members(node, source, &mut members);
+            union_members(node, &mut members);
             match members.as_slice() {
-                [only] => type_path(*only, source),
+                [only] => type_path(*only),
                 _ => None,
             }
         }
@@ -1731,41 +1715,41 @@ fn type_path(node: Node, source: &str) -> Option<String> {
 }
 
 /// The members of a union, nested unions flattened, but for the absent ones.
-fn union_members<'t>(union: Node<'t>, source: &str, members: &mut Vec<Node<'t>>) {
+fn union_members<'t>(union: Node<'t>, members: &mut Vec<Node<'t>>) {
     for member in union.named_children() {
         if member.kind() == "union_type" {
-            union_members(member, source, members);
-        } else if !matches!(node_text(member, source), "null" | "undefined") {
+            union_members(member, members);
+        } else if !matches!(member.text(), "null" | "undefined") {
             members.push(member);
         }
     }
 }
 
 /// The type of a name that a declaration annotates or builds with `new C()`.
-fn declared_type(declaration: Node, source: &str) -> Option<String> {
+fn declared_type(declaration: Node) -> Option<String> {
     declaration
         .child_by_field_name("type")
-        .and_then(|annotation| type_path(annotation, source))
+        .and_then(type_path)
         .or_else(|| {
             let value = declaration
                 .child_by_field_name("value")
                 .filter(|value| value.kind() == "new_expression")?;
             let constructor = value.child_by_field_name("constructor")?;
-            dotted_path(constructor, source, PATHS, "property")
+            dotted_path(constructor, PATHS, "property")
         })
 }
 
 /// The type of a local: declared, built with `new`, or what a call or a chain
 /// of properties gives.
-fn local_type(declaration: Node, source: &str) -> Option<Chain> {
-    declared_type(declaration, source)
+fn local_type(declaration: Node) -> Option<Chain> {
+    declared_type(declaration)
         .map(Chain::typed)
-        .or_else(|| chain(declaration.child_by_field_name("value")?, source, &CHAIN))
+        .or_else(|| chain(declaration.child_by_field_name("value")?, &CHAIN))
 }
 
 /// The types a class or an interface extends or implements, as paths, and
 /// whether it extends them.
-fn supertypes(declaration: Node, source: &str) -> Vec<(String, bool)> {
+fn supertypes(declaration: Node) -> Vec<(String, bool)> {
     let mut found = Vec::new();
     for child in declaration.children() {
         let clauses: Vec<Node> = match child.kind() {
@@ -1785,9 +1769,9 @@ fn supertypes(declaration: Node, source: &str) -> Vec<(String, bool)> {
             };
             let inherits = clause.kind() != "implements_clause";
             for named in inner {
-                let path = type_path(named, source).or_else(|| {
+                let path = type_path(named).or_else(|| {
                     matches!(named.kind(), "identifier" | "member_expression")
-                        .then(|| node_text(named, source).to_owned())
+                        .then(|| named.text().to_owned())
                 });
                 found.extend(path.map(|path| (path, inherits)));
             }
@@ -1798,14 +1782,14 @@ fn supertypes(declaration: Node, source: &str) -> Vec<(String, bool)> {
 
 /// The fields a class declares with a type: field definitions and
 /// constructor parameter properties.
-fn class_fields(class: Node, source: &str) -> HashMap<String, String> {
+fn class_fields(class: Node) -> HashMap<String, String> {
     let mut fields = HashMap::new();
     let Some(body) = class.child_by_field_name("body") else {
         return fields;
     };
     let mut declare = |declaration: Node, name: Option<Node>| {
-        if let (Some(name), Some(declared)) = (name, declared_type(declaration, source)) {
-            fields.insert(node_text(name, source).to_owned(), declared);
+        if let (Some(name), Some(declared)) = (name, declared_type(declaration)) {
+            fields.insert(name.text().to_owned(), declared);
         }
     };
     for member in body.named_children() {
@@ -1814,7 +1798,7 @@ fn class_fields(class: Node, source: &str) -> HashMap<String, String> {
             "method_definition"
                 if member
                     .child_by_field_name("name")
-                    .is_some_and(|name| node_text(name, source) == "constructor") =>
+                    .is_some_and(|name| name.text() == "constructor") =>
             {
                 for parameter in parameter_properties(member) {
                     declare(parameter, parameter.child_by_field_name("pattern"));
@@ -1842,77 +1826,66 @@ fn parameter_properties(constructor: Node) -> Vec<Node> {
 }
 
 /// The names a pattern binds; only a plain name takes a type.
-fn bind_pattern<'s>(
-    pattern: Node,
-    source: &'s str,
-    locals: &mut Locals<'s>,
-    declared: Option<Chain>,
-) {
+fn bind_pattern<'s>(pattern: Node<'s>, locals: &mut Locals<'s>, declared: Option<Chain>) {
     match pattern.kind() {
         "identifier" | "shorthand_property_identifier_pattern" => {
-            bind_local(locals, node_text(pattern, source), declared, 0);
+            bind_local(locals, pattern.text(), declared, 0);
         }
         "assignment_pattern" | "object_assignment_pattern" => {
-            bind_field(pattern, "left", source, locals, declared);
+            bind_field(pattern, "left", locals, declared);
         }
-        "pair_pattern" => bind_field(pattern, "value", source, locals, None),
+        "pair_pattern" => bind_field(pattern, "value", locals, None),
         "object_pattern" | "array_pattern" | "rest_pattern" => {
             for child in pattern.named_children() {
-                bind_pattern(child, source, locals, None);
+                bind_pattern(child, locals, None);
             }
         }
         _ => {}
     }
 }
 
-fn bind_field<'s>(
-    node: Node,
-    field: &str,
-    source: &'s str,
-    locals: &mut Locals<'s>,
-    declared: Option<Chain>,
-) {
+fn bind_field<'s>(node: Node<'s>, field: &str, locals: &mut Locals<'s>, declared: Option<Chain>) {
     if let Some(pattern) = node.child_by_field_name(field) {
-        bind_pattern(pattern, source, locals, declared);
+        bind_pattern(pattern, locals, declared);
     }
 }
 
 /// Names a function binds, not those of the functions in it: parameters,
 /// variables, catch parameters and loop variables. A name that `require` or
 /// `import()` brings in is an import, not a local.
-fn bound_names<'s>(node: Node, source: &'s str, locals: &mut Locals<'s>) {
+fn bound_names<'s>(node: Node<'s>, locals: &mut Locals<'s>) {
     match node.kind() {
         "required_parameter" | "optional_parameter" => {
-            bind_field(node, "pattern", source, locals, local_type(node, source));
+            bind_field(node, "pattern", locals, local_type(node));
         }
         // A variable holding a function is an entity of its own, found as one.
         "variable_declarator" if function_value(node).is_none() => {
-            match declared_import(node, source) {
-                None => bind_field(node, "name", source, locals, local_type(node, source)),
+            match declared_import(node) {
+                None => bind_field(node, "name", locals, local_type(node)),
                 // What an import does not take from the module is a local.
                 Some((pattern, _, _)) if pattern.kind() == "object_pattern" => {
                     for entry in pattern
                         .named_children()
                         .filter(|entry| destructured_import(*entry).is_none())
                     {
-                        bind_pattern(entry, source, locals, None);
+                        bind_pattern(entry, locals, None);
                     }
                 }
                 Some((pattern, _, _)) if pattern.kind() == "array_pattern" => {
-                    bind_pattern(pattern, source, locals, None);
+                    bind_pattern(pattern, locals, None);
                 }
                 Some(_) => {}
             }
         }
-        "arrow_function" | "catch_clause" => bind_field(node, "parameter", source, locals, None),
+        "arrow_function" | "catch_clause" => bind_field(node, "parameter", locals, None),
         "for_in_statement" if node.child_by_field_name("kind").is_some() => {
             // `for (const c of xs)`: `c` is an element of `xs`.
             let element = node
                 .child_by_field_name("operator")
-                .filter(|operator| node_text(*operator, source) == "of")
-                .and_then(|_| chain(node.child_by_field_name("right")?, source, &CHAIN))
+                .filter(|operator| operator.text() == "of")
+                .and_then(|_| chain(node.child_by_field_name("right")?, &CHAIN))
                 .map(|array| array.then(Step::Element));
-            bind_field(node, "left", source, locals, element);
+            bind_field(node, "left", locals, element);
         }
         "formal_parameters" => {
             for parameter in node.named_children().filter(|parameter| {
@@ -1921,25 +1894,25 @@ fn bound_names<'s>(node: Node, source: &'s str, locals: &mut Locals<'s>) {
                     "required_parameter" | "optional_parameter"
                 )
             }) {
-                bind_pattern(parameter, source, locals, None);
+                bind_pattern(parameter, locals, None);
             }
         }
         _ => {}
     }
     for child in node.named_children() {
         if !FUNCTIONS.contains(&child.kind()) {
-            bound_names(child, source, locals);
+            bound_names(child, locals);
         }
     }
 }
 
-fn unquoted<'s>(node: Node, source: &'s str) -> &'s str {
-    node_text(node, source).trim_matches(['\'', '"', '`'])
+fn unquoted(node: Node<'_>) -> &str {
+    node.text().trim_matches(['\'', '"', '`'])
 }
 
-fn import_of(local: Node, source: &str, module: &str, member: Option<&str>) -> Import {
+fn import_of(local: Node, module: &str, member: Option<&str>) -> Import {
     Import {
-        local: Some(node_text(local, source).to_owned()),
+        local: Some(local.text().to_owned()),
         module: module.to_owned(),
         member: member.map(str::to_owned),
         within: None,
@@ -1952,27 +1925,27 @@ fn specifier_names(specifier: Node) -> Option<(Node, Node)> {
     Some((name, specifier.child_by_field_name("alias").unwrap_or(name)))
 }
 
-fn specifier_text<'s>(name: Node, source: &'s str) -> &'s str {
-    let text = node_text(name, source).trim();
+fn specifier_text(name: Node<'_>) -> &str {
+    let text = name.text().trim();
     text.strip_prefix("type ").unwrap_or(text)
 }
 
 /// `import x`, `import { a as b }`, `import * as ns` and
 /// `import x = require()`. A side-effect import binds nothing.
-fn imports(statement: Node, source: &str, found: &mut References) {
+fn imports(statement: Node, found: &mut References) {
     for clause in statement.named_children() {
         match clause.kind() {
             "import_require_clause" => {
                 if let (Some(local), Some(module)) =
                     (clause.named_child(0), clause.child_by_field_name("source"))
                 {
-                    let import = import_of(local, source, unquoted(module, source), None);
+                    let import = import_of(local, unquoted(module), None);
                     found.imports.push(import);
                 }
             }
             "import_clause" => {
                 if let Some(module) = statement.child_by_field_name("source") {
-                    clause_imports(clause, unquoted(module, source), source, found);
+                    clause_imports(clause, unquoted(module), found);
                 }
             }
             _ => {}
@@ -1980,22 +1953,20 @@ fn imports(statement: Node, source: &str, found: &mut References) {
     }
 }
 
-fn clause_imports(clause: Node, module: &str, source: &str, found: &mut References) {
+fn clause_imports(clause: Node, module: &str, found: &mut References) {
     for part in clause.named_children() {
         match part.kind() {
-            "identifier" => found
-                .imports
-                .push(import_of(part, source, module, Some("default"))),
+            "identifier" => found.imports.push(import_of(part, module, Some("default"))),
             "namespace_import" => {
                 if let Some(local) = part.named_child(0) {
-                    found.imports.push(import_of(local, source, module, None));
+                    found.imports.push(import_of(local, module, None));
                 }
             }
             "named_imports" => {
                 for specifier in part.named_children() {
                     if let Some((name, local)) = specifier_names(specifier) {
-                        let member = Some(specifier_text(name, source));
-                        found.imports.push(import_of(local, source, module, member));
+                        let member = Some(specifier_text(name));
+                        found.imports.push(import_of(local, module, member));
                     }
                 }
             }
@@ -2005,42 +1976,42 @@ fn clause_imports(clause: Node, module: &str, source: &str, found: &mut Referenc
 }
 
 /// The module `require("m")` or `await import("m")` loads.
-fn loaded_module<'s>(value: Node, source: &'s str) -> Option<&'s str> {
+fn loaded_module(value: Node<'_>) -> Option<&str> {
     let call = if value.kind() == "await_expression" {
         value.named_child(0)?
     } else {
         value
     };
     if call.child_by_field_name("function")?.kind() == "import" {
-        module_argument(call, source)
+        module_argument(call)
     } else {
-        required_module(call, source)
+        required_module(call)
     }
 }
 
 /// The module `require("m")` loads. Decided by spelling: a file that
 /// defines its own `require` is taken to load modules with it too.
-fn required_module<'s>(call: Node, source: &'s str) -> Option<&'s str> {
+fn required_module(call: Node<'_>) -> Option<&str> {
     let function = call.child_by_field_name("function")?;
-    if node_text(function, source) != "require" {
+    if function.text() != "require" {
         return None;
     }
-    module_argument(call, source)
+    module_argument(call)
 }
 
 /// The module a call names as its first argument, a string.
-fn module_argument<'s>(call: Node, source: &'s str) -> Option<&'s str> {
+fn module_argument(call: Node<'_>) -> Option<&str> {
     let argument = call
         .child_by_field_name("arguments")?
         .named_child(0)
         .filter(|argument| argument.kind() == "string")?;
-    Some(unquoted(argument, source))
+    Some(unquoted(argument))
 }
 
 /// The module `require("m")` loads, or the module and member of
 /// `require("m").a`.
-fn loaded_member<'s>(value: Node, source: &'s str) -> Option<(&'s str, Option<&'s str>)> {
-    if let Some(module) = loaded_module(value, source) {
+fn loaded_member(value: Node<'_>) -> Option<(&str, Option<&str>)> {
+    if let Some(module) = loaded_module(value) {
         return Some((module, None));
     }
     // A member of `import("m")` is one of the promise's.
@@ -2048,29 +2019,23 @@ fn loaded_member<'s>(value: Node, source: &'s str) -> Option<(&'s str, Option<&'
         .child_by_field_name("object")
         .filter(|_| value.kind() == "member_expression")?;
     let property = value.child_by_field_name("property")?;
-    Some((
-        required_module(object, source)?,
-        Some(node_text(property, source)),
-    ))
+    Some((required_module(object)?, Some(property.text())))
 }
 
 /// The name a declarator binds to a loaded module or member, with the module
 /// and member; none for a pattern of a member, which destructures what the
 /// member holds.
-fn declared_import<'t, 's>(
-    declarator: Node<'t>,
-    source: &'s str,
-) -> Option<(Node<'t>, &'s str, Option<&'s str>)> {
+fn declared_import(declarator: Node<'_>) -> Option<(Node<'_>, &str, Option<&str>)> {
     let name = declarator.child_by_field_name("name")?;
-    let (module, member) = loaded_member(declarator.child_by_field_name("value")?, source)?;
+    let (module, member) = loaded_member(declarator.child_by_field_name("value")?)?;
     (name.kind() == "identifier" || member.is_none()).then_some((name, module, member))
 }
 
 /// `const x = require("m")`, `const x = require("m").a` and
 /// `const { a, b: c } = await import("m")`. Made in a function, the import
 /// holds in that function only.
-fn dynamic_imports(declarator: Node, source: &str, found: &mut References) {
-    let Some((name, module, taken)) = declared_import(declarator, source) else {
+fn dynamic_imports(declarator: Node, found: &mut References) {
+    let Some((name, module, taken)) = declared_import(declarator) else {
         return;
     };
     let within = std::iter::successors(declarator.parent(), |node| node.parent())
@@ -2079,7 +2044,7 @@ fn dynamic_imports(declarator: Node, source: &str, found: &mut References) {
     let mut import = |local: Node, member: Option<&str>| {
         found.imports.push(Import {
             within: within.clone(),
-            ..import_of(local, source, module, member)
+            ..import_of(local, module, member)
         });
     };
     if name.kind() == "identifier" {
@@ -2087,7 +2052,7 @@ fn dynamic_imports(declarator: Node, source: &str, found: &mut References) {
     }
     if name.kind() == "object_pattern" {
         for (local, key) in name.named_children().filter_map(destructured_import) {
-            import(local, Some(node_text(key, source)));
+            import(local, Some(key.text()));
         }
     }
 }
@@ -2121,10 +2086,8 @@ fn destructured_import(entry: Node<'_>) -> Option<(Node<'_>, Node<'_>)> {
 
 /// `export { a as b }` and `export * as ns`, with or without `from`,
 /// `export * from` and `export default`.
-fn exports(statement: Node, source: &str, found: &mut References) {
-    let module = statement
-        .child_by_field_name("source")
-        .map(|module| unquoted(module, source));
+fn exports(statement: Node, found: &mut References) {
+    let module = statement.child_by_field_name("source").map(unquoted);
     let mut names = false;
     let mut is_default = false;
     for child in statement.children() {
@@ -2137,9 +2100,9 @@ fn exports(statement: Node, source: &str, found: &mut References) {
                         continue;
                     };
                     found.exports.push(Export::Alias {
-                        name: specifier_text(local, source).to_owned(),
+                        name: specifier_text(local).to_owned(),
                         module: module.map(str::to_owned),
-                        member: Some(specifier_text(name, source).to_owned()),
+                        member: Some(specifier_text(name).to_owned()),
                         offset: module.map(|_| specifier.start_byte()),
                     });
                 }
@@ -2148,7 +2111,7 @@ fn exports(statement: Node, source: &str, found: &mut References) {
                 names = true;
                 if let (Some(module), Some(local)) = (module, child.named_child(0)) {
                     found.exports.push(Export::Alias {
-                        name: node_text(local, source).to_owned(),
+                        name: local.text().to_owned(),
                         module: Some(module.to_owned()),
                         member: None,
                         offset: None,
@@ -2171,7 +2134,7 @@ fn exports(statement: Node, source: &str, found: &mut References) {
         found.exports.push(Export::Alias {
             name: "default".to_owned(),
             module: None,
-            member: Some(node_text(target, source).to_owned()),
+            member: Some(target.text().to_owned()),
             offset: None,
         });
     }
@@ -2182,8 +2145,8 @@ fn exports(statement: Node, source: &str, found: &mut References) {
     }
 }
 
-fn object_key(key: Node, source: &str) -> Option<String> {
-    let text = node_text(key, source).trim();
+fn object_key(key: Node) -> Option<String> {
+    let text = key.text().trim();
     if text.is_empty() || text.starts_with('[') {
         return None;
     }
@@ -2204,11 +2167,11 @@ enum CommonJsExport<'t> {
     Property(Node<'t>),
 }
 
-impl CommonJsExport<'_> {
+impl<'t> CommonJsExport<'t> {
     /// The name it offers, `default` for the module itself.
-    fn name<'s>(&self, source: &'s str) -> &'s str {
+    fn name(&self) -> &'t str {
         match self {
-            Self::Property(property) => node_text(*property, source),
+            Self::Property(property) => property.text(),
             Self::Default(_) => "default",
         }
     }
@@ -2216,13 +2179,13 @@ impl CommonJsExport<'_> {
 
 /// What the assignment offers when it is a statement of the module, alone or
 /// chained (`exports = module.exports = x`), and not of a function.
-fn module_level_export<'t>(assignment: Node<'t>, source: &str) -> Option<CommonJsExport<'t>> {
+fn module_level_export(assignment: Node<'_>) -> Option<CommonJsExport<'_>> {
     let target = assignment.child_by_field_name("left")?;
-    let export = if node_text(target, source) == "module.exports" {
+    let export = if target.text() == "module.exports" {
         CommonJsExport::Default(target)
     } else {
         let object = target.child_by_field_name("object")?;
-        matches!(node_text(object, source), "exports" | "module.exports").then_some(())?;
+        matches!(object.text(), "exports" | "module.exports").then_some(())?;
         CommonJsExport::Property(target.child_by_field_name("property")?)
     };
     let statement = std::iter::successors(assignment.parent(), |node| node.parent())
@@ -2250,12 +2213,12 @@ fn assigned_value(assignment: Node) -> Option<Node> {
 /// The name the innermost export inside the chain from `assignment` offers
 /// (`b` of `exports.a = exports.b = x`), which names an anonymous function
 /// or class assigned at its end.
-fn inner_export_name<'s>(assignment: Node, source: &'s str) -> Option<&'s str> {
+fn inner_export_name(assignment: Node<'_>) -> Option<&str> {
     assignment_chain(assignment)
         .skip(1)
-        .filter_map(|inner| module_level_export(inner, source))
+        .filter_map(module_level_export)
         .last()
-        .map(|export| export.name(source))
+        .map(|export| export.name())
 }
 
 /// `module.exports = x`, `module.exports = { a, b: x }`, `exports.a = x` and
@@ -2263,27 +2226,25 @@ fn inner_export_name<'s>(assignment: Node, source: &'s str) -> Option<&'s str> {
 /// identifier names a declaration or import of the file, `require("m")` a
 /// module and `require("m").a` its member; `module.exports = require("m")`
 /// offers all that `m` does.
-fn commonjs_exports(assignment: Node, source: &str, found: &mut References) {
-    let Some(offered) = module_level_export(assignment, source) else {
+fn commonjs_exports(assignment: Node, found: &mut References) {
+    let Some(offered) = module_level_export(assignment) else {
         return;
     };
     let Some(value) = assigned_value(assignment) else {
         return;
     };
     if is_function_or_class(value.kind()) {
-        if let Some(inner) = inner_export_name(assignment, source) {
+        if let Some(inner) = inner_export_name(assignment) {
             found.exports.push(Export::Own {
-                name: offered.name(source).to_owned(),
+                name: offered.name().to_owned(),
                 member: inner.to_owned(),
             });
         }
         return;
     }
     let mut offer = |name: &str, value: Node| {
-        let (module, member) = match (value.kind(), loaded_member(value, source)) {
-            ("identifier" | "shorthand_property_identifier", _) => {
-                (None, Some(node_text(value, source)))
-            }
+        let (module, member) = match (value.kind(), loaded_member(value)) {
+            ("identifier" | "shorthand_property_identifier", _) => (None, Some(value.text())),
             (_, Some((module, member))) => (Some(module), member),
             _ => return,
         };
@@ -2295,16 +2256,16 @@ fn commonjs_exports(assignment: Node, source: &str, found: &mut References) {
         });
     };
     match offered {
-        CommonJsExport::Property(property) => offer(node_text(property, source), value),
+        CommonJsExport::Property(property) => offer(property.text(), value),
         CommonJsExport::Default(_) if value.kind() == "object" => {
             for member in value.named_children() {
                 match member.kind() {
-                    "shorthand_property_identifier" => offer(node_text(member, source), member),
+                    "shorthand_property_identifier" => offer(member.text(), member),
                     "pair" => {
                         if let (Some(key), Some(local)) = (
                             member.child_by_field_name("key"),
                             member.child_by_field_name("value"),
-                        ) && let Some(name) = object_key(key, source)
+                        ) && let Some(name) = object_key(key)
                         {
                             offer(&name, local);
                         }
@@ -2314,7 +2275,7 @@ fn commonjs_exports(assignment: Node, source: &str, found: &mut References) {
             }
         }
         CommonJsExport::Default(_) => {
-            if let Some(module) = loaded_module(value, source) {
+            if let Some(module) = loaded_module(value) {
                 found.exports.push(Export::All {
                     module: module.to_owned(),
                 });
@@ -2323,8 +2284,8 @@ fn commonjs_exports(assignment: Node, source: &str, found: &mut References) {
                 // `require("m").a` has no local name: the members are those
                 // of what the module offers as `default`, the alias above.
                 let local = match value.kind() {
-                    "identifier" => Some(node_text(value, source)),
-                    _ => loaded_member(value, source).is_some().then_some("default"),
+                    "identifier" => Some(value.text()),
+                    _ => loaded_member(value).is_some().then_some("default"),
                 };
                 if let Some(local) = local {
                     found.exports.push(Export::Members {

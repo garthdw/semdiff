@@ -6,8 +6,7 @@ use tree_sitter::{Language as Grammar, Tree};
 use super::{
     Body, Chain, ChainSyntax, Comments, Export, FileIndex, Implements, Import, LanguagePlugin,
     Locals, Qualifier, References, bind_local, chain, collect_scoped_returning, directory_of,
-    dotted_path as shared_path, is_async, node_text, relative, returned_values, same_line,
-    statements,
+    dotted_path as shared_path, is_async, relative, returned_values, same_line, statements,
 };
 use crate::extract::{Entity, Extractor, Found};
 use crate::syntax::{Syntax, SyntaxNode as Node};
@@ -36,9 +35,10 @@ impl LanguagePlugin for Python {
         &GRAMMAR
     }
 
-    fn extract_entities(&self, path: &str, syntax: &Syntax, source: &str) -> Option<Vec<Entity>> {
-        let mut extractor = Extractor::code(path, source, self.comments()).methods_in(&["class"]);
-        extractor.walk(syntax.root()?, |node| python_definition(node, source));
+    fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {
+        let mut extractor =
+            Extractor::code(path, syntax.source(), self.comments()).methods_in(&["class"]);
+        extractor.walk(syntax.root()?, python_definition);
         Some(extractor.finish())
     }
 
@@ -57,7 +57,7 @@ impl LanguagePlugin for Python {
 
     /// A docstring (the first statement of a module, class or def) is prose:
     /// it is diffed by word like the data formats.
-    fn words(&self, node: Node, _source: &str) -> Option<Range<usize>> {
+    fn words(&self, node: Node) -> Option<Range<usize>> {
         (node.kind() == "string_content" && is_docstring(node)).then(|| node.byte_range())
     }
 
@@ -85,7 +85,7 @@ impl LanguagePlugin for Python {
         }
     }
 
-    fn is_delimited(&self, body: Node, _text: &str) -> bool {
+    fn is_delimited(&self, body: Node) -> bool {
         body.kind() == "block"
     }
 
@@ -94,7 +94,8 @@ impl LanguagePlugin for Python {
     /// header; the indentation belongs to the first statement, so every
     /// statement carries its own). Comments on lines of their own between the
     /// `:` and the first statement sit outside the `block` node.
-    fn declaration_parts(&self, body: Node, text: &str) -> Option<Body> {
+    fn declaration_parts(&self, body: Node) -> Option<Body> {
+        let text = body.source();
         let mut before: Vec<Node> =
             std::iter::successors(body.prev_sibling(), |node: &Node| node.prev_sibling()).collect();
         let colon_at = before.iter().position(|node| node.kind() == ":")?;
@@ -125,10 +126,10 @@ impl LanguagePlugin for Python {
         })
     }
 
-    fn references(&self, syntax: &Syntax, source: &str) -> References {
+    fn references(&self, syntax: &Syntax) -> References {
         let mut found = References::default();
         if let Some(root) = syntax.root() {
-            collect(root, None, source, &mut found);
+            collect(root, None, &mut found);
         }
         found
     }
@@ -179,8 +180,8 @@ impl LanguagePlugin for Python {
     }
 }
 
-fn dotted_path(node: Node, source: &str) -> Option<String> {
-    shared_path(node, source, &["attribute"], "attribute")
+fn dotted_path(node: Node) -> Option<String> {
+    shared_path(node, &["attribute"], "attribute")
 }
 
 /// Whether `node` names a parameter, a keyword argument or a definition
@@ -201,10 +202,10 @@ fn binds(node: Node, parent: Option<Node>) -> bool {
 }
 
 /// The names an assignment target, loop variable or `as` target binds.
-fn target_names<'s>(target: Node, source: &'s str, names: &mut Locals<'s>) {
+fn target_names<'s>(target: Node<'s>, names: &mut Locals<'s>) {
     match target.kind() {
         "identifier" => {
-            bind_local(names, node_text(target, source), None, 0);
+            bind_local(names, target.text(), None, 0);
         }
         "pattern_list"
         | "tuple_pattern"
@@ -217,7 +218,7 @@ fn target_names<'s>(target: Node, source: &'s str, names: &mut Locals<'s>) {
         | "as_pattern_target"
         | "typed_parameter" => {
             for child in target.named_children() {
-                target_names(child, source, names);
+                target_names(child, names);
             }
         }
         _ => {}
@@ -227,7 +228,7 @@ fn target_names<'s>(target: Node, source: &'s str, names: &mut Locals<'s>) {
 /// Names a function binds, not those of the functions in it: parameters,
 /// assignment targets, loop and comprehension variables, `with` and `except`
 /// aliases, walrus targets.
-fn bound_names<'s>(node: Node, source: &'s str, names: &mut Locals<'s>) {
+fn bound_names<'s>(node: Node<'s>, names: &mut Locals<'s>) {
     let targets: Vec<Node> = match node.kind() {
         "parameters" | "lambda_parameters" => node.named_children().collect(),
         "default_parameter" | "typed_default_parameter" | "named_expression" => {
@@ -240,17 +241,17 @@ fn bound_names<'s>(node: Node, source: &'s str, names: &mut Locals<'s>) {
         _ => Vec::new(),
     };
     for target in targets {
-        target_names(target, source, names);
+        target_names(target, names);
     }
-    bind_class(node, source, names);
+    bind_class(node, names);
     for child in node.named_children() {
         if !FUNCTIONS.contains(&child.kind()) {
-            bound_names(child, source, names);
+            bound_names(child, names);
         }
     }
 }
 
-fn collect(node: Node, parent: Option<Node>, source: &str, found: &mut References) {
+fn collect(node: Node, parent: Option<Node>, found: &mut References) {
     if node.kind() == "function_definition"
         && let Some(name) = node.child_by_field_name("name")
     {
@@ -259,7 +260,7 @@ fn collect(node: Node, parent: Option<Node>, source: &str, found: &mut Reference
         }
         if let Some(returned) = node
             .child_by_field_name("return_type")
-            .and_then(|returned| annotation_path(returned, source))
+            .and_then(annotation_path)
         {
             found.returns.push((name.start_byte(), returned));
         }
@@ -276,7 +277,7 @@ fn collect(node: Node, parent: Option<Node>, source: &str, found: &mut Reference
                     "subscript" => base.child_by_field_name("value"),
                     _ => Some(base),
                 })
-                .filter_map(|base| dotted_path(base, source))
+                .filter_map(dotted_path)
                 .map(|supertype| Implements {
                     offset: node.start_byte(),
                     supertype,
@@ -288,34 +289,34 @@ fn collect(node: Node, parent: Option<Node>, source: &str, found: &mut Reference
         node.kind(),
         found,
         FUNCTIONS,
-        |found| walk(node, parent, source, found),
-        |locals| bound_names(node, source, locals),
+        |found| walk(node, parent, found),
+        |locals| bound_names(node, locals),
         |_| {
             let name = node
                 .child_by_field_name("name")
                 .filter(|_| node.child_by_field_name("return_type").is_none())?;
-            returned_values(node, name, FUNCTIONS, |value| chain(value, source, &CHAIN))
+            returned_values(node, name, FUNCTIONS, |value| chain(value, &CHAIN))
         },
     );
 }
 
 /// The class a name is annotated with (`x: C`, `x: "C"`, `x: C | None`,
 /// `x: Optional[C]`).
-fn annotation_path(node: Node, source: &str) -> Option<String> {
+fn annotation_path(node: Node) -> Option<String> {
     match node.kind() {
-        "type" => annotation_path(node.named_child(0)?, source),
-        "identifier" | "attribute" => dotted_path(node, source),
+        "type" => annotation_path(node.named_child(0)?),
+        "identifier" | "attribute" => dotted_path(node),
         "string" => {
             let content = node
                 .named_children()
                 .find(|part| part.kind() == "string_content")?;
-            Some(node_text(content, source).to_owned())
+            Some(content.text().to_owned())
         }
         "generic_type" => {
             let head = node.named_child(0)?;
             let argument = node.named_child(1)?.named_child(0)?;
-            (node_text(head, source) == "Optional")
-                .then(|| annotation_path(argument, source))
+            (head.text() == "Optional")
+                .then(|| annotation_path(argument))
                 .flatten()
         }
         "binary_operator" => [
@@ -323,15 +324,15 @@ fn annotation_path(node: Node, source: &str) -> Option<String> {
             node.child_by_field_name("right")?,
         ]
         .into_iter()
-        .filter(|side| node_text(*side, source) != "None")
-        .find_map(|side| annotation_path(side, source)),
+        .filter(|side| side.text() != "None")
+        .find_map(annotation_path),
         _ => None,
     }
 }
 
 /// Types the name an annotation or an assignment from a call `C(...)`
 /// declares as an instance of `C`.
-fn bind_class<'s>(node: Node, source: &'s str, names: &mut Locals<'s>) {
+fn bind_class<'s>(node: Node<'s>, names: &mut Locals<'s>) {
     let (name, declared) = match node.kind() {
         "typed_parameter" => (node.named_child(0), node.child_by_field_name("type")),
         "typed_default_parameter" => (
@@ -345,11 +346,11 @@ fn bind_class<'s>(node: Node, source: &'s str, names: &mut Locals<'s>) {
         _ => return,
     };
     let value = declared
-        .and_then(|declared| annotation_path(declared, source))
+        .and_then(annotation_path)
         .map(Chain::typed)
-        .or_else(|| chain(node.child_by_field_name("right")?, source, &CHAIN));
+        .or_else(|| chain(node.child_by_field_name("right")?, &CHAIN));
     if let (Some(name), Some(value)) = (name.filter(|name| name.kind() == "identifier"), value) {
-        bind_local(names, node_text(name, source), Some(value), 0);
+        bind_local(names, name.text(), Some(value), 0);
     }
 }
 
@@ -376,16 +377,16 @@ const CHAIN: ChainSyntax = ChainSyntax {
     loads: None,
 };
 
-fn walk(node: Node, parent: Option<Node>, source: &str, found: &mut References) {
+fn walk(node: Node, parent: Option<Node>, found: &mut References) {
     match node.kind() {
         "import_statement" | "import_from_statement" => {
-            let mut brought = imports(node, source);
+            let mut brought = imports(node);
             // The last binding of a name wins: a later `def` or `class`.
             brought.retain(|import| {
                 import
                     .local
                     .as_deref()
-                    .is_none_or(|local| !defined_after(node, local, source))
+                    .is_none_or(|local| !defined_after(node, local))
             });
             found.exports.extend(
                 brought
@@ -406,40 +407,40 @@ fn walk(node: Node, parent: Option<Node>, source: &str, found: &mut References) 
                     .any(|child| child.kind() == "wildcard_import")
             {
                 found.exports.push(Export::All {
-                    module: node_text(module, source).to_owned(),
+                    module: module.text().to_owned(),
                 });
             }
             found.imports.extend(brought);
             return;
         }
         "identifier" if !binds(node, parent) => {
-            found.push(node.start_byte(), node_text(node, source), Qualifier::None);
+            found.push(node.start_byte(), node.text(), Qualifier::None);
         }
         "attribute" => {
             let qualifier = node.child_by_field_name("object").and_then(|object| {
-                dotted_path(object, source)
+                dotted_path(object)
                     .map(|path| match path.as_str() {
                         "self" | "cls" => Qualifier::own(),
                         _ => Qualifier::named(path),
                     })
-                    .or_else(|| chain(object, source, &CHAIN).map(Qualifier::Chain))
+                    .or_else(|| chain(object, &CHAIN).map(Qualifier::Chain))
             });
             if let (Some(qualifier), Some(attribute)) =
                 (qualifier, node.child_by_field_name("attribute"))
             {
-                found.push(node.start_byte(), node_text(attribute, source), qualifier);
+                found.push(node.start_byte(), attribute.text(), qualifier);
             }
         }
         _ => {}
     }
     for child in node.named_children() {
-        collect(child, Some(node), source, found);
+        collect(child, Some(node), found);
     }
 }
 
 /// Whether a `def` or `class` after `statement` in its scope binds `name`:
 /// after it in its block, or after a `try`, `if` or `with` it stands in.
-fn defined_after(statement: Node, name: &str, source: &str) -> bool {
+fn defined_after(statement: Node, name: &str) -> bool {
     std::iter::successors(Some(statement), |node| node.parent())
         .take_while(|node| !SCOPES.contains(&node.kind()))
         .flat_map(|node| std::iter::successors(node.next_sibling(), |next| next.next_sibling()))
@@ -451,15 +452,13 @@ fn defined_after(statement: Node, name: &str, source: &str) -> bool {
         .any(|definition| {
             definition
                 .child_by_field_name("name")
-                .is_some_and(|defined| node_text(defined, source) == name)
+                .is_some_and(|defined| defined.text() == name)
         })
 }
 
 /// The names `import a.b`, `import a.b as c` and `from a import b as c` bind.
-fn imports(statement: Node, source: &str) -> Vec<Import> {
-    let module = statement
-        .child_by_field_name("module_name")
-        .map(|module| node_text(module, source));
+fn imports(statement: Node) -> Vec<Import> {
+    let module = statement.child_by_field_name("module_name").map(Node::text);
     statement
         .children_by_field_name("name")
         .filter_map(|name| {
@@ -470,9 +469,9 @@ fn imports(statement: Node, source: &str) -> Vec<Import> {
                 ),
                 _ => (name, name),
             };
-            let imported = node_text(imported, source).to_owned();
+            let imported = imported.text().to_owned();
             Some(Import {
-                local: Some(node_text(local, source).to_owned()),
+                local: Some(local.text().to_owned()),
                 module: module.map_or_else(|| imported.clone(), str::to_owned),
                 member: module.map(|_| imported),
                 // A class body's import is a class attribute, no module name.
@@ -489,14 +488,14 @@ fn imports(statement: Node, source: &str) -> Vec<Import> {
 /// A `def` or `class`, methods included. A decorated one spans its
 /// decorators too; `@property`, `@x.setter`, `@x.deleter` make it an accessor
 /// and `@staticmethod` a static member.
-fn python_definition<'t>(node: Node<'t>, source: &str) -> Option<Found<'t>> {
+fn python_definition(node: Node<'_>) -> Option<Found<'_>> {
     let mut kind = match node.kind() {
         "function_definition" => "function",
         "class_definition" => "class",
         _ => return None,
     };
     let name = node.child_by_field_name("name")?;
-    let name_text = node_text(name, source);
+    let name_text = name.text();
     let outer = node
         .parent()
         .filter(|parent| parent.kind() == "decorated_definition");
@@ -506,7 +505,7 @@ fn python_definition<'t>(node: Node<'t>, source: &str) -> Option<Found<'t>> {
             .named_children()
             .filter(|child| child.kind() == "decorator")
         {
-            let written = node_text(decorator, source).trim_start_matches('@').trim();
+            let written = decorator.text().trim_start_matches('@').trim();
             match written {
                 "staticmethod" => is_static = true,
                 "property" => kind = "getter",
@@ -810,7 +809,7 @@ mod tests {
             let tree = parse_tree(&Python, source).expect("parse");
             let span = 0..source.trim_end().len();
             let body = Python
-                .declaration_body(&Syntax::new(tree.clone(), Python.grammar()), &span, source)
+                .declaration_body(&Syntax::new(tree.clone(), source, Python.grammar()), &span)
                 .expect("body");
             assert_eq!(source.get(..body.head_end), Some(head), "{source}");
             let grammar = tree.language();
@@ -835,7 +834,7 @@ mod tests {
         let start = source.find("# c").expect("comment");
         let span = start..source.trim_end().len();
         let body = Python
-            .declaration_body(&Syntax::new(tree.clone(), Python.grammar()), &span, source)
+            .declaration_body(&Syntax::new(tree.clone(), source, Python.grammar()), &span)
             .expect("body");
         assert_eq!(source.get(start..body.head_end), Some("# c\n    def g(x):"));
     }

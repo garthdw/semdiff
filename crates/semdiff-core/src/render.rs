@@ -15,7 +15,7 @@ use crate::completeness;
 use crate::git::line_diff;
 use crate::images::{self, Drawing, ImageMode, Picture};
 use crate::impact::ImpactSummary;
-use crate::languages::{self, LanguagePlugin};
+use crate::languages::{self, Language, LanguagePlugin};
 use crate::model::{
     ChangeKind, ChangeUnit, ChangedTokens, EntityChange, FileChange, FileStatus, LinePair,
     LineRange, NestedMember, Report, Span, TokenRange, UnitKind, module_id,
@@ -463,10 +463,7 @@ struct FileView<'a> {
     comments: languages::Comments,
     old_lines: &'a [&'a str],
     new_lines: &'a [&'a str],
-    /// `LanguagePlugin::field_kinds`.
-    field_kinds: &'a [&'a str],
-    /// `LanguagePlugin::container_key`.
-    container_key: Option<&'a str>,
+    language: Option<Language>,
 }
 
 /// An entity's block as the file shows it.
@@ -2192,8 +2189,7 @@ impl<'a> Renderer<'a> {
             comments,
             old_lines,
             new_lines,
-            field_kinds,
-            container_key,
+            language,
         } = *view;
         // The module's rows are its units in both views.
         let units = plan
@@ -2264,7 +2260,7 @@ impl<'a> Renderer<'a> {
             .then(|| self.module_rows(&tags, entity, &file.entities, old_lines, new_lines))
             .flatten()
             .or_else(|| {
-                moved_in_list(entity, container_key)
+                moved_in_list(entity, language)
                     .then(|| self.moved_into_rows(&tags, entity, &file.entities, new_lines, true))
             });
         let Block {
@@ -2282,7 +2278,7 @@ impl<'a> Renderer<'a> {
                 &whitespace,
                 old_lines,
                 new_lines,
-                field_kinds.contains(&entity.kind.as_str()),
+                is_field_kind(entity, language),
             )
         });
         // Its changes are its children's blocks.
@@ -2506,11 +2502,9 @@ impl<'a> Renderer<'a> {
                 })
         };
         let language = file.language.and_then(languages::by_name);
-        let field_kinds = language.map_or(&[][..], |language| language.field_kinds());
-        let container_key = language.and_then(LanguagePlugin::container_key);
         // A move in a list keeps the header that says where it came from.
         let is_field = |entity: &EntityChange| {
-            field_kinds.contains(&entity.kind.as_str()) && !moved_in_list(entity, container_key)
+            is_field_kind(entity, language) && !moved_in_list(entity, language)
         };
         let groups = field_groups(&file.entities, &module, is_field, start);
         let view = FileView {
@@ -2522,8 +2516,7 @@ impl<'a> Renderer<'a> {
             comments,
             old_lines: &old_lines,
             new_lines: &new_lines,
-            field_kinds,
-            container_key,
+            language,
         };
         let mut blocks: Vec<ShownBlock> = Vec::new();
         for entity in &file.entities {
@@ -3747,9 +3740,21 @@ fn opener_rows<'a>(
     if opener.is_some_and(|(line, _)| old_of(line).is_none() && added_whole(line)) {
         return None;
     }
+    let sibling = (opener.map_or(0, |(line, _)| line) + 1..span.start_line)
+        .rev()
+        .find(|&line| {
+            with_sibling
+                && text_line(new_text, line)
+                    .is_some_and(|text| indent(text) == member_indent && has_code(text))
+        });
     let mut rows = Vec::new();
+    // At the top level nothing opens the list.
+    let first = opener.or_else(|| {
+        let line = sibling?;
+        Some((line, text_line(new_text, line)?))
+    });
     // Blank lines that came with the entity aside.
-    if let Some((line, text)) = opener.filter(|(line, _)| {
+    if let Some((line, text)) = first.filter(|(line, _)| {
         tags.lines.is_some()
             && (line + 1..span.start_line).all(|gap| {
                 old_of(gap).is_some()
@@ -3765,11 +3770,6 @@ fn opener_rows<'a>(
                 old: None,
                 new: Some(line),
             },
-        });
-        let sibling = (line + 1..span.start_line).rev().find(|&gap| {
-            with_sibling
-                && text_line(new_text, gap)
-                    .is_some_and(|text| indent(text) == member_indent && has_code(text))
         });
         let mut kept = 0;
         for gap in line + 1..span.start_line {
@@ -6624,14 +6624,23 @@ fn is_inside(entity: &EntityChange, outer: &EntityChange) -> bool {
     within(&entity.old_span, &outer.old_span) || within(&entity.new_span, &outer.new_span)
 }
 
-/// Whether the entity only moved among the entries of a list, a block that
-/// `LanguagePlugin::container_key` names, whose order is what it shows (a
-/// menu's buttons).
-fn moved_in_list(entity: &EntityChange, container_key: Option<&str>) -> bool {
+/// Whether the entity's kind is one of `LanguagePlugin::field_kinds`.
+fn is_field_kind(entity: &EntityChange, language: Option<Language>) -> bool {
+    language.is_some_and(|language| language.field_kinds().contains(&entity.kind.as_str()))
+}
+
+/// Whether the entity only moved among siblings whose order counts: the
+/// entries of a list, a block that `LanguagePlugin::container_key` names (a
+/// menu's buttons), or any of a language's where `siblings_override`.
+fn moved_in_list(entity: &EntityChange, language: Option<Language>) -> bool {
     entity.change == ChangeKind::Moved
         && !entity.reparented
-        && container_key.is_some()
-        && parent_id(entity).and_then(|parent| parent.rsplit("::").next()) == container_key
+        && language.is_some_and(|language| {
+            language.siblings_override()
+                || language.container_key().is_some_and(|key| {
+                    parent_id(entity).and_then(|parent| parent.rsplit("::").next()) == Some(key)
+                })
+        })
 }
 
 /// The id of the entity `entity`'s id is built on.

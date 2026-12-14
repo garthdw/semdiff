@@ -38,8 +38,8 @@ impl LanguagePlugin for Toml {
 
     /// Every table header is one top-level entity, as the tables of a file
     /// are siblings however their dotted names nest, and may sit far apart.
-    fn extract_entities(&self, path: &str, syntax: &Syntax, source: &str) -> Option<Vec<Entity>> {
-        let mut extractor = Extractor::data(path, source, self.comments());
+    fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {
+        let mut extractor = Extractor::data(path, syntax.source(), self.comments());
         let mut elements: HashMap<String, usize> = HashMap::new();
         for node in named_children(syntax.root()?) {
             match node.kind() {
@@ -76,29 +76,26 @@ impl LanguagePlugin for Toml {
 
     /// A table's last line is a pair, whose indentation is its own layout; an
     /// array's or inline table's closing line belongs to the value.
-    fn layout_of<'a>(
-        &self,
-        syntax: &Syntax,
-        source: &'a str,
-        span: &Range<usize>,
-    ) -> Option<Layout<'a>> {
+    fn layout_of<'a>(&self, syntax: &'a Syntax, span: &Range<usize>) -> Option<Layout<'a>> {
         let is_table = entity_node(syntax, span, &["table", "table_array_element"]).is_some();
-        Some(layout(source, span, !is_table, true))
+        Some(layout(syntax.source(), span, !is_table, true))
     }
 
-    fn leaves(&self, syntax: &Syntax, source: &str) -> (Vec<Leaf>, Vec<Range<usize>>) {
-        leaves_of(self, syntax, source)
+    fn leaves(&self, syntax: &Syntax) -> (Vec<Leaf>, Vec<Range<usize>>) {
+        leaves_of(self, syntax)
     }
 
-    fn file_body(&self, syntax: &Syntax, source: &str) -> Body {
+    fn file_body(&self, syntax: &Syntax) -> Body {
         let root = syntax.root();
         Body {
             collection: root.map(Node::kind_id),
             head_end: 0,
             statements: root.map_or_else(Vec::new, |root| {
-                statements(root, source)
+                statements(root)
                     .into_iter()
-                    .map(|(range, kind)| (without_comments_below(source, range, "#"), kind))
+                    .map(|(range, kind)| {
+                        (without_comments_below(syntax.source(), range, "#"), kind)
+                    })
                     .collect()
             }),
         }
@@ -106,7 +103,8 @@ impl LanguagePlugin for Toml {
 
     /// A table or array-of-tables element (its head is the header line, its
     /// statements the pairs below), or a multi-line array.
-    fn declaration_body(&self, syntax: &Syntax, span: &Range<usize>, source: &str) -> Option<Body> {
+    fn declaration_body(&self, syntax: &Syntax, span: &Range<usize>) -> Option<Body> {
+        let source = syntax.source();
         let node = entity_node(
             syntax,
             span,
@@ -140,7 +138,7 @@ impl LanguagePlugin for Toml {
                 statements: named_children(node)
                     .into_iter()
                     .filter(|child| child.start_byte() > header_line_end)
-                    .map(|child| statement(child, source))
+                    .map(statement)
                     .map(|(range, kind)| (without_comments_below(source, range, "#"), kind))
                     .filter(|(range, _)| range.start < span.end)
                     .collect(),
@@ -151,10 +149,10 @@ impl LanguagePlugin for Toml {
         } else {
             node
         };
-        (value.kind() == "array" && !is_inline_value_node(value, source)).then(|| Body {
+        (value.kind() == "array" && !is_inline_value_node(value)).then(|| Body {
             collection: Some(value.kind_id()),
             head_end: value.start_byte() + 1,
-            statements: statements(value, source),
+            statements: statements(value),
         })
     }
 }
@@ -164,8 +162,8 @@ impl DataRules for Toml {
         matches!(node.kind(), "string" | "quoted_key" | "comment")
     }
 
-    fn is_opaque(&self, kind: &str) -> bool {
-        matches!(kind, "string" | "quoted_key")
+    fn is_opaque(&self, node: Node) -> bool {
+        matches!(node.kind(), "string" | "quoted_key")
     }
 
     fn is_string(&self, kind: &str) -> bool {
@@ -182,8 +180,8 @@ impl DataRules for Toml {
             .flatten()
     }
 
-    fn is_inline_value(&self, node: Node, source: &str) -> bool {
-        is_inline_value_node(node, source)
+    fn is_inline_value(&self, node: Node) -> bool {
+        is_inline_value_node(node)
     }
 
     fn is_separator(&self, kind: &str) -> bool {
@@ -194,12 +192,8 @@ impl DataRules for Toml {
 /// A value whose parts are not entities, since they share lines with it and
 /// with each other: an inline table (TOML allows a line break in one only
 /// inside an array it holds) or an array on one line.
-fn is_inline_value_node(node: Node, source: &str) -> bool {
-    node.kind() == "inline_table"
-        || (node.kind() == "array"
-            && source
-                .get(node.byte_range())
-                .is_some_and(|text| !text.contains('\n')))
+fn is_inline_value_node(node: Node) -> bool {
+    node.kind() == "inline_table" || (node.kind() == "array" && !node.text().contains('\n'))
 }
 
 /// The key of a pair, or the header of a table.
@@ -218,15 +212,15 @@ fn value_child(pair: Node<'_>) -> Option<Node<'_>> {
 }
 
 /// A key as its parts without quotes, joined by dots (`a . "b"` is `a.b`).
-fn key_name(key: Node, source: &str) -> String {
+fn key_name(key: Node) -> String {
     if key.kind() == "dotted_key" {
         return named_children(key)
             .into_iter()
-            .map(|part| key_name(part, source))
+            .map(key_name)
             .collect::<Vec<_>>()
             .join(".");
     }
-    unquoted(source.get(key.byte_range()).unwrap_or_default()).to_owned()
+    unquoted(key.text()).to_owned()
 }
 
 /// A table or the element of an array of tables, with its pairs.
@@ -234,11 +228,11 @@ fn key_name(key: Node, source: &str) -> String {
 /// element's name, and its identity is its content, so that an element
 /// inserted before others does not pair them with the wrong ones.
 fn table_entity(extractor: &mut Extractor, node: Node, elements: &mut HashMap<String, usize>) {
-    let source = extractor.source;
+    let source = node.source();
     let Some(header) = key_child(node) else {
         return;
     };
-    let header_name = key_name(header, source);
+    let header_name = key_name(header);
     let range = without_comments_below(source, trimmed(source, node.byte_range()), "#");
     let (kind, name, hash) = if node.kind() == "table" {
         let body = source.get(header.end_byte()..range.end).unwrap_or_default();
@@ -263,21 +257,21 @@ fn pair_entity(extractor: &mut Extractor, pair: Node, parent: Option<usize>) {
     let (Some(key), Some(value)) = (key_child(pair), value_child(pair)) else {
         return;
     };
-    let name = key_name(key, extractor.source);
-    let hash = extractor.hash_of(value);
+    let name = key_name(key);
+    let hash = Some(words_hash(value.text()));
     let index = extractor.push("property", name, None, parent, pair.byte_range(), hash);
     value_entities(extractor, value, Some(index));
 }
 
 fn value_entities(extractor: &mut Extractor, value: Node, parent: Option<usize>) {
-    if value.kind() != "array" || is_inline_value_node(value, extractor.source) {
+    if value.kind() != "array" || is_inline_value_node(value) {
         return;
     }
     let items = named_children(value)
         .into_iter()
         .filter(|child| child.kind() != "comment");
     for (position, item) in items.enumerate() {
-        let hash = extractor.hash_of(item);
+        let hash = Some(words_hash(item.text()));
         let index = extractor.push(
             "item",
             position.to_string(),

@@ -1,0 +1,91 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "styles.css": [
+    {
+      "id": "styles.css::rule::.cart>.total",
+      "kind": "rule",
+      "name": ".cart > .total",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 4,
+      "startByte": 0,
+      "endByte": 45,
+      "structuralHash": "f0147d969933680a"
+    },
+    {
+      "id": "styles.css::rule::.item,.row,.line",
+      "kind": "rule",
+      "name": ".item, .row, .line",
+      "parent": null,
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 10,
+      "startByte": 47,
+      "endByte": 85,
+      "structuralHash": "e4269f233794c510"
+    },
+    {
+      "id": "styles.css::rule::.note.label",
+      "kind": "rule",
+      "name": ".note.label",
+      "parent": null,
+      "receiver": null,
+      "startLine": 12,
+      "endLine": 16,
+      "startByte": 87,
+      "endByte": 156,
+      "structuralHash": "2ff43ed7553ffa7c"
+    },
+    {
+      "id": "styles.css::at_rule::@media (min-width:720px)",
+      "kind": "at_rule",
+      "name": "@media (min-width: 720px)",
+      "parent": null,
+      "receiver": null,
+      "startLine": 18,
+      "endLine": 26,
+      "startByte": 158,
+      "endByte": 253,
+      "structuralHash": "ac4b077ed2229e81"
+    },
+    {
+      "id": "styles.css::at_rule::@media (min-width:720px)::.cart",
+      "kind": "rule",
+      "name": ".cart",
+      "parent": "styles.css::at_rule::@media (min-width:720px)",
+      "receiver": null,
+      "startLine": 19,
+      "endLine": 21,
+      "startByte": 188,
+      "endByte": 218,
+      "structuralHash": "65f3b595e3b6eaf0"
+    },
+    {
+      "id": "styles.css::at_rule::@media (min-width:720px)::.item",
+      "kind": "rule",
+      "name": ".item",
+      "parent": "styles.css::at_rule::@media (min-width:720px)",
+      "receiver": null,
+      "startLine": 23,
+      "endLine": 25,
+      "startByte": 222,
+      "endByte": 251,
+      "structuralHash": "839d57c6acfe3c51"
+    },
+    {
+      "id": "styles.css::rule::ul>.badge:first-child",
+      "kind": "rule",
+      "name": "ul > .badge:first-child",
+      "parent": null,
+      "receiver": null,
+      "startLine": 28,
+      "endLine": 30,
+      "startByte": 255,
+      "endByte": 296,
+      "structuralHash": "ca351e966d0898bf"
+    }
+  ]
+}

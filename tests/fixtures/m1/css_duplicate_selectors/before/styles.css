@@ -1,0 +1,43 @@
+.added {
+  color: black;
+}
+
+.added {
+  margin: 4px;
+}
+
+.removed {
+  color: black;
+}
+
+.removed {
+  padding: 2px;
+}
+
+.removed {
+  margin: 4px;
+}
+
+.edited {
+  color: black;
+}
+
+.edited {
+  width: 10px;
+}
+
+.edited {
+  width: 20px;
+}
+
+@media print {
+  .added {
+    color: gray;
+  }
+}
+
+@media print {
+  .removed {
+    color: gray;
+  }
+}

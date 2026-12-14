@@ -1,0 +1,110 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "styles.css",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "css",
+      "entities": [
+        {
+          "id": "styles.css::rule::.price",
+          "kind": "rule",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "styles.css",
+            ".price"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 5,
+            "startByte": 0,
+            "endByte": 65
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 5,
+            "startByte": 0,
+            "endByte": 65
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 25,
+                "endByte": 50,
+                "startLine": 3,
+                "startColumn": 2,
+                "endLine": 3,
+                "endColumn": 27
+              }
+            ],
+            "new": [
+              {
+                "startByte": 11,
+                "endByte": 36,
+                "startLine": 2,
+                "startColumn": 2,
+                "endLine": 2,
+                "endColumn": 27
+              }
+            ]
+          }
+        },
+        {
+          "id": "styles.css::rule::.item",
+          "kind": "rule",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "styles.css",
+            ".item"
+          ],
+          "oldSpan": {
+            "startLine": 7,
+            "endLine": 11,
+            "startByte": 67,
+            "endByte": 125
+          },
+          "newSpan": {
+            "startLine": 7,
+            "endLine": 11,
+            "startByte": 67,
+            "endByte": 125
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 113,
+                "endByte": 123,
+                "startLine": 10,
+                "startColumn": 2,
+                "endLine": 10,
+                "endColumn": 12
+              }
+            ],
+            "new": [
+              {
+                "startByte": 77,
+                "endByte": 87,
+                "startLine": 8,
+                "startColumn": 2,
+                "endLine": 8,
+                "endColumn": 12
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

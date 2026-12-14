@@ -53,7 +53,7 @@ pub(crate) trait DataRules {
     fn is_text(&self, node: SyntaxNode) -> bool;
 
     /// Nodes that are one leaf (or one run of words) although they have children.
-    fn is_opaque(&self, _kind: &str) -> bool {
+    fn is_opaque(&self, _node: SyntaxNode) -> bool {
         false
     }
 
@@ -72,7 +72,7 @@ pub(crate) trait DataRules {
     fn name_child<'t>(&self, node: SyntaxNode<'t>) -> Option<SyntaxNode<'t>>;
 
     /// A one-line value, where separators are content.
-    fn is_inline_value(&self, _node: SyntaxNode, _source: &str) -> bool {
+    fn is_inline_value(&self, _node: SyntaxNode) -> bool {
         false
     }
 
@@ -83,9 +83,8 @@ pub(crate) trait DataRules {
     }
 }
 
-struct Collector<'s, R: ?Sized> {
-    rules: &'s R,
-    source: &'s str,
+struct Collector<'r, R: ?Sized> {
+    rules: &'r R,
     /// The arena has no rows and columns.
     lines: LineIndex,
     leaves: Vec<Leaf>,
@@ -98,12 +97,10 @@ struct Collector<'s, R: ?Sized> {
 pub(crate) fn leaves_of<R: DataRules + ?Sized>(
     rules: &R,
     syntax: &Syntax,
-    source: &str,
 ) -> (Vec<Leaf>, Vec<Range<usize>>) {
     let mut collector = Collector {
         rules,
-        source,
-        lines: LineIndex::new(source),
+        lines: LineIndex::new(syntax.source()),
         leaves: Vec::new(),
         errors: Vec::new(),
         inline: false,
@@ -116,16 +113,16 @@ pub(crate) fn leaves_of<R: DataRules + ?Sized>(
 
 impl<R: DataRules + ?Sized> Collector<'_, R> {
     fn walk(&mut self, node: SyntaxNode, is_name: bool) {
-        if node.is_error() || node.is_missing() {
+        if node.is_missing() || node.is_error() && !self.rules.is_opaque(node) {
             self.errors.push(node.byte_range());
         }
-        if !node.has_children() || self.rules.is_opaque(node.kind()) {
+        if !node.has_children() || self.rules.is_opaque(node) {
             self.emit(node, is_name);
             return;
         }
         let name = self.rules.name_child(node).map(SyntaxNode::id);
         let outer = self.inline;
-        self.inline |= self.rules.is_inline_value(node, self.source);
+        self.inline |= self.rules.is_inline_value(node);
         for child in node.children() {
             self.walk(child, is_name || Some(child.id()) == name);
         }
@@ -147,7 +144,7 @@ impl<R: DataRules + ?Sized> Collector<'_, R> {
             }
             push_words(
                 &mut self.leaves,
-                self.source,
+                node.source(),
                 &self.lines,
                 range,
                 is_name,
@@ -240,16 +237,16 @@ pub(crate) fn push_words(
 }
 
 /// The statements of `container`, trimmed of trailing whitespace.
-pub(crate) fn statements(container: SyntaxNode<'_>, source: &str) -> Vec<(Range<usize>, u16)> {
+pub(crate) fn statements(container: SyntaxNode<'_>) -> Vec<(Range<usize>, u16)> {
     named_children(container)
         .into_iter()
-        .map(|child| statement(child, source))
+        .map(statement)
         .collect()
 }
 
 /// A statement's range, trimmed of trailing whitespace, and grammar kind.
-pub(crate) fn statement(node: SyntaxNode, source: &str) -> (Range<usize>, u16) {
-    (trimmed(source, node.byte_range()), node.kind_id())
+pub(crate) fn statement(node: SyntaxNode) -> (Range<usize>, u16) {
+    (trimmed(node.source(), node.byte_range()), node.kind_id())
 }
 
 /// The whitespace around an entity that is not content. An entity changed
@@ -334,14 +331,17 @@ pub(crate) mod test_support {
     use crate::syntax::Syntax;
     use crate::tokens::parse_tree;
 
-    pub fn entities(language: &dyn LanguagePlugin, path: &str, source: &str) -> Vec<Entity> {
-        let syntax = Syntax::new(
+    pub fn syntax(language: &dyn LanguagePlugin, source: &str) -> Syntax {
+        Syntax::new(
             parse_tree(language, source).expect("parse"),
+            source,
             language.grammar(),
-        );
-        language
-            .extract_entities(path, &syntax, source)
-            .expect("entities")
+        )
+    }
+
+    pub fn entities(language: &dyn LanguagePlugin, path: &str, source: &str) -> Vec<Entity> {
+        let syntax = syntax(language, source);
+        language.extract_entities(path, &syntax).expect("entities")
     }
 
     pub fn breadcrumbs(language: &dyn LanguagePlugin, path: &str, source: &str) -> Vec<String> {
@@ -365,11 +365,8 @@ pub(crate) mod test_support {
     }
 
     pub fn tokens(language: &dyn LanguagePlugin, source: &str) -> Vec<String> {
-        let syntax = Syntax::new(
-            parse_tree(language, source).expect("parse"),
-            language.grammar(),
-        );
-        let (leaves, _) = language.leaves(&syntax, source);
+        let syntax = syntax(language, source);
+        let (leaves, _) = language.leaves(&syntax);
         leaves
             .iter()
             .filter_map(|leaf| source.get(leaf.bytes.clone()))

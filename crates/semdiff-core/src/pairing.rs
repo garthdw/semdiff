@@ -49,7 +49,7 @@ impl Candidate<'_> {
                 self.entity
                     .structural_hash
                     .as_ref()?
-                    .compute(&self.side.syntax, &self.side.source)
+                    .compute(&self.side.syntax)
             })
             .as_deref()
     }
@@ -79,7 +79,8 @@ fn candidates(side: &Parsed) -> Vec<Candidate<'_>> {
         .map(|(index, (entity, owner))| {
             let chain = scope(&side.entities, index);
             let words = words(
-                side.source
+                side.syntax
+                    .source()
                     .get(entity.span.start_byte..entity.span.end_byte)
                     .unwrap_or_default(),
             )
@@ -111,15 +112,50 @@ fn own_id<'a>(entities: &[Entity], entity: &'a Entity, owner: Option<usize>) -> 
         .and_then(|owner| entities.get(owner))
         .and_then(|owner| id.strip_prefix(owner.id.as_str())?.strip_prefix("::"))
         .unwrap_or(id);
-    match own.rsplit_once('#') {
-        Some((base, ordinal))
-            if !base.is_empty()
-                && !ordinal.is_empty()
-                && ordinal.bytes().all(|byte| byte.is_ascii_digit()) =>
-        {
-            base
+    split_ordinal(own).map_or(own, |(base, _)| base)
+}
+
+/// An id and the ordinal at its end, if it has one.
+fn split_ordinal(id: &str) -> Option<(&str, &str)> {
+    id.rsplit_once('#').filter(|(base, ordinal)| {
+        !base.is_empty() && !ordinal.is_empty() && ordinal.bytes().all(|byte| byte.is_ascii_digit())
+    })
+}
+
+/// Gives each entity on the old side only an id of its own (`x#-2` for the
+/// second `x`) when an entity of the new side has its id. Ordinals count by
+/// position, so the twins behind a deleted one move up to its id.
+pub(crate) fn rename_deleted_twins(old: &mut [Entity], new: &[Entity], pairs: &[Pair]) {
+    let new_of_old: FastMap<usize, &Entity> = pairs
+        .iter()
+        .filter_map(|pair| Some((pair.old, new.get(pair.new)?)))
+        .collect();
+    let new_ids: FastSet<&str> = new.iter().map(|entity| entity.id.as_str()).collect();
+    let mut ids: Vec<String> = Vec::with_capacity(old.len());
+    for (index, entity) in old.iter().enumerate() {
+        // The parent, and what the id adds to the parent's.
+        let inside = entity.parent.and_then(|parent| {
+            let own = entity.id.strip_prefix(old.get(parent)?.id.as_str())?;
+            Some((parent, own))
+        });
+        let mut id = inside
+            .and_then(|(parent, own)| Some(format!("{}{own}", ids.get(parent)?)))
+            .unwrap_or_else(|| entity.id.clone());
+        if !new_of_old.contains_key(&index) && new_ids.contains(id.as_str()) {
+            // Beside the parent's other members, when it has another ordinal
+            // on the new side.
+            if let Some((parent, own)) = inside
+                && let Some(parent) = new_of_old.get(&parent)
+            {
+                id = format!("{}{own}", parent.id);
+            }
+            let (base, ordinal) = split_ordinal(&id).unwrap_or((&id, "1"));
+            id = format!("{base}#-{ordinal}");
         }
-        _ => own,
+        ids.push(id);
+    }
+    for (entity, id) in old.iter_mut().zip(ids) {
+        entity.id = id;
     }
 }
 
@@ -200,7 +236,7 @@ fn pair_entities(old: &Parsed, new: &Parsed, has_errors: bool) -> Vec<Pair> {
             };
             pairs.extend(pair_matching(&all_old, &all_new, eligible, exact));
         }
-        let forced = out_of_order(old, new, &pairs, &twins);
+        let forced = out_of_order(&pairs, &twins);
         if forced.iter().all(|twin| in_order.contains(twin)) {
             break pairs;
         }
@@ -215,14 +251,12 @@ fn pair_entities(old: &Parsed, new: &Parsed, has_errors: bool) -> Vec<Pair> {
     pairs
 }
 
-/// The twins whose groups must pair in order to keep what their order says:
-/// a later pass paired one the group left with another member of the group
-/// (crossing pairs would pair differently once one is staged), or an entity
-/// in one is deleted under its old id while a new entity has that id (ids
-/// are ordinals, and a member's carries its twin parent's).
-fn out_of_order(old: &Parsed, new: &Parsed, pairs: &[Pair], twins: &[Twins]) -> Vec<usize> {
+/// The twins whose groups must pair in order to keep what their order says: a
+/// later pass paired one the group left with another member of the group, and
+/// crossing pairs would pair differently once one is staged.
+fn out_of_order(pairs: &[Pair], twins: &[Twins]) -> Vec<usize> {
     let new_of_old: FastMap<usize, usize> = pairs.iter().map(|pair| (pair.old, pair.new)).collect();
-    let mut forced: Vec<usize> = twins
+    twins
         .iter()
         .flat_map(|group| {
             group.left.iter().copied().filter(|twin| {
@@ -231,26 +265,7 @@ fn out_of_order(old: &Parsed, new: &Parsed, pairs: &[Pair], twins: &[Twins]) -> 
                     .is_some_and(|new_index| group.new_group.contains(new_index))
             })
         })
-        .collect();
-    let is_twin: FastSet<usize> = twins
-        .iter()
-        .flat_map(|group| group.old_group.iter().copied())
-        .collect();
-    let new_ids: FastSet<&str> = new
-        .entities
-        .iter()
-        .map(|entity| entity.id.as_str())
-        .collect();
-    for (index, entity) in old.entities.iter().enumerate() {
-        if new_of_old.contains_key(&index) || !new_ids.contains(entity.id.as_str()) {
-            continue;
-        }
-        forced.extend(
-            std::iter::successors(Some(index), |&index| old.entities.get(index)?.parent)
-                .filter(|index| is_twin.contains(index)),
-        );
-    }
-    forced
+        .collect()
 }
 
 type Matches = fn(&Candidate, &Candidate) -> bool;
@@ -478,14 +493,14 @@ impl NamePairing<'_, '_> {
             .map_or(Weight::default(), |(old_candidate, new_candidate)| {
                 let (old_entity, new_entity) = (old_candidate.entity, new_candidate.entity);
                 let aligned = self.aligned.get_or_init(|| {
-                    kept_lines(&self.old.source, &self.new.source)
+                    kept_lines(self.old.syntax.source(), self.new.syntax.source())
                         .into_iter()
                         .collect()
                 });
                 Weight {
                     identical: same_structure(old_candidate, new_candidate),
-                    same_lines: lines_of(&self.old.source, old_entity)
-                        == lines_of(&self.new.source, new_entity),
+                    same_lines: lines_of(self.old.syntax.source(), old_entity)
+                        == lines_of(self.new.syntax.source(), new_entity),
                     aligned: aligned.get(&old_entity.span.start_line)
                         == Some(&new_entity.span.start_line),
                 }
@@ -521,7 +536,6 @@ impl NamePairing<'_, '_> {
                     .copied()
                     .filter(|old_index| found.iter().all(|(paired, _)| paired != old_index))
                     .collect(),
-                old_group,
                 new_group,
             });
         }
@@ -642,7 +656,6 @@ fn same_owner(old: &Candidate, new: &Candidate, old_of_new: &[Option<usize>]) ->
 
 /// A same-name group of more than one entity on a side.
 struct Twins {
-    old_group: Vec<usize>,
     new_group: Vec<usize>,
     /// The old ones it leaves unpaired.
     left: Vec<usize>,
@@ -1403,6 +1416,18 @@ mod tests {
             .filter(|(change, id)| *change == ChangeKind::Deleted && new_ids.contains(id))
             .map(|(_, id)| id)
             .collect()
+    }
+
+    #[test]
+    fn a_deleted_twin_leaves_the_others_paired() {
+        let changes = changes(
+            "function a() { one(); }\nfunction a() { two(); }\nfunction a() { three(); }\n",
+            "function a() { one(); }\nfunction a() { three(); }\n",
+        );
+        assert_eq!(
+            changes,
+            [(ChangeKind::Deleted, "a.ts::function::a#-2".to_owned())]
+        );
     }
 
     /// A member keeps its twin parent's ordinal in its id.

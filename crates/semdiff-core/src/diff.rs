@@ -13,11 +13,13 @@ use crate::data_formats::Layout;
 use crate::extract::{Entity, LineIndex, scope, trimmed};
 use crate::git::{FileContent, FileInput};
 use crate::images;
-use crate::languages::{Language, LanguagePlugin, Languages};
+use crate::languages::{Language, Languages};
 use crate::model::{
     ChangeKind, ChangedTokens, EntityChange, FileChange, FileStatus, NestedMember, Span, module_id,
 };
-use crate::pairing::{Pair, SIMILARITY_THRESHOLD, kept_lines, pair_file, words};
+use crate::pairing::{
+    Pair, SIMILARITY_THRESHOLD, kept_lines, pair_file, rename_deleted_twins, words,
+};
 use crate::staging::StagePlan;
 use crate::syntax::Syntax;
 use crate::tokens::{
@@ -27,7 +29,6 @@ use crate::tokens::{
 pub(crate) struct Parsed {
     path: String,
     pub(crate) language: Language,
-    pub(crate) source: Arc<str>,
     /// Pairing reads the arena for deferred hashes and staging while it
     /// builds its plan, then frees it.
     pub(crate) syntax: Syntax,
@@ -43,7 +44,7 @@ pub(crate) struct Parsed {
 impl Parsed {
     fn side(&self) -> Side<'_> {
         Side {
-            source: &self.source,
+            source: self.syntax.source(),
             leaves: &self.leaves,
             by_lines: true,
             pair_lines: self.language.is_data(),
@@ -66,7 +67,7 @@ impl Parsed {
         if self.language.is_data() {
             // A YAML entry whose value is a block ends past its line break;
             // the line break is its slot's, as for every other entry.
-            return trimmed(&self.source, span);
+            return trimmed(self.syntax.source(), span);
         }
         let Some(mut node) = self
             .syntax
@@ -86,7 +87,8 @@ impl Parsed {
             let first = span.end == entity.span.end_byte;
             !token.is_named()
                 && self
-                    .source
+                    .syntax
+                    .source()
                     .get(span.end..token.start_byte())
                     .is_some_and(|gap| gap.is_empty() || first && gap.trim().is_empty())
                 && token.next_sibling().is_some()
@@ -215,7 +217,7 @@ impl Parsed {
         own.windows(2)
             .map(|pair| {
                 let (&previous, &current) = (pair.first()?, pair.get(1)?);
-                let gap = self.source.get(
+                let gap = self.syntax.source().get(
                     self.leaves.get(current.checked_sub(1)?)?.bytes.end
                         ..self.leaves.get(current)?.bytes.start,
                 )?;
@@ -248,7 +250,7 @@ impl Parsed {
     /// counts (`LanguagePlugin::layout_of`).
     fn layout_of(&self, entity: &Entity) -> Option<Layout<'_>> {
         self.language
-            .layout_of(&self.syntax, &self.source, &self.staged_span(entity))
+            .layout_of(&self.syntax, &self.staged_span(entity))
     }
 
     /// 1-based number of the line holding `byte`.
@@ -274,7 +276,8 @@ impl Parsed {
     }
 
     fn text(&self, span: &Span) -> &str {
-        self.source
+        self.syntax
+            .source()
             .get(span.start_byte..span.end_byte)
             .unwrap_or_default()
     }
@@ -362,7 +365,7 @@ impl Parsed {
             start_line: 0,
             end_line: 0,
             start_byte: 0,
-            end_byte: self.source.len(),
+            end_byte: self.syntax.source().len(),
         };
         self.has_error_outside(&whole_file, self.roots())
     }
@@ -375,15 +378,14 @@ pub(crate) fn parse(
     language: Language,
     tree: Tree,
 ) -> Option<Parsed> {
-    let syntax = Syntax::new(tree, language.grammar());
-    let (leaves, errors) = language.leaves(&syntax, &source);
-    let entities = language.extract_entities(&path, &syntax, &source)?;
-    let lines = LineIndex::new(&source);
+    let syntax = Syntax::new(tree, source, language.grammar());
+    let (leaves, errors) = language.leaves(&syntax);
+    let entities = language.extract_entities(&path, &syntax)?;
+    let lines = LineIndex::new(syntax.source());
     let children = child_indices(&entities);
     Some(Parsed {
         path,
         language,
-        source,
         syntax,
         lines,
         entities,
@@ -459,7 +461,10 @@ pub fn diff_file(input: FileInput, split_sides: bool) -> FileChange {
     change.entities = diff_entities(&change.path, language, old.as_ref(), new.as_ref(), &pairs);
     if change.entities.iter().any(|entity| entity.parse_error)
         && let (Some(old), Some(new)) = (&old, &new)
-        && recovery_stretched(&change.entities, &kept_lines(&old.source, &new.source))
+        && recovery_stretched(
+            &change.entities,
+            &kept_lines(old.syntax.source(), new.syntax.source()),
+        )
     {
         // The file shows as a line diff instead.
         change.entities.clear();
@@ -561,12 +566,12 @@ fn recovery_stretched(entities: &[EntityChange], kept: &[(usize, usize)]) -> boo
 }
 
 /// The ids of what impact runs on: the entities `diff_file` reports changed,
-/// in its order, but not those of data files or of kind `module`.
+/// in its order, but not those of files without consumers or of kind `module`.
 pub(crate) fn changed_entity_ids(input: FileInput, split_sides: bool) -> Vec<String> {
     if input
         .languages
         .for_path(input.path())
-        .is_none_or(LanguagePlugin::is_data)
+        .is_none_or(|language| !language.has_consumers())
     {
         return Vec::new();
     }
@@ -732,6 +737,7 @@ fn pair_sides(input: FileInput, split_sides: bool) -> (FileChange, Option<Paired
     };
     if let (Some(old), Some(new)) = (old.as_mut(), new.as_mut()) {
         detach_regrouped_comments(old, new, &pairs);
+        rename_deleted_twins(&mut old.entities, &new.entities, &pairs);
     }
     (
         change,
@@ -757,7 +763,7 @@ fn unfold_reflowed(side: &mut Parsed, other: &Parsed) {
                 && other
                     .syntax
                     .past_comments(entity.span.start_byte)
-                    .and_then(|start| other.source.get(start..entity.span.end_byte))
+                    .and_then(|start| other.syntax.source().get(start..entity.span.end_byte))
                     .is_some_and(|value| !value.contains('\n'))
         })
         .map(|(_, entity)| entity.id.as_str())
@@ -795,7 +801,7 @@ fn detach_regrouped_comments(old: &mut Parsed, new: &mut Parsed, pairs: &[Pair])
     }
     let lines =
         |source: &str| -> Vec<String> { source.split_inclusive('\n').map(str::to_owned).collect() };
-    let (old_lines, new_lines) = (lines(&old.source), lines(&new.source));
+    let (old_lines, new_lines) = (lines(old.syntax.source()), lines(new.syntax.source()));
     // The diff aligns lines without their indentation, so a reindented
     // entity's lines are kept like any other's and a comment beside them
     // attaches the same way; a line counts as kept only if it is identical,
@@ -1093,7 +1099,7 @@ fn salvaged_region(
     if lost_on.errors.is_empty() {
         return None;
     }
-    let kept = kept.get_or_init(|| kept_lines(&old.source, &new.source));
+    let kept = kept.get_or_init(|| kept_lines(old.syntax.source(), new.syntax.source()));
     let entity_line =
         |&(old_line, new_line): &(usize, usize)| if added { new_line } else { old_line };
     let lost_line =
@@ -1106,7 +1112,7 @@ fn salvaged_region(
     let next = kept.get(after);
     let first = previous.map_or(1, |line| lost_line(line) + 1);
     let last = next.map_or_else(
-        || lost_on.line_of(lost_on.source.len().saturating_sub(1)),
+        || lost_on.line_of(lost_on.syntax.source().len().saturating_sub(1)),
         |line| lost_line(line).saturating_sub(1),
     );
     if first > last {
@@ -1121,7 +1127,7 @@ fn salvaged_region(
         [] => {
             let starts_hunk = previous.map_or(start == 1, |line| entity_line(line) + 1 == start);
             let ends_hunk = next.map_or(
-                end >= side.line_of(side.source.len().saturating_sub(1)),
+                end >= side.line_of(side.syntax.source().len().saturating_sub(1)),
                 |line| entity_line(line) == end + 1,
             );
             match (starts_hunk, ends_hunk) {
@@ -1351,9 +1357,9 @@ fn diff_pair(
     let formatting_only = !real_changes
         && (reordered
             || old
-                .own_gaps(&old_own)
+                .own_gaps(&old_compared)
                 .iter()
-                .zip(new.own_gaps(&new_own))
+                .zip(new.own_gaps(&new_compared))
                 // A child where there was none, or none where there was one,
                 // is the child's change, not this entity's layout.
                 .any(|(old_gap, new_gap)| {
@@ -1366,8 +1372,8 @@ fn diff_pair(
             // A layout holds the indentation, as far as it is the entity's.
             || match (old.layout_of(old_entity), new.layout_of(new_entity)) {
                 (None, None) => {
-                    indentation(&old.source, old_entity.span.start_byte)
-                        != indentation(&new.source, new_entity.span.start_byte)
+                    indentation(old.syntax.source(), old_entity.span.start_byte)
+                        != indentation(new.syntax.source(), new_entity.span.start_byte)
                 }
                 (old_layout, new_layout) => old_layout != new_layout,
             });
@@ -1571,7 +1577,7 @@ mod tests {
 
     use super::changed_entity_ids;
     use crate::git::FileInput;
-    use crate::languages::Languages;
+    use crate::languages::{LanguagePlugin, Languages};
     use crate::tokens::with_parse_budget;
     use crate::{RenderOptions, diff_contents, render_contents};
 
@@ -1620,7 +1626,7 @@ mod tests {
             let file = diff_contents(&Languages::default(), side(old), side(new));
             let has_impact = Languages::default()
                 .for_path(&file.path)
-                .is_none_or(|language| !language.is_data());
+                .is_none_or(LanguagePlugin::has_consumers);
             let expected: Vec<String> = file
                 .entities
                 .into_iter()

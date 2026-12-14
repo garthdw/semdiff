@@ -279,10 +279,10 @@ impl Built {
         let items: Vec<_> = sources.iter().collect();
         let found = map_in_parallel(&items, |(file, source)| {
             // Config can name code but holds no dynamic lookup.
-            let is_data = languages
+            let has_lookups = languages
                 .for_path(file)
-                .is_some_and(LanguagePlugin::is_data);
-            if is_data {
+                .is_none_or(LanguagePlugin::has_consumers);
+            if !has_lookups {
                 return Vec::new();
             }
             dynamic_prefixes(&pattern, source)

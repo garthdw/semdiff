@@ -1,0 +1,30 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+styles.css · CSS · 5 entities
+
+  → .cart > .sum⇢.cart > .total   → .badge⇢ul > .badge:first-child
+
+── .cart > .sum → .cart > .total L1–4 renamed, body unchanged
+
+── .item, .row → .item, .row, .line L6–10 renamed
+  .item,
+~ .row{+,+}[-{-]
++ .line {
+    padding: 1px;
+  }
+
+── .note .label → .note.label L12–16 renamed
+- .note .label {
++ .note.label {
+    color: gray;
+~   font-size: {+14px+}[-12px-];
+    line-height: 1.5;
+  }
+
+── @media (min-width: 600px) → @media (min-width: 720px) L18–26 renamed
+~ @media (min-width: {+720px+}[-600px-]) {
+  ⋯ 8 unchanged lines
+
+── .badge → ul > .badge:first-child L28–30 renamed, body unchanged

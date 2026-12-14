@@ -1,0 +1,151 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "styles.css": [
+    {
+      "id": "styles.css::rule::.added#1",
+      "kind": "rule",
+      "name": ".added",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 3,
+      "startByte": 0,
+      "endByte": 26,
+      "structuralHash": "ec4e4e53e56c2a3a"
+    },
+    {
+      "id": "styles.css::rule::.added#2",
+      "kind": "rule",
+      "name": ".added",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 7,
+      "startByte": 28,
+      "endByte": 64,
+      "structuralHash": "5f54c81a6bb30776"
+    },
+    {
+      "id": "styles.css::rule::.added#3",
+      "kind": "rule",
+      "name": ".added",
+      "parent": null,
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 11,
+      "startByte": 66,
+      "endByte": 91,
+      "structuralHash": "583ad6068b19f4a1"
+    },
+    {
+      "id": "styles.css::rule::.removed#1",
+      "kind": "rule",
+      "name": ".removed",
+      "parent": null,
+      "receiver": null,
+      "startLine": 13,
+      "endLine": 15,
+      "startByte": 93,
+      "endByte": 121,
+      "structuralHash": "ec4e4e53e56c2a3a"
+    },
+    {
+      "id": "styles.css::rule::.removed#2",
+      "kind": "rule",
+      "name": ".removed",
+      "parent": null,
+      "receiver": null,
+      "startLine": 17,
+      "endLine": 19,
+      "startByte": 123,
+      "endByte": 150,
+      "structuralHash": "583ad6068b19f4a1"
+    },
+    {
+      "id": "styles.css::rule::.edited#1",
+      "kind": "rule",
+      "name": ".edited",
+      "parent": null,
+      "receiver": null,
+      "startLine": 21,
+      "endLine": 23,
+      "startByte": 152,
+      "endByte": 179,
+      "structuralHash": "ec4e4e53e56c2a3a"
+    },
+    {
+      "id": "styles.css::rule::.edited#2",
+      "kind": "rule",
+      "name": ".edited",
+      "parent": null,
+      "receiver": null,
+      "startLine": 25,
+      "endLine": 27,
+      "startByte": 181,
+      "endByte": 207,
+      "structuralHash": "498855f9e6afc216"
+    },
+    {
+      "id": "styles.css::rule::.edited#3",
+      "kind": "rule",
+      "name": ".edited",
+      "parent": null,
+      "receiver": null,
+      "startLine": 29,
+      "endLine": 31,
+      "startByte": 209,
+      "endByte": 235,
+      "structuralHash": "5c1782d6bb7e7ce3"
+    },
+    {
+      "id": "styles.css::at_rule::@media print#1",
+      "kind": "at_rule",
+      "name": "@media print",
+      "parent": null,
+      "receiver": null,
+      "startLine": 33,
+      "endLine": 37,
+      "startByte": 237,
+      "endByte": 285,
+      "structuralHash": "b819df66bacc235f"
+    },
+    {
+      "id": "styles.css::at_rule::@media print#1::.added",
+      "kind": "rule",
+      "name": ".added",
+      "parent": "styles.css::at_rule::@media print#1",
+      "receiver": null,
+      "startLine": 34,
+      "endLine": 36,
+      "startByte": 254,
+      "endByte": 283,
+      "structuralHash": "89f0bf155a6d2e1a"
+    },
+    {
+      "id": "styles.css::at_rule::@media print#2",
+      "kind": "at_rule",
+      "name": "@media print",
+      "parent": null,
+      "receiver": null,
+      "startLine": 39,
+      "endLine": 43,
+      "startByte": 287,
+      "endByte": 338,
+      "structuralHash": "51929a28eb50f89c"
+    },
+    {
+      "id": "styles.css::at_rule::@media print#2::.removed",
+      "kind": "rule",
+      "name": ".removed",
+      "parent": "styles.css::at_rule::@media print#2",
+      "receiver": null,
+      "startLine": 40,
+      "endLine": 42,
+      "startByte": 304,
+      "endByte": 336,
+      "structuralHash": "ec4e4e53e56c2a3a"
+    }
+  ]
+}

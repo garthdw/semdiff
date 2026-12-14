@@ -3,11 +3,11 @@ use std::sync::LazyLock;
 
 use tree_sitter::Language as Grammar;
 
-use super::{Body, Comments, LanguagePlugin, node_text, same_line};
+use super::{Body, Comments, LanguagePlugin, same_line};
 use crate::data_formats::{
     DataRules, Layout, entity_node, layout, leaves_of, named_children, statement,
 };
-use crate::extract::{Entity, Extractor, trimmed};
+use crate::extract::{Entity, Extractor, trimmed, words_hash};
 use crate::syntax::{Syntax, SyntaxNode as Node};
 use crate::tokens::Leaf;
 
@@ -39,8 +39,8 @@ impl LanguagePlugin for FerricContent {
         &GRAMMAR
     }
 
-    fn extract_entities(&self, path: &str, syntax: &Syntax, source: &str) -> Option<Vec<Entity>> {
-        let mut extractor = Extractor::data(path, source, self.comments());
+    fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {
+        let mut extractor = Extractor::data(path, syntax.source(), self.comments());
         push_statements(&mut extractor, syntax.root()?, None);
         Some(extractor.finish())
     }
@@ -65,20 +65,15 @@ impl LanguagePlugin for FerricContent {
         &["field", "block"]
     }
 
-    fn layout_of<'a>(
-        &self,
-        _syntax: &Syntax,
-        source: &'a str,
-        span: &Range<usize>,
-    ) -> Option<Layout<'a>> {
-        Some(layout(source, span, true, true))
+    fn layout_of<'a>(&self, syntax: &'a Syntax, span: &Range<usize>) -> Option<Layout<'a>> {
+        Some(layout(syntax.source(), span, true, true))
     }
 
-    fn leaves(&self, syntax: &Syntax, source: &str) -> (Vec<Leaf>, Vec<Range<usize>>) {
-        leaves_of(self, syntax, source)
+    fn leaves(&self, syntax: &Syntax) -> (Vec<Leaf>, Vec<Range<usize>>) {
+        leaves_of(self, syntax)
     }
 
-    fn file_body(&self, syntax: &Syntax, source: &str) -> Body {
+    fn file_body(&self, syntax: &Syntax) -> Body {
         let Some(root) = syntax.root() else {
             return Body {
                 collection: None,
@@ -89,17 +84,17 @@ impl LanguagePlugin for FerricContent {
         Body {
             collection: Some(root.kind_id()),
             head_end: 0,
-            statements: statements(root, source),
+            statements: statements(root),
         }
     }
 
     /// The body of a kind block, definition or block written over lines.
-    fn declaration_body(&self, syntax: &Syntax, span: &Range<usize>, source: &str) -> Option<Body> {
+    fn declaration_body(&self, syntax: &Syntax, span: &Range<usize>) -> Option<Body> {
         let body = entity_node(syntax, span, DECLARATIONS)?.child_by_field_name("body")?;
-        if is_one_line(body, source) {
+        if is_one_line(body) {
             return None;
         }
-        let statements = statements(body, source);
+        let statements = statements(body);
         Some(Body {
             // An empty kind block's body is any block's to fill.
             collection: (!statements.is_empty()).then(|| body.kind_id()),
@@ -127,7 +122,7 @@ impl DataRules for FerricContent {
 /// The entities among the statements of `container`, and below them: a
 /// line's one statement (beside any comments), not several that share it.
 fn push_statements(extractor: &mut Extractor, container: Node, parent: Option<usize>) {
-    for line in lines(container, extractor.source) {
+    for line in lines(container) {
         let mut statements = line.iter().filter(|node| node.kind() != "comment");
         let (Some(statement), None) = (statements.next(), statements.next()) else {
             continue;
@@ -141,24 +136,24 @@ fn push_statements(extractor: &mut Extractor, container: Node, parent: Option<us
             "kind_block" => "block",
             kind => kind,
         };
-        let name = node_text(name, extractor.source).to_owned();
+        let name = name.text().to_owned();
         let body = statement.child_by_field_name("body");
         // Not the name, so that a renamed one with the same content pairs.
-        let hash = extractor.hash_of(
-            body.or_else(|| statement.child_by_field_name("value"))
-                .or_else(|| statement.child_by_field_name("edit"))
-                .unwrap_or(*statement),
-        );
+        let hashed = body
+            .or_else(|| statement.child_by_field_name("value"))
+            .or_else(|| statement.child_by_field_name("edit"))
+            .unwrap_or(*statement);
+        let hash = Some(words_hash(hashed.text()));
         let index = extractor.push(kind, name, None, parent, statement.byte_range(), hash);
-        if let Some(body) = body.filter(|body| !is_one_line(*body, extractor.source)) {
+        if let Some(body) = body.filter(|body| !is_one_line(*body)) {
             push_statements(extractor, body, Some(index));
         }
     }
 }
 
 /// The statements of `container`, those of a line with several as one.
-fn statements(container: Node, source: &str) -> Vec<(Range<usize>, u16)> {
-    lines(container, source)
+fn statements(container: Node) -> Vec<(Range<usize>, u16)> {
+    lines(container)
         .into_iter()
         .flat_map(|line| {
             let mut statements = line.iter().filter(|node| node.kind() != "comment");
@@ -169,10 +164,10 @@ fn statements(container: Node, source: &str) -> Vec<(Range<usize>, u16)> {
                 line.last(),
             ) {
                 (Some(statement), Some(_), Some(first), Some(last)) => vec![(
-                    trimmed(source, first.start_byte()..last.end_byte()),
+                    trimmed(container.source(), first.start_byte()..last.end_byte()),
                     statement.kind_id(),
                 )],
-                _ => line.iter().map(|node| statement(*node, source)).collect(),
+                _ => line.iter().map(|node| statement(*node)).collect(),
             }
         })
         .collect()
@@ -181,17 +176,17 @@ fn statements(container: Node, source: &str) -> Vec<(Range<usize>, u16)> {
 /// The statements of `container` by line. Statements that share a line are
 /// one value of `container`, like a body on one line: a patch cannot take
 /// one of them without the others.
-fn lines<'t>(container: Node<'t>, source: &str) -> Vec<Vec<Node<'t>>> {
+fn lines<'t>(container: Node<'t>) -> Vec<Vec<Node<'t>>> {
     named_children(container)
-        .chunk_by(|left, right| same_line(source, left.end_byte(), right.start_byte()))
+        .chunk_by(|left, right| same_line(container.source(), left.end_byte(), right.start_byte()))
         .map(<[Node<'t>]>::to_vec)
         .collect()
 }
 
 /// A body on one line is one value: its statements share a line with it
 /// and with each other.
-fn is_one_line(body: Node, source: &str) -> bool {
-    same_line(source, body.start_byte(), body.end_byte())
+fn is_one_line(body: Node) -> bool {
+    same_line(body.source(), body.start_byte(), body.end_byte())
 }
 
 #[cfg(test)]
