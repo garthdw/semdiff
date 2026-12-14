@@ -19,7 +19,7 @@ use std::hash::Hasher;
 use std::ops::Range;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
-use tree_sitter::{Language as Grammar, Tree};
+use tree_sitter::{Language as Grammar, Node, Tree};
 use xxhash_rust::xxh3::Xxh3;
 
 /// The names of a grammar's kinds and fields by id.
@@ -111,6 +111,16 @@ impl Syntax {
         }
     }
 
+    /// A `Syntax` to look for errors in: a node without any has no children.
+    /// Staging asks once per change unit, and most of a file has no errors.
+    pub(crate) fn of_errors(tree: Tree, source: &str, grammar: &'static Grammar) -> Self {
+        let entries = flatten(&tree, |node| node.has_error());
+        Self {
+            entries: OnceLock::from(entries),
+            ..Self::new(tree, source, grammar)
+        }
+    }
+
     pub(crate) fn tree(&self) -> &Tree {
         &self.tree
     }
@@ -168,7 +178,7 @@ impl Syntax {
 
     fn entries(&self) -> &[Entry] {
         self.entries
-            .get_or_init(|| flatten(&self.tree))
+            .get_or_init(|| flatten(&self.tree, |_| true))
             .as_deref()
             .unwrap_or_default()
     }
@@ -210,7 +220,8 @@ pub(crate) struct DeferredHash {
     excluded: Vec<Range<usize>>,
 }
 
-fn flatten(tree: &Tree) -> Option<Vec<Entry>> {
+/// Leaves out the descendants of a node that `enters` refuses.
+fn flatten(tree: &Tree, enters: impl Fn(Node) -> bool) -> Option<Vec<Entry>> {
     // Only a tree with an error can hold a MISSING node.
     let has_error = tree.root_node().has_error();
     let mut entries: Vec<Entry> = Vec::new();
@@ -229,7 +240,7 @@ fn flatten(tree: &Tree) -> Option<Vec<Entry>> {
             is_named: node.is_named(),
             is_missing: has_error && node.is_missing(),
         });
-        if cursor.goto_first_child() {
+        if enters(node) && cursor.goto_first_child() {
             open.push(index);
             continue;
         }
@@ -454,8 +465,6 @@ impl PartialEq for SyntaxNode<'_> {
 #[cfg(test)]
 mod tests {
     use std::path::{Path, PathBuf};
-
-    use tree_sitter::Node;
 
     use super::*;
     use crate::extract::compute_hashes;
