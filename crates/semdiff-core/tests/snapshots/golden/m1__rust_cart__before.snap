@@ -121,7 +121,7 @@ source: crates/semdiff-core/tests/golden.rs
       "endLine": 47,
       "startByte": 688,
       "endByte": 831,
-      "structuralHash": "146b531990ff8852"
+      "structuralHash": "894911bebff94f7b"
     },
     {
       "id": "src/cart.rs::impl::fmt::Display for Cart::fmt",
