@@ -8,6 +8,7 @@ Markdown
 Rust
 Python
 Lua
+HTML
 JSON
 YAML
 TOML

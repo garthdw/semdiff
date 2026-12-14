@@ -99,7 +99,7 @@ Lines that leave one place in an entity and appear in another are `‹` and `›
 
 ## Words
 
-semdiff compares code by token. It compares text inside strings, comments, docstrings, JSX and Markdown by word, with punctuation separate:
+semdiff compares code by token. It compares text inside strings, comments, docstrings, JSX, HTML and Markdown by word, with punctuation separate:
 
 ```text
 ~     "@acme/component-styles": "^2.{+12.0+}[-10.1-]",
@@ -109,6 +109,7 @@ semdiff compares code by token. It compares text inside strings, comments, docst
 - Code inside an interpolated string still counts by token.
 - A change of spacing inside a string is a change. A change of its indentation is not.
 - In JSON, a comma between entries is not a change by itself.
+- In HTML, whitespace that shows on the page is a token: a mark can hold a space alone (`html_inline_space`, `html_pre`).
 - In an unordered list, items match by name. [Languages](../languages.md) says which lists count.
 
 ## Colours

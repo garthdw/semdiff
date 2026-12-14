@@ -15,6 +15,7 @@ weight: 90
 | Go | `go` | `.go` | yes |
 | Python | `python` | `.py`, `.pyi` | yes |
 | Lua | `lua` | `.lua` | by name |
+| HTML | `html` | `.html`, `.htm` | no |
 | JSON | `json` | `.json`, `.jsonc` | no |
 | YAML | `yaml` | `.yml`, `.yaml` | no |
 | TOML | `toml` | `.toml` | no |
@@ -59,6 +60,23 @@ In every language, comments directly above an entity belong to it. A blank line 
 - semdiff also searches by name for consumers, so every count includes possible ones.
 - A mention of the entity in a `*_spec.lua` or `*_test.lua` file counts as a test.
 
+## HTML
+
+- A block element with an `id` is an entity, named `div#offers`. So are custom elements and the elements that divide a page, such as `main`, `nav`, `form` and `section`.
+- A section, article, aside, nav, form or dialog without an `id` takes the name in its `aria-label`, or the text of its own heading: `section "Opening hours"`. After an edit to that heading, it shows as renamed.
+- Everything else appears under `page`.
+- Attributes and text read as in [JSX](reading-a-diff.md#jsx-elements). The order of attributes has no effect, unless one repeats or the tag holds template code.
+- A space or line break between two inline elements shows on the page, so losing one is a change. Between blocks it's formatting. In `pre` and `textarea` all whitespace counts.
+- An element put around others, or around text, changes only its own two tags, even when it's an entity such as `main`. If it holds text of its own, the change appears under the entity around it, not as a new entity.
+- The smallest part you can stage is an element on lines of its own, such as one `li`. Changed neighbours stage together, and so do the two tags of a new wrapper with the lines they indent.
+
+HTML has these limits:
+
+- Scripts and styles are plain text, and each `script` or `style` element stages as a whole.
+- Template code such as `{{ name }}` is text too. A template with code that breaks the HTML, such as a quote inside a quoted attribute, has syntax errors.
+- The order of class names counts as a change.
+- A missing or misplaced end tag isn't always a syntax error, so the elements around it can appear nested in the wrong place.
+
 ## JSON and YAML
 
 - Keys and list items are entities, named by their path: `jobs › test › steps[1]`.
@@ -79,4 +97,4 @@ In every language, comments directly above an entity belong to it. A blank line 
 
 ## Cargo features
 
-Each parser is a Cargo feature, and all are on by default: `lang-typescript` (which includes JavaScript), `lang-rust`, `lang-go`, `lang-python`, `lang-lua`, `lang-json`, `lang-yaml`, `lang-toml` and `lang-markdown`. [Installation](installation.md#install-with-cargo) shows how to build with fewer.
+Each parser is a Cargo feature, and all are on by default: `lang-typescript` (which includes JavaScript), `lang-rust`, `lang-go`, `lang-python`, `lang-lua`, `lang-html`, `lang-json`, `lang-yaml`, `lang-toml` and `lang-markdown`. [Installation](installation.md#install-with-cargo) shows how to build with fewer.

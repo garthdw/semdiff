@@ -52,7 +52,7 @@ semdiff finds moves within one file only.
 
 `tokens.rs` compares the leaves of the two syntax trees inside each pair, with a patience diff. Comparing tokens instead of characters keeps a highlight from starting in the middle of a word. semdiff first splits strings, comments and prose into words, so an edit inside a message marks only the words that changed.
 
-Whitespace is not a token, which is how semdiff recognises a change in formatting. Python is the exception: the first token of a statement carries its indentation depth.
+Whitespace is not a token, which is how semdiff recognises a change in formatting. There are two exceptions. In Python, the first token of a statement carries its indentation depth. In HTML, the whitespace that shows on the page is a token.
 
 The language plugin can mark a list as unordered, such as JSX attributes or imports. Its items then match by name.
 
