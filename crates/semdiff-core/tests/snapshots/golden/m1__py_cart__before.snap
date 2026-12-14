@@ -85,7 +85,7 @@ source: crates/semdiff-core/tests/golden.rs
       "endLine": 37,
       "startByte": 627,
       "endByte": 680,
-      "structuralHash": "978f9d6e499f1e01"
+      "structuralHash": "0cdf632de5b194c2"
     }
   ]
 }

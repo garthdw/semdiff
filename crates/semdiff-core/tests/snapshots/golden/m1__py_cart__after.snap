@@ -25,7 +25,7 @@ source: crates/semdiff-core/tests/golden.rs
       "endLine": 35,
       "startByte": 187,
       "endByte": 672,
-      "structuralHash": "a02220beb56e4123"
+      "structuralHash": "355112c34e3b67c5"
     },
     {
       "id": "cart.py::class::Cart::__init__",
@@ -73,7 +73,7 @@ source: crates/semdiff-core/tests/golden.rs
       "endLine": 35,
       "startByte": 618,
       "endByte": 672,
-      "structuralHash": "8f8a890d896d17ea"
+      "structuralHash": "cda991e1e87f008c"
     },
     {
       "id": "cart.py::function::format_price",
@@ -85,7 +85,7 @@ source: crates/semdiff-core/tests/golden.rs
       "endLine": 39,
       "startByte": 675,
       "endByte": 728,
-      "structuralHash": "978f9d6e499f1e01"
+      "structuralHash": "0cdf632de5b194c2"
     }
   ]
 }

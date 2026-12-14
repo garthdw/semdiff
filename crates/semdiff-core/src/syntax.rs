@@ -374,15 +374,17 @@ impl<'s> SyntaxNode<'s> {
     pub(crate) fn structural_hash(self, source: &str, excluded: &[Range<usize>]) -> String {
         let mut hasher = Xxh3::new();
         let mut index = self.index;
+        // Where the text read so far ends. A grammar can leave text between
+        // a node's children in none of them (the digits of CSS's `10px`).
+        let mut read = self.start_byte();
         while index < self.entry.end {
             let Some(node) = self.syntax.node(index) else {
                 break;
             };
-            let skipped = matches!(
-                node.kind(),
-                "comment" | "line_comment" | "block_comment" | "doc_comment" | "tag_comment"
-            );
-            if skipped {
+            hash_text(&mut hasher, source, read..node.start_byte(), excluded);
+            read = node.start_byte();
+            if is_comment(node.kind()) {
+                read = node.end_byte();
                 index = node.entry.end;
                 continue;
             }
@@ -390,22 +392,36 @@ impl<'s> SyntaxNode<'s> {
                 hasher.write(node.kind().as_bytes());
                 hasher.write(b":");
             } else {
-                let in_name = excluded
-                    .iter()
-                    .any(|name| node.start_byte() < name.end && node.end_byte() > name.start);
-                let text = source
-                    .as_bytes()
-                    .get(node.byte_range())
-                    .unwrap_or_default()
-                    .trim_ascii();
-                if !text.is_empty() && !in_name {
-                    hasher.write(text);
-                    hasher.write(b" ");
-                }
+                hash_text(&mut hasher, source, node.byte_range(), excluded);
+                read = node.end_byte();
             }
             index += 1;
         }
+        hash_text(&mut hasher, source, read..self.end_byte(), excluded);
         format!("{:016x}", hasher.finish())
+    }
+}
+
+fn is_comment(kind: &str) -> bool {
+    matches!(
+        kind,
+        "comment" | "line_comment" | "block_comment" | "doc_comment" | "tag_comment"
+    )
+}
+
+/// Adds the text of `range`, unless it overlaps `excluded` or is layout.
+fn hash_text(hasher: &mut Xxh3, source: &str, range: Range<usize>, excluded: &[Range<usize>]) {
+    let in_name = excluded
+        .iter()
+        .any(|name| range.start < name.end && range.end > name.start);
+    let text = source
+        .as_bytes()
+        .get(range)
+        .unwrap_or_default()
+        .trim_ascii();
+    if !text.is_empty() && !in_name {
+        hasher.write(text);
+        hasher.write(b" ");
     }
 }
 
@@ -428,35 +444,26 @@ mod tests {
 
     /// `SyntaxNode::structural_hash` computed over tree-sitter's nodes, to check it against.
     fn tree_sitter_hash(node: Node, source: &str, excluded: &[Node]) -> String {
+        let excluded: Vec<_> = excluded.iter().map(Node::byte_range).collect();
         let mut hasher = Xxh3::new();
+        let mut read = node.start_byte();
+        let end = node.end_byte();
         // A cursor made from `node` never leaves its subtree.
         let mut cursor = node.walk();
         'walk: loop {
             let node = cursor.node();
-            let skipped = matches!(
-                node.kind(),
-                "comment" | "line_comment" | "block_comment" | "doc_comment" | "tag_comment"
-            );
-            if !skipped {
-                if node.child_count() == 0 {
-                    let in_name = excluded.iter().any(|name| {
-                        node.start_byte() < name.end_byte() && node.end_byte() > name.start_byte()
-                    });
-                    let text = source
-                        .as_bytes()
-                        .get(node.start_byte()..node.end_byte())
-                        .unwrap_or_default()
-                        .trim_ascii();
-                    if !text.is_empty() && !in_name {
-                        hasher.write(text);
-                        hasher.write(b" ");
-                    }
-                } else {
-                    hasher.write(node.kind().as_bytes());
-                    hasher.write(b":");
-                    cursor.goto_first_child();
-                    continue;
-                }
+            hash_text(&mut hasher, source, read..node.start_byte(), &excluded);
+            read = node.start_byte();
+            if is_comment(node.kind()) {
+                read = node.end_byte();
+            } else if node.child_count() == 0 {
+                hash_text(&mut hasher, source, node.byte_range(), &excluded);
+                read = node.end_byte();
+            } else {
+                hasher.write(node.kind().as_bytes());
+                hasher.write(b":");
+                cursor.goto_first_child();
+                continue;
             }
             while !cursor.goto_next_sibling() {
                 if !cursor.goto_parent() {
@@ -464,6 +471,7 @@ mod tests {
                 }
             }
         }
+        hash_text(&mut hasher, source, read..end, &excluded);
         format!("{:016x}", hasher.finish())
     }
 
@@ -591,6 +599,23 @@ mod tests {
             &fields,
         );
         syntax
+    }
+
+    /// tree-sitter-python gives an escape in a string a node, and the text
+    /// around it none.
+    #[cfg(feature = "lang-python")]
+    #[test]
+    fn text_outside_every_child_node_counts_in_the_hash() {
+        let hash = |source: &str| {
+            let language = Languages::default().for_path("a.py").expect("Python");
+            let tree = parse_tree(language, source).expect("parse");
+            Syntax::new(tree, language.grammar())
+                .root()
+                .expect("root")
+                .structural_hash(source, &[])
+        };
+        assert_ne!(hash("x = 'one\\n'"), hash("x = 'two\\n'"));
+        assert_eq!(hash("x = 'one\\n'"), hash("x  =  'one\\n'"));
     }
 
     #[cfg(feature = "any-language")]
