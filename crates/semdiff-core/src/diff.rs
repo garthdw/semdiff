@@ -393,8 +393,8 @@ pub(crate) fn parse(
     })
 }
 
-/// The entities that `keep` marks, each parent renumbered to its new index
-/// (`None` when the parent is left out).
+/// The entities that `keep` marks, each with the nearest of its ancestors that
+/// is kept as its parent, renumbered to its new index.
 fn retain_entities(entities: Vec<Entity>, keep: &[bool]) -> Vec<Entity> {
     let mut next = 0;
     let numbers: Vec<Option<usize>> = keep
@@ -406,14 +406,16 @@ fn retain_entities(entities: Vec<Entity>, keep: &[bool]) -> Vec<Entity> {
             })
         })
         .collect();
+    let parents: Vec<Option<usize>> = entities.iter().map(|entity| entity.parent).collect();
     entities
         .into_iter()
         .zip(&numbers)
         .filter_map(|(mut entity, number)| {
             (*number)?;
-            entity.parent = entity
-                .parent
-                .and_then(|parent| numbers.get(parent).copied().flatten());
+            entity.parent = std::iter::successors(entity.parent, |&parent| {
+                parents.get(parent).copied().flatten()
+            })
+            .find_map(|ancestor| numbers.get(ancestor).copied().flatten());
             Some(entity)
         })
         .collect()
@@ -712,8 +714,15 @@ fn pair_sides(input: FileInput, split_sides: bool) -> (FileChange, Option<Paired
         .flatten()
         .any(|parsed| !parsed.errors.is_empty());
     change.language = Some(language.name());
-    let pairs = match (&old, &new) {
-        (Some(old), Some(new)) => pair_file(old, new, change.parse_errors),
+    let pairs = match (&mut old, &mut new) {
+        (Some(old), Some(new)) => {
+            let pairs = pair_file(old, new, change.parse_errors);
+            if language.wraps_entities() && dissolve_wrappers(old, new, &pairs) {
+                pair_file(old, new, change.parse_errors)
+            } else {
+                pairs
+            }
+        }
         _ => Vec::new(),
     };
     if let (Some(old), Some(new)) = (old.as_mut(), new.as_mut()) {
@@ -728,6 +737,97 @@ fn pair_sides(input: FileInput, split_sides: bool) -> (FileChange, Option<Paired
             pairs,
         }),
     )
+}
+
+/// Leaves out the entities on one side only that were put around text of their
+/// parent, or taken away from around it: the text did not change, so the
+/// parent has it on both sides and its change is the wrapper's tags. Returns
+/// whether there were any.
+fn dissolve_wrappers(old: &mut Parsed, new: &mut Parsed, pairs: &[Pair]) -> bool {
+    let new_of_old: HashMap<usize, usize> = pairs.iter().map(|pair| (pair.old, pair.new)).collect();
+    let old_of_new: HashMap<usize, usize> = pairs.iter().map(|pair| (pair.new, pair.old)).collect();
+    let (old_lines, new_lines) = (lines_by_owner(old), lines_by_owner(new));
+    let keep_old = kept_entities(old, &old_lines, &new_lines, &new_of_old);
+    let keep_new = kept_entities(new, &new_lines, &old_lines, &old_of_new);
+    let mut dissolved = false;
+    for (side, keep) in [(old, keep_old), (new, keep_new)] {
+        if keep.iter().all(|&kept| kept) {
+            continue;
+        }
+        dissolved = true;
+        side.entities = retain_entities(std::mem::take(&mut side.entities), &keep);
+        side.children = child_indices(&side.entities);
+    }
+    dissolved
+}
+
+/// How often each line of text, without its indentation, occurs among the
+/// lines that belong to an entity (`None`: to no entity) but to none inside it
+/// and are not its first or last, which hold its tags.
+type OwnLines<'a> = HashMap<Option<usize>, HashMap<&'a str, usize>>;
+
+fn lines_by_owner(side: &Parsed) -> OwnLines<'_> {
+    let mut owners: Vec<(Option<usize>, &str)> = side
+        .source
+        .lines()
+        .map(|line| (None, line.trim()))
+        .collect();
+    // Parents come before the entities inside them.
+    for (index, entity) in side.entities.iter().enumerate() {
+        let lines = entity.span.start_line.saturating_sub(1)..entity.span.end_line;
+        for (owner, _) in owners.get_mut(lines).into_iter().flatten() {
+            *owner = Some(index);
+        }
+    }
+    let mut own = OwnLines::new();
+    for (number, (owner, text)) in (1..).zip(owners) {
+        let is_tag = owner
+            .and_then(|index| side.entities.get(index))
+            .is_some_and(|entity| [entity.span.start_line, entity.span.end_line].contains(&number));
+        if !text.is_empty() && !is_tag {
+            *own.entry(owner).or_default().entry(text).or_default() += 1;
+        }
+    }
+    own
+}
+
+/// Which entities of `side` are more than a wrapper around text that the
+/// `other` side has in their parent and this side does not.
+fn kept_entities(
+    side: &Parsed,
+    own: &OwnLines,
+    other_own: &OwnLines,
+    counterparts: &HashMap<usize, usize>,
+) -> Vec<bool> {
+    let parent = |index: usize| side.entities.get(index).and_then(|entity| entity.parent);
+    let none = HashMap::new();
+    (0..side.entities.len())
+        .map(|index| {
+            let Some(lines) = own
+                .get(&Some(index))
+                .filter(|_| !counterparts.contains_key(&index))
+            else {
+                return true;
+            };
+            let around = std::iter::successors(parent(index), |&ancestor| parent(ancestor))
+                .find(|ancestor| counterparts.contains_key(ancestor));
+            let stayed = own.get(&around).unwrap_or(&none);
+            let was = other_own
+                .get(&around.and_then(|ancestor| counterparts.get(&ancestor).copied()))
+                .unwrap_or(&none);
+            let count = |lines: &HashMap<&str, usize>, text: &str| {
+                lines.get(text).copied().unwrap_or_default()
+            };
+            let wrapped: usize = lines
+                .iter()
+                .map(|(text, &times)| {
+                    times.min(count(was, text).saturating_sub(count(stayed, text)))
+                })
+                .sum();
+            let all: usize = lines.values().sum();
+            (wrapped as f64 / all as f64) < SIMILARITY_THRESHOLD
+        })
+        .collect()
 }
 
 /// Leaves out the descendants of `side`'s entities whose value is on one
@@ -1301,7 +1401,8 @@ fn diff_pair(
             };
             let name_leaves = |side: &Parsed, entity: &Entity, renamed_word: Option<String>| {
                 let range = side.leaf_range(entity);
-                let leaves = side.side().name_leaves(&range, &entity.name);
+                let name = side.language.written_name(&entity.name);
+                let leaves = side.side().name_leaves(&range, name);
                 match renamed_word {
                     Some(word) if leaves.is_empty() => side.side().name_leaves(&range, &word),
                     _ => leaves,
@@ -1334,6 +1435,26 @@ fn diff_pair(
         new_changed.into_iter().collect(),
     );
     let real_changes = !old_changed.is_empty() || !new_changed.is_empty();
+    // The indentation that an entity around this one gave it, or took.
+    let bases = pair.rewrapped.and_then(|(old_index, new_index)| {
+        let base = |side: &'_ Parsed, index: usize| {
+            let start = side.entities.get(index)?.span.start_byte;
+            Some(indentation(&side.source, start).to_owned())
+        };
+        Some((base(old, old_index)?, base(new, new_index)?))
+    });
+    // `gap` as it would read on the new side: the line it ends on is indented
+    // anew, the blank ones are not.
+    let rebased = |gap: &str| -> String {
+        let (lines, last) = gap
+            .rsplit_once('\n')
+            .map_or(("", gap), |(_, last)| gap.split_at(gap.len() - last.len()));
+        let last = bases
+            .as_ref()
+            .filter(|_| !lines.is_empty())
+            .and_then(|(old, new)| Some(format!("{new}{}", last.strip_prefix(old.as_str())?)));
+        last.map_or_else(|| gap.to_owned(), |last| format!("{lines}{last}"))
+    };
     let formatting_only = !real_changes
         && (reordered
             || old
@@ -1345,15 +1466,16 @@ fn diff_pair(
                 .any(|(old_gap, new_gap)| {
                     old_gap.zip(new_gap).is_some_and(
                         |((old_after_child, old), (new_after_child, new))| {
-                            old_after_child == new_after_child && old != new
+                            old_after_child == new_after_child && rebased(old) != new
                         },
                     )
                 })
             // A layout holds the indentation, as far as it is the entity's.
             || match (old.layout_of(old_entity), new.layout_of(new_entity)) {
                 (None, None) => {
-                    indentation(&old.source, old_entity.span.start_byte)
-                        != indentation(&new.source, new_entity.span.start_byte)
+                    let old_indentation = indentation(&old.source, old_entity.span.start_byte);
+                    rebased(&format!("\n{old_indentation}")).strip_prefix('\n')
+                        != Some(indentation(&new.source, new_entity.span.start_byte))
                 }
                 (old_layout, new_layout) => old_layout != new_layout,
             });

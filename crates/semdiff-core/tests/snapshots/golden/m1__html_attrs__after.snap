@@ -1,0 +1,79 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "actions.html": [
+    {
+      "id": "actions.html::element::div#save",
+      "kind": "element",
+      "name": "div#save",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 3,
+      "startByte": 0,
+      "endByte": 85,
+      "structuralHash": "ca695373b99edd45"
+    },
+    {
+      "id": "actions.html::element::div#cancel",
+      "kind": "element",
+      "name": "div#cancel",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 13,
+      "startByte": 87,
+      "endByte": 205,
+      "structuralHash": "e953da469a44322c"
+    },
+    {
+      "id": "actions.html::element::div#delete",
+      "kind": "element",
+      "name": "div#delete",
+      "parent": null,
+      "receiver": null,
+      "startLine": 15,
+      "endLine": 24,
+      "startByte": 207,
+      "endByte": 352,
+      "structuralHash": "7d2136c0378f6d68"
+    },
+    {
+      "id": "actions.html::element::div#add",
+      "kind": "element",
+      "name": "div#add",
+      "parent": null,
+      "receiver": null,
+      "startLine": 26,
+      "endLine": 34,
+      "startByte": 354,
+      "endByte": 472,
+      "structuralHash": "dabe314c944c7767"
+    },
+    {
+      "id": "actions.html::element::div#label",
+      "kind": "element",
+      "name": "div#label",
+      "parent": null,
+      "receiver": null,
+      "startLine": 36,
+      "endLine": 38,
+      "startByte": 474,
+      "endByte": 542,
+      "structuralHash": "9a25fc5dd4967d1c"
+    },
+    {
+      "id": "actions.html::element::div#field",
+      "kind": "element",
+      "name": "div#field",
+      "parent": null,
+      "receiver": null,
+      "startLine": 40,
+      "endLine": 42,
+      "startByte": 544,
+      "endByte": 618,
+      "structuralHash": "81c65a7cd7f811fd"
+    }
+  ]
+}

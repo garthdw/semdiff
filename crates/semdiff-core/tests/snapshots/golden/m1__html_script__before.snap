@@ -1,0 +1,43 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "counter.html": [
+    {
+      "id": "counter.html::element::head",
+      "kind": "element",
+      "name": "head",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 6,
+      "startByte": 0,
+      "endByte": 93,
+      "structuralHash": "56ac9e5b534c3098"
+    },
+    {
+      "id": "counter.html::element::div#counter",
+      "kind": "element",
+      "name": "div#counter",
+      "parent": null,
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 10,
+      "startByte": 95,
+      "endByte": 141,
+      "structuralHash": "3806a40733b69e2f"
+    },
+    {
+      "id": "counter.html::element::script#count-script",
+      "kind": "element",
+      "name": "script#count-script",
+      "parent": null,
+      "receiver": null,
+      "startLine": 12,
+      "endLine": 19,
+      "startByte": 143,
+      "endByte": 325,
+      "structuralHash": "062b6dd0c52e1ae7"
+    }
+  ]
+}

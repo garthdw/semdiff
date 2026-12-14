@@ -1,0 +1,29 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+counter.html · HTML · 3 entities
+
+── L1–6
+  <head>
+    <style>
+~     .count { color: {+navy+}[-green-]; }
+      .total { color: black; }
+    </style>
+  </head>
+
+── L12–19
+  <script id="count-script">
+    const output = document.querySelector("output");
+    let count = 0;
+    function add(step) {
+~     count += {+2 * +}step;
+      output.textContent = count;
+    }
+  </script>
+
+── page L21–24
+  <script>
+    add(1);
+~   add({+3+}[-2-]);
+  </script>

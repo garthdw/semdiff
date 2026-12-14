@@ -1,0 +1,117 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "list.html",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "html",
+      "entities": [
+        {
+          "id": "list.html::element::nav",
+          "kind": "element",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "list.html",
+            "nav"
+          ],
+          "oldSpan": {
+            "startLine": 4,
+            "endLine": 10,
+            "startByte": 37,
+            "endByte": 106
+          },
+          "newSpan": {
+            "startLine": 4,
+            "endLine": 11,
+            "startByte": 37,
+            "endByte": 121
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 68,
+                "endByte": 78,
+                "startLine": 7,
+                "startColumn": 4,
+                "endLine": 7,
+                "endColumn": 14
+              }
+            ]
+          }
+        },
+        {
+          "id": "list.html::element::section \"Brewing\"",
+          "kind": "element",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "list.html",
+            "section \"Brewing\""
+          ],
+          "oldSpan": {
+            "startLine": 12,
+            "endLine": 18,
+            "startByte": 108,
+            "endByte": 236
+          },
+          "newSpan": {
+            "startLine": 13,
+            "endLine": 19,
+            "startByte": 123,
+            "endByte": 256
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 172,
+                "endByte": 175,
+                "startLine": 15,
+                "startColumn": 14,
+                "endLine": 15,
+                "endColumn": 17
+              },
+              {
+                "startByte": 216,
+                "endByte": 219,
+                "startLine": 17,
+                "startColumn": 12,
+                "endLine": 17,
+                "endColumn": 15
+              }
+            ],
+            "new": [
+              {
+                "startByte": 187,
+                "endByte": 192,
+                "startLine": 16,
+                "startColumn": 14,
+                "endLine": 16,
+                "endColumn": 19
+              },
+              {
+                "startByte": 233,
+                "endByte": 239,
+                "startLine": 18,
+                "startColumn": 12,
+                "endLine": 18,
+                "endColumn": 18
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

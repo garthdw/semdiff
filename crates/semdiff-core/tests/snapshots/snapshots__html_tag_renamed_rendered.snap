@@ -1,0 +1,18 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+steps.html · HTML · 1 entity
+
+── L1–9
+  <section id="steps">
+-   <ol>
++   <ul>
+      <li>Heat the water.</li>
+      <li>Add the tea.</li>
+~     <li>Wait {+three+}[-two-] minutes.</li>
+      <li>Pour a cup.</li>
+      <li>Add some milk.</li>
+-   </[-ol-]>
++   </{+ul+}>
+  </section>

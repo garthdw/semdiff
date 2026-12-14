@@ -467,6 +467,7 @@ struct FileView<'a> {
     field_kinds: &'a [&'a str],
     /// `LanguagePlugin::container_key`.
     container_key: Option<&'a str>,
+    language: Option<languages::Language>,
 }
 
 /// An entity's block as the file shows it.
@@ -2236,6 +2237,7 @@ impl<'a> Renderer<'a> {
             new_lines,
             field_kinds,
             container_key,
+            language,
         } = *view;
         // The module's rows are its units in both views.
         let units = plan
@@ -2345,7 +2347,10 @@ impl<'a> Renderer<'a> {
             && entity
                 .breadcrumb
                 .last()
-                .is_some_and(|name| first_rows_name(own_rows, comment_lines, name));
+                .is_some_and(|name| {
+                    let name = language.map_or(name.as_str(), |language| language.written_name(name));
+                    first_rows_name(own_rows, comment_lines, name)
+                });
         let (records, line_records) = self.entity_records(&tags, entity, body.is_empty());
         let resume = (
             self.stage_record(&tags, None),
@@ -2563,6 +2568,7 @@ impl<'a> Renderer<'a> {
             new_lines: &new_lines,
             field_kinds,
             container_key,
+            language,
         };
         let mut blocks: Vec<ShownBlock> = Vec::new();
         for entity in &file.entities {
@@ -4990,11 +4996,16 @@ fn relaid_rows<'a>(
         let kept: Vec<(usize, char)> = kept_characters(line, spans).collect();
         for span in spans {
             let removed = line.get(span.clone())?;
-            let start = span.end - removed.trim_start().len();
-            let end = span.start + removed.trim_end().len();
-            if start >= end {
-                continue;
-            }
+            // A space that is content (between two HTML elements) is all there
+            // is to show.
+            let (start, end) = if removed.trim().is_empty() {
+                (span.start, span.end)
+            } else {
+                (
+                    span.end - removed.trim_start().len(),
+                    span.start + removed.trim_end().len(),
+                )
+            };
             let outside = |text: &str, character: Option<char>| {
                 text.is_empty() || character.is_none_or(char::is_whitespace)
             };

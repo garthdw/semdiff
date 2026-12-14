@@ -89,7 +89,7 @@ This is the file that `semdiff config init` writes:
 # emphasis = true         # false: changed tokens take their line's colour, not a background
 
 [languages]               # turn off a compiled-in language: it is diffed as plain lines
-# python = false          # typescript, tsx, javascript, flow, rust, go, python, lua, json, yaml, markdown, ferric-content, toml
+# python = false          # typescript, tsx, javascript, flow, rust, go, python, lua, json, yaml, markdown, ferric-content, toml, html
 
 [colors]                  # #rrggbb, replaces the theme's colour
 # removed_foreground = "#ff9999"   # tint of removed lines

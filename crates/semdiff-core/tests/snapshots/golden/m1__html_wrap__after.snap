@@ -1,0 +1,43 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "panel.html": [
+    {
+      "id": "panel.html::element::div#panel",
+      "kind": "element",
+      "name": "div#panel",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 12,
+      "startByte": 0,
+      "endByte": 217,
+      "structuralHash": "a328e0e2f1d9616a"
+    },
+    {
+      "id": "panel.html::element::div#banner",
+      "kind": "element",
+      "name": "div#banner",
+      "parent": null,
+      "receiver": null,
+      "startLine": 14,
+      "endLine": 19,
+      "startByte": 219,
+      "endByte": 326,
+      "structuralHash": "08390b90b49b2a92"
+    },
+    {
+      "id": "panel.html::element::div#toolbar",
+      "kind": "element",
+      "name": "div#toolbar",
+      "parent": null,
+      "receiver": null,
+      "startLine": 21,
+      "endLine": 24,
+      "startByte": 328,
+      "endByte": 409,
+      "structuralHash": "9ccdc141f8c865be"
+    }
+  ]
+}

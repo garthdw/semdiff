@@ -1,0 +1,24 @@
+<head>
+  <style>
+    .count { color: green; }
+    .total { color: black; }
+  </style>
+</head>
+
+<div id="counter">
+  <output>0</output>
+</div>
+
+<script id="count-script">
+  const output = document.querySelector("output");
+  let count = 0;
+  function add(step) {
+    count += step;
+    output.textContent = count;
+  }
+</script>
+
+<script>
+  add(1);
+  add(2);
+</script>

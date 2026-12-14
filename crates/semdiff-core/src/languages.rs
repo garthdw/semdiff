@@ -37,6 +37,8 @@ use crate::tokens::{self, Leaf, LeafKind};
 mod ferric_content;
 #[cfg(feature = "lang-go")]
 mod go;
+#[cfg(feature = "lang-html")]
+mod html;
 #[cfg(feature = "lang-json")]
 mod json;
 #[cfg(feature = "lang-lua")]
@@ -117,6 +119,8 @@ static PLUGINS: &[&[&dyn LanguagePlugin]] = &[
     ferric_content::PLUGINS,
     #[cfg(feature = "lang-toml")]
     toml::PLUGINS,
+    #[cfg(feature = "lang-html")]
+    html::PLUGINS,
 ];
 
 /// A language semdiff can diff structurally. Every method but the identity
@@ -185,6 +189,13 @@ pub(crate) trait LanguagePlugin: Sync {
         None
     }
 
+    /// Whether an entity put around others, or taken away from around them,
+    /// leaves them where they are (HTML's `<main>` around sections) instead of
+    /// moving them into another parent.
+    fn wraps_entities(&self) -> bool {
+        false
+    }
+
     /// The whitespace around an entity, for languages where layout is part
     /// of an entity (`is_data`).
     fn layout_of<'a>(
@@ -240,6 +251,12 @@ pub(crate) trait LanguagePlugin: Sync {
         &[]
     }
 
+    /// The part of an entity's `name` that its source spells (`cart` of HTML's
+    /// `div#cart`).
+    fn written_name<'n>(&self, name: &'n str) -> &'n str {
+        name
+    }
+
     /// The kind a leaf is compared by, when it depends on where it sits
     /// (`item.quantity`'s `quantity` is not the variable `quantity`).
     fn leaf_kind(&self, node: SyntaxNode) -> LeafKind {
@@ -267,6 +284,13 @@ pub(crate) trait LanguagePlugin: Sync {
     /// declarators of one statement are no such list.
     fn lists_members(&self, _kind: &str) -> bool {
         false
+    }
+
+    /// The kinds of the statements that open and close a block around others
+    /// (an HTML element's tags), which stage as one. Changed neighbours in
+    /// such a language are one unit: they are parts of a page, not statements.
+    fn tag_kinds(&self) -> Option<[&'static str; 2]> {
+        None
     }
 
     /// Whether a statement of `kind` has to end its block (Lua's `return`, a

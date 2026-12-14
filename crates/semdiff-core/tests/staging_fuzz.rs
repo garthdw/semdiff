@@ -465,9 +465,17 @@ fn shown_rows(rendered: &str) -> BTreeMap<(String, Vec<usize>), Shown> {
     rows
 }
 
+/// An end tag alone on its line, the `}` of HTML.
+fn is_end_tag(text: &str) -> bool {
+    text.trim()
+        .strip_prefix("</")
+        .and_then(|text| text.strip_suffix('>'))
+        .is_some_and(|name| !name.contains(['<', '>']))
+}
+
 /// Texts that can be compared between the lines shown and the lines a patch
 /// changes: git may pair a blank line or a line of closers alone (`}`, `})`,
-/// `],`) with a neighbour's, which no entity boundary can fix, and a last
+/// `],`, `</ul>`) with a neighbour's, which no entity boundary can fix, and a last
 /// line that only gains or loses its newline shows as removed and added.
 /// Joints are left out where they move (`joints`).
 fn comparable(
@@ -476,7 +484,7 @@ fn comparable(
     joints: Joints,
 ) -> (Vec<String>, Vec<String>) {
     for lines in [&mut removed, &mut added] {
-        lines.retain(|text| text.chars().any(char::is_alphanumeric));
+        lines.retain(|text| text.chars().any(char::is_alphanumeric) && !is_end_tag(text));
         if let Some(without) = joints {
             for text in lines.iter_mut() {
                 *text = without(text).to_owned();
@@ -1897,7 +1905,8 @@ fn check_records<'a>(
                 .all(|character| character.is_whitespace() || "})],;".contains(character))
     };
     let explained = |lines: &[&'a str], number: &usize, other: &BTreeSet<&str>| {
-        line(lines, number).is_some_and(|text| closers(text) || comma_moved(text, other))
+        line(lines, number)
+            .is_some_and(|text| closers(text) || is_end_tag(text) || comma_moved(text, other))
     };
     let (blank_old, code_old): (Vec<usize>, Vec<usize>) = removed
         .difference(&covered_old)

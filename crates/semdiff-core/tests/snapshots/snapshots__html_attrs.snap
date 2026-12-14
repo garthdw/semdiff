@@ -1,0 +1,233 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "actions.html",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "html",
+      "entities": [
+        {
+          "id": "actions.html::element::div#save",
+          "kind": "element",
+          "change": "formattingOnly",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": true,
+          "reordered": true,
+          "breadcrumb": [
+            "actions.html",
+            "div#save"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 3,
+            "startByte": 0,
+            "endByte": 85
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 3,
+            "startByte": 0,
+            "endByte": 85
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "actions.html::element::div#cancel",
+          "kind": "element",
+          "change": "formattingOnly",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": true,
+          "reordered": true,
+          "breadcrumb": [
+            "actions.html",
+            "div#cancel"
+          ],
+          "oldSpan": {
+            "startLine": 5,
+            "endLine": 13,
+            "startByte": 87,
+            "endByte": 205
+          },
+          "newSpan": {
+            "startLine": 5,
+            "endLine": 13,
+            "startByte": 87,
+            "endByte": 205
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "actions.html::element::div#delete",
+          "kind": "element",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "actions.html",
+            "div#delete"
+          ],
+          "oldSpan": {
+            "startLine": 15,
+            "endLine": 23,
+            "startByte": 207,
+            "endByte": 323
+          },
+          "newSpan": {
+            "startLine": 15,
+            "endLine": 24,
+            "startByte": 207,
+            "endByte": 352
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 294,
+                "endByte": 318,
+                "startLine": 20,
+                "startColumn": 4,
+                "endLine": 20,
+                "endColumn": 28
+              }
+            ]
+          }
+        },
+        {
+          "id": "actions.html::element::div#add",
+          "kind": "element",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "actions.html",
+            "div#add"
+          ],
+          "oldSpan": {
+            "startLine": 25,
+            "endLine": 27,
+            "startByte": 325,
+            "endByte": 399
+          },
+          "newSpan": {
+            "startLine": 26,
+            "endLine": 34,
+            "startByte": 354,
+            "endByte": 472
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 421,
+                "endByte": 441,
+                "startLine": 30,
+                "startColumn": 4,
+                "endLine": 30,
+                "endColumn": 24
+              }
+            ]
+          }
+        },
+        {
+          "id": "actions.html::element::div#label",
+          "kind": "element",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "actions.html",
+            "div#label"
+          ],
+          "oldSpan": {
+            "startLine": 29,
+            "endLine": 31,
+            "startByte": 401,
+            "endByte": 457
+          },
+          "newSpan": {
+            "startLine": 36,
+            "endLine": 38,
+            "startByte": 474,
+            "endByte": 542
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 510,
+                "endByte": 521,
+                "startLine": 37,
+                "startColumn": 19,
+                "endLine": 37,
+                "endColumn": 30
+              }
+            ]
+          }
+        },
+        {
+          "id": "actions.html::element::div#field",
+          "kind": "element",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "actions.html",
+            "div#field"
+          ],
+          "oldSpan": {
+            "startLine": 33,
+            "endLine": 35,
+            "startByte": 459,
+            "endByte": 533
+          },
+          "newSpan": {
+            "startLine": 40,
+            "endLine": 42,
+            "startByte": 544,
+            "endByte": 618
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 499,
+                "endByte": 511,
+                "startLine": 34,
+                "startColumn": 23,
+                "endLine": 34,
+                "endColumn": 35
+              }
+            ],
+            "new": [
+              {
+                "startByte": 576,
+                "endByte": 589,
+                "startLine": 41,
+                "startColumn": 15,
+                "endLine": 41,
+                "endColumn": 28
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

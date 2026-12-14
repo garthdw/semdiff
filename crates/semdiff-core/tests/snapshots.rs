@@ -474,6 +474,46 @@ snapshot_case!(md_code_block);
 snapshot_case!(md_front_matter);
 #[cfg(feature = "lang-typescript")]
 snapshot_case!(ts_reindent);
+#[cfg(feature = "lang-html")]
+snapshot_case!(html_attrs);
+#[cfg(feature = "lang-html")]
+snapshot_case!(html_inline_tags);
+#[cfg(feature = "lang-html")]
+snapshot_case!(html_sibling_added);
+#[cfg(feature = "lang-html")]
+snapshot_case!(html_tag_renamed);
+#[cfg(feature = "lang-html")]
+snapshot_case!(html_wrap_text);
+#[cfg(feature = "lang-html")]
+snapshot_case!(html_nav_moved);
+#[cfg(feature = "lang-html")]
+snapshot_case!(html_inline_space);
+#[cfg(feature = "lang-html")]
+snapshot_case!(html_optional_tags);
+#[cfg(feature = "lang-html")]
+snapshot_case!(html_pre);
+#[cfg(feature = "lang-html")]
+snapshot_case!(html_reflow_neighbours);
+#[cfg(feature = "lang-html")]
+snapshot_case!(html_reformat);
+#[cfg(feature = "lang-html")]
+snapshot_case!(html_script);
+#[cfg(feature = "lang-html")]
+snapshot_case!(html_shop);
+#[cfg(feature = "lang-html")]
+snapshot_case!(html_strings);
+#[cfg(feature = "lang-html")]
+snapshot_case!(html_syntax_error);
+#[cfg(feature = "lang-html")]
+snapshot_case!(html_template);
+#[cfg(feature = "lang-html")]
+snapshot_case!(html_units);
+#[cfg(feature = "lang-html")]
+snapshot_case!(html_wrap);
+#[cfg(feature = "lang-html")]
+snapshot_case!(html_wrap_edited);
+#[cfg(feature = "lang-html")]
+snapshot_case!(html_wrap_entities);
 #[cfg(feature = "lang-typescript")]
 snapshot_case!(tsx_attrs);
 #[cfg(feature = "lang-typescript")]

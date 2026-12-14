@@ -1,0 +1,32 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+text.html · HTML · 6 entities
+
+  ≡ div#wrapped   ≡ div#blocks
+
+── L1–3
+  <div id="removed">
+~   <p><b>Tea</b>[- -]<i>green</i></p>
+  </div>
+
+── L5–7
+  <div id="added">
+~   <p>Total:{+ +}<b>12</b></p>
+  </div>
+
+── L9–13
+  <div id="joined">
+    <p>
+~     <b>Tea</b>[- -]<i>green</i>
+    </p>
+  </div>
+
+── L15–17
+  <div id="punctuation">
+~   <p>10[- -]% off</p>
+  </div>
+
+── div#wrapped L19–25 formatting only
+── div#blocks L27–30 formatting only

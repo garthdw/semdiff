@@ -1,0 +1,22 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+item.html · HTML · 1 entity
+
+── page L1–15
+  <div class="item">
+    <input
+      type="number"
+      name="quantity"
++     max="10"
+      value="1"
+    >
+~   <button [-hidden-]
+      type="button"
+      class="remove"
++     aria-label="Remove Tea"
+    >
+      Remove
+    </button>
+  </div>

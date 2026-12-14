@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "fields.html": [
+    {
+      "id": "fields.html::element::form",
+      "kind": "element",
+      "name": "form",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 13,
+      "startByte": 0,
+      "endByte": 233,
+      "structuralHash": "ae92242db97cd7a5"
+    }
+  ]
+}

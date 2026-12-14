@@ -1,0 +1,222 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "text.html",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "html",
+      "entities": [
+        {
+          "id": "text.html::element::div#removed",
+          "kind": "element",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "text.html",
+            "div#removed"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 3,
+            "startByte": 0,
+            "endByte": 58
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 3,
+            "startByte": 0,
+            "endByte": 57
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 34,
+                "endByte": 35,
+                "startLine": 2,
+                "startColumn": 15,
+                "endLine": 2,
+                "endColumn": 16
+              }
+            ],
+            "new": []
+          }
+        },
+        {
+          "id": "text.html::element::div#added",
+          "kind": "element",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "text.html",
+            "div#added"
+          ],
+          "oldSpan": {
+            "startLine": 5,
+            "endLine": 7,
+            "startByte": 60,
+            "endByte": 108
+          },
+          "newSpan": {
+            "startLine": 5,
+            "endLine": 7,
+            "startByte": 59,
+            "endByte": 108
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 87,
+                "endByte": 88,
+                "startLine": 6,
+                "startColumn": 11,
+                "endLine": 6,
+                "endColumn": 12
+              }
+            ]
+          }
+        },
+        {
+          "id": "text.html::element::div#joined",
+          "kind": "element",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "text.html",
+            "div#joined"
+          ],
+          "oldSpan": {
+            "startLine": 9,
+            "endLine": 14,
+            "startByte": 110,
+            "endByte": 179
+          },
+          "newSpan": {
+            "startLine": 9,
+            "endLine": 13,
+            "startByte": 110,
+            "endByte": 174
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 152,
+                "endByte": 153,
+                "startLine": 12,
+                "startColumn": 3,
+                "endLine": 12,
+                "endColumn": 4
+              }
+            ],
+            "new": []
+          }
+        },
+        {
+          "id": "text.html::element::div#punctuation",
+          "kind": "element",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "text.html",
+            "div#punctuation"
+          ],
+          "oldSpan": {
+            "startLine": 16,
+            "endLine": 18,
+            "startByte": 181,
+            "endByte": 228
+          },
+          "newSpan": {
+            "startLine": 15,
+            "endLine": 17,
+            "startByte": 176,
+            "endByte": 222
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 211,
+                "endByte": 212,
+                "startLine": 17,
+                "startColumn": 7,
+                "endLine": 17,
+                "endColumn": 8
+              }
+            ],
+            "new": []
+          }
+        },
+        {
+          "id": "text.html::element::div#wrapped",
+          "kind": "element",
+          "change": "formattingOnly",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": true,
+          "breadcrumb": [
+            "text.html",
+            "div#wrapped"
+          ],
+          "oldSpan": {
+            "startLine": 20,
+            "endLine": 22,
+            "startByte": 230,
+            "endByte": 326
+          },
+          "newSpan": {
+            "startLine": 19,
+            "endLine": 25,
+            "startByte": 224,
+            "endByte": 336
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "text.html::element::div#blocks",
+          "kind": "element",
+          "change": "formattingOnly",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": true,
+          "breadcrumb": [
+            "text.html",
+            "div#blocks"
+          ],
+          "oldSpan": {
+            "startLine": 24,
+            "endLine": 26,
+            "startByte": 328,
+            "endByte": 375
+          },
+          "newSpan": {
+            "startLine": 27,
+            "endLine": 30,
+            "startByte": 338,
+            "endByte": 388
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}
