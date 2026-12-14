@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use anyhow::{Context, Result, bail, ensure};
-use git2::{Diff, Repository};
+use git2::{Diff, Odb, Repository};
 use proptest::prelude::*;
 use proptest::sample::Index;
 use proptest::strategy::ValueTree;
@@ -31,59 +31,28 @@ use semdiff_core::{
     FileChange, Languages, PatchRequest, RenderOptions, Report, StagingFile, WarningKind,
     diff_contents, patch_contents, render, staging_contents,
 };
-use tempfile::TempDir;
 
 #[path = "support/harness.rs"]
 mod harness;
 use harness::strip_colors;
 
-/// A bare repository whose object store holds the trees patches apply to.
-struct Applier {
-    repo: Repository,
-    _directory: TempDir,
-}
-
-impl Applier {
-    fn new() -> Result<Self> {
-        let directory = TempDir::new()?;
-        Ok(Self {
-            repo: Repository::init_bare(directory.path())?,
-            _directory: directory,
-        })
-    }
-
-    fn apply(&self, path: &str, base: &str, patch: &str) -> Result<String> {
-        let repo = &self.repo;
-        let mut builder = repo.treebuilder(None)?;
-        builder.insert(path, repo.blob(base.as_bytes())?, 0o100644)?;
-        let tree = repo.find_tree(builder.write()?)?;
-        let index = repo
-            .apply_to_tree(&tree, &Diff::from_buffer(patch.as_bytes())?, None)
-            .context("libgit2 rejects the patch")?;
-        let entry = index
-            .get_path(Path::new(path), 0)
-            .context("the patch removes the file")?;
-        Ok(String::from_utf8(
-            repo.find_blob(entry.id)?.content().to_vec(),
-        )?)
-    }
-}
-
-thread_local! {
-    static APPLIER: RefCell<Option<Applier>> = const { RefCell::new(None) };
-}
-
+/// Applies `patch` to `base`, in a repository that lives in memory.
 fn apply(path: &str, base: &str, patch: &str) -> Result<String> {
-    APPLIER.with(|applier| {
-        let mut applier = applier.borrow_mut();
-        if applier.is_none() {
-            *applier = Some(Applier::new()?);
-        }
-        applier
-            .as_ref()
-            .context("no applier")?
-            .apply(path, base, patch)
-    })
+    let objects = Odb::new()?;
+    objects.add_new_mempack_backend(1)?;
+    let repo = Repository::from_odb(objects)?;
+    let mut builder = repo.treebuilder(None)?;
+    builder.insert(path, repo.blob(base.as_bytes())?, 0o100644)?;
+    let tree = repo.find_tree(builder.write()?)?;
+    let index = repo
+        .apply_to_tree(&tree, &Diff::from_buffer(patch.as_bytes())?, None)
+        .context("libgit2 rejects the patch")?;
+    let entry = index
+        .get_path(Path::new(path), 0)
+        .context("the patch removes the file")?;
+    Ok(String::from_utf8(
+        repo.find_blob(entry.id)?.content().to_vec(),
+    )?)
 }
 
 thread_local! {
@@ -102,6 +71,15 @@ fn file_change(path: &str, old: &str, new: &str) -> FileChange {
         Some((path.to_owned(), old.as_bytes().to_vec())),
         Some((path.to_owned(), new.as_bytes().to_vec())),
     )
+}
+
+/// A report of one file.
+fn report(path: &str, old: &str, new: &str) -> Report {
+    Report {
+        schema_version: 1,
+        files: vec![file_change(path, old, new)],
+        unmerged: Vec::new(),
+    }
 }
 
 fn has_syntax_errors(path: &str, text: &str) -> bool {
@@ -129,21 +107,21 @@ struct Staged {
     also: Vec<String>,
 }
 
-/// Stages `entity` (some of its units) of the diff `base` -> `target`, or
-/// with `reverse` takes it out of `target`, and returns the new index text.
-fn stage(
-    path: &str,
-    base: &str,
-    target: &str,
-    entity: &str,
-    units: &[usize],
-    reverse: bool,
-) -> Result<Staged> {
-    let file = file_change(path, base, target);
-    let staged = patch_contents(&file, &request(entity, units, reverse))?;
-    let index = if reverse { target } else { base };
-    let text =
-        apply(path, index, &staged.text).with_context(|| format!("applying\n{}", staged.text))?;
+/// Stages `entity` (some of its units) on the old side of `file`, or with
+/// `reverse` takes it out of the new side, and returns the new index text.
+fn stage(file: &FileChange, entity: &str, units: &[usize], reverse: bool) -> Result<Staged> {
+    let staged = patch_contents(file, &request(entity, units, reverse))?;
+    let index = if reverse {
+        &file.new_text
+    } else {
+        &file.old_text
+    };
+    let text = apply(
+        &file.path,
+        index.as_deref().unwrap_or_default(),
+        &staged.text,
+    )
+    .with_context(|| format!("applying\n{}", staged.text))?;
     Ok(Staged {
         text,
         syntax_warning: staged
@@ -165,23 +143,25 @@ fn stageable(file: &FileChange) -> Result<StagingFile> {
     Ok(staging)
 }
 
-/// Unstages whatever the diff `head` -> `index` lists, one entity at a time,
-/// until the index is `head` again, or until an unstage leaves a syntax error
-/// its warning predicted (the entity boundaries after it are unreliable).
-fn unstage_everything(path: &str, head: &str, mut index: String) -> Result<()> {
+/// Unstages whatever `file`, the diff of HEAD and the index, lists, one entity
+/// at a time, until the index is HEAD again, or until an unstage leaves a
+/// syntax error its warning predicted (the entity boundaries after it are
+/// unreliable).
+fn unstage_everything(mut file: FileChange) -> Result<()> {
+    let head = file.old_text.clone().unwrap_or_default();
     for _ in 0..40 {
-        let file = file_change(path, head, &index);
+        let index = file.new_text.as_deref().unwrap_or_default();
         let Some(entity) = file.entities.first() else {
-            ensure!(
-                index == head,
-                "nothing left to unstage, but the index is\n{index}"
-            );
-            return Ok(());
+            bail!("nothing left to unstage, but the index is\n{index}");
         };
-        let id = entity.id.clone();
-        let unstaged = stage(path, head, &index, &id, &[], true)
-            .with_context(|| format!("unstaging {id} from\n{index}"))?;
-        if has_syntax_errors(path, &unstaged.text) {
+        let id = &entity.id;
+        let unstaged =
+            stage(&file, id, &[], true).with_context(|| format!("unstaging {id} from\n{index}"))?;
+        if *unstaged.text == *head {
+            return Ok(());
+        }
+        let rest = file_change(&file.path, &head, &unstaged.text);
+        if rest.parse_errors {
             ensure!(
                 unstaged.syntax_warning,
                 "unstaging {id} leaves a syntax error that no warning predicted\n{}",
@@ -189,7 +169,7 @@ fn unstage_everything(path: &str, head: &str, mut index: String) -> Result<()> {
             );
             return Ok(());
         }
-        index = unstaged.text;
+        file = rest;
     }
     bail!("unstaging does not converge")
 }
@@ -218,21 +198,20 @@ fn enabled(property: &str) -> bool {
 }
 
 fn check(path: &str, old: &str, new: &str, choices: &Choices) -> Result<()> {
-    let file = file_change(path, old, new);
+    let report = report(path, old, new);
+    let file = &report.files[0];
     let joints = joints(path);
     let rendered = render(
-        &Report {
-            schema_version: 1,
-            files: vec![file_change(path, old, new)],
-            unmerged: Vec::new(),
-        },
+        &report,
         &RenderOptions {
             osc1717: true,
             ..RenderOptions::default()
         },
     );
-    let staging = stageable(&file)?;
+    let staging = stageable(file)?;
     let rows = shown_rows(&rendered);
+    // An entity and its only unit stage the same text.
+    let mut unstaged = BTreeSet::new();
 
     for entity in &staging.entities {
         // A collapsed entity shows no unit rows: poorgit stages its units
@@ -244,9 +223,10 @@ fn check(path: &str, old: &str, new: &str, choices: &Choices) -> Result<()> {
         selections.extend(entity.units.iter().map(|unit| vec![unit.index]));
         for units in selections {
             let label = format!("{} {units:?}", entity.id);
-            let staged = stage(path, old, new, &entity.id, &units, false).context(label.clone())?;
+            let staged = stage(file, &entity.id, &units, false).context(label.clone())?;
+            let index = file_change(path, old, &staged.text);
             ensure!(
-                staged.syntax_warning || !has_syntax_errors(path, &staged.text),
+                staged.syntax_warning || !index.parse_errors,
                 "{label}: leaves a syntax error that no warning predicted\n{}",
                 staged.patch
             );
@@ -291,8 +271,8 @@ fn check(path: &str, old: &str, new: &str, choices: &Choices) -> Result<()> {
                     .with_context(|| format!("{label}: shown in poorgit\n{rendered}"))?;
                 }
             }
-            if !has_syntax_errors(path, &staged.text) {
-                unstage_everything(path, old, staged.text)
+            if !index.parse_errors && unstaged.insert(staged.text) {
+                unstage_everything(index)
                     .with_context(|| format!("{label}: after\n{}", staged.patch))?;
             }
         }
@@ -300,8 +280,8 @@ fn check(path: &str, old: &str, new: &str, choices: &Choices) -> Result<()> {
         // as a unit.
         if enabled("units") && !entity.units.is_empty() && entity.kind != "module" {
             let all: Vec<usize> = entity.units.iter().map(|unit| unit.index).collect();
-            let whole = patch_contents(&file, &request(&entity.id, &[], false))?.text;
-            let units = patch_contents(&file, &request(&entity.id, &all, false))?.text;
+            let whole = patch_contents(file, &request(&entity.id, &[], false))?.text;
+            let units = patch_contents(file, &request(&entity.id, &all, false))?.text;
             ensure!(
                 whole == units,
                 "{}: all its units are not the entity\n{whole}\n{units}",
@@ -311,10 +291,10 @@ fn check(path: &str, old: &str, new: &str, choices: &Choices) -> Result<()> {
     }
 
     if enabled("order") {
-        stage_in_order(path, old, new, &choices.order)?;
+        stage_in_order(path, old, new, staging.entities.len(), &choices.order)?;
     }
     if enabled("pair") {
-        stage_pair_both_ways(path, old, new, &staging, choices.pair)?;
+        stage_pair_both_ways(file, new, &staging, choices.pair)?;
     }
     Ok(())
 }
@@ -609,22 +589,21 @@ fn check_shown<'a>(
     Ok(())
 }
 
-/// Staging the entities one at a time, in an order chosen by chance, ends at
-/// `new`.
-fn stage_in_order(path: &str, old: &str, new: &str, order: &[Index]) -> Result<()> {
+/// Staging the `count` entities one at a time, in an order chosen by chance,
+/// ends at `new`.
+fn stage_in_order(path: &str, old: &str, new: &str, count: usize, order: &[Index]) -> Result<()> {
     let mut index = old.to_owned();
     let mut syntax_warning = false;
     let mut log = String::new();
     // Each entity is staged once, a few twice (one an earlier stage split
     // off); staging more often than that is a loop.
-    let rounds = 2 * stageable(&file_change(path, old, new))?.entities.len() + 10;
+    let rounds = 2 * count + 10;
     for round in 0..rounds {
         let file = file_change(path, &index, new);
         if file.parse_errors && syntax_warning {
             return Ok(());
         }
-        let staging = stageable(&file).with_context(|| format!("after{log}"))?;
-        if staging.entities.is_empty() {
+        if file.entities.is_empty() {
             ensure!(
                 index == new,
                 "no entity is left to stage, but the index is not the worktree{log}\nindex:\n{index}"
@@ -633,10 +612,10 @@ fn stage_in_order(path: &str, old: &str, new: &str, order: &[Index]) -> Result<(
         }
         let entity = order
             .get(round)
-            .and_then(|choice| staging.entities.get(choice.index(staging.entities.len())))
-            .or(staging.entities.first())
+            .and_then(|choice| file.entities.get(choice.index(file.entities.len())))
+            .or(file.entities.first())
             .context("no entity")?;
-        let staged = stage(path, &index, new, &entity.id, &[], false)
+        let staged = stage(&file, &entity.id, &[], false)
             .with_context(|| format!("staging {} after{log}", entity.id))?;
         write!(log, "\n--- staged {}\n{}", entity.id, staged.patch)?;
         syntax_warning |= staged.syntax_warning;
@@ -647,8 +626,7 @@ fn stage_in_order(path: &str, old: &str, new: &str, order: &[Index]) -> Result<(
 
 /// Staging two entities gives the same index in either order.
 fn stage_pair_both_ways(
-    path: &str,
-    old: &str,
+    file: &FileChange,
     new: &str,
     staging: &StagingFile,
     (first, second): (Index, Index),
@@ -663,16 +641,13 @@ fn stage_pair_both_ways(
         return Ok(());
     };
     let both = |one: &str, other: &str| -> Result<Option<String>> {
-        let index = stage(path, old, new, one, &[], false)?.text;
-        if !file_change(path, &index, new)
-            .entities
-            .iter()
-            .any(|entity| entity.id == other)
-        {
+        let index = stage(file, one, &[], false)?.text;
+        let rest = file_change(&file.path, &index, new);
+        if !rest.entities.iter().any(|entity| entity.id == other) {
             // Staging `one` took `other` along (or changed its id).
             return Ok(None);
         }
-        Ok(Some(stage(path, &index, new, other, &[], false)?.text))
+        Ok(Some(stage(&rest, other, &[], false)?.text))
     };
     if let (Some(forward), Some(backward)) = (both(&a.id, &b.id)?, both(&b.id, &a.id)?) {
         ensure!(
@@ -1922,24 +1897,17 @@ fn check_records<'a>(
 
 /// The checks of one replayed file, by name, each with its own verdict.
 fn replay_checks(path: &str, old: &str, new: &str) -> Vec<(&'static str, Result<()>)> {
-    let file = file_change(path, old, new);
+    let report = report(path, old, new);
+    let file = &report.files[0];
     let rendered = render(
-        &Report {
-            schema_version: 1,
-            files: vec![file_change(path, old, new)],
-            unmerged: Vec::new(),
-        },
+        &report,
         &RenderOptions {
             osc1717: true,
             ..RenderOptions::default()
         },
     );
     let colored = render(
-        &Report {
-            schema_version: 1,
-            files: vec![file_change(path, old, new)],
-            unmerged: Vec::new(),
-        },
+        &report,
         &RenderOptions {
             osc1717: true,
             color: true,
@@ -1967,9 +1935,9 @@ fn replay_checks(path: &str, old: &str, new: &str) -> Vec<(&'static str, Result<
                 line.rsplit('\x07').next().unwrap_or(line)
             );
         }
-        let staging = stageable(&file)?;
+        let staging = stageable(file)?;
         for entity in &staging.entities {
-            let patch = patch_contents(&file, &request(&entity.id, &[], false))
+            let patch = patch_contents(file, &request(&entity.id, &[], false))
                 .with_context(|| format!("staging {}", entity.id))?;
             ensure!(
                 patch
@@ -2046,10 +2014,12 @@ struct ReplayCase {
 }
 
 /// The changed files of the newest `commits` first-parent commits of `root`
-/// that a language takes, at most `limit` of them. A merge is diffed against
-/// its first parent, like the pull request it merges.
+/// that a language takes (one of `only`, by name, unless it is empty), at
+/// most `limit` of them. A merge is diffed against its first parent, like the
+/// pull request it merges.
 fn replay_cases(
     root: &Path,
+    only: &[&str],
     commits: usize,
     limit: usize,
     cases: &mut Vec<ReplayCase>,
@@ -2090,7 +2060,9 @@ fn replay_cases(
             if path.ends_with(".d.ts") || !seen.insert((old_id, new_id)) {
                 continue;
             }
-            let Some(language) = language_of(&languages, path) else {
+            let Some(language) = language_of(&languages, path)
+                .filter(|language| only.is_empty() || only.contains(language))
+            else {
                 continue;
             };
             let (old_blob, new_blob) = (repo.find_blob(old_id)?, repo.find_blob(new_id)?);
@@ -2122,18 +2094,26 @@ fn replay_cases(
 /// `SEMDIFF_REPLAY_LIMIT` files per repository, newest first) and
 /// writes every failure to `SEMDIFF_REPLAY_OUT` (default `target/replay`):
 /// `summary.tsv` and the texts of each case under `cases/`.
+/// `SEMDIFF_REPLAY_LANGUAGES=json,yaml` replays only those languages, and
+/// `SEMDIFF_REPLAY_JOBS` files at a time (default half the cores, so that the
+/// machine stays usable and cool).
 #[test]
 #[ignore = "needs SEMDIFF_REPLAY; finds staging bugs not fixed yet"]
 fn replayed_history_stages_and_renders() -> Result<()> {
     let repos = std::env::var("SEMDIFF_REPLAY").context("set SEMDIFF_REPLAY=<repo>:<repo>")?;
-    let limit_from_env = |variable| {
-        std::env::var(variable)
-            .ok()
-            .and_then(|limit| limit.parse().ok())
-            .unwrap_or(usize::MAX)
-    };
-    let commits = limit_from_env("SEMDIFF_REPLAY_COMMITS");
-    let limit = limit_from_env("SEMDIFF_REPLAY_LIMIT");
+    let number_from_env =
+        |variable| -> Option<usize> { std::env::var(variable).ok()?.parse().ok() };
+    let commits = number_from_env("SEMDIFF_REPLAY_COMMITS").unwrap_or(usize::MAX);
+    let limit = number_from_env("SEMDIFF_REPLAY_LIMIT").unwrap_or(usize::MAX);
+    let jobs = number_from_env("SEMDIFF_REPLAY_JOBS")
+        .unwrap_or_else(|| std::thread::available_parallelism().map_or(4, usize::from) / 2)
+        .max(1);
+    let only = std::env::var("SEMDIFF_REPLAY_LANGUAGES").unwrap_or_default();
+    let only: Vec<&str> = only
+        .split(',')
+        .map(str::trim)
+        .filter(|language| !language.is_empty())
+        .collect();
     let out = std::env::var("SEMDIFF_REPLAY_OUT").map_or_else(
         |_| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/replay"),
         PathBuf::from,
@@ -2141,16 +2121,17 @@ fn replayed_history_stages_and_renders() -> Result<()> {
     fs::create_dir_all(out.join("cases"))?;
     let mut cases = Vec::new();
     for root in std::env::split_paths(&repos) {
-        if let Err(error) = replay_cases(&root, commits, limit, &mut cases) {
+        if let Err(error) = replay_cases(&root, &only, commits, limit, &mut cases) {
             eprintln!("skipping {}: {error:#}", root.display());
         }
     }
-    eprintln!("replaying {} files", cases.len());
+    ensure!(!cases.is_empty(), "no files to replay, languages: {only:?}");
+    eprintln!("replaying {} files, {jobs} at a time", cases.len());
     let next = std::sync::atomic::AtomicUsize::new(0);
     let results = std::sync::Mutex::new(Vec::new());
     std::panic::set_hook(Box::new(|_| {}));
     std::thread::scope(|scope| {
-        for _ in 0..std::thread::available_parallelism().map_or(4, std::num::NonZero::get) {
+        for _ in 0..jobs {
             scope.spawn(|| {
                 loop {
                     let number = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -2299,11 +2280,12 @@ fn replayed_case(case: &str) -> Result<()> {
 /// parses, not only code a `syntaxError` warning predicted.
 fn stages_without_syntax_errors(case: &str) -> Result<()> {
     let (path, old, new) = replayed_pair(case)?;
-    for entity in stageable(&file_change(&path, &old, &new))?.entities {
+    let file = file_change(&path, &old, &new);
+    for entity in stageable(&file)?.entities {
         let selections =
             std::iter::once(Vec::new()).chain(entity.units.iter().map(|unit| vec![unit.index]));
         for units in selections {
-            let staged = stage(&path, &old, &new, &entity.id, &units, false)?;
+            let staged = stage(&file, &entity.id, &units, false)?;
             ensure!(
                 !has_syntax_errors(&path, &staged.text),
                 "staging {} {units:?} leaves a syntax error\n{}",
@@ -2379,13 +2361,14 @@ fn a_compact_items_last_key_stages_without_its_line_break() -> Result<()> {
 #[test]
 fn keys_added_to_an_empty_file_stage_one_by_one() -> Result<()> {
     let (path, old, new) = replayed_pair("yaml_keys_added_to_empty_file")?;
-    let staging = stageable(&file_change(&path, &old, &new))?;
+    let file = file_change(&path, &old, &new);
+    let staging = stageable(&file)?;
     let entity = staging
         .entities
         .iter()
         .find(|entity| entity.id.ends_with("::a"))
         .context("entity a")?;
-    let staged = stage(&path, &old, &new, &entity.id, &[], false)?;
+    let staged = stage(&file, &entity.id, &[], false)?;
     ensure!(
         staged.text == "# config\na: 1\n",
         "staged {:?}",
@@ -2400,13 +2383,14 @@ fn keys_added_to_an_empty_file_stage_one_by_one() -> Result<()> {
 #[test]
 fn an_item_added_below_a_kept_comment_stages_without_it() -> Result<()> {
     let (path, old, new) = replayed_pair("rust_items_below_kept_comment")?;
-    let staging = stageable(&file_change(&path, &old, &new))?;
+    let file = file_change(&path, &old, &new);
+    let staging = stageable(&file)?;
     let entity = staging
         .entities
         .iter()
         .find(|entity| entity.id.ends_with("::a"))
         .context("entity a")?;
-    let staged = stage(&path, &old, &new, &entity.id, &[], false)?;
+    let staged = stage(&file, &entity.id, &[], false)?;
     ensure!(
         staged.text == "// config\nfn a() {}\n",
         "staged {:?}",
@@ -2459,11 +2443,12 @@ fn a_mapping_that_became_a_sequence_stages_its_items_with_it() -> Result<()> {
 /// goes with it, even when what is left still parses.
 fn the_only_entity_stages_to_the_new_text(case: &str) -> Result<()> {
     let (path, old, new) = replayed_pair(case)?;
-    let staging = stageable(&file_change(&path, &old, &new))?;
+    let file = file_change(&path, &old, &new);
+    let staging = stageable(&file)?;
     let [entity] = staging.entities.as_slice() else {
         bail!("expected one entity, found {}", staging.entities.len());
     };
-    let staged = stage(&path, &old, &new, &entity.id, &[], false)?;
+    let staged = stage(&file, &entity.id, &[], false)?;
     ensure!(
         staged.text == new,
         "staging {} gives {:?}\n{}",
@@ -2525,9 +2510,7 @@ fn a_function_in_an_if_is_an_entity_that_stages_with_its_function() -> Result<()
     assert_eq!(unit_count("function_in_if_edited", "::setup::helper")?, 0);
     let (path, old, new) = replayed_pair("function_in_if_edited")?;
     let staged = stage(
-        &path,
-        &old,
-        &new,
+        &file_change(&path, &old, &new),
         &format!("{path}::function::setup::helper"),
         &[],
         false,
