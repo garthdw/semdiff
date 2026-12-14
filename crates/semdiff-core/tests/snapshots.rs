@@ -523,6 +523,8 @@ snapshot_case!(joined_without_argument);
 #[cfg(feature = "lang-typescript")]
 snapshot_case!(renamed_beside_new_namesake);
 #[cfg(feature = "lang-typescript")]
+snapshot_case!(renamed_class_beside_namesakes);
+#[cfg(feature = "lang-typescript")]
 snapshot_case!(list_beside_added_list);
 
 fn moved(case: &str) -> Result<Vec<String>> {

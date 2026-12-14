@@ -1,0 +1,117 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/basket.ts": [
+    {
+      "id": "src/basket.ts::class::Basket",
+      "kind": "class",
+      "name": "Basket",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 6,
+      "startByte": 0,
+      "endByte": 90,
+      "structuralHash": "1cc554a0516fdbad"
+    },
+    {
+      "id": "src/basket.ts::class::Basket::load",
+      "kind": "method",
+      "name": "load",
+      "parent": "src/basket.ts::class::Basket",
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 5,
+      "startByte": 24,
+      "endByte": 88,
+      "structuralHash": "8d8ea0955e227ba8"
+    }
+  ],
+  "src/lists.ts": [
+    {
+      "id": "src/lists.ts::class::Wishlist",
+      "kind": "class",
+      "name": "Wishlist",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 7,
+      "startByte": 0,
+      "endByte": 86,
+      "structuralHash": "166ad815355f2a04"
+    },
+    {
+      "id": "src/lists.ts::class::Wishlist::owner",
+      "kind": "field",
+      "name": "owner",
+      "parent": "src/lists.ts::class::Wishlist",
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 2,
+      "startByte": 26,
+      "endByte": 37,
+      "structuralHash": "3817c3498a283040"
+    },
+    {
+      "id": "src/lists.ts::class::Wishlist::total",
+      "kind": "method",
+      "name": "total",
+      "parent": "src/lists.ts::class::Wishlist",
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 6,
+      "startByte": 42,
+      "endByte": 84,
+      "structuralHash": "9eff14b392e96660"
+    },
+    {
+      "id": "src/lists.ts::class::Basket",
+      "kind": "class",
+      "name": "Basket",
+      "parent": null,
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 16,
+      "startByte": 88,
+      "endByte": 195,
+      "structuralHash": "03d3c68648ff0029"
+    },
+    {
+      "id": "src/lists.ts::class::Basket::coupon",
+      "kind": "field",
+      "name": "coupon",
+      "parent": "src/lists.ts::class::Basket",
+      "receiver": null,
+      "startLine": 10,
+      "endLine": 10,
+      "startByte": 112,
+      "endByte": 126,
+      "structuralHash": "9ab056bca97f2cbe"
+    },
+    {
+      "id": "src/lists.ts::class::Basket::currency",
+      "kind": "field",
+      "name": "currency",
+      "parent": "src/lists.ts::class::Basket",
+      "receiver": null,
+      "startLine": 11,
+      "endLine": 11,
+      "startByte": 130,
+      "endByte": 146,
+      "structuralHash": "cef71b0ff8822e21"
+    },
+    {
+      "id": "src/lists.ts::class::Basket::total",
+      "kind": "method",
+      "name": "total",
+      "parent": "src/lists.ts::class::Basket",
+      "receiver": null,
+      "startLine": 13,
+      "endLine": 15,
+      "startByte": 151,
+      "endByte": 193,
+      "structuralHash": "9eff14b392e96660"
+    }
+  ]
+}

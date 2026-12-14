@@ -23,11 +23,16 @@ pub struct Pair {
 type Chain<'a> = Vec<(&'a str, &'a str)>;
 
 struct Candidate<'a> {
+    index: usize,
     entity: &'a Entity,
     side: &'a Parsed,
     /// (kind, name) of the ancestors, outermost first.
     chain: Chain<'a>,
-    /// What its id adds to its parent's, without the ordinal that tells
+    /// The entity it is a member of: its parent, or the type its receiver
+    /// names when that is in this file.
+    owner: Option<usize>,
+    has_members: bool,
+    /// What its id adds to its owner's, without the ordinal that tells
     /// twins apart.
     own_id: &'a str,
     words: FastSet<&'a str>,
@@ -51,10 +56,27 @@ impl Candidate<'_> {
 }
 
 fn candidates(side: &Parsed) -> Vec<Candidate<'_>> {
+    let mut types: FastMap<&str, usize> = FastMap::default();
+    for (index, entity) in side.entities.iter().enumerate() {
+        if entity.kind == "type" && entity.parent.is_none() {
+            types.entry(&entity.name).or_insert(index);
+        }
+    }
+    let owners: Vec<Option<usize>> = side
+        .entities
+        .iter()
+        .map(|entity| {
+            entity
+                .parent
+                .or_else(|| types.get(entity.receiver.as_deref()?).copied())
+        })
+        .collect();
+    let with_members: FastSet<usize> = owners.iter().copied().flatten().collect();
     side.entities
         .iter()
+        .zip(owners)
         .enumerate()
-        .map(|(index, entity)| {
+        .map(|(index, (entity, owner))| {
             let chain = scope(&side.entities, index);
             let words = words(
                 side.source
@@ -63,10 +85,13 @@ fn candidates(side: &Parsed) -> Vec<Candidate<'_>> {
             )
             .collect();
             Candidate {
+                index,
                 entity,
                 side,
                 chain,
-                own_id: own_id(&side.entities, entity),
+                owner,
+                has_members: with_members.contains(&index),
+                own_id: own_id(&side.entities, entity, owner),
                 words,
                 taken: Cell::new(false),
                 hash: OnceCell::new(),
@@ -80,12 +105,11 @@ pub(crate) fn words(text: &str) -> impl Iterator<Item = &str> {
         .filter(|word| !word.is_empty())
 }
 
-fn own_id<'a>(entities: &[Entity], entity: &'a Entity) -> &'a str {
+fn own_id<'a>(entities: &[Entity], entity: &'a Entity, owner: Option<usize>) -> &'a str {
     let id = entity.id.as_str();
-    let own = entity
-        .parent
-        .and_then(|parent| entities.get(parent))
-        .and_then(|parent| id.strip_prefix(parent.id.as_str())?.strip_prefix("::"))
+    let own = owner
+        .and_then(|owner| entities.get(owner))
+        .and_then(|owner| id.strip_prefix(owner.id.as_str())?.strip_prefix("::"))
         .unwrap_or(id);
     match own.rsplit_once('#') {
         Some((base, ordinal))
@@ -158,6 +182,8 @@ fn pairing_kind(kind: &str) -> &str {
 fn pair_entities(old: &Parsed, new: &Parsed, has_errors: bool) -> Vec<Pair> {
     let old_side = candidates(old);
     let new_side = candidates(new);
+    let (all_old, all_new): (Vec<_>, Vec<_>) =
+        (old_side.iter().collect(), new_side.iter().collect());
     let aligned = OnceCell::new();
     // Which groups must pair in order is known only once every pass has
     // paired, and pairing a group in order can call for another.
@@ -169,7 +195,10 @@ fn pair_entities(old: &Parsed, new: &Parsed, has_errors: bool) -> Vec<Pair> {
             (false, Some(same_structure)),
             (true, None),
         ] {
-            pair_matching(&old_side, &new_side, same_ancestors, exact, &mut pairs);
+            let eligible = |old_candidate: &Candidate, new_candidate: &Candidate| {
+                !same_ancestors || old_candidate.chain == new_candidate.chain
+            };
+            pairs.extend(pair_matching(&all_old, &all_new, eligible, exact));
         }
         let forced = out_of_order(old, new, &pairs, &twins);
         if forced.iter().all(|twin| in_order.contains(twin)) {
@@ -227,60 +256,108 @@ fn out_of_order(old: &Parsed, new: &Parsed, pairs: &[Pair], twins: &[Twins]) -> 
 type Matches = fn(&Candidate, &Candidate) -> bool;
 
 /// Pairs each unpaired new candidate with the first unpaired old one of its
-/// kind (and ancestors) that `exact` matches; with no `exact`, the one of
-/// most word overlap.
+/// kind, of those `eligible`, that `exact` matches; with no `exact`, the one
+/// of most word overlap.
 fn pair_matching(
-    old_side: &[Candidate],
-    new_side: &[Candidate],
-    same_ancestors: bool,
+    old_side: &[&Candidate],
+    new_side: &[&Candidate],
+    eligible: impl Fn(&Candidate, &Candidate) -> bool,
     exact: Option<Matches>,
-    pairs: &mut Vec<Pair>,
-) {
-    for (new_index, new_candidate) in new_side.iter().enumerate() {
+) -> Vec<Pair> {
+    let mut pairs = Vec::new();
+    for new_candidate in new_side {
         if new_candidate.taken.get() {
             continue;
         }
-        let mut eligible = old_side.iter().enumerate().filter(|(_, old_candidate)| {
+        let mut free = old_side.iter().filter(|old_candidate| {
             !old_candidate.taken.get()
                 && same_kind(old_candidate.entity, new_candidate.entity)
-                && (!same_ancestors || old_candidate.chain == new_candidate.chain)
+                && eligible(old_candidate, new_candidate)
         });
         let found = match exact {
-            Some(matches) => {
-                eligible.find(|(_, old_candidate)| matches(old_candidate, new_candidate))
-            }
-            None => eligible
-                .map(|(index, old_candidate)| {
-                    (
-                        index,
-                        old_candidate,
-                        word_overlap(old_candidate, new_candidate),
-                    )
-                })
-                .filter(|&(_, _, score)| score >= SIMILARITY_THRESHOLD)
-                .reduce(|best, next| if next.2 > best.2 { next } else { best })
-                .map(|(index, old_candidate, _)| (index, old_candidate)),
+            Some(matches) => free.find(|old_candidate| matches(old_candidate, new_candidate)),
+            None => free
+                .map(|old_candidate| (old_candidate, word_overlap(old_candidate, new_candidate)))
+                .filter(|&(_, score)| score >= SIMILARITY_THRESHOLD)
+                .reduce(|best, next| if next.1 > best.1 { next } else { best })
+                .map(|(old_candidate, _)| old_candidate),
         };
-        if let Some((old_index, old_candidate)) = found {
+        if let Some(old_candidate) = found {
             old_candidate.taken.set(true);
             new_candidate.taken.set(true);
             pairs.push(Pair {
-                old: old_index,
-                new: new_index,
+                old: old_candidate.index,
+                new: new_candidate.index,
                 renamed: old_candidate.entity.name != new_candidate.entity.name,
                 moved: false,
                 reparented: false,
             });
         }
     }
+    pairs
+}
+
+/// Pairs the renamed containers of one depth, so that their members pair
+/// with each other before a namesake elsewhere can take them. One whose
+/// namesake is still unpaired on the other side may have moved there instead.
+fn pair_renamed_containers(
+    old_side: &[Candidate],
+    new_side: &[Candidate],
+    depth: usize,
+    old_of_new: &mut [Option<usize>],
+) -> Vec<Pair> {
+    fn renamed<'s, 'a>(
+        side: &'s [Candidate<'a>],
+        other: &[Candidate],
+        depth: usize,
+    ) -> Vec<&'s Candidate<'a>> {
+        let mut containers: Vec<_> = side
+            .iter()
+            .filter(|candidate| {
+                candidate.has_members && !candidate.taken.get() && candidate.chain.len() == depth
+            })
+            .collect();
+        if !containers.is_empty() {
+            let free_names: FastSet<(&str, &str)> = other
+                .iter()
+                .filter(|candidate| !candidate.taken.get())
+                .map(|candidate| name_key(candidate.entity))
+                .collect();
+            containers.retain(|candidate| !free_names.contains(&name_key(candidate.entity)));
+        }
+        containers
+    }
+    let old_containers = renamed(old_side, new_side, depth);
+    let new_containers = renamed(new_side, old_side, depth);
+    let mut pairs = Vec::new();
+    for exact in [Some(same_structure as Matches), None] {
+        pairs.extend(pair_matching(
+            &old_containers,
+            &new_containers,
+            |old, new| same_owner(old, new, old_of_new),
+            exact,
+        ));
+    }
+    for pair in &pairs {
+        if let Some(slot) = old_of_new.get_mut(pair.new) {
+            *slot = Some(pair.old);
+        }
+    }
+    pairs
+}
+
+fn name_key(entity: &Entity) -> (&str, &str) {
+    (pairing_kind(&entity.kind), &entity.name)
 }
 
 /// Pairs same-named entities shallow to deep, first among the members of
-/// paired parents, then across parents (a move), then whatever their
-/// ancestors, an unchanged one before an edited one. Within a group they pair in order (crossing pairs would pair
-/// differently once one is staged), as many unchanged ones as can be, so
-/// that a same-named entity added above an unchanged one is the addition;
-/// a group with a twin of `in_order` pairs in order outright.
+/// paired owners, then across owners (a move), then whatever their
+/// ancestors, an unchanged one before an edited one. Renamed containers pair
+/// on the way down, for their members to be those of paired owners. Within a
+/// group they pair in order (crossing pairs would pair differently once one
+/// is staged), as many unchanged ones as can be, so that a same-named entity
+/// added above an unchanged one is the addition; a group with a twin of
+/// `in_order` pairs in order outright.
 ///
 /// Also gives the groups of twins.
 fn pair_by_name<'a>(
@@ -309,19 +386,23 @@ fn pair_by_name<'a>(
         .unwrap_or_default();
     for depth in 0..=deepest {
         pair_renamed_beside_namesake(old_side, new_side, depth, &mut pairs, &mut old_of_new);
-        for by_parent in [true, false] {
+        for by_owner in [true, false] {
             // Twins are told apart by the ordinals of their ids, so a group
-            // is the entities that share an id but for its ordinal.
-            type Key<'a> = (&'a Chain<'a>, &'a str, Option<Option<usize>>);
-            #[expect(clippy::option_option)]
-            fn key<'a>(candidate: &'a Candidate<'_>, parent: Option<Option<usize>>) -> Key<'a> {
-                (&candidate.chain, candidate.own_id, parent)
+            // is the entities that share an id but for its ordinal. A paired
+            // owner stands for the ancestors, which may be renamed.
+            type Key<'a> = (&'a [(&'a str, &'a str)], &'a str, Option<usize>);
+            fn key<'a>(candidate: &'a Candidate<'_>, owner: Option<usize>) -> Key<'a> {
+                let chain = if owner.is_some() {
+                    &[]
+                } else {
+                    candidate.chain.as_slice()
+                };
+                (chain, candidate.own_id, owner)
             }
             let mut groups: FastMap<Key, (Vec<usize>, Vec<usize>)> = FastMap::default();
             for (index, candidate) in old_side.iter().enumerate() {
                 if !candidate.taken.get() && candidate.chain.len() == depth {
-                    let group =
-                        groups.entry(key(candidate, by_parent.then_some(candidate.entity.parent)));
+                    let group = groups.entry(key(candidate, candidate.owner.filter(|_| by_owner)));
                     group.or_default().0.push(index);
                 }
             }
@@ -329,11 +410,14 @@ fn pair_by_name<'a>(
                 if candidate.taken.get() || candidate.chain.len() != depth {
                     continue;
                 }
-                let parent = match candidate.entity.parent {
-                    Some(parent) => old_of_new.get(parent).copied().flatten().map(Some),
-                    None => Some(None),
-                };
-                if let Some(group) = groups.get_mut(&key(candidate, parent.filter(|_| by_parent))) {
+                let owner = candidate
+                    .owner
+                    .filter(|_| by_owner)
+                    .map(|owner| old_of_new.get(owner).copied().flatten());
+                if owner == Some(None) {
+                    continue;
+                }
+                if let Some(group) = groups.get_mut(&key(candidate, owner.flatten())) {
                     group.1.push(index);
                 }
             }
@@ -347,17 +431,30 @@ fn pair_by_name<'a>(
                 );
             }
         }
+        pairs.extend(pair_renamed_containers(
+            old_side,
+            new_side,
+            depth,
+            &mut old_of_new,
+        ));
     }
-    // An unchanged namesake first: a method whose class was renamed (its
-    // parents pair later) is not taken by a new function of its name.
+    // An unchanged namesake first: a method whose class changed too much to
+    // pair is not taken by a new function of its name.
     fn same_name(old: &Candidate, new: &Candidate) -> bool {
         old.entity.name == new.entity.name
     }
     fn unchanged(old: &Candidate, new: &Candidate) -> bool {
         same_name(old, new) && same_structure(old, new)
     }
+    let (all_old, all_new): (Vec<_>, Vec<_>) =
+        (old_side.iter().collect(), new_side.iter().collect());
     for matches in [unchanged as Matches, same_name] {
-        pair_matching(old_side, new_side, false, Some(matches), &mut pairs);
+        pairs.extend(pair_matching(
+            &all_old,
+            &all_new,
+            |_, _| true,
+            Some(matches),
+        ));
     }
     (pairs, twins)
 }
@@ -454,9 +551,7 @@ impl NamePairing<'_, '_> {
 /// Paired by name, the wrapper would be compared with a body it does not
 /// have, and the renamed one would show as added. A namesake that does not
 /// name the renamed entity may as well be the old one edited: small bodies
-/// such as `return null;` or `{}` look alike by chance. Entities with
-/// members are left to the name passes: their members pair by name a depth
-/// later, and would follow the old name into the wrapper.
+/// such as `return null;` or `{}` look alike by chance.
 fn pair_renamed_beside_namesake<'s, 'a>(
     old_side: &'s [Candidate<'a>],
     new_side: &'s [Candidate<'a>],
@@ -482,10 +577,6 @@ fn pair_renamed_beside_namesake<'s, 'a>(
         .iter()
         .map(|candidate| (&candidate.chain, candidate.own_id))
         .collect();
-    let has_members = |side: &[Candidate], index: usize| {
-        side.iter()
-            .any(|member| member.entity.parent == Some(index))
-    };
     let mut in_order: Vec<_> = old_names.iter().collect();
     in_order.sort_by_key(|(_, indices)| indices.first().copied());
     for (name, old_indices) in in_order {
@@ -500,8 +591,7 @@ fn pair_renamed_beside_namesake<'s, 'a>(
         else {
             continue;
         };
-        if has_members(old_side, old_index)
-            || !same_parent(old_candidate, namesake, old_of_new)
+        if !same_owner(old_candidate, namesake, old_of_new)
             || same_structure(old_candidate, namesake)
         {
             continue;
@@ -515,12 +605,11 @@ fn pair_renamed_beside_namesake<'s, 'a>(
             .filter(|(new_name, _)| !old_scope.contains(*new_name) && new_name.0 == name.0)
             .flat_map(|(_, indices)| indices)
             .filter_map(|&index| Some((index, new_side.get(index)?)))
-            .filter(|&(index, candidate)| {
+            .filter(|(_, candidate)| {
                 !candidate.taken.get()
                     && same_kind(old_candidate.entity, candidate.entity)
                     && names_it(candidate)
-                    && !has_members(new_side, index)
-                    && same_parent(old_candidate, candidate, old_of_new)
+                    && same_owner(old_candidate, candidate, old_of_new)
                     && same_structure(old_candidate, candidate)
             })
             .collect();
@@ -542,13 +631,11 @@ fn pair_renamed_beside_namesake<'s, 'a>(
     }
 }
 
-/// Whether `new` sits in the entity paired with `old`'s parent.
-fn same_parent(old: &Candidate, new: &Candidate, old_of_new: &[Option<usize>]) -> bool {
-    match (old.entity.parent, new.entity.parent) {
-        (None, None) => true,
-        (Some(old_parent), Some(new_parent)) => {
-            old_of_new.get(new_parent) == Some(&Some(old_parent))
-        }
+/// Whether `new` is a member of the entity paired with `old`'s owner.
+fn same_owner(old: &Candidate, new: &Candidate, old_of_new: &[Option<usize>]) -> bool {
+    match (old.owner, new.owner) {
+        (None, None) => old.chain == new.chain,
+        (Some(old_owner), Some(new_owner)) => old_of_new.get(new_owner) == Some(&Some(old_owner)),
         _ => false,
     }
 }
@@ -1100,6 +1187,112 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_renamed_class_keeps_its_edited_member_beside_a_new_namesake_function() {
+        let changes = changes(
+            "export class b { load() { const a = 0; } }\n",
+            "export function load() {}\nexport class total { load() { const a = 1; } }\n",
+        );
+        let expected = [
+            (ChangeKind::Added, "a.ts::function::load"),
+            (ChangeKind::Renamed, "a.ts::class::total"),
+            (ChangeKind::Modified, "a.ts::class::total::load"),
+        ]
+        .map(|(change, id)| (change, id.to_owned()));
+        assert_eq!(changes, expected);
+    }
+
+    #[test]
+    fn a_renamed_class_keeps_its_member_beside_a_deleted_namesake_function() {
+        let changes = changes(
+            "export function load() { return 7; }\nexport class b { load() { const a = 0; } }\n",
+            "export class total { load() { const a = 0; } }\n",
+        );
+        let expected = [
+            (ChangeKind::Renamed, "a.ts::class::total"),
+            (ChangeKind::Deleted, "a.ts::function::load"),
+        ]
+        .map(|(change, id)| (change, id.to_owned()));
+        assert_eq!(changes, expected);
+    }
+
+    #[test]
+    fn a_renamed_class_keeps_its_member_beside_a_deleted_class_with_the_same_one() {
+        let changes = changes(
+            "class Wishlist { owner: User; total() { return 1; } }\nclass Basket { coupon: Coupon; currency: string; total() { return 1; } }\n",
+            "class Cart { coupon: Coupon; currency: string; total() { return 1; } }\n",
+        );
+        let expected = [
+            (ChangeKind::Renamed, "a.ts::class::Cart"),
+            (ChangeKind::Deleted, "a.ts::class::Wishlist"),
+        ]
+        .map(|(change, id)| (change, id.to_owned()));
+        assert_eq!(changes, expected);
+    }
+
+    #[test]
+    fn members_follow_containers_renamed_at_every_depth() {
+        let changes = changes(
+            "namespace one { class Basket { load() { const limit = 10; return fetch(limit); } } }\n",
+            "function load() {}\nnamespace two { class Cart { load() { const limit = 20; return fetch(limit); } } }\n",
+        );
+        let expected = [
+            (ChangeKind::Added, "a.ts::function::load"),
+            (ChangeKind::Renamed, "a.ts::internal_module::two"),
+            (ChangeKind::Renamed, "a.ts::internal_module::two::Cart"),
+            (
+                ChangeKind::Modified,
+                "a.ts::internal_module::two::Cart::load",
+            ),
+        ]
+        .map(|(change, id)| (change, id.to_owned()));
+        assert_eq!(changes, expected);
+    }
+
+    #[test]
+    fn a_class_moved_into_a_namespace_is_not_renamed_to_one_that_looks_alike() {
+        let changes = changes(
+            "class Basket { load() { const limit = 10; return fetch(limit); } }\n",
+            "class Other { load() { const limit = 11; return fetch(limit); } }\nnamespace shop { class Basket { load() { const limit = 10; return fetch(limit); } } }\n",
+        );
+        assert!(
+            changes.contains(&(
+                ChangeKind::Moved,
+                "a.ts::internal_module::shop::Basket".to_owned()
+            )),
+            "{changes:?}"
+        );
+    }
+
+    /// A Go method lies outside its type, which is its owner all the same.
+    #[cfg(feature = "lang-go")]
+    #[test]
+    fn methods_follow_their_renamed_receiver_type() {
+        let file = |text: &str| Some(("a.go".to_owned(), text.as_bytes().to_vec()));
+        let changes: Vec<(ChangeKind, bool, String)> = diff_contents(
+            &Languages::default(),
+            file(
+                "package p\n\ntype Wishlist struct{ owner User }\n\nfunc (b *Wishlist) Total() int { return 1 }\n\ntype Basket struct{ coupon Coupon }\n\nfunc (b *Basket) Total() int { return 1 }\n",
+            ),
+            file(
+                "package p\n\ntype Cart struct{ coupon Coupon }\n\nfunc (b *Cart) Total() int { return 1 }\n",
+            ),
+        )
+        .entities
+        .into_iter()
+        .map(|entity| (entity.change, entity.moved, entity.id))
+        .collect();
+        let expected = [
+            (ChangeKind::Deleted, "a.go::type::Wishlist"),
+            (ChangeKind::Deleted, "a.go::type::Wishlist::Total"),
+            (ChangeKind::Renamed, "a.go::type::Cart"),
+            // Its receiver names the type.
+            (ChangeKind::Modified, "a.go::type::Cart::Total"),
+        ]
+        .map(|(change, id)| (change, false, id.to_owned()));
+        assert_eq!(changes, expected);
+    }
+
     /// Whether a leftover twin counts as renamed must not depend on the
     /// order the same-name groups pair in, which follows the names' hashes.
     #[test]
@@ -1284,12 +1477,12 @@ mod tests {
             "export class Edge { a() { return build(1); } }\n",
             "export class Synth { a() { return build(1); } }\nexport class Edge extends Synth { a() { return super.a(); } }\n",
         );
-        assert!(
-            changes
-                .iter()
-                .all(|(change, _)| !matches!(change, ChangeKind::Moved | ChangeKind::Renamed)),
-            "{changes:?}"
-        );
+        let expected = [
+            (ChangeKind::Renamed, "a.ts::class::Synth"),
+            (ChangeKind::Added, "a.ts::class::Edge"),
+        ]
+        .map(|(change, id)| (change, id.to_owned()));
+        assert_eq!(changes, expected);
     }
 
     #[test]
