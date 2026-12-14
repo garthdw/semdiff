@@ -3452,29 +3452,27 @@ impl<'a> Renderer<'a> {
                         .filter(|&(_, &once)| once)
                         .map(|(&text, _)| text)
                         .collect();
-                    let units_of = |lines: &[&str], first: usize, text: &str, old: bool| {
-                        let mut found: Vec<usize> = lines
-                            .iter()
-                            .enumerate()
-                            .filter(|(_, line)| line.trim() == text)
-                            .filter_map(|(offset, _)| {
-                                let line = Some(first + offset);
-                                let (old_line, new_line) =
-                                    if old { (line, None) } else { (None, line) };
-                                units
-                                    .iter()
-                                    .find(|unit| unit_contains(unit, old_line, new_line))
-                                    .map(|unit| unit.index)
+                    let unit_of_text = |side: Side| -> HashMap<&str, usize> {
+                        let (lines, first) = match side {
+                            Side::Removed => (old_lines, old_first),
+                            Side::Added => (new_lines, new_first),
+                        };
+                        (first..)
+                            .zip(lines)
+                            .map(|(number, line)| (number, line.trim()))
+                            .filter(|(_, text)| split.contains(text))
+                            .filter_map(|(number, text)| {
+                                let unit = match side {
+                                    Side::Removed => unit_of(Some(number), None),
+                                    Side::Added => unit_of(None, Some(number)),
+                                };
+                                Some((text, unit?))
                             })
-                            .collect();
-                        found.sort_unstable();
-                        found.dedup();
-                        found
+                            .collect()
                     };
-                    split.retain(|text| {
-                        units_of(old_lines, old_first, text, true)
-                            != units_of(new_lines, new_first, text, false)
-                    });
+                    let (old_units, new_units) =
+                        (unit_of_text(Side::Removed), unit_of_text(Side::Added));
+                    split.retain(|text| old_units.get(text) != new_units.get(text));
                     let moved = moved
                         .into_keys()
                         .filter(|text| !split.contains(text))
