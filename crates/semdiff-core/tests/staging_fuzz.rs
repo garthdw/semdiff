@@ -2,9 +2,9 @@
 //! before/after pairs go through the same checks as the fixtures in
 //! `staging.rs`, in-process (libgit2 applies the patches).
 //!
-//! Longer runs: `PROPTEST_CASES=20000 cargo test --release -p semdiff-core
-//! --test staging_fuzz`; `SEMDIFF_FUZZ_CORPUS=<dir>:<dir>` adds the `.ts`
-//! files under those directories to the seeds.
+//! Longer runs: `PROPTEST_CASES=20000 cargo test --profile profiling
+//! -p semdiff-core --test staging_fuzz`; `SEMDIFF_FUZZ_CORPUS=<dir>:<dir>`
+//! adds the `.ts` files under those directories to the seeds.
 //!
 //! `replayed_history_stages_and_renders` runs the same checks on the files of
 //! real commits in every language (`scripts/replay-corpus` fetches a corpus).

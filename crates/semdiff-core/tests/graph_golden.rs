@@ -103,7 +103,7 @@ fn golden_impact_of_every_m4_entity() -> Result<()> {
 }
 
 #[test]
-#[ignore = "needs SEMDIFF_GOLDEN_CORPUS; run with --release"]
+#[ignore = "needs SEMDIFF_GOLDEN_CORPUS; run with --profile profiling"]
 fn golden_impact_in_the_corpus() -> Result<()> {
     let settings = corpus_settings("impact")?;
     for root in corpus_roots()? {

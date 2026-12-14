@@ -95,7 +95,17 @@ tree-sitter-yaml = "0.7"
 xxhash-rust = { version = "0.8", features = ["xxh3"] }
 foldhash = "0.2"
 
-# Release speed with symbols, for samply.
+# The smallest binary without giving up speed. Linking takes over a minute.
+[profile.release]
+codegen-units = 1
+lto = "fat"
+panic = "abort"
+strip = "symbols"
+
+# Optimised with symbols and quick to link, for samply and the long tests.
 [profile.profiling]
 inherits = "release"
+codegen-units = 16
 debug = true
+lto = false
+strip = "none"
