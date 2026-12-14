@@ -398,25 +398,23 @@ impl<'s> SyntaxNode<'s> {
             let Some(node) = self.syntax.node(index) else {
                 break;
             };
-            hash_text(&mut hasher, source, read..node.start_byte(), excluded);
+            hash_text(&mut hasher, source, read..node.start_byte());
             read = node.start_byte();
-            if is_comment(node.kind()) {
+            if is_comment(node.kind()) || is_within(&node.byte_range(), excluded) {
                 read = node.end_byte();
                 index = node.entry.end;
                 continue;
             }
             if node.has_children() {
-                if !is_within(&node.byte_range(), excluded) {
-                    hasher.write(node.kind().as_bytes());
-                    hasher.write(b":");
-                }
+                hasher.write(node.kind().as_bytes());
+                hasher.write(b":");
             } else {
-                hash_text(&mut hasher, source, node.byte_range(), excluded);
+                hash_text(&mut hasher, source, node.byte_range());
                 read = node.end_byte();
             }
             index += 1;
         }
-        hash_text(&mut hasher, source, read..self.end_byte(), excluded);
+        hash_text(&mut hasher, source, read..self.end_byte());
         format!("{:016x}", hasher.finish())
     }
 }
@@ -434,17 +432,14 @@ fn is_within(range: &Range<usize>, names: &[Range<usize>]) -> bool {
         .any(|name| name.start <= range.start && range.end <= name.end)
 }
 
-/// Adds the text of `range`, unless it overlaps `excluded` or is layout.
-fn hash_text(hasher: &mut Xxh3, source: &str, range: Range<usize>, excluded: &[Range<usize>]) {
-    let in_name = excluded
-        .iter()
-        .any(|name| range.start < name.end && range.end > name.start);
+/// Adds the text of `range`, unless it is layout.
+fn hash_text(hasher: &mut Xxh3, source: &str, range: Range<usize>) {
     let text = source
         .as_bytes()
         .get(range)
         .unwrap_or_default()
         .trim_ascii();
-    if !text.is_empty() && !in_name {
+    if !text.is_empty() {
         hasher.write(text);
         hasher.write(b" ");
     }
@@ -477,18 +472,16 @@ mod tests {
         let mut cursor = node.walk();
         'walk: loop {
             let node = cursor.node();
-            hash_text(&mut hasher, source, read..node.start_byte(), &excluded);
+            hash_text(&mut hasher, source, read..node.start_byte());
             read = node.start_byte();
-            if is_comment(node.kind()) {
+            if is_comment(node.kind()) || is_within(&node.byte_range(), &excluded) {
                 read = node.end_byte();
             } else if node.child_count() == 0 {
-                hash_text(&mut hasher, source, node.byte_range(), &excluded);
+                hash_text(&mut hasher, source, node.byte_range());
                 read = node.end_byte();
             } else {
-                if !is_within(&node.byte_range(), &excluded) {
-                    hasher.write(node.kind().as_bytes());
-                    hasher.write(b":");
-                }
+                hasher.write(node.kind().as_bytes());
+                hasher.write(b":");
                 cursor.goto_first_child();
                 continue;
             }
@@ -498,7 +491,7 @@ mod tests {
                 }
             }
         }
-        hash_text(&mut hasher, source, read..end, &excluded);
+        hash_text(&mut hasher, source, read..end);
         format!("{:016x}", hasher.finish())
     }
 
