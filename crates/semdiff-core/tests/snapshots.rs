@@ -3408,6 +3408,17 @@ fn a_module_marks_a_reindented_statement() {
     assert_rows(&text, &["~ {+  +}foo();"]);
 }
 
+#[cfg(feature = "lang-typescript")]
+#[test]
+fn a_block_put_around_a_module_statement_marks_only_the_block() {
+    let text = rendered_edit(
+        "b.ts",
+        "foo();\nbar();\n",
+        "if (ready) {\n  foo();\n}\nbar();\n",
+    );
+    assert_rows(&text, &["+ if (ready) {", "    foo();", "+ }"]);
+}
+
 #[test]
 fn a_line_diff_marks_a_carriage_return_ending_the_file() {
     let text = rendered_edit("b.txt", "a\nb\r", "a\nb\n");

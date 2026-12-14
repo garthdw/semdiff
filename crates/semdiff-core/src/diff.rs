@@ -508,6 +508,17 @@ pub fn diff_file(input: FileInput, split_sides: bool) -> FileChange {
             change.entities.insert(at, parent);
         }
     }
+    // The plan has every change of the text, so an entity on both sides that
+    // stages none changed only in what surrounds it: the indentation that the
+    // entity around it took along, a space next to one that came or went.
+    if let Ok(plan) = &change.plan {
+        change.entities.retain(|entity| {
+            plan.owns_edits(&entity.id)
+                || plan.is_inside_statement(&entity.id)
+                || entity.moved
+                || matches!(entity.change, ChangeKind::Added | ChangeKind::Deleted)
+        });
+    }
     // Whitespace that nothing else explains (between entities, or at the end
     // of the file) is the module entity's, even when it has no token changes.
     if let Ok(plan) = &change.plan
@@ -1326,9 +1337,9 @@ fn diff_pair(
     let formatting_only = !real_changes
         && (reordered
             || old
-                .own_gaps(&old_own)
+                .own_gaps(&old_compared)
                 .iter()
-                .zip(new.own_gaps(&new_own))
+                .zip(new.own_gaps(&new_compared))
                 // A child where there was none, or none where there was one,
                 // is the child's change, not this entity's layout.
                 .any(|(old_gap, new_gap)| {

@@ -3191,6 +3191,20 @@ impl StagePlan {
         self.owner_and_unit_of(self.edit_at(is_new, at)?)
     }
 
+    /// `owner_and_unit_at` for a line that starts at `at` and whose only change
+    /// can be its indentation. In a data format that is part of the entry's
+    /// slot, whatever of the entry changed.
+    pub(crate) fn indentation_owner_at(
+        &self,
+        is_new: bool,
+        at: usize,
+    ) -> Option<(&str, Option<usize>)> {
+        if self.side(is_new).language.is_data() {
+            return None;
+        }
+        self.owner_and_unit_at(is_new, at)
+    }
+
     fn owner_and_unit_of(&self, edit: EditId) -> Option<(&str, Option<usize>)> {
         let owner = self.owners.get(edit)?;
         let unit = self
