@@ -1,0 +1,125 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/CartPage.tsx",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "tsx",
+      "entities": [
+        {
+          "id": "src/CartPage.tsx::function::CartSummary",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/CartPage.tsx",
+            "CartSummary"
+          ],
+          "oldSpan": {
+            "startLine": 3,
+            "endLine": 15,
+            "startByte": 55,
+            "endByte": 350
+          },
+          "newSpan": {
+            "startLine": 3,
+            "endLine": 17,
+            "startByte": 55,
+            "endByte": 419
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 132,
+                "endByte": 153,
+                "startLine": 5,
+                "startColumn": 4,
+                "endLine": 5,
+                "endColumn": 25
+              },
+              {
+                "startByte": 368,
+                "endByte": 380,
+                "startLine": 13,
+                "startColumn": 30,
+                "endLine": 13,
+                "endColumn": 42
+              },
+              {
+                "startByte": 405,
+                "endByte": 412,
+                "startLine": 15,
+                "startColumn": 4,
+                "endLine": 15,
+                "endColumn": 11
+              }
+            ]
+          }
+        },
+        {
+          "id": "src/CartPage.tsx::function::CartItem",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/CartPage.tsx",
+            "CartItem"
+          ],
+          "oldSpan": {
+            "startLine": 17,
+            "endLine": 30,
+            "startByte": 352,
+            "endByte": 685
+          },
+          "newSpan": {
+            "startLine": 19,
+            "endLine": 36,
+            "startByte": 421,
+            "endByte": 810
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 551,
+                "endByte": 556,
+                "startLine": 22,
+                "startColumn": 17,
+                "endLine": 22,
+                "endColumn": 22
+              }
+            ],
+            "new": [
+              {
+                "startByte": 582,
+                "endByte": 606,
+                "startLine": 24,
+                "startColumn": 8,
+                "endLine": 24,
+                "endColumn": 32
+              },
+              {
+                "startByte": 675,
+                "endByte": 681,
+                "startLine": 28,
+                "startColumn": 17,
+                "endLine": 28,
+                "endColumn": 23
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

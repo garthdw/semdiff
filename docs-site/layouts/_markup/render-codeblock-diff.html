@@ -1,0 +1,8 @@
+{{- /* A `diff` block with a `summary` attribute is collapsed under it. Markdown has no syntax for this, and Hugo drops a page's own `<details>`. The inner block is Hextra's. */ -}}
+{{- $summary := .Attributes.summary -}}
+{{- with $summary }}<details><summary>{{ . }}</summary>{{ end -}}
+<div class="hextra-code-block hx:relative hx:mt-6 hx:first:mt-0 hx:group/code">
+  {{- partial "components/codeblock" (dict "filename" "" "lang" .Type "base_url" "" "content" .Inner "options" .Options) -}}
+  {{- partialCached "components/codeblock-copy-button" (dict "filename" "") "" -}}
+</div>
+{{- with $summary }}</details>{{ end -}}

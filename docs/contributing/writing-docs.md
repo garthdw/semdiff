@@ -70,6 +70,7 @@ The `#` heading repeats the title for readers on GitHub. The site hides it.
 - Give each code block a language. Use `text` for semdiff's output without colour.
 - Use a list for three or more parallel items, and a table for items that share properties.
 - Use British spelling: colour, behaviour, recognise.
+- To collapse a `diff` block on the site, give it a summary: ```` ```diff {summary="The same change in git diff"} ````. GitHub shows the block in full.
 
 ## Examples
 

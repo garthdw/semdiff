@@ -28,7 +28,7 @@ In every language, comments directly above an entity belong to it. A blank line 
 
 - Functions, classes, methods, interfaces, types and enums are entities. So are functions stored in variables or in objects, and tests written with `describe`, `it` and `test`.
 - The order of JSX attributes, destructured properties, object keys, imports and exports has no effect, so a pure reorder shows as `reordered`. Order does count in a list with a spread such as `{...rest}`.
-- semdiff ignores line breaks and indentation around JSX text.
+- semdiff ignores line breaks and indentation around JSX text. [JSX elements](reading-a-diff.md#jsx-elements) shows a new wrapper and a new attribute.
 - semdiff parses a JavaScript file with `@flow` in its first comment as `flow`. Types that only Flow has, such as `?T`, are still syntax errors.
 
 ## Rust

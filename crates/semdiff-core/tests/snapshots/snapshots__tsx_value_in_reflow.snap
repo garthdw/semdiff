@@ -1,0 +1,279 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/CartItem.tsx",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "tsx",
+      "entities": [
+        {
+          "id": "src/CartItem.tsx::function::RemoveButton",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/CartItem.tsx",
+            "RemoveButton"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 5,
+            "startByte": 0,
+            "endByte": 142
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 11,
+            "startByte": 0,
+            "endByte": 213
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 94,
+                "endByte": 99,
+                "startLine": 3,
+                "startColumn": 21,
+                "endLine": 3,
+                "endColumn": 26
+              }
+            ],
+            "new": [
+              {
+                "startByte": 100,
+                "endByte": 106,
+                "startLine": 4,
+                "startColumn": 15,
+                "endLine": 4,
+                "endColumn": 21
+              },
+              {
+                "startByte": 139,
+                "endByte": 173,
+                "startLine": 6,
+                "startColumn": 6,
+                "endLine": 6,
+                "endColumn": 40
+              }
+            ]
+          }
+        },
+        {
+          "id": "src/CartItem.tsx::function::saveItem",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/CartItem.tsx",
+            "saveItem"
+          ],
+          "oldSpan": {
+            "startLine": 7,
+            "endLine": 9,
+            "startByte": 144,
+            "endByte": 249
+          },
+          "newSpan": {
+            "startLine": 13,
+            "endLine": 19,
+            "startByte": 215,
+            "endByte": 357
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 221,
+                "endByte": 225,
+                "startLine": 8,
+                "startColumn": 38,
+                "endLine": 8,
+                "endColumn": 42
+              }
+            ],
+            "new": [
+              {
+                "startByte": 296,
+                "endByte": 299,
+                "startLine": 15,
+                "startColumn": 13,
+                "endLine": 15,
+                "endColumn": 16
+              },
+              {
+                "startByte": 321,
+                "endByte": 349,
+                "startLine": 16,
+                "startColumn": 19,
+                "endLine": 17,
+                "endColumn": 26
+              }
+            ]
+          }
+        },
+        {
+          "id": "src/CartItem.tsx::function::ClearButton",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/CartItem.tsx",
+            "ClearButton"
+          ],
+          "oldSpan": {
+            "startLine": 11,
+            "endLine": 15,
+            "startByte": 251,
+            "endByte": 391
+          },
+          "newSpan": {
+            "startLine": 21,
+            "endLine": 31,
+            "startByte": 359,
+            "endByte": 558
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 328,
+                "endByte": 335,
+                "startLine": 13,
+                "startColumn": 12,
+                "endLine": 13,
+                "endColumn": 19
+              },
+              {
+                "startByte": 345,
+                "endByte": 350,
+                "startLine": 13,
+                "startColumn": 29,
+                "endLine": 13,
+                "endColumn": 34
+              }
+            ],
+            "new": [
+              {
+                "startByte": 451,
+                "endByte": 457,
+                "startLine": 24,
+                "startColumn": 15,
+                "endLine": 24,
+                "endColumn": 21
+              },
+              {
+                "startByte": 489,
+                "endByte": 519,
+                "startLine": 26,
+                "startColumn": 6,
+                "endLine": 26,
+                "endColumn": 36
+              }
+            ]
+          }
+        },
+        {
+          "id": "src/CartItem.tsx::function::EditButton",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/CartItem.tsx",
+            "EditButton"
+          ],
+          "oldSpan": {
+            "startLine": 17,
+            "endLine": 27,
+            "startByte": 393,
+            "endByte": 585
+          },
+          "newSpan": {
+            "startLine": 33,
+            "endLine": 37,
+            "startByte": 560,
+            "endByte": 694
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 525,
+                "endByte": 547,
+                "startLine": 22,
+                "startColumn": 6,
+                "endLine": 22,
+                "endColumn": 28
+              }
+            ],
+            "new": []
+          }
+        },
+        {
+          "id": "src/CartItem.tsx::function::SaveButton",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/CartItem.tsx",
+            "SaveButton"
+          ],
+          "oldSpan": {
+            "startLine": 29,
+            "endLine": 39,
+            "startByte": 587,
+            "endByte": 763
+          },
+          "newSpan": {
+            "startLine": 39,
+            "endLine": 43,
+            "startByte": 696,
+            "endByte": 825
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 677,
+                "endByte": 682,
+                "startLine": 32,
+                "startColumn": 15,
+                "endLine": 32,
+                "endColumn": 20
+              },
+              {
+                "startByte": 713,
+                "endByte": 725,
+                "startLine": 34,
+                "startColumn": 6,
+                "endLine": 34,
+                "endColumn": 18
+              }
+            ],
+            "new": [
+              {
+                "startByte": 780,
+                "endByte": 786,
+                "startLine": 41,
+                "startColumn": 21,
+                "endLine": 41,
+                "endColumn": 27
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

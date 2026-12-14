@@ -1,0 +1,67 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/CartItem.tsx": [
+    {
+      "id": "src/CartItem.tsx::function::RemoveButton",
+      "kind": "function",
+      "name": "RemoveButton",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 11,
+      "startByte": 0,
+      "endByte": 213,
+      "structuralHash": "ffe79e8dec7f5c9b"
+    },
+    {
+      "id": "src/CartItem.tsx::function::saveItem",
+      "kind": "function",
+      "name": "saveItem",
+      "parent": null,
+      "receiver": null,
+      "startLine": 13,
+      "endLine": 19,
+      "startByte": 215,
+      "endByte": 357,
+      "structuralHash": "447d289002683970"
+    },
+    {
+      "id": "src/CartItem.tsx::function::ClearButton",
+      "kind": "function",
+      "name": "ClearButton",
+      "parent": null,
+      "receiver": null,
+      "startLine": 21,
+      "endLine": 31,
+      "startByte": 359,
+      "endByte": 558,
+      "structuralHash": "21ab41ef6766fc5a"
+    },
+    {
+      "id": "src/CartItem.tsx::function::EditButton",
+      "kind": "function",
+      "name": "EditButton",
+      "parent": null,
+      "receiver": null,
+      "startLine": 33,
+      "endLine": 37,
+      "startByte": 560,
+      "endByte": 694,
+      "structuralHash": "703f7a6803b12b93"
+    },
+    {
+      "id": "src/CartItem.tsx::function::SaveButton",
+      "kind": "function",
+      "name": "SaveButton",
+      "parent": null,
+      "receiver": null,
+      "startLine": 39,
+      "endLine": 43,
+      "startByte": 696,
+      "endByte": 825,
+      "structuralHash": "0c658e3e879fb770"
+    }
+  ]
+}

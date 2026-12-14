@@ -41,7 +41,7 @@ The comparison of kept and changed text counts characters other than whitespace.
 - When the first word of the line changed on both sides, such as `log(id);` to `if (id) {`, the two lines are separate statements, and become a `-` and a `+` row.
 - When each change replaces one name with another around the same punctuation, the line stays one `~` row: `~ {+s+}[-c-].{+Side+}[-Radius-] *= factor`.
 
-Lines without a partner come in groups, removed lines before added lines.
+Lines without a partner come in groups, removed lines before added lines. Siblings that now take more lines each keep their own group (`tsx_reflow_neighbours`).
 
 ### Smaller marks
 
@@ -59,16 +59,27 @@ A mark tells the reader that the rest of the line stayed the same. semdiff leave
 - In a run of `-` rows with no `+` row beside it, or the reverse.
 - In a run that has both, when only one side would have marks.
 
-One exception covers code that now takes more lines. A line that only gained or lost punctuation, and kept a word, is a `~` row (`reflow_with_comma`):
+## Code on more or fewer lines
+
+When one line became several, or several became one, semdiff draws the new lines once and marks in place what they gained and lost (`tsx_value_in_reflow`, `reflow_with_comma`):
 
 ```text
-    call(
-      first,
-~     second{+,+}
-    );
+~     <Button [-compact-]
+~       variant="{+danger+}[-plain-]"
+        onClick={onClear}
++       aria-label="Remove every item"
+      >
 ```
 
-When several lines became one and lost a word on the way, the old lines are `-` rows and the joined line is a `+` row. Showing the joined line as unchanged would hide the loss (`joined_without_argument`).
+A joined line shows what each old line lost (`joined_without_argument`):
+
+```text
+~   call(first, [-second,-] third[-,-]);
+```
+
+- Text lost where the new code has a line break goes at the end of the line above it, unless the line below has new text in its place.
+- A new line that kept no word is a `+` row.
+- When the run changed as much as it kept, or a line would have more than four changes, the old lines are `-` rows and the new lines are `+` rows. The same goes for a run that kept its code in another order, that lost text which is new on another line, or whose first word changed.
 
 ## Moved lines
 

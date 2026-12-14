@@ -49,5 +49,8 @@ rows 'function formatPrice' 'return' <"$work/cart" | image changed-in-part
 rows 'throw new Error' 'warn' <"$work/cart" | image replaced-line
 rows '^── Cart L34' '^    [}]$' <"$work/cart" | image moved-line
 diff_of wrap_in_if src/wrap.ts | rows '^── L1' '^  [}]$' | image wrapped-code
+diff_of tsx_reformat src/CartPage.tsx >"$work/cart-page"
+rows '^── L3' '^  [}]$' <"$work/cart-page" | image jsx-wrapper
+rows '<Quantity' 'aria-label' <"$work/cart-page" | image jsx-attributes
 diff_of scoped_line_diff menu.conf | rows '› items$' '^          [}]$' | image line-diff
 diff_of images assets/shapes.png | image image-preview
