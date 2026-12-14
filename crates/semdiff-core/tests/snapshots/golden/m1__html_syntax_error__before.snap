@@ -1,0 +1,43 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "broken.html": [
+    {
+      "id": "broken.html::element::section#first",
+      "kind": "element",
+      "name": "section#first",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 4,
+      "startByte": 0,
+      "endByte": 57,
+      "structuralHash": "dd3d8c2362edceef"
+    },
+    {
+      "id": "broken.html::element::section#second",
+      "kind": "element",
+      "name": "section#second",
+      "parent": null,
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 9,
+      "startByte": 59,
+      "endByte": 133,
+      "structuralHash": "73831d6686fc8de3"
+    },
+    {
+      "id": "broken.html::element::section#third",
+      "kind": "element",
+      "name": "section#third",
+      "parent": null,
+      "receiver": null,
+      "startLine": 11,
+      "endLine": 13,
+      "startByte": 135,
+      "endByte": 180,
+      "structuralHash": "b0654b7b118c6939"
+    }
+  ]
+}

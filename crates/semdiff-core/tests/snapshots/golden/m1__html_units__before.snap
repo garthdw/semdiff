@@ -1,0 +1,31 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "order.html": [
+    {
+      "id": "order.html::element::div#order",
+      "kind": "element",
+      "name": "div#order",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 13,
+      "startByte": 0,
+      "endByte": 263,
+      "structuralHash": "e54545d0e32a8824"
+    },
+    {
+      "id": "order.html::element::div#order::form \"Order\"",
+      "kind": "element",
+      "name": "form \"Order\"",
+      "parent": "order.html::element::div#order",
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 12,
+      "startByte": 19,
+      "endByte": 256,
+      "structuralHash": "393d17071b137007"
+    }
+  ]
+}

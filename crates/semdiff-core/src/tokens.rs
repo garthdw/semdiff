@@ -23,6 +23,17 @@ pub enum LeafKind {
     Named(&'static str),
 }
 
+/// The kinds of a leaf that opens and closes a block without being a bracket
+/// (the `<` and `</` of an HTML element's tags).
+pub(crate) const OPENING: &str = "opening";
+pub(crate) const CLOSING: &str = "closing";
+/// The kind of a leaf that starts a tag with no counterpart (`<br>`).
+pub(crate) const LONE: &str = "lone";
+
+/// The kind of a leaf for whitespace that separates what is around it, however
+/// much of it there is (between two words of an HTML page).
+pub(crate) const SEPARATOR: &str = "separator";
+
 #[derive(Debug)]
 pub struct Leaf {
     pub kind: LeafKind,
@@ -367,7 +378,10 @@ impl Side<'_> {
         let leaf = self.leaves.get(index)?;
         Some(Key {
             kind: leaf.kind,
-            text: self.source.get(leaf.bytes.clone())?,
+            text: match leaf.kind {
+                LeafKind::Named(SEPARATOR) => " ",
+                _ => self.source.get(leaf.bytes.clone())?,
+            },
             indent: leaf.indent,
         })
     }
@@ -663,24 +677,29 @@ fn groups_of<'a>(side: &Side<'a>, keyed: &Keyed) -> Vec<Group<'a>> {
 
 type Keyed<'k> = [(usize, Key<'k>)];
 
-/// Brackets a token of the grammar opens (1) or closes (-1); one inside a
-/// string or prose is text.
+/// Brackets or blocks a token of the grammar opens (1) or closes (-1); a
+/// bracket inside a string or prose is text.
 fn depth(key: &Key) -> i32 {
     match (key.kind, key.text) {
-        (LeafKind::Grammar(_), "{" | "(" | "[") => 1,
-        (LeafKind::Grammar(_), "}" | ")" | "]") => -1,
+        (LeafKind::Grammar(_), "{" | "(" | "[") | (LeafKind::Named(OPENING), _) => 1,
+        (LeafKind::Grammar(_), "}" | ")" | "]") | (LeafKind::Named(CLOSING), _) => -1,
         _ => 0,
     }
 }
 
+fn starts_tag(key: &Key) -> bool {
+    matches!(key.kind, LeafKind::Named(OPENING | CLOSING | LONE))
+}
+
 /// One side of `align`: its elements, the column of an element that starts
-/// its line, whether an element ends its line, and the brackets an element
-/// opens or closes.
+/// its line, whether an element ends its line, the brackets an element opens
+/// or closes, and whether it starts a tag.
 struct Sliding<'s, T> {
     elements: &'s [T],
     column: &'s dyn Fn(usize) -> Option<usize>,
     ends_line: &'s dyn Fn(usize) -> bool,
     depth: &'s dyn Fn(usize) -> i32,
+    starts_tag: &'s dyn Fn(usize) -> bool,
 }
 
 impl<T: PartialEq> Sliding<'_, T> {
@@ -725,8 +744,8 @@ impl<T: PartialEq> Sliding<'_, T> {
 /// the kept pair at the same column, so a block wrapped around code takes
 /// its own `}`, not its parent's. A run that is whole lines is not moved
 /// to balance it inside lines (`} else {` to `{ } else`), which would take
-/// a `{` from the line before. A column is only given for a token that starts
-/// its line.
+/// a `{` from the line before. A run never ends in the start of a tag. A
+/// column is only given for a token that starts its line.
 fn align<T: Hash + Eq + Ord>(old: &Sliding<T>, new: &Sliding<T>) -> Vec<DiffOp> {
     let operations = patience(old.elements, new.elements);
     let mut slid: Vec<DiffOp> = Vec::with_capacity(operations.len());
@@ -760,6 +779,13 @@ fn align<T: Hash + Eq + Ord>(old: &Sliding<T>, new: &Sliding<T>) -> Vec<DiffOp> 
             let reach = side.reach(start, run_len, len);
             if reach == 0 {
                 return 0;
+            }
+            // `code></` of `</code></a>`: the end of one tag and the start of
+            // the next.
+            if (side.starts_tag)(start + run_len - 1) {
+                return (1..=reach)
+                    .find(|&shift| side.balanced(start - shift..start + run_len - shift))
+                    .unwrap_or(1);
             }
             let starts_line = |shift: usize| (side.column)(start - shift).is_some();
             if side.balanced(start..start + run_len) {
@@ -974,12 +1000,14 @@ fn diff_keyed(
             column: &|at| column(old, old_side, at),
             ends_line: &|at| ends_line(old, old_side, at),
             depth: &|at| old_keys.get(at).map_or(0, depth),
+            starts_tag: &|at| old_keys.get(at).is_some_and(starts_tag),
         },
         &Sliding {
             elements: &new_keys,
             column: &|at| column(new, new_side, at),
             ends_line: &|at| ends_line(new, new_side, at),
             depth: &|at| new_keys.get(at).map_or(0, depth),
+            starts_tag: &|at| new_keys.get(at).is_some_and(starts_tag),
         },
     );
     for (position, operation) in operations.iter().enumerate() {
@@ -1356,12 +1384,14 @@ fn diff_by_lines(
             column: &|at| column(&old_lines, old, old_side, at),
             ends_line: &|_| true,
             depth: &|at| line_depth(&old_keys, at),
+            starts_tag: &|_| false,
         },
         &Sliding {
             elements: &new_keys,
             column: &|at| column(&new_lines, new, new_side, at),
             ends_line: &|_| true,
             depth: &|at| line_depth(&new_keys, at),
+            starts_tag: &|_| false,
         },
     );
     for operation in operations {

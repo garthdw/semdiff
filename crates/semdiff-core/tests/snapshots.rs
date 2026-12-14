@@ -494,6 +494,46 @@ snapshot_case!(md_code_block);
 snapshot_case!(md_front_matter);
 #[cfg(feature = "lang-typescript")]
 snapshot_case!(ts_reindent);
+#[cfg(feature = "lang-html")]
+snapshot_case!(html_attrs);
+#[cfg(feature = "lang-html")]
+snapshot_case!(html_inline_tags);
+#[cfg(feature = "lang-html")]
+snapshot_case!(html_sibling_added);
+#[cfg(feature = "lang-html")]
+snapshot_case!(html_tag_renamed);
+#[cfg(feature = "lang-html")]
+snapshot_case!(html_wrap_text);
+#[cfg(feature = "lang-html")]
+snapshot_case!(html_nav_moved);
+#[cfg(feature = "lang-html")]
+snapshot_case!(html_inline_space);
+#[cfg(feature = "lang-html")]
+snapshot_case!(html_optional_tags);
+#[cfg(feature = "lang-html")]
+snapshot_case!(html_pre);
+#[cfg(feature = "lang-html")]
+snapshot_case!(html_reflow_neighbours);
+#[cfg(feature = "lang-html")]
+snapshot_case!(html_reformat);
+#[cfg(feature = "lang-html")]
+snapshot_case!(html_script);
+#[cfg(feature = "lang-html")]
+snapshot_case!(html_shop);
+#[cfg(feature = "lang-html")]
+snapshot_case!(html_strings);
+#[cfg(feature = "lang-html")]
+snapshot_case!(html_syntax_error);
+#[cfg(feature = "lang-html")]
+snapshot_case!(html_template);
+#[cfg(feature = "lang-html")]
+snapshot_case!(html_units);
+#[cfg(feature = "lang-html")]
+snapshot_case!(html_wrap);
+#[cfg(feature = "lang-html")]
+snapshot_case!(html_wrap_edited);
+#[cfg(feature = "lang-html")]
+snapshot_case!(html_wrap_entities);
 #[cfg(feature = "lang-typescript")]
 snapshot_case!(tsx_attrs);
 #[cfg(feature = "lang-typescript")]
@@ -3426,6 +3466,17 @@ fn a_changed_declaration_that_gained_a_carriage_return_shows_once() {
 fn a_module_marks_a_reindented_statement() {
     let text = rendered_edit("b.ts", "foo();\nbar();\n", "  foo();\nbar();\n");
     assert_rows(&text, &["~ {+  +}foo();"]);
+}
+
+#[cfg(feature = "lang-typescript")]
+#[test]
+fn a_block_put_around_a_module_statement_marks_only_the_block() {
+    let text = rendered_edit(
+        "b.ts",
+        "foo();\nbar();\n",
+        "if (ready) {\n  foo();\n}\nbar();\n",
+    );
+    assert_rows(&text, &["+ if (ready) {", "    foo();", "+ }"]);
 }
 
 #[test]

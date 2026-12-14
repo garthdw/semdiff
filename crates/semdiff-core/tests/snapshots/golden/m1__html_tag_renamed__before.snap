@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "steps.html": [
+    {
+      "id": "steps.html::element::section#steps",
+      "kind": "element",
+      "name": "section#steps",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 9,
+      "startByte": 0,
+      "endByte": 185,
+      "structuralHash": "a9713f4ca6a36e38"
+    }
+  ]
+}

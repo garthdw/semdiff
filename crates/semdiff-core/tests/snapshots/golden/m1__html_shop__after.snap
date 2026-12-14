@@ -1,0 +1,115 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "index.html": [
+    {
+      "id": "index.html::element::head",
+      "kind": "element",
+      "name": "head",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 8,
+      "startByte": 35,
+      "endByte": 206,
+      "structuralHash": "3b2e3c4e369ec675"
+    },
+    {
+      "id": "index.html::element::header",
+      "kind": "element",
+      "name": "header",
+      "parent": null,
+      "receiver": null,
+      "startLine": 10,
+      "endLine": 13,
+      "startByte": 233,
+      "endByte": 320,
+      "structuralHash": "e5757daecf6d4b98"
+    },
+    {
+      "id": "index.html::element::nav \"Main\"",
+      "kind": "element",
+      "name": "nav \"Main\"",
+      "parent": null,
+      "receiver": null,
+      "startLine": 15,
+      "endLine": 22,
+      "startByte": 326,
+      "endByte": 555,
+      "structuralHash": "ad385de19c6adfa0"
+    },
+    {
+      "id": "index.html::element::main",
+      "kind": "element",
+      "name": "main",
+      "parent": null,
+      "receiver": null,
+      "startLine": 24,
+      "endLine": 49,
+      "startByte": 561,
+      "endByte": 1150,
+      "structuralHash": "e5b3cdc75caec531"
+    },
+    {
+      "id": "index.html::element::main::div#deals",
+      "kind": "element",
+      "name": "div#deals",
+      "parent": "index.html::element::main",
+      "receiver": null,
+      "startLine": 25,
+      "endLine": 28,
+      "startByte": 574,
+      "endByte": 685,
+      "structuralHash": "01d31cc9b4942ac6"
+    },
+    {
+      "id": "index.html::element::main::section \"Get in touch\"",
+      "kind": "element",
+      "name": "section \"Get in touch\"",
+      "parent": "index.html::element::main",
+      "receiver": null,
+      "startLine": 30,
+      "endLine": 34,
+      "startByte": 693,
+      "endByte": 822,
+      "structuralHash": "aa52ab783e398863"
+    },
+    {
+      "id": "index.html::element::main::section \"Opening hours\"",
+      "kind": "element",
+      "name": "section \"Opening hours\"",
+      "parent": "index.html::element::main",
+      "receiver": null,
+      "startLine": 36,
+      "endLine": 40,
+      "startByte": 830,
+      "endByte": 973,
+      "structuralHash": "d24b399bc0a431dc"
+    },
+    {
+      "id": "index.html::element::main::section \"Delivery\"",
+      "kind": "element",
+      "name": "section \"Delivery\"",
+      "parent": "index.html::element::main",
+      "receiver": null,
+      "startLine": 42,
+      "endLine": 48,
+      "startByte": 981,
+      "endByte": 1138,
+      "structuralHash": "d2ae38dd3407b6f5"
+    },
+    {
+      "id": "index.html::element::footer",
+      "kind": "element",
+      "name": "footer",
+      "parent": null,
+      "receiver": null,
+      "startLine": 51,
+      "endLine": 53,
+      "startByte": 1156,
+      "endByte": 1217,
+      "structuralHash": "d20306f2e1f49214"
+    }
+  ]
+}

@@ -1,0 +1,125 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "cart.html",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "html",
+      "entities": [
+        {
+          "id": "cart.html::element::section#summary",
+          "kind": "element",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "cart.html",
+            "section#summary"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 7,
+            "startByte": 0,
+            "endByte": 125
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 9,
+            "startByte": 0,
+            "endByte": 171
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 25,
+                "endByte": 43,
+                "startLine": 2,
+                "startColumn": 2,
+                "endLine": 2,
+                "endColumn": 20
+              },
+              {
+                "startByte": 130,
+                "endByte": 135,
+                "startLine": 7,
+                "startColumn": 25,
+                "endLine": 7,
+                "endColumn": 30
+              },
+              {
+                "startByte": 154,
+                "endByte": 160,
+                "startLine": 8,
+                "startColumn": 2,
+                "endLine": 8,
+                "endColumn": 8
+              }
+            ]
+          }
+        },
+        {
+          "id": "cart.html::element::div#item",
+          "kind": "element",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "cart.html",
+            "div#item"
+          ],
+          "oldSpan": {
+            "startLine": 9,
+            "endLine": 18,
+            "startByte": 127,
+            "endByte": 313
+          },
+          "newSpan": {
+            "startLine": 11,
+            "endLine": 25,
+            "startByte": 173,
+            "endByte": 388
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 227,
+                "endByte": 232,
+                "startLine": 12,
+                "startColumn": 11,
+                "endLine": 12,
+                "endColumn": 16
+              }
+            ],
+            "new": [
+              {
+                "startByte": 253,
+                "endByte": 261,
+                "startLine": 15,
+                "startColumn": 4,
+                "endLine": 15,
+                "endColumn": 12
+              },
+              {
+                "startByte": 301,
+                "endByte": 307,
+                "startLine": 19,
+                "startColumn": 11,
+                "endLine": 19,
+                "endColumn": 17
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

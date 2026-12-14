@@ -1,0 +1,31 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "list.html": [
+    {
+      "id": "list.html::element::nav",
+      "kind": "element",
+      "name": "nav",
+      "parent": null,
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 10,
+      "startByte": 37,
+      "endByte": 106,
+      "structuralHash": "86dd48583c5cf6fa"
+    },
+    {
+      "id": "list.html::element::section \"Brewing\"",
+      "kind": "element",
+      "name": "section \"Brewing\"",
+      "parent": null,
+      "receiver": null,
+      "startLine": 12,
+      "endLine": 18,
+      "startByte": 108,
+      "endByte": 236,
+      "structuralHash": "0f32294432a9f294"
+    }
+  ]
+}

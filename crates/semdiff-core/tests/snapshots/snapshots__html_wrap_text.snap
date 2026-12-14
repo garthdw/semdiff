@@ -1,0 +1,192 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "about.html",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "html",
+      "entities": [
+        {
+          "id": "about.html::module::imports",
+          "kind": "module",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "about.html",
+            "page"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 11,
+            "startByte": 0,
+            "endByte": 209
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 13,
+            "startByte": 0,
+            "endByte": 244
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 36,
+                "endByte": 42,
+                "startLine": 4,
+                "startColumn": 4,
+                "endLine": 4,
+                "endColumn": 10
+              },
+              {
+                "startByte": 219,
+                "endByte": 226,
+                "startLine": 11,
+                "startColumn": 4,
+                "endLine": 11,
+                "endColumn": 11
+              }
+            ]
+          }
+        },
+        {
+          "id": "about.html::element::main::div#map",
+          "oldId": "about.html::element::div#map",
+          "kind": "element",
+          "change": "formattingOnly",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": true,
+          "breadcrumb": [
+            "about.html",
+            "div#map"
+          ],
+          "oldSpan": {
+            "startLine": 7,
+            "endLine": 9,
+            "startByte": 130,
+            "endByte": 191
+          },
+          "newSpan": {
+            "startLine": 8,
+            "endLine": 10,
+            "startByte": 149,
+            "endByte": 214
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    },
+    {
+      "path": "offers.html",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "html",
+      "entities": [
+        {
+          "id": "offers.html::module::imports",
+          "kind": "module",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "offers.html",
+            "page"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 6,
+            "startByte": 0,
+            "endByte": 87
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 6,
+            "startByte": 0,
+            "endByte": 99
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 14,
+                "endByte": 25,
+                "startLine": 2,
+                "startColumn": 7,
+                "endLine": 2,
+                "endColumn": 18
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "path": "order.html",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "html",
+      "entities": [
+        {
+          "id": "order.html::module::imports",
+          "kind": "module",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "order.html",
+            "page"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 12,
+            "startByte": 0,
+            "endByte": 150
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 14,
+            "startByte": 0,
+            "endByte": 181
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 64,
+                "endByte": 70,
+                "startLine": 6,
+                "startColumn": 4,
+                "endLine": 6,
+                "endColumn": 10
+              },
+              {
+                "startByte": 156,
+                "endByte": 163,
+                "startLine": 12,
+                "startColumn": 4,
+                "endLine": 12,
+                "endColumn": 11
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

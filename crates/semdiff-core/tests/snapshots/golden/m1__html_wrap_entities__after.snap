@@ -1,0 +1,141 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "index.html": [
+    {
+      "id": "index.html::element::head",
+      "kind": "element",
+      "name": "head",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 5,
+      "startByte": 35,
+      "endByte": 75,
+      "structuralHash": "9467ae487a72d6e5"
+    },
+    {
+      "id": "index.html::element::header",
+      "kind": "element",
+      "name": "header",
+      "parent": null,
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 9,
+      "startByte": 89,
+      "endByte": 131,
+      "structuralHash": "9e9e6faa3db4b6c5"
+    },
+    {
+      "id": "index.html::element::main",
+      "kind": "element",
+      "name": "main",
+      "parent": null,
+      "receiver": null,
+      "startLine": 10,
+      "endLine": 19,
+      "startByte": 136,
+      "endByte": 344,
+      "structuralHash": "eba50f030d2c90fd"
+    },
+    {
+      "id": "index.html::element::main::section \"Offers\"",
+      "kind": "element",
+      "name": "section \"Offers\"",
+      "parent": "index.html::element::main",
+      "receiver": null,
+      "startLine": 11,
+      "endLine": 14,
+      "startByte": 149,
+      "endByte": 236,
+      "structuralHash": "06f789481521d253"
+    },
+    {
+      "id": "index.html::element::main::section \"Opening hours\"",
+      "kind": "element",
+      "name": "section \"Opening hours\"",
+      "parent": "index.html::element::main",
+      "receiver": null,
+      "startLine": 15,
+      "endLine": 18,
+      "startByte": 243,
+      "endByte": 332,
+      "structuralHash": "25eb3f1676947e9c"
+    },
+    {
+      "id": "index.html::element::footer",
+      "kind": "element",
+      "name": "footer",
+      "parent": null,
+      "receiver": null,
+      "startLine": 20,
+      "endLine": 22,
+      "startByte": 349,
+      "endByte": 394,
+      "structuralHash": "51c5c3d591678b97"
+    }
+  ],
+  "unwrapped.html": [
+    {
+      "id": "unwrapped.html::element::head",
+      "kind": "element",
+      "name": "head",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 5,
+      "startByte": 35,
+      "endByte": 75,
+      "structuralHash": "9467ae487a72d6e5"
+    },
+    {
+      "id": "unwrapped.html::element::header",
+      "kind": "element",
+      "name": "header",
+      "parent": null,
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 9,
+      "startByte": 89,
+      "endByte": 131,
+      "structuralHash": "9e9e6faa3db4b6c5"
+    },
+    {
+      "id": "unwrapped.html::element::section \"Offers\"",
+      "kind": "element",
+      "name": "section \"Offers\"",
+      "parent": null,
+      "receiver": null,
+      "startLine": 10,
+      "endLine": 13,
+      "startByte": 136,
+      "endByte": 217,
+      "structuralHash": "06f789481521d253"
+    },
+    {
+      "id": "unwrapped.html::element::section \"Opening hours\"",
+      "kind": "element",
+      "name": "section \"Opening hours\"",
+      "parent": null,
+      "receiver": null,
+      "startLine": 14,
+      "endLine": 17,
+      "startByte": 222,
+      "endByte": 305,
+      "structuralHash": "25eb3f1676947e9c"
+    },
+    {
+      "id": "unwrapped.html::element::footer",
+      "kind": "element",
+      "name": "footer",
+      "parent": null,
+      "receiver": null,
+      "startLine": 18,
+      "endLine": 20,
+      "startByte": 310,
+      "endByte": 355,
+      "structuralHash": "51c5c3d591678b97"
+    }
+  ]
+}

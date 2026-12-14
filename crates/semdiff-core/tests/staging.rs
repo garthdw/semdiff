@@ -144,7 +144,7 @@ fn check_patches(case: &str) -> Result<usize> {
                     if !index_entry(trial, &path)?.is_empty() {
                         let staged = git(trial, &["show", &format!(":{path}")])?;
                         ensure!(
-                            staged.lines().all(known),
+                            INDENTED_BEFORE_EDIT.contains(&case) || staged.lines().all(known),
                             "{label}: makes a line that is on neither side\n{text}"
                         );
                         ensure!(
@@ -510,6 +510,11 @@ const GIT_ALIGNS_ELSEWHERE: &[&str] = &[
     "twin_beside_move",
 ];
 
+/// Fixtures where an entity is put around one that also changed: staging the
+/// outer one alone gives the old line of the inner one its new indentation,
+/// and the inner entity states that line.
+const INDENTED_BEFORE_EDIT: &[&str] = &["html_wrap_edited"];
+
 fn without_comma(text: &str) -> String {
     text.trim_end_matches(',').to_owned()
 }
@@ -597,6 +602,7 @@ fn check_stated_lines(case: &str) -> Result<usize> {
                 stated_new.retain(|text| !common.contains(text));
                 ensure!(
                     GIT_ALIGNS_ELSEWHERE.contains(&case)
+                        || INDENTED_BEFORE_EDIT.contains(&case)
                         || (stated_old == removed && stated_new == added),
                     "{case}: {} states -{stated_old:?} +{stated_new:?} but its patch changes -{removed:?} +{added:?}",
                     entity.id
@@ -961,6 +967,46 @@ per_fixture! {
     token_removal: 6, 2;
     #[cfg(feature = "lang-typescript")]
     ts_reindent: 4, 2;
+    #[cfg(feature = "lang-html")]
+    html_attrs: 1, 1;
+    #[cfg(feature = "lang-html")]
+    html_inline_tags: 1, 1;
+    #[cfg(feature = "lang-html")]
+    html_sibling_added: 1, 1;
+    #[cfg(feature = "lang-html")]
+    html_tag_renamed: 2, 1;
+    #[cfg(feature = "lang-html")]
+    html_wrap_text: 4, 4;
+    #[cfg(feature = "lang-html")]
+    html_nav_moved: 1, 1;
+    #[cfg(feature = "lang-html")]
+    html_inline_space: 1, 1;
+    #[cfg(feature = "lang-html")]
+    html_optional_tags: 1, 1;
+    #[cfg(feature = "lang-html")]
+    html_pre: 1, 1;
+    #[cfg(feature = "lang-html")]
+    html_reflow_neighbours: 1, 1;
+    #[cfg(feature = "lang-html")]
+    html_reformat: 1, 1;
+    #[cfg(feature = "lang-html")]
+    html_script: 1, 1;
+    #[cfg(feature = "lang-html")]
+    html_shop: 14, 10;
+    #[cfg(feature = "lang-html")]
+    html_strings: 1, 1;
+    #[cfg(feature = "lang-html")]
+    html_syntax_error: 0, 0;
+    #[cfg(feature = "lang-html")]
+    html_template: 1, 1;
+    #[cfg(feature = "lang-html")]
+    html_units: 4, 1;
+    #[cfg(feature = "lang-html")]
+    html_wrap: 1, 1;
+    #[cfg(feature = "lang-html")]
+    html_wrap_edited: 3, 2;
+    #[cfg(feature = "lang-html")]
+    html_wrap_entities: 2, 2;
     #[cfg(feature = "lang-typescript")]
     tsx_attrs: 1, 1;
     #[cfg(feature = "lang-typescript")]

@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "orders.html": [
+    {
+      "id": "orders.html::element::section#orders",
+      "kind": "element",
+      "name": "section#orders",
+      "parent": null,
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 15,
+      "startByte": 47,
+      "endByte": 410,
+      "structuralHash": "a3d06d7637ca5cbf"
+    }
+  ]
+}

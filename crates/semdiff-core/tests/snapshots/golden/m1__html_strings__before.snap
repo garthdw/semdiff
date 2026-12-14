@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "tabs.html": [
+    {
+      "id": "tabs.html::element::nav \"Main navigation\"",
+      "kind": "element",
+      "name": "nav \"Main navigation\"",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 5,
+      "startByte": 0,
+      "endByte": 178,
+      "structuralHash": "329dd86f670c77fc"
+    }
+  ]
+}

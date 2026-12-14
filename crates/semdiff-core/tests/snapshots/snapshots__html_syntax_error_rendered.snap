@@ -1,0 +1,22 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+broken.html · HTML · 3 entities
+
+── L1–4
+  <section id="first">
+    <p>One</p>
+~   <p>Two {+and a half+}</p>
+  </section>
+
+── L6–9 syntax error, line diff
+  <section id="second">
+~   <p class="note"{+ "quoted"+}>Three</p>
+    <p>Four</p>
+  </section>
+
+── L11–13
+  <section id="third">
+~   <p>{+Six+}[-Five-]</p>
+  </section>

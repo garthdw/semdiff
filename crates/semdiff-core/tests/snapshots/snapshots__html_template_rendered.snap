@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+orders.html · HTML · 1 entity
+
+── L4–15
+  <section id="orders">
+    <h2>{{ title }}</h2>
+~   {% for order in orders{+|recent+} %}
+    <div class="order" id="order-{{ order.id }}">
+~     <p {% if {+hidden %}order.paid{%+}[-order.paid %}hidden{%-] endif %}>Not paid yet</p>
+~     <p>{{ order.total }} for {{ order.{+customer+}[-name-] }}</p>
+    </div>
++   {% empty %}
++   <p>No orders</p>
+    {% endfor %}
+~   <p [-{{ attrs }} -]class="note"{+ {{ attrs }}+}>Prices include tax</p>
+  </section>

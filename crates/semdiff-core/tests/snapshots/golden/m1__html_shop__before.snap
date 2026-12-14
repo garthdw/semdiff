@@ -1,0 +1,115 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "index.html": [
+    {
+      "id": "index.html::element::head",
+      "kind": "element",
+      "name": "head",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 7,
+      "startByte": 35,
+      "endByte": 146,
+      "structuralHash": "bdbf09ae9f9dd501"
+    },
+    {
+      "id": "index.html::element::header",
+      "kind": "element",
+      "name": "header",
+      "parent": null,
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 12,
+      "startByte": 173,
+      "endByte": 255,
+      "structuralHash": "284432efa9e3176d"
+    },
+    {
+      "id": "index.html::element::nav \"Main\"",
+      "kind": "element",
+      "name": "nav \"Main\"",
+      "parent": null,
+      "receiver": null,
+      "startLine": 14,
+      "endLine": 20,
+      "startByte": 261,
+      "endByte": 442,
+      "structuralHash": "ad34fd7431b3d627"
+    },
+    {
+      "id": "index.html::element::main",
+      "kind": "element",
+      "name": "main",
+      "parent": null,
+      "receiver": null,
+      "startLine": 22,
+      "endLine": 44,
+      "startByte": 448,
+      "endByte": 1003,
+      "structuralHash": "38448dc01379e70b"
+    },
+    {
+      "id": "index.html::element::main::div#offers",
+      "kind": "element",
+      "name": "div#offers",
+      "parent": "index.html::element::main",
+      "receiver": null,
+      "startLine": 23,
+      "endLine": 26,
+      "startByte": 461,
+      "endByte": 573,
+      "structuralHash": "01d31cc9b4942ac6"
+    },
+    {
+      "id": "index.html::element::main::section \"Opening hours\"",
+      "kind": "element",
+      "name": "section \"Opening hours\"",
+      "parent": "index.html::element::main",
+      "receiver": null,
+      "startLine": 28,
+      "endLine": 32,
+      "startByte": 581,
+      "endByte": 724,
+      "structuralHash": "d24b399bc0a431dc"
+    },
+    {
+      "id": "index.html::element::main::section \"Contact\"",
+      "kind": "element",
+      "name": "section \"Contact\"",
+      "parent": "index.html::element::main",
+      "receiver": null,
+      "startLine": 34,
+      "endLine": 38,
+      "startByte": 732,
+      "endByte": 856,
+      "structuralHash": "aa52ab783e398863"
+    },
+    {
+      "id": "index.html::element::main::section \"Delivery\"",
+      "kind": "element",
+      "name": "section \"Delivery\"",
+      "parent": "index.html::element::main",
+      "receiver": null,
+      "startLine": 40,
+      "endLine": 43,
+      "startByte": 864,
+      "endByte": 991,
+      "structuralHash": "16c737eb91d36f89"
+    },
+    {
+      "id": "index.html::element::aside",
+      "kind": "element",
+      "name": "aside",
+      "parent": null,
+      "receiver": null,
+      "startLine": 46,
+      "endLine": 48,
+      "startByte": 1009,
+      "endByte": 1068,
+      "structuralHash": "8bb340585cca2847"
+    }
+  ]
+}

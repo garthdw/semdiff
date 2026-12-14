@@ -1,0 +1,55 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "install.html": [
+    {
+      "id": "install.html::element::div#indented",
+      "kind": "element",
+      "name": "div#indented",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 6,
+      "startByte": 0,
+      "endByte": 61,
+      "structuralHash": "aa97c9880e8951fe"
+    },
+    {
+      "id": "install.html::element::div#aligned",
+      "kind": "element",
+      "name": "div#aligned",
+      "parent": null,
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 9,
+      "startByte": 63,
+      "endByte": 123,
+      "structuralHash": "44d8ff0449962672"
+    },
+    {
+      "id": "install.html::element::div#note",
+      "kind": "element",
+      "name": "div#note",
+      "parent": null,
+      "receiver": null,
+      "startLine": 11,
+      "endLine": 13,
+      "startByte": 125,
+      "endByte": 200,
+      "structuralHash": "bcbfc8958f21cbab"
+    },
+    {
+      "id": "install.html::element::div#steps",
+      "kind": "element",
+      "name": "div#steps",
+      "parent": null,
+      "receiver": null,
+      "startLine": 15,
+      "endLine": 18,
+      "startByte": 202,
+      "endByte": 261,
+      "structuralHash": "6f119cb24baa05bd"
+    }
+  ]
+}

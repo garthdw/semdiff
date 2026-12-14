@@ -18,6 +18,10 @@ pub struct Pair {
     pub moved: bool,
     /// Moved to another parent (or, in Go, receiver).
     pub reparented: bool,
+    /// The nearest of this pair and its ancestors (old and new entity) that an
+    /// entity was put around or taken away from around
+    /// (`LanguagePlugin::wraps_entities`), whose new indentation is no change.
+    pub rewrapped: Option<(usize, usize)>,
 }
 
 type Chain<'a> = Vec<(&'a str, &'a str)>;
@@ -247,7 +251,13 @@ fn pair_entities(old: &Parsed, new: &Parsed, has_errors: bool) -> Vec<Pair> {
     };
     unpair_members_of_unpaired_containers(&old.entities, &new.entities, &mut pairs);
     pairs.sort_by_key(|pair| pair.new);
-    mark_moves(&old.entities, &new.entities, &mut pairs, has_errors);
+    mark_moves(
+        &old.entities,
+        &new.entities,
+        &mut pairs,
+        has_errors,
+        new.language.wraps_entities(),
+    );
     pairs
 }
 
@@ -306,6 +316,7 @@ fn pair_matching(
                 renamed: old_candidate.entity.name != new_candidate.entity.name,
                 moved: false,
                 reparented: false,
+                rewrapped: None,
             });
         }
     }
@@ -555,6 +566,7 @@ impl NamePairing<'_, '_> {
                 renamed: false,
                 moved: false,
                 reparented: false,
+                rewrapped: None,
             });
         }
     }
@@ -641,6 +653,7 @@ fn pair_renamed_beside_namesake<'s, 'a>(
             renamed: true,
             moved: false,
             reparented: false,
+            rewrapped: None,
         });
     }
 }
@@ -776,14 +789,21 @@ pub(crate) fn kept_lines(old_source: &str, new_source: &str) -> Vec<(usize, usiz
 
 /// Moved = reparented, or out of order among siblings. Order is judged with a
 /// longest common subsequence over all matched siblings (changed ones
-/// included), so only the minimum set is flagged.
-fn mark_moves(old: &[Entity], new: &[Entity], pairs: &mut [Pair], has_errors: bool) {
+/// included), so only the minimum set is flagged. `wraps`: an entity on one
+/// side only is no parent, but a wrapper around what it holds.
+fn mark_moves(old: &[Entity], new: &[Entity], pairs: &mut [Pair], has_errors: bool, wraps: bool) {
     let mut old_of_new: Vec<Option<usize>> = vec![None; new.len()];
     for pair in pairs.iter() {
         if let Some(slot) = old_of_new.get_mut(pair.new) {
             *slot = Some(pair.old);
         }
     }
+    let paired_old: FastSet<usize> = pairs.iter().map(|pair| pair.old).collect();
+    let parent_of = |entities: &[Entity], index: usize, is_paired: &dyn Fn(usize) -> bool| {
+        let parent = |index: usize| entities.get(index).and_then(|entity| entity.parent);
+        std::iter::successors(parent(index), |&ancestor| parent(ancestor))
+            .find(|&ancestor| !wraps || is_paired(ancestor))
+    };
     let mut receivers_to: FastMap<&str, FastSet<&str>> = FastMap::default();
     let mut receivers_from: FastMap<&str, FastSet<&str>> = FastMap::default();
     for pair in pairs.iter() {
@@ -813,8 +833,10 @@ fn mark_moves(old: &[Entity], new: &[Entity], pairs: &mut [Pair], has_errors: bo
     };
     let mut siblings: FastMap<Option<usize>, Vec<&mut Pair>> = FastMap::default();
     for pair in pairs.iter_mut() {
-        let old_parent = old.get(pair.old).and_then(|entity| entity.parent);
-        let new_parent = new.get(pair.new).and_then(|entity| entity.parent);
+        let old_parent = parent_of(old, pair.old, &|index| paired_old.contains(&index));
+        let new_parent = parent_of(new, pair.new, &|index| {
+            old_of_new.get(index).is_some_and(Option::is_some)
+        });
         let parent_old = new_parent.and_then(|parent| old_of_new.get(parent).copied().flatten());
         let same_parent = match (old_parent, parent_old) {
             (None, None) => new_parent.is_none(),
@@ -833,6 +855,14 @@ fn mark_moves(old: &[Entity], new: &[Entity], pairs: &mut [Pair], has_errors: bo
             _ => false,
         };
         if same_parent && same_receiver {
+            let has_wrapper = |entities: &[Entity], index: usize, parent: Option<usize>| {
+                entities
+                    .get(index)
+                    .is_some_and(|entity| entity.parent != parent)
+            };
+            if has_wrapper(old, pair.old, old_parent) || has_wrapper(new, pair.new, new_parent) {
+                pair.rewrapped = Some((pair.old, pair.new));
+            }
             siblings.entry(new_parent).or_default().push(pair);
         } else {
             pair.moved = !has_errors;
@@ -857,6 +887,18 @@ fn mark_moves(old: &[Entity], new: &[Entity], pairs: &mut [Pair], has_errors: bo
         for (position, pair) in group.into_iter().enumerate() {
             pair.moved = !stays.contains(&position);
         }
+    }
+
+    let rewrapped: FastMap<usize, (usize, usize)> = pairs
+        .iter()
+        .filter_map(|pair| Some((pair.new, pair.rewrapped?)))
+        .collect();
+    if rewrapped.is_empty() {
+        return;
+    }
+    for pair in pairs {
+        pair.rewrapped = std::iter::successors(Some(pair.new), |&index| new.get(index)?.parent)
+            .find_map(|index| rewrapped.get(&index).copied());
     }
 }
 
@@ -973,7 +1015,8 @@ fn pair_nested_entities(old: &Parsed, new: &Parsed) -> Vec<Pair> {
         pairs.extend(found);
     }
     pairs.sort_by_key(|pair| pair.new);
-    mark_moves(&old.entities, &new.entities, &mut pairs, false);
+    let wraps = new.language.wraps_entities();
+    mark_moves(&old.entities, &new.entities, &mut pairs, false, wraps);
     pairs
 }
 
@@ -999,6 +1042,7 @@ fn pair_siblings(
                 && old_candidate.entity.name != new_candidate.entity.name,
             moved: false,
             reparented: false,
+            rewrapped: None,
         });
     };
     let is_free = |side: &[Candidate], index: usize| {

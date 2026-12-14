@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "guide.html": [
+    {
+      "id": "guide.html::element::div#keys",
+      "kind": "element",
+      "name": "div#keys",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 4,
+      "startByte": 0,
+      "endByte": 139,
+      "structuralHash": "f0281d46ce8fbd03"
+    }
+  ]
+}

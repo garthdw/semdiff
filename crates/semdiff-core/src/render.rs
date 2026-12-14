@@ -768,7 +768,11 @@ impl FileLines {
                     let Some((byte, text)) = at(number) else {
                         continue;
                     };
-                    match plan.owner_and_unit_at(is_new, byte) {
+                    let indentation = || {
+                        let &(start, _) = starts.get(number - 1)?;
+                        plan.indentation_owner_at(is_new, start)
+                    };
+                    match plan.owner_and_unit_at(is_new, byte).or_else(indentation) {
                         Some((owner, unit)) => {
                             owned.insert(number, (owner.to_owned(), unit));
                         }
@@ -979,6 +983,7 @@ impl FileLines {
                     _ => runs.push((old, new)),
                 }
             }
+            runs = self.without_members(runs, entity);
         } else {
             let whole = self.slid_owners.is_none()
                 && matches!(entity.change, ChangeKind::Added | ChangeKind::Deleted);
@@ -993,8 +998,8 @@ impl FileLines {
             };
             let (old_blanks, new_blanks) = &self.blank_changes;
             runs = self.runs_in(
-                lines(&entity.old_span, old_blanks),
-                lines(&entity.new_span, new_blanks),
+                lines(&entity.old_span, old_blanks).or_else(|| self.owned_lines(false, entity)),
+                lines(&entity.new_span, new_blanks).or_else(|| self.owned_lines(true, entity)),
             );
             if entity.moved || matches!(entity.change, ChangeKind::Added | ChangeKind::Deleted) {
                 runs = self.without_members(runs, entity);
@@ -1059,9 +1064,26 @@ impl FileLines {
         runs
     }
 
-    /// The runs of an entity added, deleted or moved whole without the lines
-    /// that another changed entity stages: a member that moved out of or into
-    /// it, or one that changed on its own.
+    /// From the first to the last line of a side that `entity` stages. One
+    /// that was put around others indents them anew, so it has lines on the
+    /// side that it is not on.
+    fn owned_lines(&self, is_new: bool, entity: &EntityChange) -> Option<RangeInclusive<usize>> {
+        let (old, new) = self.line_owners.as_ref()?;
+        let owned = (if is_new { new } else { old })
+            .iter()
+            .filter(|(_, (owner, _))| *owner == entity.id)
+            .map(|(line, _)| *line);
+        let (first, last) = owned.fold(None, |range: Option<(usize, usize)>, line| {
+            Some(range.map_or((line, line), |(first, last)| {
+                (first.min(line), last.max(line))
+            }))
+        })?;
+        Some(first..=last)
+    }
+
+    /// The runs of an entity without the lines that another changed entity
+    /// stages: a member that moved out of or into it, or one that changed on
+    /// its own between lines of one of its units.
     fn without_members(
         &self,
         runs: Vec<(Range<usize>, Range<usize>)>,
@@ -1245,6 +1267,29 @@ struct Tags<'a> {
     /// The least width of the change-unit labels, so the rows line up with
     /// those of the blocks theirs are composed with.
     margin: usize,
+}
+
+impl Tags<'_> {
+    /// The entity's change unit that stages a row. A unit can lie between the
+    /// lines of another (text edited between two tags that changed), so where
+    /// several contain the row, the one the plan stages its line with counts.
+    fn unit_of(&self, old: Option<usize>, new: Option<usize>) -> Option<usize> {
+        let entity = self.entity?;
+        let mut containing = entity
+            .units
+            .iter()
+            .filter(|unit| unit_contains(unit, old, new))
+            .map(|unit| unit.index);
+        let first = containing.next()?;
+        let staging = self
+            .lines
+            .and_then(|lines| lines.row_owner(old, new))
+            .filter(|(owner, _)| *owner == entity.id)
+            .and_then(|(_, unit)| unit);
+        containing
+            .find(|&unit| staging == Some(unit))
+            .or(Some(first))
+    }
 }
 
 /// The entity whose rows are being tagged, when it can be staged.
@@ -1899,10 +1944,7 @@ impl<'a> Renderer<'a> {
             .iter()
             .map(|row| {
                 let (old, new) = row.lines()?;
-                units
-                    .iter()
-                    .find(|unit| unit_contains(unit, old, new))
-                    .map(|unit| unit.index)
+                tags.unit_of(old, new)
                     .or_else(|| tags.lines?.blank_row_unit(tags.entity?.id, old, new))
             })
             .collect();
@@ -2299,7 +2341,10 @@ impl<'a> Renderer<'a> {
             && entity
                 .breadcrumb
                 .last()
-                .is_some_and(|name| first_rows_name(own_rows, comment_lines, name));
+                .is_some_and(|name| {
+                    let name = language.map_or(name.as_str(), |language| language.written_name(name));
+                    first_rows_name(own_rows, comment_lines, name)
+                });
         let (records, line_records) = self.entity_records(&tags, entity, body.is_empty());
         let resume = (
             self.stage_record(&tags, None),
@@ -3247,6 +3292,8 @@ impl<'a> Renderer<'a> {
                     .any(|unit| (unit.start_line + 1..=unit.end_line + 1).contains(lines.start()))
         });
         let mut rows = Vec::new();
+        // New lines of the segments in which only whitespace changed.
+        let mut relaid: Vec<RangeInclusive<usize>> = Vec::new();
         let mut next = 1;
         for (at, (old, new), whitespace) in &segments {
             rows.extend(context(next, *at));
@@ -3265,6 +3312,7 @@ impl<'a> Renderer<'a> {
                 if has_spans(&old_spans, &old_run) || has_spans(&new_spans, &new_run) {
                     &emphasis
                 } else {
+                    relaid.extend(new.clone());
                     &Emphasis::Words
                 };
             // Whitespace on a line of code (an entity's line end) shows as
@@ -3314,7 +3362,7 @@ impl<'a> Renderer<'a> {
                 old_text,
                 new_text,
                 Some(lines),
-                in_segment,
+                |line| contains_line(&relaid, line),
             ),
             self.options.context,
             (&entity.old_nested_lines, &entity.nested_lines),
@@ -3527,13 +3575,7 @@ impl<'a> Renderer<'a> {
                         outer.start_line <= *lines.start() && *lines.end() <= outer.end_line
                     })
                 });
-                let units = tags.entity.map_or(&[][..], |entity| entity.units);
-                let unit_of = |old: Option<usize>, new: Option<usize>| {
-                    units
-                        .iter()
-                        .find(|unit| unit_contains(unit, old, new))
-                        .map(|unit| unit.index)
-                };
+                let unit_of = |old, new| tags.unit_of(old, new);
                 let (rows, split) = if entity.parse_error {
                     (diff_rows(old, new, &Emphasis::Words), HashSet::new())
                 } else {
@@ -4954,11 +4996,16 @@ fn relaid_rows<'a>(
         let kept: Vec<(usize, char)> = kept_characters(line, spans).collect();
         for span in spans {
             let removed = line.get(span.clone())?;
-            let start = span.end - removed.trim_start().len();
-            let end = span.start + removed.trim_end().len();
-            if start >= end {
-                continue;
-            }
+            // A space that is content (between two HTML elements) is all there
+            // is to show.
+            let (start, end) = if removed.trim().is_empty() {
+                (span.start, span.end)
+            } else {
+                (
+                    span.end - removed.trim_start().len(),
+                    span.start + removed.trim_end().len(),
+                )
+            };
             let outside = |text: &str, character: Option<char>| {
                 text.is_empty() || character.is_none_or(char::is_whitespace)
             };

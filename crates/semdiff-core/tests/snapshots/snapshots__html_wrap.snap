@@ -1,0 +1,153 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "panel.html",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "html",
+      "entities": [
+        {
+          "id": "panel.html::element::div#panel",
+          "kind": "element",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "panel.html",
+            "div#panel"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 10,
+            "startByte": 0,
+            "endByte": 171
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 12,
+            "startByte": 0,
+            "endByte": 217
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 19,
+                "endByte": 37,
+                "startLine": 2,
+                "startColumn": 2,
+                "endLine": 2,
+                "endColumn": 20
+              },
+              {
+                "startByte": 204,
+                "endByte": 210,
+                "startLine": 11,
+                "startColumn": 2,
+                "endLine": 11,
+                "endColumn": 8
+              }
+            ]
+          }
+        },
+        {
+          "id": "panel.html::element::div#banner",
+          "kind": "element",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "panel.html",
+            "div#banner"
+          ],
+          "oldSpan": {
+            "startLine": 12,
+            "endLine": 15,
+            "startByte": 173,
+            "endByte": 245
+          },
+          "newSpan": {
+            "startLine": 14,
+            "endLine": 19,
+            "startByte": 219,
+            "endByte": 326
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 239,
+                "endByte": 258,
+                "startLine": 15,
+                "startColumn": 2,
+                "endLine": 15,
+                "endColumn": 21
+              },
+              {
+                "startByte": 313,
+                "endByte": 319,
+                "startLine": 18,
+                "startColumn": 2,
+                "endLine": 18,
+                "endColumn": 8
+              }
+            ]
+          }
+        },
+        {
+          "id": "panel.html::element::div#toolbar",
+          "kind": "element",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "panel.html",
+            "div#toolbar"
+          ],
+          "oldSpan": {
+            "startLine": 17,
+            "endLine": 22,
+            "startByte": 247,
+            "endByte": 363
+          },
+          "newSpan": {
+            "startLine": 21,
+            "endLine": 24,
+            "startByte": 328,
+            "endByte": 409
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 268,
+                "endByte": 287,
+                "startLine": 18,
+                "startColumn": 2,
+                "endLine": 18,
+                "endColumn": 21
+              },
+              {
+                "startByte": 350,
+                "endByte": 356,
+                "startLine": 21,
+                "startColumn": 2,
+                "endLine": 21,
+                "endColumn": 8
+              }
+            ],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

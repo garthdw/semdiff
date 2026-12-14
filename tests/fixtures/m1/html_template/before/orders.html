@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section id="orders">
+  <h2>{{ title }}</h2>
+  {% for order in orders %}
+  <div class="order" id="order-{{ order.id }}">
+    <p {% if order.paid %}hidden{% endif %}>Not paid yet</p>
+    <p>{{ order.total }} for {{ order.name }}</p>
+  </div>
+  {% endfor %}
+  <p {{ attrs }} class="note">Prices include tax</p>
+</section>
+{% endblock %}

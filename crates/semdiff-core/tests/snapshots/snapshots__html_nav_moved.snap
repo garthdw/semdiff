@@ -1,0 +1,52 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "index.html",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "html",
+      "entities": [
+        {
+          "id": "index.html::element::nav",
+          "oldId": "index.html::element::header::nav",
+          "kind": "element",
+          "change": "moved",
+          "renamed": false,
+          "moved": true,
+          "formattingOnly": true,
+          "breadcrumb": [
+            "index.html",
+            "nav"
+          ],
+          "oldBreadcrumb": [
+            "index.html",
+            "header",
+            "nav"
+          ],
+          "oldSpan": {
+            "startLine": 4,
+            "endLine": 12,
+            "startByte": 44,
+            "endByte": 231
+          },
+          "newSpan": {
+            "startLine": 5,
+            "endLine": 13,
+            "startByte": 54,
+            "endByte": 225
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

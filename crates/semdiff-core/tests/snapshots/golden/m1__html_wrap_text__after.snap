@@ -1,0 +1,71 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "about.html": [
+    {
+      "id": "about.html::element::main",
+      "kind": "element",
+      "name": "main",
+      "parent": null,
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 11,
+      "startByte": 36,
+      "endByte": 226,
+      "structuralHash": "56c81e18922538a0"
+    },
+    {
+      "id": "about.html::element::main::div#map",
+      "kind": "element",
+      "name": "div#map",
+      "parent": "about.html::element::main",
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 10,
+      "startByte": 149,
+      "endByte": 214,
+      "structuralHash": "9b7cc5f0d56a84c3"
+    }
+  ],
+  "offers.html": [
+    {
+      "id": "offers.html::element::div#offers",
+      "kind": "element",
+      "name": "div#offers",
+      "parent": null,
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 5,
+      "startByte": 9,
+      "endByte": 91,
+      "structuralHash": "446a1a51b2aa49a2"
+    }
+  ],
+  "order.html": [
+    {
+      "id": "order.html::element::head",
+      "kind": "element",
+      "name": "head",
+      "parent": null,
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 4,
+      "startByte": 9,
+      "endByte": 50,
+      "structuralHash": "6c946111397d79c2"
+    },
+    {
+      "id": "order.html::element::form",
+      "kind": "element",
+      "name": "form",
+      "parent": null,
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 12,
+      "startByte": 64,
+      "endByte": 163,
+      "structuralHash": "159078520a4a85af"
+    }
+  ]
+}

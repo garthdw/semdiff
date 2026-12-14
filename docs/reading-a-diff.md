@@ -7,7 +7,7 @@ weight: 20
 
 # Reading a diff
 
-semdiff groups a file's changes by **entity**: a function, class, method, configuration key or Markdown section. Each changed entity gets a heading, and semdiff highlights only the words that changed.
+semdiff groups a file's changes by **entity**: a function, class, method, configuration key, HTML element or Markdown section. Each changed entity gets a heading, and semdiff highlights only the words that changed.
 
 The screenshots here show semdiff's default [colours](#colours) in a dark terminal. Without colour, such as in a file, semdiff marks removed text as `[-this-]` and added text as `{+this+}`.
 
@@ -80,7 +80,7 @@ A heading gives the entity's parents, separated by `›`, and its lines in the n
 | `── Circle › scale → Square › scale moved L10 → L16, unchanged` | The entity moved to another parent. |
 | `── Cart › total L28–32 formatting only` | Only whitespace or line breaks changed. |
 
-Code that belongs to no function or class, such as imports, appears under the name `module`. In JSON, YAML, TOML and CSS it is `top level`, and in Markdown `intro`.
+Code that belongs to no function or class, such as imports, appears under the name `module`. In JSON, YAML, TOML and CSS it is `top level`, in HTML `page` and in Markdown `intro`.
 
 A count such as `↳ 3 consumers · 1 test` after a heading tells you who uses the entity. [Consumers](consumers.md) explains it.
 

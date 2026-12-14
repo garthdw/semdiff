@@ -1,0 +1,55 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "index.html": [
+    {
+      "id": "index.html::element::header",
+      "kind": "element",
+      "name": "header",
+      "parent": null,
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 4,
+      "startByte": 9,
+      "endByte": 51,
+      "structuralHash": "abe52081d2c11499"
+    },
+    {
+      "id": "index.html::element::nav",
+      "kind": "element",
+      "name": "nav",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 13,
+      "startByte": 54,
+      "endByte": 225,
+      "structuralHash": "b6073c7b764ffa08"
+    },
+    {
+      "id": "index.html::element::nav::form",
+      "kind": "element",
+      "name": "form",
+      "parent": "index.html::element::nav",
+      "receiver": null,
+      "startLine": 10,
+      "endLine": 12,
+      "startByte": 157,
+      "endByte": 216,
+      "structuralHash": "87ed4751054c1ab1"
+    },
+    {
+      "id": "index.html::element::main",
+      "kind": "element",
+      "name": "main",
+      "parent": null,
+      "receiver": null,
+      "startLine": 14,
+      "endLine": 16,
+      "startByte": 228,
+      "endByte": 270,
+      "structuralHash": "dc2c645e2b64b7e4"
+    }
+  ]
+}

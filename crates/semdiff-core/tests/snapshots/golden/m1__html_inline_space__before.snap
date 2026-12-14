@@ -1,0 +1,79 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "text.html": [
+    {
+      "id": "text.html::element::div#removed",
+      "kind": "element",
+      "name": "div#removed",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 3,
+      "startByte": 0,
+      "endByte": 58,
+      "structuralHash": "5c09cd374d8cc3dc"
+    },
+    {
+      "id": "text.html::element::div#added",
+      "kind": "element",
+      "name": "div#added",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 7,
+      "startByte": 60,
+      "endByte": 108,
+      "structuralHash": "2aa73043145afd1f"
+    },
+    {
+      "id": "text.html::element::div#joined",
+      "kind": "element",
+      "name": "div#joined",
+      "parent": null,
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 14,
+      "startByte": 110,
+      "endByte": 179,
+      "structuralHash": "5c09cd374d8cc3dc"
+    },
+    {
+      "id": "text.html::element::div#punctuation",
+      "kind": "element",
+      "name": "div#punctuation",
+      "parent": null,
+      "receiver": null,
+      "startLine": 16,
+      "endLine": 18,
+      "startByte": 181,
+      "endByte": 228,
+      "structuralHash": "3bd19e019b9c96e1"
+    },
+    {
+      "id": "text.html::element::div#wrapped",
+      "kind": "element",
+      "name": "div#wrapped",
+      "parent": null,
+      "receiver": null,
+      "startLine": 20,
+      "endLine": 22,
+      "startByte": 230,
+      "endByte": 326,
+      "structuralHash": "79544dcaeb35aeeb"
+    },
+    {
+      "id": "text.html::element::div#blocks",
+      "kind": "element",
+      "name": "div#blocks",
+      "parent": null,
+      "receiver": null,
+      "startLine": 24,
+      "endLine": 26,
+      "startByte": 328,
+      "endByte": 375,
+      "structuralHash": "260ab788adb90a17"
+    }
+  ]
+}

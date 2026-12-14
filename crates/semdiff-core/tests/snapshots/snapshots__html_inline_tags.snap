@@ -1,0 +1,87 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "guide.html",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "html",
+      "entities": [
+        {
+          "id": "guide.html::element::div#keys",
+          "kind": "element",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "guide.html",
+            "div#keys"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 4,
+            "startByte": 0,
+            "endByte": 139
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 4,
+            "startByte": 0,
+            "endByte": 185
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 40,
+                "endByte": 45,
+                "startLine": 2,
+                "startColumn": 24,
+                "endLine": 2,
+                "endColumn": 29
+              },
+              {
+                "startByte": 48,
+                "endByte": 55,
+                "startLine": 2,
+                "startColumn": 32,
+                "endLine": 2,
+                "endColumn": 39
+              },
+              {
+                "startByte": 94,
+                "endByte": 100,
+                "startLine": 3,
+                "startColumn": 10,
+                "endLine": 3,
+                "endColumn": 16
+              },
+              {
+                "startByte": 105,
+                "endByte": 112,
+                "startLine": 3,
+                "startColumn": 21,
+                "endLine": 3,
+                "endColumn": 28
+              },
+              {
+                "startByte": 133,
+                "endByte": 157,
+                "startLine": 3,
+                "startColumn": 49,
+                "endLine": 3,
+                "endColumn": 73
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
