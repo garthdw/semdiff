@@ -1,0 +1,45 @@
+@charset "utf-8";
+@import "reset.css";
+
+:root {
+  --gap: 4px;
+  --accent: #336699;
+}
+
+@font-face {
+  font-family: "Shop Sans";
+  src: url("shop-sans.woff2");
+}
+
+/* The box around the items. */
+.cart {
+  padding: 10px;
+  color: black;
+
+  &:hover {
+    color: gray;
+  }
+}
+
+.cart > .total {
+  font-weight: bold;
+}
+
+.coupon {
+  border: 1px dashed gray;
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (min-width: 600px) {
+  .cart {
+    display: grid;
+  }
+}

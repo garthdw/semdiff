@@ -464,6 +464,26 @@ snapshot_case!(toml_arrays);
 snapshot_case!(toml_comments);
 #[cfg(feature = "lang-toml")]
 snapshot_case!(toml_syntax_error);
+#[cfg(feature = "lang-css")]
+snapshot_case!(css_cart);
+#[cfg(feature = "lang-css")]
+snapshot_case!(css_selectors);
+#[cfg(feature = "lang-css")]
+snapshot_case!(css_duplicate_selectors);
+#[cfg(feature = "lang-css")]
+snapshot_case!(css_declaration_order);
+#[cfg(feature = "lang-css")]
+snapshot_case!(css_rule_order);
+#[cfg(feature = "lang-css")]
+snapshot_case!(css_move_into_media);
+#[cfg(feature = "lang-css")]
+snapshot_case!(css_formatting);
+#[cfg(feature = "lang-css")]
+snapshot_case!(css_comments);
+#[cfg(feature = "lang-css")]
+snapshot_case!(css_syntax_error);
+#[cfg(feature = "lang-css")]
+snapshot_case!(css_error_in_head);
 #[cfg(feature = "lang-markdown")]
 snapshot_case!(md_prose);
 #[cfg(feature = "lang-markdown")]

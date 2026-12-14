@@ -19,6 +19,7 @@ weight: 90
 | JSON | `json` | `.json`, `.jsonc` | no |
 | YAML | `yaml` | `.yml`, `.yaml` | no |
 | TOML | `toml` | `.toml` | no |
+| CSS | `css` | `.css` | no |
 | Markdown | `markdown` | `.md`, `.markdown` | no |
 
 Use the name in the [config file](configuration.md#languages) and in [`.gitattributes`](configuration.md#choosing-a-files-language). Any other file appears as a plain line diff.
@@ -89,6 +90,22 @@ HTML has these limits:
 - Each table is an entity with its full name, such as `tool.ruff`. Its keys are entities inside it.
 - Tables in a `[[bin]]` list appear as `bin[0]` and `bin[1]`. semdiff matches them by content, so a new table at the front doesn't change the others.
 
+## CSS
+
+- Rules are entities, named by their selectors. So are at-rules with a block, such as `@media`, `@layer`, `@keyframes` and `@font-face`.
+- A rule inside another rule or at-rule appears under it, as `@media print › .cart`.
+- Declarations and custom properties are lines of their rule. You can stage each one by itself, unless the whole rule is on one line.
+- At-rules without a block, such as `@import` and `@layer base, theme;`, appear under `top level`.
+- Order counts, because a later rule or declaration overrides an earlier one. A rule that moved shows the rule now above it, unless that one changed too. A declaration that moved shows in both places.
+- When several rules have the same selector, semdiff matches them by content first, then by order.
+- A rule with a new selector shows as renamed when its declarations are the same or similar.
+
+The parser doesn't know all of the newest syntax. semdiff accepts what it doesn't know in a selector or in the condition of an at-rule, such as `@media (width >= 600px)`. In these cases it can't tell where a rule starts or ends, so you can only stage the file by line or by hunk:
+
+- A range with two comparisons, such as `@media (480px <= width < 768px)`. The rules inside it also appear at the top level.
+- Statements that only a build tool knows, such as `@plugin "forms";` in Tailwind CSS.
+- Old browser hacks, such as `*zoom: 1`, and a doubled `;`.
+
 ## Markdown
 
 - Each heading starts an entity that holds its text and smaller headings.
@@ -97,4 +114,4 @@ HTML has these limits:
 
 ## Cargo features
 
-Each parser is a Cargo feature, and all are on by default: `lang-typescript` (which includes JavaScript), `lang-rust`, `lang-go`, `lang-python`, `lang-lua`, `lang-html`, `lang-json`, `lang-yaml`, `lang-toml` and `lang-markdown`. [Installation](installation.md#install-with-cargo) shows how to build with fewer.
+Each parser is a Cargo feature, and all are on by default: `lang-typescript` (which includes JavaScript), `lang-rust`, `lang-go`, `lang-python`, `lang-lua`, `lang-html`, `lang-json`, `lang-yaml`, `lang-toml`, `lang-css` and `lang-markdown`. [Installation](installation.md#install-with-cargo) shows how to build with fewer.

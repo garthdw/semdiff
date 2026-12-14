@@ -1,0 +1,29 @@
+.cart > .sum {
+  color: red;
+  margin: 0;
+}
+
+.item,
+.row {
+  padding: 1px;
+}
+
+.note .label {
+  color: gray;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+@media (min-width: 600px) {
+  .cart {
+    display: grid;
+  }
+
+  .item {
+    padding: 2px;
+  }
+}
+
+.badge {
+  color: red;
+}

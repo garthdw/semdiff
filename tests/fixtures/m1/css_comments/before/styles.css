@@ -1,0 +1,11 @@
+/* Shop styles. */
+
+/* The box. */
+.cart {
+  color: black; /* body text */
+}
+
+.item {
+  /* Keeps rows apart. */
+  padding: 2px;
+}

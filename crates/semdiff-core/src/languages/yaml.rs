@@ -35,8 +35,8 @@ impl LanguagePlugin for Yaml {
         &GRAMMAR
     }
 
-    fn extract_entities(&self, path: &str, syntax: &Syntax, source: &str) -> Option<Vec<Entity>> {
-        let mut extractor = Extractor::data(path, source, self.comments());
+    fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {
+        let mut extractor = Extractor::data(path, syntax.source(), self.comments());
         yaml_stream(&mut extractor, syntax.root()?);
         Some(extractor.finish())
     }
@@ -60,12 +60,8 @@ impl LanguagePlugin for Yaml {
     /// An entry of a compact collection (`- name: a`) has no lead: the line
     /// break and indentation between its entries join them, whichever comes
     /// first.
-    fn layout_of<'a>(
-        &self,
-        syntax: &Syntax,
-        source: &'a str,
-        span: &Range<usize>,
-    ) -> Option<Layout<'a>> {
+    fn layout_of<'a>(&self, syntax: &'a Syntax, span: &Range<usize>) -> Option<Layout<'a>> {
+        let source = syntax.source();
         let layout = layout(source, span, false, true);
         let compact = entity_node(syntax, span, &["block_mapping_pair", "block_sequence_item"])
             .and_then(Node::parent)
@@ -84,11 +80,11 @@ impl LanguagePlugin for Yaml {
         })
     }
 
-    fn leaves(&self, syntax: &Syntax, source: &str) -> (Vec<Leaf>, Vec<Range<usize>>) {
-        leaves_of(self, syntax, source)
+    fn leaves(&self, syntax: &Syntax) -> (Vec<Leaf>, Vec<Range<usize>>) {
+        leaves_of(self, syntax)
     }
 
-    fn file_body(&self, syntax: &Syntax, source: &str) -> Body {
+    fn file_body(&self, syntax: &Syntax) -> Body {
         let Some(root) = syntax.root() else {
             return Body {
                 collection: None,
@@ -103,25 +99,25 @@ impl LanguagePlugin for Yaml {
         match documents.as_slice() {
             [document] => {
                 let content = yaml_content(*document).filter(is_block_collection);
-                let head_end = content.map_or(0, |content| head_end(root, content, source));
+                let head_end = content.map_or(0, |content| head_end(root, content));
                 Body {
                     collection: content.map(Node::kind_id),
                     head_end,
                     statements: content.map_or_else(Vec::new, |content| {
-                        collection_statements(root, content, head_end, source)
+                        collection_statements(root, content, head_end)
                     }),
                 }
             }
             _ => Body {
                 collection: None,
                 head_end: 0,
-                statements: statements(root, source),
+                statements: statements(root),
             },
         }
     }
 
     /// A block mapping or sequence value.
-    fn declaration_body(&self, syntax: &Syntax, span: &Range<usize>, source: &str) -> Option<Body> {
+    fn declaration_body(&self, syntax: &Syntax, span: &Range<usize>) -> Option<Body> {
         let node = entity_node(
             syntax,
             span,
@@ -134,12 +130,12 @@ impl LanguagePlugin for Yaml {
                 .find(|child| child.kind() != "comment")?,
         };
         let content = yaml_content(value).filter(is_block_collection)?;
-        let head_end = head_end(node, content, source);
+        let head_end = head_end(node, content);
         Some(Body {
             collection: Some(content.kind_id()),
             head_end,
             // The comments that end the node lead the next entry.
-            statements: collection_statements(node, content, head_end, source)
+            statements: collection_statements(node, content, head_end)
                 .into_iter()
                 .filter(|(range, _)| range.start < span.end)
                 .collect(),
@@ -159,9 +155,9 @@ impl DataRules for Yaml {
         )
     }
 
-    fn is_opaque(&self, kind: &str) -> bool {
+    fn is_opaque(&self, node: Node) -> bool {
         matches!(
-            kind,
+            node.kind(),
             "double_quote_scalar" | "single_quote_scalar" | "block_scalar"
         )
     }
@@ -187,11 +183,12 @@ impl DataRules for Yaml {
 /// in front of the first entry lead it, as they lead every other entry. A
 /// compact collection (`- name: a`) starts on that line; a file with nothing
 /// before its collection has no head.
-fn head_end(node: Node, content: Node, source: &str) -> usize {
+fn head_end(node: Node, content: Node) -> usize {
     let (start, end) = (node.start_byte(), content.start_byte());
     let mut head_end = start;
     let mut line_start = start;
-    for line in source
+    for line in node
+        .source()
         .get(start..end)
         .unwrap_or_default()
         .split_inclusive('\n')
@@ -213,12 +210,7 @@ fn head_end(node: Node, content: Node, source: &str) -> usize {
 /// `from` and it, which tree-sitter keeps outside the collection (in the
 /// pair, item or document of `holder` that holds it): they are statements
 /// of the container too, not layout in front of its first entry.
-fn collection_statements(
-    holder: Node,
-    content: Node,
-    from: usize,
-    source: &str,
-) -> Vec<(Range<usize>, u16)> {
+fn collection_statements(holder: Node, content: Node, from: usize) -> Vec<(Range<usize>, u16)> {
     let mut found: Vec<_> = std::iter::successors(content.parent(), |node| {
         node.parent().filter(|_| *node != holder)
     })
@@ -228,16 +220,16 @@ fn collection_statements(
             && from <= child.start_byte()
             && child.end_byte() <= content.start_byte()
     })
-    .map(|comment| statement(comment, source))
+    .map(|comment| statement(comment))
     .collect();
     found.sort_by_key(|(range, _)| range.start);
-    found.extend(statements(content, source));
+    found.extend(statements(content));
     // As entities do, statements end before the comments below them.
     found
         .into_iter()
         .map(|(range, kind)| {
             (
-                without_comments_below(source, range, Comments::HASH.line),
+                without_comments_below(holder.source(), range, Comments::HASH.line),
                 kind,
             )
         })
@@ -284,8 +276,7 @@ fn yaml_value(extractor: &mut Extractor, node: Node, parent: Option<usize>) {
             {
                 let name = pair
                     .child_by_field_name("key")
-                    .and_then(|key| extractor.source.get(key.byte_range()))
-                    .map_or("", unquoted)
+                    .map_or("", |key| unquoted(key.text()))
                     .to_owned();
                 let value = pair.child_by_field_name("value");
                 let hash = value.and_then(|value| extractor.hash_of(value));

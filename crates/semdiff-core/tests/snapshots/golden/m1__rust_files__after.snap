@@ -25,7 +25,7 @@ source: crates/semdiff-core/tests/golden.rs
       "endLine": 9,
       "startByte": 43,
       "endByte": 171,
-      "structuralHash": "c0b35f1732269324"
+      "structuralHash": "4f91d87d6df255ab"
     },
     {
       "id": "src/fresh.rs::impl::fmt::Display for Fresh::fmt",

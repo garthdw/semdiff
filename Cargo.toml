@@ -87,6 +87,7 @@ similar = "3"
 tempfile = "3"
 toml = "1"
 tree-sitter = "0.27"
+tree-sitter-css = "0.25"
 tree-sitter-ferric-content = { git = "https://github.com/garthdw/tree-sitter-ferric-content" }
 tree-sitter-go = "0.25"
 tree-sitter-html = "0.23"

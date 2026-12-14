@@ -136,14 +136,15 @@ impl LanguagePlugin for Html {
         &GRAMMAR
     }
 
-    fn extract_entities(&self, path: &str, syntax: &Syntax, source: &str) -> Option<Vec<Entity>> {
+    fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {
+        let source = syntax.source();
         // `comments_above` finds the comments: by its text, the end of a
         // line such as `</div> <!-- /.page -->` would be one.
         let mut extractor = Extractor::code(path, source, None);
         extractor.walk(syntax.root()?, |node| {
-            let Naming { name, nodes } = naming(node, source)?;
+            let Naming { name, nodes } = naming(node)?;
             Some(Found {
-                start: comments_above(node, source),
+                start: comments_above(node),
                 end: Some(trimmed(source, node.byte_range()).end),
                 nested: node.named_children().collect(),
                 ..Found::new(
@@ -211,15 +212,15 @@ impl LanguagePlugin for Html {
 
     /// The grammar has no node for the whitespace between two nodes, nor for
     /// the edges of a text.
-    fn leaves(&self, syntax: &Syntax, source: &str) -> (Vec<Leaf>, Vec<Range<usize>>) {
-        let (leaves, errors) = tokens::code_leaves(self, syntax, source);
+    fn leaves(&self, syntax: &Syntax) -> (Vec<Leaf>, Vec<Range<usize>>) {
+        let (leaves, errors) = tokens::code_leaves(self, syntax);
         let mut leaves = match syntax.root() {
-            Some(root) => with_whitespace(leaves, root, source),
+            Some(root) => with_whitespace(leaves, root),
             None => leaves,
         };
         let mut names: Vec<Range<usize>> = syntax
             .nodes()
-            .filter_map(|node| naming(node, source))
+            .filter_map(|node| naming(node))
             .flat_map(|naming| naming.nodes)
             .map(Node::byte_range)
             .collect();
@@ -234,7 +235,7 @@ impl LanguagePlugin for Html {
         (leaves, errors)
     }
 
-    fn words(&self, node: Node, _source: &str) -> Option<Range<usize>> {
+    fn words(&self, node: Node) -> Option<Range<usize>> {
         matches!(node.kind(), "text" | "attribute_value").then(|| node.byte_range())
     }
 
@@ -250,14 +251,14 @@ impl LanguagePlugin for Html {
     /// The attributes of a tag. The first of two with the same name wins, and
     /// template code between them (`{% if a %}hidden{% endif %}`) reads as
     /// attributes whose order is everything.
-    fn unordered_members(&self, node: Node, source: &str) -> Vec<usize> {
+    fn unordered_members(&self, node: Node) -> Vec<usize> {
         if !matches!(node.kind(), "start_tag" | "self_closing_tag") {
             return Vec::new();
         }
         let attributes: Vec<Node> = attributes(node).collect();
         let mut names: Vec<String> = attributes
             .iter()
-            .filter_map(|attribute| Some(text(attribute.named_child(0)?, source).to_lowercase()))
+            .filter_map(|attribute| Some(attribute.named_child(0)?.text().to_lowercase()))
             .collect();
         let has_template = names
             .iter()
@@ -270,10 +271,10 @@ impl LanguagePlugin for Html {
         attributes.into_iter().map(Node::id).collect()
     }
 
-    fn file_body(&self, syntax: &Syntax, source: &str) -> Body {
+    fn file_body(&self, syntax: &Syntax) -> Body {
         let mut statements = Vec::new();
         if let Some(root) = syntax.root() {
-            push_statements(root.named_children().collect(), source, &mut statements);
+            push_statements(root.named_children().collect(), &mut statements);
         }
         Body {
             collection: None,
@@ -282,20 +283,16 @@ impl LanguagePlugin for Html {
         }
     }
 
-    fn declaration_body(&self, syntax: &Syntax, span: &Range<usize>, source: &str) -> Option<Body> {
-        let content = content_on_own_lines(entity_node(syntax, span, &["element"])?, source)?;
+    fn declaration_body(&self, syntax: &Syntax, span: &Range<usize>) -> Option<Body> {
+        let content = content_on_own_lines(entity_node(syntax, span, &["element"])?)?;
         let mut statements = Vec::new();
-        push_statements(content.nodes, source, &mut statements);
+        push_statements(content.nodes, &mut statements);
         Some(Body {
             collection: None,
             head_end: content.opening.end_byte(),
             statements,
         })
     }
-}
-
-fn text<'s>(node: Node, source: &'s str) -> &'s str {
-    source.get(node.byte_range()).unwrap_or_default()
 }
 
 fn start_tag(element: Node<'_>) -> Option<Node<'_>> {
@@ -309,8 +306,8 @@ fn start_tag(element: Node<'_>) -> Option<Node<'_>> {
 }
 
 /// The lower-case name of a start or end tag.
-fn tag_name(tag: Node, source: &str) -> Option<String> {
-    Some(text(tag.named_children().next()?, source).to_lowercase())
+fn tag_name(tag: Node) -> Option<String> {
+    Some(tag.named_children().next()?.text().to_lowercase())
 }
 
 fn attributes(tag: Node<'_>) -> impl Iterator<Item = Node<'_>> {
@@ -320,19 +317,19 @@ fn attributes(tag: Node<'_>) -> impl Iterator<Item = Node<'_>> {
 
 /// The value of the attribute `name`, when it has one that is no template
 /// code.
-fn attribute_value<'t>(tag: Node<'t>, name: &str, source: &str) -> Option<Node<'t>> {
+fn attribute_value<'t>(tag: Node<'t>, name: &str) -> Option<Node<'t>> {
     let value = attributes(tag)
         .find(|attribute| {
             attribute
                 .named_child(0)
-                .is_some_and(|key| text(key, source).eq_ignore_ascii_case(name))
+                .is_some_and(|key| key.text().eq_ignore_ascii_case(name))
         })?
         .named_child(1)?;
     let value = match value.kind() {
         "quoted_attribute_value" => value.named_child(0)?,
         _ => value,
     };
-    let written = text(value, source);
+    let written = value.text();
     (!written.trim().is_empty() && !has_template_code(written)).then_some(value)
 }
 
@@ -348,13 +345,13 @@ struct Naming<'t> {
     nodes: Vec<Node<'t>>,
 }
 
-fn naming<'t>(element: Node<'t>, source: &str) -> Option<Naming<'t>> {
+fn naming(element: Node<'_>) -> Option<Naming<'_>> {
     let tag = start_tag(element)?;
-    let tag_name = tag_name(tag, source)?;
+    let tag_name = tag_name(tag)?;
     let can_have_id = !NEVER_ENTITIES.contains(&&*tag_name) && !HEADINGS.contains(&&*tag_name);
-    if let Some(id) = attribute_value(tag, "id", source).filter(|_| can_have_id) {
+    if let Some(id) = attribute_value(tag, "id").filter(|_| can_have_id) {
         return Some(Naming {
-            name: format!("{tag_name}#{}", text(id, source).trim()),
+            name: format!("{tag_name}#{}", id.text().trim()),
             nodes: vec![id],
         });
     }
@@ -363,7 +360,7 @@ fn naming<'t>(element: Node<'t>, source: &str) -> Option<Naming<'t>> {
     }
     let label = LABELLED
         .contains(&&*tag_name)
-        .then(|| label(element, tag, source))
+        .then(|| label(element, tag))
         .flatten();
     Some(match label {
         Some((label, nodes)) => Naming {
@@ -379,13 +376,13 @@ fn naming<'t>(element: Node<'t>, source: &str) -> Option<Naming<'t>> {
 
 /// The label of a landmark: its `aria-label`, else the text of its own
 /// heading.
-fn label<'t>(element: Node<'t>, tag: Node<'t>, source: &str) -> Option<(String, Vec<Node<'t>>)> {
-    let nodes = if let Some(value) = attribute_value(tag, "aria-label", source) {
+fn label<'t>(element: Node<'t>, tag: Node<'t>) -> Option<(String, Vec<Node<'t>>)> {
+    let nodes = if let Some(value) = attribute_value(tag, "aria-label") {
         vec![value]
     } else {
         let heading = element.named_children().find(|child| {
             start_tag(*child)
-                .and_then(|tag| tag_name(tag, source))
+                .and_then(tag_name)
                 .is_some_and(|name| HEADINGS.contains(&&*name))
         })?;
         let mut nodes = Vec::new();
@@ -394,7 +391,7 @@ fn label<'t>(element: Node<'t>, tag: Node<'t>, source: &str) -> Option<(String, 
     };
     let label = nodes
         .iter()
-        .flat_map(|node| text(*node, source).split_whitespace())
+        .flat_map(|node| node.text().split_whitespace())
         .collect::<Vec<_>>()
         .join(" ");
     (!label.is_empty() && !has_template_code(&label)).then_some((label, nodes))
@@ -411,15 +408,15 @@ fn collect_text<'t>(node: Node<'t>, found: &mut Vec<Node<'t>>) {
 
 /// Where the comments directly above `node` start, when each has lines of its
 /// own and no blank line follows it.
-fn comments_above(node: Node, source: &str) -> Option<usize> {
+fn comments_above(node: Node) -> Option<usize> {
     let mut start = None;
     let mut below = node;
     while let Some(comment) = below.prev_sibling().filter(|node| {
-        let line = source.get(..node.start_byte()).unwrap_or_default();
+        let line = node.source().get(..node.start_byte()).unwrap_or_default();
         let indent = line.rsplit('\n').next().unwrap_or_default();
         node.kind() == "comment"
             && indent.trim().is_empty()
-            && gap_between(*node, below, source).matches('\n').count() == 1
+            && gap_between(*node, below).matches('\n').count() == 1
     }) {
         start = Some(comment.start_byte());
         below = comment;
@@ -429,7 +426,8 @@ fn comments_above(node: Node, source: &str) -> Option<usize> {
 
 /// The whitespace between two nodes; one without an end tag takes in what is
 /// after its content.
-fn gap_between<'s>(before: Node, after: Node, source: &'s str) -> &'s str {
+fn gap_between<'s>(before: Node<'s>, after: Node) -> &'s str {
+    let source = before.source();
     source
         .get(trimmed(source, before.byte_range()).end..after.start_byte())
         .unwrap_or_default()
@@ -442,15 +440,15 @@ struct Content<'t> {
     closing: Option<Node<'t>>,
 }
 
-fn content_on_own_lines<'t>(element: Node<'t>, source: &str) -> Option<Content<'t>> {
+fn content_on_own_lines(element: Node<'_>) -> Option<Content<'_>> {
     let mut children = element.named_children();
     let opening = children.next().filter(|tag| tag.kind() == "start_tag")?;
-    if PREFORMATTED.contains(&&*tag_name(opening, source)?) {
+    if PREFORMATTED.contains(&&*tag_name(opening)?) {
         return None;
     }
     let mut nodes: Vec<Node> = children.collect();
     let closing = nodes.pop_if(|last| last.kind() == "end_tag");
-    let breaks = |before, after| gap_between(before, after, source).contains('\n');
+    let breaks = |before, after| gap_between(before, after).contains('\n');
     let first = nodes.first().copied().or(closing)?;
     let last = nodes.last().copied().unwrap_or(opening);
     (breaks(opening, first) && closing.is_none_or(|closing| breaks(last, closing))).then_some(
@@ -465,15 +463,15 @@ fn content_on_own_lines<'t>(element: Node<'t>, source: &str) -> Option<Content<'
 /// The smallest pieces of `nodes` that have lines of their own: nodes that
 /// share a line are one, and an element around others, or with room for
 /// them, gives its tags and what is between them.
-fn push_statements(nodes: Vec<Node>, source: &str, statements: &mut Vec<(Range<usize>, u16)>) {
-    let runs = nodes.chunk_by(|before, after| !gap_between(*before, *after, source).contains('\n'));
+fn push_statements(nodes: Vec<Node>, statements: &mut Vec<(Range<usize>, u16)>) {
+    let runs = nodes.chunk_by(|before, after| !gap_between(*before, *after).contains('\n'));
     for run in runs {
         let (Some(first), Some(last)) = (run.first(), run.last()) else {
             continue;
         };
         let holds_elements = |nodes: &[Node]| nodes.iter().any(|node| start_tag(*node).is_some());
         let opened = (run.len() == 1 && first.kind() == "element")
-            .then(|| content_on_own_lines(*first, source))
+            .then(|| content_on_own_lines(*first))
             .flatten()
             .filter(|content| content.nodes.is_empty() || holds_elements(&content.nodes));
         match opened {
@@ -484,7 +482,7 @@ fn push_statements(nodes: Vec<Node>, source: &str, statements: &mut Vec<(Range<u
                     .closing
                     .map_or(first.kind_id(), |_| opening.kind_id());
                 statements.push((opening.byte_range(), kind));
-                push_statements(content.nodes, source, statements);
+                push_statements(content.nodes, statements);
                 statements.extend(
                     content
                         .closing
@@ -492,7 +490,7 @@ fn push_statements(nodes: Vec<Node>, source: &str, statements: &mut Vec<(Range<u
                 );
             }
             None => statements.push((
-                trimmed(source, first.start_byte()..last.end_byte()),
+                trimmed(first.source(), first.start_byte()..last.end_byte()),
                 first.kind_id(),
             )),
         }
@@ -530,22 +528,21 @@ enum Whitespace {
 }
 
 impl Page {
-    fn collect(&mut self, node: Node, source: &str) {
+    fn collect(&mut self, node: Node) {
         let is_tag = matches!(
             node.kind(),
             "start_tag" | "self_closing_tag" | "end_tag" | "erroneous_end_tag"
         );
         if node.has_children() && !is_tag && !matches!(node.kind(), "doctype" | "ERROR") {
-            let preformatted = start_tag(node).filter(|tag| {
-                tag_name(*tag, source).is_some_and(|name| PREFORMATTED.contains(&&*name))
-            });
+            let preformatted = start_tag(node)
+                .filter(|tag| tag_name(*tag).is_some_and(|name| PREFORMATTED.contains(&&*name)));
             if let Some(tag) = preformatted {
                 let end = node
                     .children()
                     .find(|child| child.kind() == "end_tag")
                     .map_or(node.end_byte(), Node::start_byte);
                 // HTML drops a line break right after the start tag.
-                let content = source.get(tag.end_byte()..end).unwrap_or_default();
+                let content = node.source().get(tag.end_byte()..end).unwrap_or_default();
                 let dropped = content
                     .find('\n')
                     .filter(|&at| {
@@ -557,7 +554,7 @@ impl Page {
                 self.preformatted.push(tag.end_byte() + dropped..end);
             }
             for child in node.children() {
-                self.collect(child, source);
+                self.collect(child);
             }
             return;
         }
@@ -565,16 +562,16 @@ impl Page {
             self.texts.push(node.byte_range());
         }
         for attribute in attributes(node) {
-            let is_spaced = attribute.named_child(0).is_some_and(|name| {
-                SPACED_ATTRIBUTES.contains(&&*text(name, source).to_lowercase())
-            });
+            let is_spaced = attribute
+                .named_child(0)
+                .is_some_and(|name| SPACED_ATTRIBUTES.contains(&&*name.text().to_lowercase()));
             if let Some(value) = attribute.named_child(1).filter(|_| !is_spaced) {
                 self.texts.push(value.byte_range());
             }
         }
         self.pieces.push(Piece {
             bytes: node.byte_range(),
-            is_block: match tag_name(node, source).filter(|_| is_tag) {
+            is_block: match tag_name(node).filter(|_| is_tag) {
                 Some(name) if INLINE_BLOCKS.contains(&&*name) => {
                     [node.kind() == "end_tag", node.kind() == "start_tag"]
                 }
@@ -630,9 +627,10 @@ fn holds(ranges: &[Range<usize>], inner: &Range<usize>) -> bool {
 /// `leaves` with one for each run of whitespace between them that shows on
 /// the page: between two things in a line of text, where the amount does not
 /// matter, and each space and line break in `<pre>`.
-fn with_whitespace(leaves: Vec<Leaf>, root: Node, source: &str) -> Vec<Leaf> {
+fn with_whitespace(leaves: Vec<Leaf>, root: Node) -> Vec<Leaf> {
+    let source = root.source();
     let mut page = Page::default();
-    page.collect(root, source);
+    page.collect(root);
     let lines = LineIndex::new(source);
     let mut all: Vec<Leaf> = Vec::with_capacity(leaves.len());
     let push = |all: &mut Vec<Leaf>, kind, bytes: Range<usize>, member| {
@@ -712,7 +710,11 @@ mod tests {
     }
 
     fn syntax(source: &str) -> Syntax {
-        Syntax::new(parse_tree(&Html, source).expect("tree"), Html.grammar())
+        Syntax::new(
+            parse_tree(&Html, source).expect("tree"),
+            source,
+            Html.grammar(),
+        )
     }
 
     /// The path of every entity.
@@ -733,7 +735,7 @@ mod tests {
     /// Each token, whitespace that shows on the page as `·`, all of it in
     /// preformatted text as written.
     fn tokens(source: &str) -> Vec<String> {
-        Html.leaves(&syntax(source), source)
+        Html.leaves(&syntax(source))
             .0
             .into_iter()
             .map(|leaf| match leaf.kind {
@@ -836,9 +838,7 @@ mod tests {
     fn an_element_without_an_end_tag_stops_at_its_content() {
         let source = "<ul id=list>\n  <li>Tea\n  <li>Coffee\n</ul>\n";
         let span = 0..source.trim_end().len();
-        let body = Html
-            .declaration_body(&syntax(source), &span, source)
-            .expect("body");
+        let body = Html.declaration_body(&syntax(source), &span).expect("body");
         assert_eq!(
             statements(source, body),
             [
@@ -860,7 +860,7 @@ mod tests {
   <b>One</b> <i>line</i>
 </div>"#;
         let body = Html
-            .declaration_body(&syntax(source), &(0..source.len()), source)
+            .declaration_body(&syntax(source), &(0..source.len()))
             .expect("body");
         assert_eq!(
             statements(source, body),
@@ -883,7 +883,7 @@ mod tests {
             "<pre id=\"a\">\nTea\n</pre>",
             "<div id=\"a\"></div>",
         ] {
-            let body = Html.declaration_body(&syntax(source), &(0..source.len()), source);
+            let body = Html.declaration_body(&syntax(source), &(0..source.len()));
             assert!(body.is_none(), "{source}");
         }
     }
@@ -933,7 +933,7 @@ mod tests {
     fn unordered(source: &str) -> usize {
         syntax(source)
             .nodes()
-            .filter(|node| !Html.unordered_members(*node, source).is_empty())
+            .filter(|node| !Html.unordered_members(*node).is_empty())
             .count()
     }
 

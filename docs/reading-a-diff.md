@@ -80,7 +80,7 @@ A heading gives the entity's parents, separated by `›`, and its lines in the n
 | `── Circle › scale → Square › scale moved L10 → L16, unchanged` | The entity moved to another parent. |
 | `── Cart › total L28–32 formatting only` | Only whitespace or line breaks changed. |
 
-Code that belongs to no function or class, such as imports, appears under the name `module`. In JSON, YAML and TOML it is `top level`, in HTML `page` and in Markdown `intro`.
+Code that belongs to no function or class, such as imports, appears under the name `module`. In JSON, YAML, TOML and CSS it is `top level`, in HTML `page` and in Markdown `intro`.
 
 A count such as `↳ 3 consumers · 1 test` after a heading tells you who uses the entity. [Consumers](consumers.md) explains it.
 

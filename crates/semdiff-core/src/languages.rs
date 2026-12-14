@@ -33,6 +33,8 @@ use crate::git::open_options;
 use crate::syntax::{Syntax, SyntaxNode};
 use crate::tokens::{self, Leaf, LeafKind};
 
+#[cfg(feature = "lang-css")]
+mod css;
 #[cfg(feature = "lang-ferric-content")]
 mod ferric_content;
 #[cfg(feature = "lang-go")]
@@ -119,6 +121,8 @@ static PLUGINS: &[&[&dyn LanguagePlugin]] = &[
     ferric_content::PLUGINS,
     #[cfg(feature = "lang-toml")]
     toml::PLUGINS,
+    #[cfg(feature = "lang-css")]
+    css::PLUGINS,
     #[cfg(feature = "lang-html")]
     html::PLUGINS,
 ];
@@ -148,7 +152,7 @@ pub(crate) trait LanguagePlugin: Sync {
 
     /// Entities in document order. A code entity's hash is deferred to
     /// `syntax` (see `extract::compute_hashes`).
-    fn extract_entities(&self, path: &str, syntax: &Syntax, source: &str) -> Option<Vec<Entity>>;
+    fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>>;
 
     /// Line comments directly above an entity belong to it.
     fn comments(&self) -> Comments {
@@ -172,6 +176,12 @@ pub(crate) trait LanguagePlugin: Sync {
     /// parent `{}` instead.
     fn container_key(&self) -> Option<&'static str> {
         None
+    }
+
+    /// Whether a later sibling overrides an earlier one, so that moving an
+    /// entity among them shows where it went.
+    fn siblings_override(&self) -> bool {
+        false
     }
 
     /// The kinds of a record's fields, whose changes are drawn as rows of
@@ -198,12 +208,7 @@ pub(crate) trait LanguagePlugin: Sync {
 
     /// The whitespace around an entity, for languages where layout is part
     /// of an entity (`is_data`).
-    fn layout_of<'a>(
-        &self,
-        _syntax: &Syntax,
-        _source: &'a str,
-        _span: &Range<usize>,
-    ) -> Option<Layout<'a>> {
+    fn layout_of<'a>(&self, _syntax: &'a Syntax, _span: &Range<usize>) -> Option<Layout<'a>> {
         None
     }
 
@@ -211,13 +216,13 @@ pub(crate) trait LanguagePlugin: Sync {
 
     /// Leaf tokens in document order, and the byte ranges of syntax errors
     /// (ERROR and MISSING nodes).
-    fn leaves(&self, syntax: &Syntax, source: &str) -> (Vec<Leaf>, Vec<Range<usize>>) {
-        tokens::code_leaves(self, syntax, source)
+    fn leaves(&self, syntax: &Syntax) -> (Vec<Leaf>, Vec<Range<usize>>) {
+        tokens::code_leaves(self, syntax)
     }
 
     /// The text of `node` that is diffed by word and punctuation instead of as
     /// one token (docstrings, JSX text); an empty range drops the node.
-    fn words(&self, _node: SyntaxNode, _source: &str) -> Option<Range<usize>> {
+    fn words(&self, _node: SyntaxNode) -> Option<Range<usize>> {
         None
     }
 
@@ -265,7 +270,7 @@ pub(crate) trait LanguagePlugin: Sync {
 
     /// The ids of the children of `node` that may be reordered freely, when it
     /// is such a list of at least two.
-    fn unordered_members(&self, _node: SyntaxNode, _source: &str) -> Vec<usize> {
+    fn unordered_members(&self, _node: SyntaxNode) -> Vec<usize> {
         Vec::new()
     }
 
@@ -300,7 +305,7 @@ pub(crate) trait LanguagePlugin: Sync {
     }
 
     /// The statements of the whole file, which has no delimiters.
-    fn file_body(&self, syntax: &Syntax, _source: &str) -> Body {
+    fn file_body(&self, syntax: &Syntax) -> Body {
         Body {
             collection: None,
             head_end: 0,
@@ -310,10 +315,10 @@ pub(crate) trait LanguagePlugin: Sync {
 
     /// The delimited body of the declaration at `span`; `None` when it has
     /// none to split.
-    fn declaration_body(&self, syntax: &Syntax, span: &Range<usize>, text: &str) -> Option<Body> {
+    fn declaration_body(&self, syntax: &Syntax, span: &Range<usize>) -> Option<Body> {
         let node = syntax.descendant_for_byte_range(span.start, span.end)?;
-        let body = body_within(self, node, span, text)?;
-        self.declaration_parts(body, text)
+        let body = body_within(self, node, span)?;
+        self.declaration_parts(body)
     }
 
     /// The body of the declaration `node` itself, if it has one. It must be
@@ -325,12 +330,12 @@ pub(crate) trait LanguagePlugin: Sync {
     /// Whether `body` has delimiters whose statements can be split. An
     /// expression body (`=> x + 1`) has none, and looking further would find a
     /// nested function's body.
-    fn is_delimited(&self, body: SyntaxNode, text: &str) -> bool {
-        is_braced(body, text)
+    fn is_delimited(&self, body: SyntaxNode) -> bool {
+        is_braced(body)
     }
 
     /// The head and statements of the declaration owning `body`.
-    fn declaration_parts(&self, body: SyntaxNode, _text: &str) -> Option<Body> {
+    fn declaration_parts(&self, body: SyntaxNode) -> Option<Body> {
         let opening = body.children().find(|child| child.kind() == "{")?;
         Some(Body {
             collection: None,
@@ -381,7 +386,7 @@ pub(crate) trait LanguagePlugin: Sync {
 
     /// The names the file uses, and what it imports, for the impact graph.
     /// What binds a name (a declaration, a parameter) is not a use of it.
-    fn references(&self, _syntax: &Syntax, _source: &str) -> References {
+    fn references(&self, _syntax: &Syntax) -> References {
         References::default()
     }
 
@@ -418,7 +423,7 @@ pub(crate) trait LanguagePlugin: Sync {
 
     /// The name other files give the module of this file when they import it
     /// without an alias, if the file declares one.
-    fn declared_name(&self, _syntax: &Syntax, _source: &str) -> Option<String> {
+    fn declared_name(&self, _syntax: &Syntax) -> Option<String> {
         None
     }
 
@@ -1313,11 +1318,11 @@ pub(crate) struct ChainSyntax {
     /// Methods whose result is the receiver (`unwrap`).
     pub passing: &'static [&'static str],
     /// The spelling of the module a call loads (`require("m")`).
-    pub loads: Option<for<'s> fn(SyntaxNode<'_>, &'s str) -> Option<&'s str>>,
+    pub loads: Option<for<'s> fn(SyntaxNode<'s>) -> Option<&'s str>>,
 }
 
 /// The value `node` stands for as a chain of members and calls.
-pub(crate) fn chain(node: SyntaxNode<'_>, source: &str, syntax: &ChainSyntax) -> Option<Chain> {
+pub(crate) fn chain(node: SyntaxNode<'_>, syntax: &ChainSyntax) -> Option<Chain> {
     let kind = node.kind();
     if syntax.own.contains(&kind) {
         return Some(Chain::from(Start::Own));
@@ -1326,7 +1331,7 @@ pub(crate) fn chain(node: SyntaxNode<'_>, source: &str, syntax: &ChainSyntax) ->
         return Some(Chain::from(Start::Super(None)));
     }
     if syntax.names.contains(&kind) {
-        let name = node_text(node, source);
+        let name = node.text();
         return Some(Chain::from(if syntax.own_names.contains(&name) {
             Start::Own
         } else {
@@ -1334,48 +1339,50 @@ pub(crate) fn chain(node: SyntaxNode<'_>, source: &str, syntax: &ChainSyntax) ->
         }));
     }
     if syntax.through.contains(&kind) {
-        return chain(node.named_child(0)?, source, syntax);
+        return chain(node.named_child(0)?, syntax);
     }
     if syntax.elements.contains(&kind) {
-        return Some(chain(node.named_child(0)?, source, syntax)?.then(Step::Element));
+        return Some(chain(node.named_child(0)?, syntax)?.then(Step::Element));
     }
     if syntax.awaits.contains(&kind) {
-        return Some(chain(node.named_child(0)?, source, syntax)?.then(Step::Awaited));
+        return Some(chain(node.named_child(0)?, syntax)?.then(Step::Awaited));
     }
     if syntax.constructions.contains(&kind) {
         let built = node.child_by_field_name("constructor")?;
-        return Some(Chain::typed(node_text(built, source)));
+        return Some(Chain::typed(built.text()));
     }
     if let Some((_, object, property)) =
         syntax.members.iter().find(|(member, _, _)| *member == kind)
     {
-        let property = node_text(node.child_by_field_name(property)?, source);
-        let base = chain(node.child_by_field_name(object)?, source, syntax)?;
+        let property = node.child_by_field_name(property)?.text();
+        let base = chain(node.child_by_field_name(object)?, syntax)?;
         return Some(base.then(Step::Field(property.to_owned())));
     }
     if !syntax.calls.contains(&kind) {
         return None;
     }
-    if let Some(module) = syntax.loads.and_then(|loads| loads(node, source)) {
+    if let Some(module) = syntax.loads.and_then(|loads| loads(node)) {
         return Some(Chain::from(Start::Module(module.to_owned())));
     }
     let function = node.child_by_field_name("function")?;
     let function_kind = function.kind();
-    let spelled = node_text(function, source);
+    let spelled = function.text();
     // A local named like a super call shadows it, but that is rare and names
     // are not looked up in their scopes here: the call is taken as `super`.
     if syntax.names.contains(&function_kind) && syntax.super_calls.contains(&spelled) {
-        let after =
-            match node
-                .child_by_field_name("arguments")
-                .and_then(|arguments| arguments.named_child(0))
-            {
-                // A type that is no path (`type(self)`) cannot be followed.
-                Some(after) => Some(syntax.members.iter().find_map(|&(kind, _, property)| {
-                    dotted_path(after, source, &[kind], property)
-                })?),
-                None => None,
-            };
+        let after = match node
+            .child_by_field_name("arguments")
+            .and_then(|arguments| arguments.named_child(0))
+        {
+            // A type that is no path (`type(self)`) cannot be followed.
+            Some(after) => Some(
+                syntax
+                    .members
+                    .iter()
+                    .find_map(|&(kind, _, property)| dotted_path(after, &[kind], property))?,
+            ),
+            None => None,
+        };
         return Some(Chain::from(Start::Super(after)));
     }
     if syntax.names.contains(&function_kind) {
@@ -1389,8 +1396,8 @@ pub(crate) fn chain(node: SyntaxNode<'_>, source: &str, syntax: &ChainSyntax) ->
         .members
         .iter()
         .find(|(member, _, _)| *member == function_kind)?;
-    let method = node_text(function.child_by_field_name(property)?, source);
-    let base = chain(function.child_by_field_name(object)?, source, syntax)?;
+    let method = function.child_by_field_name(property)?.text();
+    let base = chain(function.child_by_field_name(object)?, syntax)?;
     Some(if syntax.passing.contains(&method) {
         base
     } else {
@@ -1402,14 +1409,13 @@ pub(crate) fn chain(node: SyntaxNode<'_>, source: &str, syntax: &ChainSyntax) ->
 /// (`Option<T>`, `Promise<T>`): the type that `?` or `await` leaves.
 pub(crate) fn unwrap_generic<'t>(
     node: SyntaxNode<'t>,
-    source: &str,
     wrappers: &[&str],
     base_field: &str,
     arguments_field: &str,
 ) -> Option<SyntaxNode<'t>> {
     let base = node.child_by_field_name(base_field)?;
     wrappers
-        .contains(&node_text(base, source))
+        .contains(&base.text())
         .then(|| node.child_by_field_name(arguments_field)?.named_child(0))?
 }
 
@@ -1465,24 +1471,22 @@ pub(crate) fn relative(directory: &str, spec: &str) -> Option<String> {
 /// nodes of `member_kinds`, whose last name has the field `name_field`.
 pub(crate) fn dotted_path(
     node: SyntaxNode<'_>,
-    source: &str,
     member_kinds: &[&str],
     name_field: &str,
 ) -> Option<String> {
     let mut path = String::new();
-    push_path(node, source, member_kinds, name_field, &mut path)?;
+    push_path(node, member_kinds, name_field, &mut path)?;
     Some(path)
 }
 
 fn push_path(
     node: SyntaxNode<'_>,
-    source: &str,
     member_kinds: &[&str],
     name_field: &str,
     path: &mut String,
 ) -> Option<()> {
     if node.kind() == "identifier" {
-        path.push_str(node_text(node, source));
+        path.push_str(node.text());
         return Some(());
     }
     if !member_kinds.contains(&node.kind()) {
@@ -1490,13 +1494,12 @@ fn push_path(
     }
     push_path(
         node.child_by_field_name("object")?,
-        source,
         member_kinds,
         name_field,
         path,
     )?;
     path.push('.');
-    path.push_str(node_text(node.child_by_field_name(name_field)?, source));
+    path.push_str(node.child_by_field_name(name_field)?.text());
     Some(())
 }
 
@@ -1572,10 +1575,6 @@ pub(crate) fn collect_scoped_returning<'s>(
         });
         found.returned.extend(resolved);
     }
-}
-
-pub(crate) fn node_text<'a>(node: SyntaxNode<'_>, source: &'a str) -> &'a str {
-    source.get(node.byte_range()).unwrap_or_default()
 }
 
 /// An entity, to decide whether it is a test.
@@ -1659,16 +1658,15 @@ pub(crate) fn same_line(text: &str, from: usize, to: usize) -> bool {
         .is_some_and(|between| !between.contains('\n'))
 }
 
-pub(crate) fn is_braced(body: SyntaxNode, text: &str) -> bool {
-    text.get(body.byte_range())
-        .is_some_and(|body| body.starts_with('{') && body.ends_with('}'))
+pub(crate) fn is_braced(body: SyntaxNode) -> bool {
+    let text = body.text();
+    text.starts_with('{') && text.ends_with('}')
 }
 
 fn body_within<'t, L: LanguagePlugin + ?Sized>(
     language: &L,
     node: SyntaxNode<'t>,
     span: &Range<usize>,
-    text: &str,
 ) -> Option<SyntaxNode<'t>> {
     // A node that starts above the span encloses the entity (comments
     // above a first Python method sit in the class, outside its block),
@@ -1680,16 +1678,14 @@ fn body_within<'t, L: LanguagePlugin + ?Sized>(
     };
     if let Some(body) = body {
         let range = body.byte_range();
-        return (language.is_delimited(body, text)
-            && span.start <= range.start
-            && range.end <= span.end)
+        return (language.is_delimited(body) && span.start <= range.start && range.end <= span.end)
             .then_some(body);
     }
     // A body inside the span can only sit in a child overlapping it; the
     // node enclosing a doc-comment-widened span may be the whole file.
     node.named_children()
         .filter(|child| child.start_byte() < span.end && span.start < child.end_byte())
-        .find_map(|child| body_within(language, child, span, text))
+        .find_map(|child| body_within(language, child, span))
 }
 
 fn find(mut matches: impl FnMut(&'static dyn LanguagePlugin) -> bool) -> Option<Language> {
@@ -1773,10 +1769,11 @@ impl Languages {
         let language = self.for_file(path, source)?;
         let syntax = Syntax::new(
             tokens::parse_tree_in_full(language, source)?,
+            source,
             language.grammar(),
         );
-        let mut entities = language.extract_entities(path, &syntax, source)?;
-        compute_hashes(&mut entities, &syntax, source);
+        let mut entities = language.extract_entities(path, &syntax)?;
+        compute_hashes(&mut entities, &syntax);
         Some(entities)
     }
 }

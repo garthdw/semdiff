@@ -32,8 +32,8 @@ impl LanguagePlugin for Markdown {
         &GRAMMAR
     }
 
-    fn extract_entities(&self, path: &str, syntax: &Syntax, source: &str) -> Option<Vec<Entity>> {
-        let mut extractor = Extractor::new(path, source);
+    fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {
+        let mut extractor = Extractor::new(path, syntax.source());
         sections(&mut extractor, syntax.root()?, None);
         Some(extractor.finish())
     }
@@ -51,20 +51,15 @@ impl LanguagePlugin for Markdown {
         true
     }
 
-    fn layout_of<'a>(
-        &self,
-        _syntax: &Syntax,
-        source: &'a str,
-        span: &Range<usize>,
-    ) -> Option<Layout<'a>> {
-        Some(layout(source, span, false, false))
+    fn layout_of<'a>(&self, syntax: &'a Syntax, span: &Range<usize>) -> Option<Layout<'a>> {
+        Some(layout(syntax.source(), span, false, false))
     }
 
-    fn leaves(&self, syntax: &Syntax, source: &str) -> (Vec<Leaf>, Vec<Range<usize>>) {
-        leaves_of(self, syntax, source)
+    fn leaves(&self, syntax: &Syntax) -> (Vec<Leaf>, Vec<Range<usize>>) {
+        leaves_of(self, syntax)
     }
 
-    fn file_body(&self, syntax: &Syntax, source: &str) -> Body {
+    fn file_body(&self, syntax: &Syntax) -> Body {
         Body {
             collection: None,
             head_end: 0,
@@ -75,19 +70,19 @@ impl LanguagePlugin for Markdown {
                 .filter(|section| {
                     section.kind() == "section" && markdown_heading(*section).is_none()
                 })
-                .flat_map(|section| blocks(section, source))
+                .flat_map(|section| blocks(section))
                 .collect(),
         }
     }
 
     /// A section under a heading.
-    fn declaration_body(&self, syntax: &Syntax, span: &Range<usize>, source: &str) -> Option<Body> {
+    fn declaration_body(&self, syntax: &Syntax, span: &Range<usize>) -> Option<Body> {
         let section = entity_node(syntax, span, &["section"])?;
         let heading = markdown_heading(section)?;
         Some(Body {
             collection: None,
             head_end: heading.end_byte().min(span.end),
-            statements: blocks(section, source),
+            statements: blocks(section),
         })
     }
 }
@@ -97,9 +92,9 @@ impl DataRules for Markdown {
         true
     }
 
-    fn is_opaque(&self, kind: &str) -> bool {
+    fn is_opaque(&self, node: Node) -> bool {
         matches!(
-            kind,
+            node.kind(),
             "inline"
                 | "code_fence_content"
                 | "indented_code_block"
@@ -145,8 +140,7 @@ fn sections(extractor: &mut Extractor, container: Node, parent: Option<usize>) {
                 let name = named_children(heading)
                     .into_iter()
                     .find(|node| node.kind() == "inline")
-                    .and_then(|inline| extractor.source.get(inline.byte_range()))
-                    .unwrap_or_default()
+                    .map_or("", Node::text)
                     .trim()
                     .to_owned();
                 let body = extractor
@@ -172,7 +166,7 @@ fn markdown_heading(section: Node<'_>) -> Option<Node<'_>> {
 
 /// Paragraphs, code blocks, tables and the like; a list gives one block per
 /// item, so that editing one item is one change.
-fn blocks(section: Node, source: &str) -> Vec<(Range<usize>, u16)> {
+fn blocks(section: Node) -> Vec<(Range<usize>, u16)> {
     named_children(section)
         .into_iter()
         .filter(|node| !matches!(node.kind(), "atx_heading" | "section"))
@@ -183,7 +177,7 @@ fn blocks(section: Node, source: &str) -> Vec<(Range<usize>, u16)> {
                 vec![node]
             }
         })
-        .map(|node| (trimmed(source, node.byte_range()), node.kind_id()))
+        .map(|node| (trimmed(section.source(), node.byte_range()), node.kind_id()))
         .collect()
 }
 

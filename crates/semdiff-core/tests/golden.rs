@@ -10,6 +10,7 @@
     feature = "lang-markdown",
     feature = "lang-lua",
     feature = "lang-toml",
+    feature = "lang-css",
     feature = "lang-html",
 ))]
 use std::collections::BTreeMap;

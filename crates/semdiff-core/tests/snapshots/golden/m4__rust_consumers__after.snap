@@ -87,7 +87,7 @@ source: crates/semdiff-core/tests/golden.rs
       "endLine": 11,
       "startByte": 98,
       "endByte": 251,
-      "structuralHash": "3f584579ea3b1cfb"
+      "structuralHash": "f342ce2977e5a180"
     },
     {
       "id": "src/cart.rs::impl::std::fmt::Display for Cart::fmt",

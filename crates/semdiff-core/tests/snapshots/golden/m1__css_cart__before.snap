@@ -1,0 +1,115 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "styles.css": [
+    {
+      "id": "styles.css::rule:::root",
+      "kind": "rule",
+      "name": ":root",
+      "parent": null,
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 7,
+      "startByte": 40,
+      "endByte": 84,
+      "structuralHash": "6240d76710fc376b"
+    },
+    {
+      "id": "styles.css::at_rule::@font-face",
+      "kind": "at_rule",
+      "name": "@font-face",
+      "parent": null,
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 12,
+      "startByte": 86,
+      "endByte": 159,
+      "structuralHash": "0c45978ff5319cef"
+    },
+    {
+      "id": "styles.css::rule::.cart",
+      "kind": "rule",
+      "name": ".cart",
+      "parent": null,
+      "receiver": null,
+      "startLine": 14,
+      "endLine": 22,
+      "startByte": 161,
+      "endByte": 269,
+      "structuralHash": "735eb2b5969d7c42"
+    },
+    {
+      "id": "styles.css::rule::.cart::&:hover",
+      "kind": "rule",
+      "name": "&:hover",
+      "parent": "styles.css::rule::.cart",
+      "receiver": null,
+      "startLine": 19,
+      "endLine": 21,
+      "startByte": 237,
+      "endByte": 267,
+      "structuralHash": "89f0bf155a6d2e1a"
+    },
+    {
+      "id": "styles.css::rule::.cart>.total",
+      "kind": "rule",
+      "name": ".cart > .total",
+      "parent": null,
+      "receiver": null,
+      "startLine": 24,
+      "endLine": 26,
+      "startByte": 271,
+      "endByte": 310,
+      "structuralHash": "742c958b48e401c8"
+    },
+    {
+      "id": "styles.css::rule::.coupon",
+      "kind": "rule",
+      "name": ".coupon",
+      "parent": null,
+      "receiver": null,
+      "startLine": 28,
+      "endLine": 30,
+      "startByte": 312,
+      "endByte": 350,
+      "structuralHash": "27aae39accf1225b"
+    },
+    {
+      "id": "styles.css::at_rule::@keyframes fade",
+      "kind": "at_rule",
+      "name": "@keyframes fade",
+      "parent": null,
+      "receiver": null,
+      "startLine": 32,
+      "endLine": 39,
+      "startByte": 352,
+      "endByte": 427,
+      "structuralHash": "3b38b7166d1a02b5"
+    },
+    {
+      "id": "styles.css::at_rule::@media (min-width:600px)",
+      "kind": "at_rule",
+      "name": "@media (min-width: 600px)",
+      "parent": null,
+      "receiver": null,
+      "startLine": 41,
+      "endLine": 45,
+      "startByte": 429,
+      "endByte": 491,
+      "structuralHash": "42664dec4245fe6f"
+    },
+    {
+      "id": "styles.css::at_rule::@media (min-width:600px)::.cart",
+      "kind": "rule",
+      "name": ".cart",
+      "parent": "styles.css::at_rule::@media (min-width:600px)",
+      "receiver": null,
+      "startLine": 42,
+      "endLine": 44,
+      "startByte": 459,
+      "endByte": 489,
+      "structuralHash": "65f3b595e3b6eaf0"
+    }
+  ]
+}

@@ -500,6 +500,7 @@ fn a_changed_statement_pairs_with_its_new_self() -> Result<()> {
 const GIT_ALIGNS_ELSEWHERE: &[&str] = &[
     "comment_owner",
     "comment_twins",
+    "css_duplicate_selectors",
     "lead_rides",
     "reindent_after_move",
     "twin_order",
@@ -1120,6 +1121,26 @@ per_fixture! {
     toml_comments: 1, 1;
     #[cfg(feature = "lang-toml")]
     toml_syntax_error: 0, 0;
+    #[cfg(feature = "lang-css")]
+    css_cart: 15, 8;
+    #[cfg(feature = "lang-css")]
+    css_selectors: 10, 5;
+    #[cfg(feature = "lang-css")]
+    css_duplicate_selectors: 6, 4;
+    #[cfg(feature = "lang-css")]
+    css_declaration_order: 6, 2;
+    #[cfg(feature = "lang-css")]
+    css_rule_order: 2, 2;
+    #[cfg(feature = "lang-css")]
+    css_move_into_media: 1, 1;
+    #[cfg(feature = "lang-css")]
+    css_formatting: 11, 5;
+    #[cfg(feature = "lang-css")]
+    css_comments: 6, 2;
+    #[cfg(feature = "lang-css")]
+    css_syntax_error: 0, 0;
+    #[cfg(feature = "lang-css")]
+    css_error_in_head: 11, 5;
     #[cfg(feature = "lang-markdown")]
     md_prose: 6, 2;
     #[cfg(feature = "lang-markdown")]

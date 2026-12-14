@@ -17,7 +17,9 @@ use crate::languages::{Language, Languages};
 use crate::model::{
     ChangeKind, ChangedTokens, EntityChange, FileChange, FileStatus, NestedMember, Span, module_id,
 };
-use crate::pairing::{Pair, SIMILARITY_THRESHOLD, kept_lines, pair_file, words};
+use crate::pairing::{
+    Pair, SIMILARITY_THRESHOLD, kept_lines, pair_file, rename_deleted_twins, words,
+};
 use crate::staging::StagePlan;
 use crate::syntax::Syntax;
 use crate::tokens::{
@@ -248,7 +250,7 @@ impl Parsed {
     /// counts (`LanguagePlugin::layout_of`).
     fn layout_of(&self, entity: &Entity) -> Option<Layout<'_>> {
         self.language
-            .layout_of(&self.syntax, &self.source, &self.staged_span(entity))
+            .layout_of(&self.syntax, &self.staged_span(entity))
     }
 
     /// 1-based number of the line holding `byte`.
@@ -375,9 +377,9 @@ pub(crate) fn parse(
     language: Language,
     tree: Tree,
 ) -> Option<Parsed> {
-    let syntax = Syntax::new(tree, language.grammar());
-    let (leaves, errors) = language.leaves(&syntax, &source);
-    let entities = language.extract_entities(&path, &syntax, &source)?;
+    let syntax = Syntax::new(tree, source.clone(), language.grammar());
+    let (leaves, errors) = language.leaves(&syntax);
+    let entities = language.extract_entities(&path, &syntax)?;
     let lines = LineIndex::new(&source);
     let children = child_indices(&entities);
     Some(Parsed {
@@ -727,6 +729,7 @@ fn pair_sides(input: FileInput, split_sides: bool) -> (FileChange, Option<Paired
     };
     if let (Some(old), Some(new)) = (old.as_mut(), new.as_mut()) {
         detach_regrouped_comments(old, new, &pairs);
+        rename_deleted_twins(&mut old.entities, &new.entities, &pairs);
     }
     (
         change,

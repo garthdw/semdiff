@@ -193,8 +193,8 @@ pub(crate) fn reparse_tree<L: LanguagePlugin + ?Sized>(
 pub(crate) fn code_leaves<L: LanguagePlugin + ?Sized>(
     language: &L,
     syntax: &Syntax,
-    source: &str,
 ) -> (Vec<Leaf>, Vec<Range<usize>>) {
+    let source = syntax.source();
     let mut collector = Collector {
         language,
         source,
@@ -241,7 +241,7 @@ impl<L: LanguagePlugin + ?Sized> Collector<'_, L> {
         if node.is_error() || node.is_missing() {
             self.errors.push(node.byte_range());
         }
-        if let Some(range) = language.words(node, source) {
+        if let Some(range) = language.words(node) {
             self.push_words(range, member, false);
             return;
         }
@@ -306,7 +306,7 @@ impl<L: LanguagePlugin + ?Sized> Collector<'_, L> {
         let has_text_gaps = language.text_gap_kinds().contains(&node.kind());
         let mut covered = node.start_byte();
         let members = if member.is_none() {
-            language.unordered_members(node, source)
+            language.unordered_members(node)
         } else {
             Vec::new()
         };
