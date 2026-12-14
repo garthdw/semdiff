@@ -696,10 +696,10 @@ fn with_whitespace(leaves: Vec<Leaf>, root: Node) -> Vec<Leaf> {
 
 #[cfg(test)]
 mod tests {
+    use crate::data_formats::test_support::syntax;
     use crate::extract::{Entity, scope};
     use crate::languages::{LanguagePlugin, Languages, statement_kind_names};
-    use crate::syntax::Syntax;
-    use crate::tokens::{self, LeafKind, parse_tree};
+    use crate::tokens::{self, LeafKind};
 
     use super::Html;
 
@@ -707,14 +707,6 @@ mod tests {
         Languages::default()
             .extract_entities("page.html", source)
             .expect("entities")
-    }
-
-    fn syntax(source: &str) -> Syntax {
-        Syntax::new(
-            parse_tree(&Html, source).expect("tree"),
-            source,
-            Html.grammar(),
-        )
     }
 
     /// The path of every entity.
@@ -735,7 +727,7 @@ mod tests {
     /// Each token, whitespace that shows on the page as `·`, all of it in
     /// preformatted text as written.
     fn tokens(source: &str) -> Vec<String> {
-        Html.leaves(&syntax(source))
+        Html.leaves(&syntax(&Html, source))
             .0
             .into_iter()
             .map(|leaf| match leaf.kind {
@@ -838,7 +830,9 @@ mod tests {
     fn an_element_without_an_end_tag_stops_at_its_content() {
         let source = "<ul id=list>\n  <li>Tea\n  <li>Coffee\n</ul>\n";
         let span = 0..source.trim_end().len();
-        let body = Html.declaration_body(&syntax(source), &span).expect("body");
+        let body = Html
+            .declaration_body(&syntax(&Html, source), &span)
+            .expect("body");
         assert_eq!(
             statements(source, body),
             [
@@ -860,7 +854,7 @@ mod tests {
   <b>One</b> <i>line</i>
 </div>"#;
         let body = Html
-            .declaration_body(&syntax(source), &(0..source.len()))
+            .declaration_body(&syntax(&Html, source), &(0..source.len()))
             .expect("body");
         assert_eq!(
             statements(source, body),
@@ -883,7 +877,7 @@ mod tests {
             "<pre id=\"a\">\nTea\n</pre>",
             "<div id=\"a\"></div>",
         ] {
-            let body = Html.declaration_body(&syntax(source), &(0..source.len()));
+            let body = Html.declaration_body(&syntax(&Html, source), &(0..source.len()));
             assert!(body.is_none(), "{source}");
         }
     }
@@ -931,7 +925,7 @@ mod tests {
 
     /// The tags whose attributes have no order.
     fn unordered(source: &str) -> usize {
-        syntax(source)
+        syntax(&Html, source)
             .nodes()
             .filter(|node| !Html.unordered_members(*node).is_empty())
             .count()

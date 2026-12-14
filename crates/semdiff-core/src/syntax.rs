@@ -19,7 +19,7 @@ use std::hash::Hasher;
 use std::ops::Range;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
-use tree_sitter::{Language as Grammar, Tree};
+use tree_sitter::{Language as Grammar, Node, Tree};
 use xxhash_rust::xxh3::Xxh3;
 
 /// The names of a grammar's kinds and fields by id.
@@ -111,6 +111,16 @@ impl Syntax {
         }
     }
 
+    /// A `Syntax` to look for errors in: a node without any has no children.
+    /// Staging asks once per change unit, and most of a file has no errors.
+    pub(crate) fn of_errors(tree: Tree, source: &str, grammar: &'static Grammar) -> Self {
+        let entries = flatten(&tree, |node| node.has_error());
+        Self {
+            entries: OnceLock::from(entries),
+            ..Self::new(tree, source, grammar)
+        }
+    }
+
     pub(crate) fn tree(&self) -> &Tree {
         &self.tree
     }
@@ -153,7 +163,7 @@ impl Syntax {
                     node.parent()
                 })
                 .take_while(|node| node.start_byte() == start)
-                .filter(|node| node.kind().ends_with("comment"))
+                .filter(|node| is_comment(node.kind()))
                 .last()
             else {
                 return Some(start);
@@ -168,7 +178,7 @@ impl Syntax {
 
     fn entries(&self) -> &[Entry] {
         self.entries
-            .get_or_init(|| flatten(&self.tree))
+            .get_or_init(|| flatten(&self.tree, |_| true))
             .as_deref()
             .unwrap_or_default()
     }
@@ -210,7 +220,8 @@ pub(crate) struct DeferredHash {
     excluded: Vec<Range<usize>>,
 }
 
-fn flatten(tree: &Tree) -> Option<Vec<Entry>> {
+/// Leaves out the descendants of a node that `enters` refuses.
+fn flatten(tree: &Tree, enters: impl Fn(Node) -> bool) -> Option<Vec<Entry>> {
     // Only a tree with an error can hold a MISSING node.
     let has_error = tree.root_node().has_error();
     let mut entries: Vec<Entry> = Vec::new();
@@ -229,7 +240,7 @@ fn flatten(tree: &Tree) -> Option<Vec<Entry>> {
             is_named: node.is_named(),
             is_missing: has_error && node.is_missing(),
         });
-        if cursor.goto_first_child() {
+        if enters(node) && cursor.goto_first_child() {
             open.push(index);
             continue;
         }
@@ -398,34 +409,31 @@ impl<'s> SyntaxNode<'s> {
             let Some(node) = self.syntax.node(index) else {
                 break;
             };
-            hash_text(&mut hasher, source, read..node.start_byte(), excluded);
+            hash_text(&mut hasher, source, read..node.start_byte());
             read = node.start_byte();
-            if is_comment(node.kind()) {
+            if is_comment(node.kind()) || is_within(&node.byte_range(), excluded) {
                 read = node.end_byte();
                 index = node.entry.end;
                 continue;
             }
             if node.has_children() {
-                if !is_within(&node.byte_range(), excluded) {
-                    hasher.write(node.kind().as_bytes());
-                    hasher.write(b":");
-                }
+                hasher.write(node.kind().as_bytes());
+                hasher.write(b":");
             } else {
-                hash_text(&mut hasher, source, node.byte_range(), excluded);
+                hash_text(&mut hasher, source, node.byte_range());
                 read = node.end_byte();
             }
             index += 1;
         }
-        hash_text(&mut hasher, source, read..self.end_byte(), excluded);
+        hash_text(&mut hasher, source, read..self.end_byte());
         format!("{:016x}", hasher.finish())
     }
 }
 
-fn is_comment(kind: &str) -> bool {
-    matches!(
-        kind,
-        "comment" | "line_comment" | "block_comment" | "doc_comment" | "tag_comment"
-    )
+/// Grammars name their kinds of comment `comment`, `line_comment`,
+/// `js_comment` and so on.
+pub(crate) fn is_comment(kind: &str) -> bool {
+    kind.ends_with("comment")
 }
 
 fn is_within(range: &Range<usize>, names: &[Range<usize>]) -> bool {
@@ -434,17 +442,14 @@ fn is_within(range: &Range<usize>, names: &[Range<usize>]) -> bool {
         .any(|name| name.start <= range.start && range.end <= name.end)
 }
 
-/// Adds the text of `range`, unless it overlaps `excluded` or is layout.
-fn hash_text(hasher: &mut Xxh3, source: &str, range: Range<usize>, excluded: &[Range<usize>]) {
-    let in_name = excluded
-        .iter()
-        .any(|name| range.start < name.end && range.end > name.start);
+/// Adds the text of `range`, unless it is layout.
+fn hash_text(hasher: &mut Xxh3, source: &str, range: Range<usize>) {
     let text = source
         .as_bytes()
         .get(range)
         .unwrap_or_default()
         .trim_ascii();
-    if !text.is_empty() && !in_name {
+    if !text.is_empty() {
         hasher.write(text);
         hasher.write(b" ");
     }
@@ -459,8 +464,6 @@ impl PartialEq for SyntaxNode<'_> {
 #[cfg(test)]
 mod tests {
     use std::path::{Path, PathBuf};
-
-    use tree_sitter::Node;
 
     use super::*;
     use crate::extract::compute_hashes;
@@ -477,18 +480,16 @@ mod tests {
         let mut cursor = node.walk();
         'walk: loop {
             let node = cursor.node();
-            hash_text(&mut hasher, source, read..node.start_byte(), &excluded);
+            hash_text(&mut hasher, source, read..node.start_byte());
             read = node.start_byte();
-            if is_comment(node.kind()) {
+            if is_comment(node.kind()) || is_within(&node.byte_range(), &excluded) {
                 read = node.end_byte();
             } else if node.child_count() == 0 {
-                hash_text(&mut hasher, source, node.byte_range(), &excluded);
+                hash_text(&mut hasher, source, node.byte_range());
                 read = node.end_byte();
             } else {
-                if !is_within(&node.byte_range(), &excluded) {
-                    hasher.write(node.kind().as_bytes());
-                    hasher.write(b":");
-                }
+                hasher.write(node.kind().as_bytes());
+                hasher.write(b":");
                 cursor.goto_first_child();
                 continue;
             }
@@ -498,7 +499,7 @@ mod tests {
                 }
             }
         }
-        hash_text(&mut hasher, source, read..end, &excluded);
+        hash_text(&mut hasher, source, read..end);
         format!("{:016x}", hasher.finish())
     }
 

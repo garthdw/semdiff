@@ -285,7 +285,7 @@ enum Style {
 /// Builds the entities of a file.
 pub(crate) struct Extractor<'s> {
     path: &'s str,
-    pub(crate) source: &'s str,
+    source: &'s str,
     style: Style,
     /// Ranges widen over the comment lines directly above them.
     comments: Option<Comments>,
@@ -632,10 +632,6 @@ impl<'s> Extractor<'s> {
         } else {
             range
         }
-    }
-
-    pub(crate) fn hash_of(&self, node: SyntaxNode<'_>) -> Option<String> {
-        self.source.get(node.byte_range()).map(words_hash)
     }
 }
 

@@ -260,6 +260,7 @@ Some files appear as a plain line diff, without entities. The first line of the 
 | `line diff` | semdiff has no parser for the language, or you turned it off. |
 | `syntax error, line diff` | A syntax error makes the entities unreliable. An error inside one entity affects only that entity. |
 | `too slow to parse, line diff` | Parsing one version took longer than half a second. |
+| `minified, line diff` | Lines of over 5,000 characters hold most of one version. |
 | `new file` or `deleted file` | There is no other version to compare with. |
 
 In a plain line diff, semdiff still marks the words that changed. Where it can, it names the enclosing blocks from the indentation:

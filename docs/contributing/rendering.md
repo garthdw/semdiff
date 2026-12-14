@@ -136,6 +136,7 @@ When an entity is new or deleted, one of its members can come from elsewhere or 
 | `line diff` | No language takes the file. |
 | `syntax error, line diff` | An error leaves the edges of entities unclear, so one entity could show the lines of another. |
 | `too slow to parse, line diff` | Parsing one version took over 500 ms. |
+| `minified, line diff` | Lines of over 5,000 bytes hold most of one version. |
 
 An error inside one entity turns only that block into a line diff. `--json` still lists the entities of new and deleted files.
 

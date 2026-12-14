@@ -138,7 +138,7 @@ impl LanguagePlugin for Toml {
                 statements: named_children(node)
                     .into_iter()
                     .filter(|child| child.start_byte() > header_line_end)
-                    .map(|child| statement(child))
+                    .map(statement)
                     .map(|(range, kind)| (without_comments_below(source, range, "#"), kind))
                     .filter(|(range, _)| range.start < span.end)
                     .collect(),
@@ -216,7 +216,7 @@ fn key_name(key: Node) -> String {
     if key.kind() == "dotted_key" {
         return named_children(key)
             .into_iter()
-            .map(|part| key_name(part))
+            .map(key_name)
             .collect::<Vec<_>>()
             .join(".");
     }
@@ -228,7 +228,7 @@ fn key_name(key: Node) -> String {
 /// element's name, and its identity is its content, so that an element
 /// inserted before others does not pair them with the wrong ones.
 fn table_entity(extractor: &mut Extractor, node: Node, elements: &mut HashMap<String, usize>) {
-    let source = extractor.source;
+    let source = node.source();
     let Some(header) = key_child(node) else {
         return;
     };
@@ -258,7 +258,7 @@ fn pair_entity(extractor: &mut Extractor, pair: Node, parent: Option<usize>) {
         return;
     };
     let name = key_name(key);
-    let hash = extractor.hash_of(value);
+    let hash = Some(words_hash(value.text()));
     let index = extractor.push("property", name, None, parent, pair.byte_range(), hash);
     value_entities(extractor, value, Some(index));
 }
@@ -271,7 +271,7 @@ fn value_entities(extractor: &mut Extractor, value: Node, parent: Option<usize>)
         .into_iter()
         .filter(|child| child.kind() != "comment");
     for (position, item) in items.enumerate() {
-        let hash = extractor.hash_of(item);
+        let hash = Some(words_hash(item.text()));
         let index = extractor.push(
             "item",
             position.to_string(),

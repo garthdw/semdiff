@@ -19,7 +19,7 @@ use crate::model::{
 };
 use crate::pairing::Pair;
 use crate::render::FileLines;
-use crate::syntax::SyntaxNode;
+use crate::syntax::{SyntaxNode, is_comment};
 use crate::tokens::{LeafKind, like_pairs, parse_tree, reparse_tree};
 
 type EditId = usize;
@@ -71,8 +71,7 @@ impl ItemKind {
     }
 
     fn is_comment(self, language: Language) -> bool {
-        self.statement_name(language)
-            .is_some_and(|name| name.ends_with("comment"))
+        self.statement_name(language).is_some_and(is_comment)
     }
 }
 
@@ -116,7 +115,7 @@ impl SideTree {
             .collect();
         let line_break = if parsed
             .as_ref()
-            .is_some_and(|parsed| parsed.source.contains("\r\n"))
+            .is_some_and(|parsed| parsed.syntax.source().contains("\r\n"))
         {
             "\r\n"
         } else {
@@ -132,7 +131,9 @@ impl SideTree {
     }
 
     fn text(&self) -> &str {
-        self.parsed.as_ref().map_or("", |parsed| &parsed.source)
+        self.parsed
+            .as_ref()
+            .map_or("", |parsed| parsed.syntax.source())
     }
 
     fn entities(&self) -> &[Entity] {
@@ -2431,13 +2432,15 @@ fn has_word(text: &str) -> bool {
 /// How many words two lists have in common, each word counted as often as
 /// both have it.
 fn shared_words(one: &[&str], other: &[&str]) -> usize {
-    let mut other = other.to_vec();
+    let mut unmatched: HashMap<&str, usize> = HashMap::new();
+    for word in other {
+        *unmatched.entry(word).or_default() += 1;
+    }
     one.iter()
         .filter(|word| {
-            other
-                .iter()
-                .position(|candidate| candidate == *word)
-                .map(|at| other.swap_remove(at))
+            unmatched
+                .get_mut(**word)
+                .and_then(|count| count.checked_sub(1).map(|left| *count = left))
                 .is_some()
         })
         .count()
@@ -3700,7 +3703,7 @@ impl StagePlan {
     fn has_error(&self, text: &str) -> bool {
         let language = self.old.language;
         match &self.old.parsed {
-            Some(old) => reparse_tree(language, old.syntax.tree(), &old.source, text),
+            Some(old) => reparse_tree(language, old.syntax.tree(), old.syntax.source(), text),
             None => parse_tree(language, text),
         }
         .is_none_or(|tree| language.has_syntax_error(&tree, text))

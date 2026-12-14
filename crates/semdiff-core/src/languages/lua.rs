@@ -40,7 +40,7 @@ impl LanguagePlugin for Lua {
 
     fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {
         let mut extractor = Extractor::code(path, syntax.source(), self.comments());
-        extractor.walk(syntax.root()?, |node| lua_function(node));
+        extractor.walk(syntax.root()?, lua_function);
         Some(extractor.finish())
     }
 

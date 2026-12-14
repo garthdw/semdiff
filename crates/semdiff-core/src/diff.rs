@@ -29,7 +29,6 @@ use crate::tokens::{
 pub(crate) struct Parsed {
     path: String,
     pub(crate) language: Language,
-    pub(crate) source: Arc<str>,
     /// Pairing reads the arena for deferred hashes and staging while it
     /// builds its plan, then frees it.
     pub(crate) syntax: Syntax,
@@ -45,7 +44,7 @@ pub(crate) struct Parsed {
 impl Parsed {
     fn side(&self) -> Side<'_> {
         Side {
-            source: &self.source,
+            source: self.syntax.source(),
             leaves: &self.leaves,
             by_lines: true,
             pair_lines: self.language.is_data(),
@@ -68,7 +67,7 @@ impl Parsed {
         if self.language.is_data() {
             // A YAML entry whose value is a block ends past its line break;
             // the line break is its slot's, as for every other entry.
-            return trimmed(&self.source, span);
+            return trimmed(self.syntax.source(), span);
         }
         let Some(mut node) = self
             .syntax
@@ -88,7 +87,8 @@ impl Parsed {
             let first = span.end == entity.span.end_byte;
             !token.is_named()
                 && self
-                    .source
+                    .syntax
+                    .source()
                     .get(span.end..token.start_byte())
                     .is_some_and(|gap| gap.is_empty() || first && gap.trim().is_empty())
                 && token.next_sibling().is_some()
@@ -217,7 +217,7 @@ impl Parsed {
         own.windows(2)
             .map(|pair| {
                 let (&previous, &current) = (pair.first()?, pair.get(1)?);
-                let gap = self.source.get(
+                let gap = self.syntax.source().get(
                     self.leaves.get(current.checked_sub(1)?)?.bytes.end
                         ..self.leaves.get(current)?.bytes.start,
                 )?;
@@ -276,7 +276,8 @@ impl Parsed {
     }
 
     fn text(&self, span: &Span) -> &str {
-        self.source
+        self.syntax
+            .source()
             .get(span.start_byte..span.end_byte)
             .unwrap_or_default()
     }
@@ -364,7 +365,7 @@ impl Parsed {
             start_line: 0,
             end_line: 0,
             start_byte: 0,
-            end_byte: self.source.len(),
+            end_byte: self.syntax.source().len(),
         };
         self.has_error_outside(&whole_file, self.roots())
     }
@@ -377,15 +378,14 @@ pub(crate) fn parse(
     language: Language,
     tree: Tree,
 ) -> Option<Parsed> {
-    let syntax = Syntax::new(tree, source.clone(), language.grammar());
+    let syntax = Syntax::new(tree, source, language.grammar());
     let (leaves, errors) = language.leaves(&syntax);
     let entities = language.extract_entities(&path, &syntax)?;
-    let lines = LineIndex::new(&source);
+    let lines = LineIndex::new(syntax.source());
     let children = child_indices(&entities);
     Some(Parsed {
         path,
         language,
-        source,
         syntax,
         lines,
         entities,
@@ -463,7 +463,10 @@ pub fn diff_file(input: FileInput, split_sides: bool) -> FileChange {
     change.entities = diff_entities(&change.path, language, old.as_ref(), new.as_ref(), &pairs);
     if change.entities.iter().any(|entity| entity.parse_error)
         && let (Some(old), Some(new)) = (&old, &new)
-        && recovery_stretched(&change.entities, &kept_lines(&old.source, &new.source))
+        && recovery_stretched(
+            &change.entities,
+            &kept_lines(old.syntax.source(), new.syntax.source()),
+        )
     {
         // The file shows as a line diff instead.
         change.entities.clear();
@@ -603,6 +606,20 @@ pub(crate) fn changed_entity_ids(input: FileInput, split_sides: bool) -> Vec<Str
         .collect()
 }
 
+/// A line this long was not written by hand.
+const MINIFIED_LINE: usize = 5000;
+
+/// Whether most of `text` is on lines that nobody wrote: its entities share
+/// them, so showing each would repeat the line.
+fn is_minified(text: &str) -> bool {
+    let minified: usize = text
+        .lines()
+        .map(str::len)
+        .filter(|&length| length > MINIFIED_LINE)
+        .sum();
+    minified > text.len() / 2
+}
+
 /// The file's change without its entities, and both sides paired when its
 /// language takes it and they parse.
 fn pair_sides(input: FileInput, split_sides: bool) -> (FileChange, Option<PairedFile>) {
@@ -639,6 +656,7 @@ fn pair_sides(input: FileInput, split_sides: bool) -> (FileChange, Option<Paired
         supported: false,
         parse_errors: false,
         parse_timed_out: false,
+        minified: false,
         language: None,
         entities: Vec::new(),
         old_text: None,
@@ -666,6 +684,16 @@ fn pair_sides(input: FileInput, split_sides: bool) -> (FileChange, Option<Paired
     ) else {
         return (change, None);
     };
+    if [&old_text, &new_text]
+        .into_iter()
+        .flatten()
+        .any(|text| is_minified(text))
+    {
+        change.minified = true;
+        change.language = Some(language.name());
+        change.plan = Err("a side is minified".to_owned());
+        return (change, None);
+    }
     // A side with text but no tree ran over the parse budget.
     let timed_out = |mut change: FileChange| {
         change.parse_timed_out = true;
@@ -771,7 +799,8 @@ type OwnLines<'a> = HashMap<Option<usize>, HashMap<&'a str, usize>>;
 
 fn lines_by_owner(side: &Parsed) -> OwnLines<'_> {
     let mut owners: Vec<(Option<usize>, &str)> = side
-        .source
+        .syntax
+        .source()
         .lines()
         .map(|line| (None, line.trim()))
         .collect();
@@ -846,7 +875,7 @@ fn unfold_reflowed(side: &mut Parsed, other: &Parsed) {
                 && other
                     .syntax
                     .past_comments(entity.span.start_byte)
-                    .and_then(|start| other.source.get(start..entity.span.end_byte))
+                    .and_then(|start| other.syntax.source().get(start..entity.span.end_byte))
                     .is_some_and(|value| !value.contains('\n'))
         })
         .map(|(_, entity)| entity.id.as_str())
@@ -884,7 +913,7 @@ fn detach_regrouped_comments(old: &mut Parsed, new: &mut Parsed, pairs: &[Pair])
     }
     let lines =
         |source: &str| -> Vec<String> { source.split_inclusive('\n').map(str::to_owned).collect() };
-    let (old_lines, new_lines) = (lines(&old.source), lines(&new.source));
+    let (old_lines, new_lines) = (lines(old.syntax.source()), lines(new.syntax.source()));
     // The diff aligns lines without their indentation, so a reindented
     // entity's lines are kept like any other's and a comment beside them
     // attaches the same way; a line counts as kept only if it is identical,
@@ -1182,7 +1211,7 @@ fn salvaged_region(
     if lost_on.errors.is_empty() {
         return None;
     }
-    let kept = kept.get_or_init(|| kept_lines(&old.source, &new.source));
+    let kept = kept.get_or_init(|| kept_lines(old.syntax.source(), new.syntax.source()));
     let entity_line =
         |&(old_line, new_line): &(usize, usize)| if added { new_line } else { old_line };
     let lost_line =
@@ -1195,7 +1224,7 @@ fn salvaged_region(
     let next = kept.get(after);
     let first = previous.map_or(1, |line| lost_line(line) + 1);
     let last = next.map_or_else(
-        || lost_on.line_of(lost_on.source.len().saturating_sub(1)),
+        || lost_on.line_of(lost_on.syntax.source().len().saturating_sub(1)),
         |line| lost_line(line).saturating_sub(1),
     );
     if first > last {
@@ -1210,7 +1239,7 @@ fn salvaged_region(
         [] => {
             let starts_hunk = previous.map_or(start == 1, |line| entity_line(line) + 1 == start);
             let ends_hunk = next.map_or(
-                end >= side.line_of(side.source.len().saturating_sub(1)),
+                end >= side.line_of(side.syntax.source().len().saturating_sub(1)),
                 |line| entity_line(line) == end + 1,
             );
             match (starts_hunk, ends_hunk) {
@@ -1442,7 +1471,7 @@ fn diff_pair(
     let bases = pair.rewrapped.and_then(|(old_index, new_index)| {
         let base = |side: &'_ Parsed, index: usize| {
             let start = side.entities.get(index)?.span.start_byte;
-            Some(indentation(&side.source, start).to_owned())
+            Some(indentation(side.syntax.source(), start).to_owned())
         };
         Some((base(old, old_index)?, base(new, new_index)?))
     });
@@ -1476,9 +1505,9 @@ fn diff_pair(
             // A layout holds the indentation, as far as it is the entity's.
             || match (old.layout_of(old_entity), new.layout_of(new_entity)) {
                 (None, None) => {
-                    let old_indentation = indentation(&old.source, old_entity.span.start_byte);
+                    let old_indentation = indentation(old.syntax.source(), old_entity.span.start_byte);
                     rebased(&format!("\n{old_indentation}")).strip_prefix('\n')
-                        != Some(indentation(&new.source, new_entity.span.start_byte))
+                        != Some(indentation(new.syntax.source(), new_entity.span.start_byte))
                 }
                 (old_layout, new_layout) => old_layout != new_layout,
             });
@@ -1766,6 +1795,43 @@ mod tests {
             })
             .collect();
         assert_eq!(changed, [("x.yaml::property::b", Some(1))]);
+    }
+
+    #[test]
+    fn a_minified_file_is_a_line_diff() {
+        let side = |text: &str| Some(("cart.js".to_owned(), text.as_bytes().to_vec()));
+        let bundle = "/*! cart 1.0 */\n".to_owned() + &"function a(b){return b+1}".repeat(400);
+        let edited = bundle.replacen("b+1", "b+2", 1);
+        let source = "function a(b) {\n  return b + 1;\n}\n";
+        for (old, new) in [
+            (bundle.as_str(), edited.as_str()),
+            (source, &bundle),
+            (&bundle, source),
+        ] {
+            let file = diff_contents(&Languages::default(), side(old), side(new));
+            assert!(file.minified && !file.supported, "{file:?}");
+            assert_eq!(file.entities.len(), 0);
+        }
+        let rendered = render_contents(
+            &Languages::default(),
+            side(&bundle),
+            side(&edited),
+            &RenderOptions::default(),
+        );
+        assert!(
+            rendered.starts_with("cart.js · JavaScript · minified, line diff\n"),
+            "{rendered}"
+        );
+    }
+
+    #[test]
+    fn a_long_line_in_a_file_of_code_is_not_minified() {
+        let side = |text: &str| Some(("cart.js".to_owned(), text.as_bytes().to_vec()));
+        let data = format!("const data = \"{}\";\n", "x".repeat(6000));
+        let old = data + &"function a(b) {\n  return b + 1;\n}\n".repeat(300);
+        let new = old.replacen("b + 1", "b + 2", 1);
+        let file = diff_contents(&Languages::default(), side(&old), side(&new));
+        assert!(file.supported && !file.minified, "{file:?}");
     }
 
     #[test]

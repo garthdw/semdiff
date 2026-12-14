@@ -83,9 +83,8 @@ pub(crate) trait DataRules {
     }
 }
 
-struct Collector<'s, R: ?Sized> {
-    rules: &'s R,
-    source: &'s str,
+struct Collector<'r, R: ?Sized> {
+    rules: &'r R,
     /// The arena has no rows and columns.
     lines: LineIndex,
     leaves: Vec<Leaf>,
@@ -99,11 +98,9 @@ pub(crate) fn leaves_of<R: DataRules + ?Sized>(
     rules: &R,
     syntax: &Syntax,
 ) -> (Vec<Leaf>, Vec<Range<usize>>) {
-    let source = syntax.source();
     let mut collector = Collector {
         rules,
-        source,
-        lines: LineIndex::new(source),
+        lines: LineIndex::new(syntax.source()),
         leaves: Vec::new(),
         errors: Vec::new(),
         inline: false,
@@ -116,7 +113,7 @@ pub(crate) fn leaves_of<R: DataRules + ?Sized>(
 
 impl<R: DataRules + ?Sized> Collector<'_, R> {
     fn walk(&mut self, node: SyntaxNode, is_name: bool) {
-        if node.is_error() || node.is_missing() {
+        if node.is_missing() || node.is_error() && !self.rules.is_opaque(node) {
             self.errors.push(node.byte_range());
         }
         if !node.has_children() || self.rules.is_opaque(node) {
@@ -147,7 +144,7 @@ impl<R: DataRules + ?Sized> Collector<'_, R> {
             }
             push_words(
                 &mut self.leaves,
-                self.source,
+                node.source(),
                 &self.lines,
                 range,
                 is_name,
@@ -243,7 +240,7 @@ pub(crate) fn push_words(
 pub(crate) fn statements(container: SyntaxNode<'_>) -> Vec<(Range<usize>, u16)> {
     named_children(container)
         .into_iter()
-        .map(|child| statement(child))
+        .map(statement)
         .collect()
 }
 
@@ -334,12 +331,16 @@ pub(crate) mod test_support {
     use crate::syntax::Syntax;
     use crate::tokens::parse_tree;
 
-    pub fn entities(language: &dyn LanguagePlugin, path: &str, source: &str) -> Vec<Entity> {
-        let syntax = Syntax::new(
+    pub fn syntax(language: &dyn LanguagePlugin, source: &str) -> Syntax {
+        Syntax::new(
             parse_tree(language, source).expect("parse"),
             source,
             language.grammar(),
-        );
+        )
+    }
+
+    pub fn entities(language: &dyn LanguagePlugin, path: &str, source: &str) -> Vec<Entity> {
+        let syntax = syntax(language, source);
         language.extract_entities(path, &syntax).expect("entities")
     }
 
@@ -364,11 +365,7 @@ pub(crate) mod test_support {
     }
 
     pub fn tokens(language: &dyn LanguagePlugin, source: &str) -> Vec<String> {
-        let syntax = Syntax::new(
-            parse_tree(language, source).expect("parse"),
-            source,
-            language.grammar(),
-        );
+        let syntax = syntax(language, source);
         let (leaves, _) = language.leaves(&syntax);
         leaves
             .iter()

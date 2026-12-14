@@ -3,10 +3,10 @@ use std::sync::LazyLock;
 
 use tree_sitter::{Language as Grammar, Tree};
 
-use super::{Body, Comments, LanguagePlugin, same_line, statements};
+use super::{Comments, LanguagePlugin, is_braced, same_line, statements};
 use crate::data_formats::{DataRules, leaves_of};
 use crate::extract::{Entity, Extractor, Found, Name, without_layout_spaces};
-use crate::syntax::{Syntax, SyntaxNode as Node};
+use crate::syntax::{Syntax, SyntaxNode as Node, is_comment};
 use crate::tokens::Leaf;
 
 pub(super) static PLUGINS: &[&dyn LanguagePlugin] = &[&Css];
@@ -36,7 +36,7 @@ impl LanguagePlugin for Css {
 
     fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {
         let mut extractor = Extractor::code(path, syntax.source(), self.comments());
-        extractor.walk(syntax.root()?, |node| rule(node));
+        extractor.walk(syntax.root()?, rule);
         Some(extractor.finish())
     }
 
@@ -53,11 +53,7 @@ impl LanguagePlugin for Css {
     }
 
     fn leaves(&self, syntax: &Syntax) -> (Vec<Leaf>, Vec<Range<usize>>) {
-        let (leaves, mut errors) = leaves_of(self, syntax);
-        if !errors.is_empty() {
-            errors = errors_outside_heads(syntax);
-        }
-        (leaves, errors)
+        leaves_of(self, syntax)
     }
 
     fn own_body<'t>(&self, node: Node<'t>) -> Option<Node<'t>> {
@@ -66,15 +62,18 @@ impl LanguagePlugin for Css {
     }
 
     /// A rule on one line is one value: its declarations share that line, so
-    /// staging one alone would make a line that is on neither side. A comment
-    /// after a declaration on its line (`--fast: 80ms; /* hover */`) is part of
-    /// it for the same reason.
-    fn declaration_parts(&self, body: Node) -> Option<Body> {
+    /// staging one alone would make a line that is on neither side.
+    fn is_delimited(&self, body: Node) -> bool {
+        is_braced(body)
+            && (body.named_child(0).is_none()
+                || !same_line(body.source(), body.start_byte(), body.end_byte()))
+    }
+
+    /// A comment after a declaration on its line (`--fast: 80ms; /* hover */`)
+    /// is part of it: staging one alone would make a line that is on neither
+    /// side.
+    fn body_statements(&self, body: Node) -> Vec<(Range<usize>, u16)> {
         let text = body.source();
-        if body.named_child(0).is_some() && same_line(text, body.start_byte(), body.end_byte()) {
-            return None;
-        }
-        let opening = body.children().find(|child| child.kind() == "{")?;
         let mut found: Vec<(Range<usize>, u16)> = Vec::new();
         for (range, kind) in statements(body) {
             let is_comment = text
@@ -87,16 +86,15 @@ impl LanguagePlugin for Css {
                 _ => found.push((range, kind)),
             }
         }
-        Some(Body {
-            collection: None,
-            head_end: opening.end_byte(),
-            statements: found,
-        })
+        found
     }
 
     fn has_syntax_error(&self, tree: &Tree, source: &str) -> bool {
         tree.root_node().has_error()
-            && !errors_outside_heads(&Syntax::new(tree.clone(), source, self.grammar())).is_empty()
+            && !self
+                .leaves(&Syntax::of_errors(tree.clone(), source, self.grammar()))
+                .1
+                .is_empty()
     }
 
     fn has_consumers(&self) -> bool {
@@ -142,7 +140,7 @@ fn rule(node: Node<'_>) -> Option<Found<'_>> {
     let head: Vec<Node> = node
         .children()
         .take_while(|child| *child != body)
-        .filter(|child| !child.kind().ends_with("comment"))
+        .filter(|child| !is_comment(child.kind()))
         .collect();
     // Without the comments between its parts.
     let mut text = String::new();
@@ -178,75 +176,36 @@ fn is_in_head(node: Node) -> bool {
     if !node.is_error() || node.text().contains(['{', '}', ';']) {
         return false;
     }
-    let Some(owner) = std::iter::successors(node.parent(), |node| node.parent()).find(|node| {
-        node.is_error()
-            || matches!(
-                node.kind(),
-                "rule_set"
-                    | "at_rule"
-                    | "media_statement"
-                    | "supports_statement"
-                    | "scope_statement"
-                    | "keyframes_statement"
-                    | "keyframe_block"
-                    | "import_statement"
-                    | "declaration"
-                    | "block"
-                    | "keyframe_block_list"
-            )
-    }) else {
-        return false;
-    };
-    match owner.kind() {
-        "declaration" | "block" | "keyframe_block_list" => false,
-        _ if owner.is_error() => false,
-        _ => match Css.own_body(owner) {
-            Some(body) => node.end_byte() <= body.start_byte(),
-            None => owner.text().ends_with(';'),
-        },
-    }
-}
-
-/// The byte ranges of the syntax errors that `is_in_head` does not excuse.
-fn errors_outside_heads(syntax: &Syntax) -> Vec<Range<usize>> {
-    fn collect(node: Node, errors: &mut Vec<Range<usize>>) {
-        if is_in_head(node) {
-            return;
-        }
-        if node.is_error() || node.is_missing() {
-            errors.push(node.byte_range());
-        }
-        for child in node.children() {
-            collect(child, errors);
-        }
-    }
-    let mut errors = Vec::new();
-    if let Some(root) = syntax.root() {
-        collect(root, &mut errors);
-    }
-    errors
+    std::iter::successors(node.parent(), |node| node.parent())
+        .find_map(|owner| match owner.kind() {
+            "ERROR" | "declaration" => Some(false),
+            "rule_set"
+            | "at_rule"
+            | "media_statement"
+            | "supports_statement"
+            | "scope_statement"
+            | "keyframes_statement"
+            | "keyframe_block"
+            | "import_statement" => Some(match Css.own_body(owner) {
+                Some(body) => node.end_byte() <= body.start_byte(),
+                None => owner.text().ends_with(';'),
+            }),
+            _ => None,
+        })
+        .unwrap_or(false)
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::data_formats::test_support::{breadcrumbs, entities, tokens};
+    use crate::data_formats::test_support::{breadcrumbs, entities, syntax, tokens};
     use crate::extract::ids;
     use crate::languages::LanguagePlugin;
-    use crate::syntax::Syntax;
     use crate::tokens::parse_tree;
 
     use super::Css;
 
     fn crumbs(source: &str) -> Vec<String> {
         breadcrumbs(&Css, "x.css", source)
-    }
-
-    fn syntax(source: &str) -> Syntax {
-        Syntax::new(
-            parse_tree(&Css, source).expect("parse"),
-            source,
-            Css.grammar(),
-        )
     }
 
     #[test]
@@ -327,7 +286,7 @@ mod tests {
     #[test]
     fn only_a_body_over_several_lines_splits() {
         let splits = |source: &str| {
-            Css.declaration_body(&syntax(source), &(0..source.len()))
+            Css.declaration_body(&syntax(&Css, source), &(0..source.len()))
                 .is_some()
         };
         assert!(!splits(".cart { color: red; top: 0; }"));
@@ -339,7 +298,7 @@ mod tests {
     fn a_body_splits_into_declarations_and_nested_rules() {
         let source = "/* Cart. */\n.cart {\n  color: red;\n  --gap: 4px;\n  &:hover { top: 0; }\n}";
         let body = Css
-            .declaration_body(&syntax(source), &(0..source.len()))
+            .declaration_body(&syntax(&Css, source), &(0..source.len()))
             .expect("body");
         assert_eq!(&source[..body.head_end], "/* Cart. */\n.cart {");
         let statements: Vec<_> = body
@@ -350,6 +309,20 @@ mod tests {
         assert_eq!(
             statements,
             ["color: red;", "--gap: 4px;", "&:hover { top: 0; }"]
+        );
+    }
+
+    #[test]
+    fn no_comment_counts_in_the_hash() {
+        let hash = |source: &str| {
+            syntax(&Css, source)
+                .root()
+                .expect("root")
+                .structural_hash(&[])
+        };
+        assert_eq!(
+            hash(".a {\n  // one\n  top: 0; /* one */\n}"),
+            hash(".a {\n  // two\n  top: 0; /* two */\n}")
         );
     }
 
@@ -367,7 +340,7 @@ mod tests {
     fn a_comment_on_the_line_of_a_declaration_is_part_of_it() {
         let source = ".a {\n  top: 0; /* pinned */\n  /* aside */\n  left: 0;\n}";
         let body = Css
-            .declaration_body(&syntax(source), &(0..source.len()))
+            .declaration_body(&syntax(&Css, source), &(0..source.len()))
             .expect("body");
         let statements: Vec<_> = body
             .statements
@@ -409,7 +382,7 @@ mod tests {
             let tree = parse_tree(&Css, source).expect("parse");
             assert!(tree.root_node().has_error(), "{source}");
             assert!(!Css.has_syntax_error(&tree, source), "{source}");
-            assert!(Css.leaves(&syntax(source)).1.is_empty(), "{source}");
+            assert!(Css.leaves(&syntax(&Css, source)).1.is_empty(), "{source}");
             assert_eq!(crumbs(source), names);
         }
     }
@@ -431,7 +404,7 @@ mod tests {
         ] {
             let tree = parse_tree(&Css, source).expect("parse");
             assert!(Css.has_syntax_error(&tree, source), "{source}");
-            assert!(!Css.leaves(&syntax(source)).1.is_empty(), "{source}");
+            assert!(!Css.leaves(&syntax(&Css, source)).1.is_empty(), "{source}");
         }
     }
 }

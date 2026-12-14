@@ -42,7 +42,7 @@ impl LanguagePlugin for Go {
 
     fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {
         let mut extractor = Extractor::code(path, syntax.source(), self.comments());
-        extractor.walk(syntax.root()?, |node| go_entity(node));
+        extractor.walk(syntax.root()?, go_entity);
         Some(extractor.finish())
     }
 
@@ -233,7 +233,7 @@ fn bind_locals<'s>(node: Node<'s>, bound: &mut Locals<'s>) {
         "parameter_declaration" | "variadic_parameter_declaration" | "var_spec" | "const_spec" => {
             let declared = node
                 .child_by_field_name("type")
-                .and_then(|node| type_path(node))
+                .and_then(type_path)
                 .map(Chain::typed);
             for (index, name) in node.children_by_field_name("name").enumerate() {
                 let value = declared
@@ -393,10 +393,7 @@ fn struct_fields(body: Node, found: &mut References) {
             .named_children()
             .filter(|child| child.kind() == "field_declaration")
         {
-            let Some(declared) = field
-                .child_by_field_name("type")
-                .and_then(|declared| type_path(declared))
-            else {
+            let Some(declared) = field.child_by_field_name("type").and_then(type_path) else {
                 continue;
             };
             let names: Vec<Node> = field.children_by_field_name("name").collect();
@@ -429,7 +426,7 @@ fn type_parameter_names(spec: Node<'_>) -> Vec<&str> {
                 .children_by_field_name("name")
                 .collect::<Vec<_>>()
         })
-        .map(super::super::syntax::SyntaxNode::text)
+        .map(Node::text)
         .collect()
 }
 
@@ -548,9 +545,7 @@ fn imports(declaration: Node) -> Vec<Import> {
     specs
         .into_iter()
         .filter_map(|spec| {
-            let alias = spec
-                .child_by_field_name("name")
-                .map(super::super::syntax::SyntaxNode::text);
+            let alias = spec.child_by_field_name("name").map(Node::text);
             (!matches!(alias, Some("_" | "."))).then_some(Import {
                 local: alias.map(str::to_owned),
                 module: spec

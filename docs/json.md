@@ -36,6 +36,7 @@ The report has a list of `files`, and `unmerged?`, the paths with merge conflict
 | `language?` | The name of the language, as in [Languages](languages.md). |
 | `parseErrors?` | `true` when the file has a syntax error. |
 | `parseTimedOut?` | `true` when the file took too long to parse. |
+| `minified?` | `true` for a minified file. |
 | `entities` | The changed entities. |
 
 Each entity has:
