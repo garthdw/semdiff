@@ -59,6 +59,7 @@ gix = { version = "0.91", default-features = false, features = [
   "revision",
   "revparse-regex",
   "sha1",
+  "sha256",
   "status",
 ] }
 image = { version = "0.25", default-features = false, features = [

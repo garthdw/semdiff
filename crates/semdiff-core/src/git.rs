@@ -16,6 +16,7 @@ use gix::index::entry::{Mode, Stage};
 use gix::object::tree::diff::ChangeDetached;
 use gix::object::tree::{EntryKind, EntryMode};
 use gix::pathspec::MagicSignature;
+use gix::status::Submodule;
 use gix::status::index_worktree::Item;
 use gix::status::plumbing::index_as_worktree::{Change, EntryStatus};
 use gix::status::tree_index::TrackRenames;
@@ -156,7 +157,6 @@ pub(crate) fn open_repository(directory: &Path) -> Result<(Repository, PathBuf)>
         open_options(),
     )
     .context("not in a git repository")?;
-    ensure_readable_refs(&repo)?;
     let workdir = repo
         .workdir()
         .context("bare repositories are not supported")?
@@ -169,15 +169,88 @@ pub(crate) fn open_options() -> gix::open::Options {
     gix::open::Options::default().bail_if_untrusted(true)
 }
 
-/// gix opens a repository with reftables but cannot read them: its HEAD looks
-/// unborn, which would make every file a new one.
-fn ensure_readable_refs(repo: &Repository) -> Result<()> {
+/// gix opens a repository with reftables but cannot read them. Only git can
+/// tell what a revision names there.
+fn has_readable_refs(repo: &Repository) -> bool {
     let storage = repo.config_snapshot().string("extensions.refStorage");
+    storage.is_none_or(|storage| storage == "files")
+}
+
+/// Whether gix can compare the working tree: it reads the HEAD of the
+/// repository and of each submodule to do so.
+pub(crate) fn has_readable_worktree(repo: &Repository) -> Result<bool> {
+    Ok(has_readable_refs(repo)
+        && repo
+            .submodules()?
+            .into_iter()
+            .flatten()
+            // gix names a submodule that does not open in its own error.
+            .filter_map(|module| module.open().ok().flatten())
+            .all(|module| has_readable_refs(&module)))
+}
+
+/// git at the top of the working tree, leaving the index as it is.
+pub(crate) fn git_command(repo: &Repository) -> Result<Command> {
+    let mut command = Command::new("git");
+    command
+        .arg("--no-optional-locks")
+        .current_dir(repo.workdir().context("bare repositories have no files")?);
+    Ok(command)
+}
+
+pub(crate) fn output_of(mut command: Command) -> Result<Vec<u8>> {
+    let output = command
+        .output()
+        .context("running git, which repositories with reftables need")?;
     ensure!(
-        storage.is_none_or(|storage| storage == "files"),
-        "repositories with reftables are not supported"
+        output.status.success(),
+        "{command:?}: {}",
+        String::from_utf8_lossy(&output.stderr).trim_end()
     );
-    Ok(())
+    Ok(output.stdout)
+}
+
+/// The object that `revision` names, `None` if git knows no such revision.
+fn ask_git_for(repo: &Repository, revision: &str) -> Result<Option<ObjectId>> {
+    let mut command = git_command(repo)?;
+    // `--revs-only` leaves out, without an error, what is not a revision.
+    command
+        .args(["rev-parse", "--revs-only", "--end-of-options"])
+        .arg(revision);
+    let output = output_of(command)?;
+    Ok(match output.trim_ascii() {
+        [] => None,
+        id => Some(ObjectId::from_hex(id)?),
+    })
+}
+
+fn resolve(repo: &Repository, revision: &str) -> Result<ObjectId> {
+    let unknown = || format!("unknown revision {revision}");
+    if has_readable_refs(repo) {
+        Ok(repo
+            .rev_parse_single(revision)
+            .with_context(unknown)?
+            .detach())
+    } else {
+        ask_git_for(repo, revision)?.with_context(unknown)
+    }
+}
+
+/// The commit that is checked out, `None` before the first one.
+pub(crate) fn head(repo: &Repository) -> Result<Option<ObjectId>> {
+    if has_readable_refs(repo) {
+        Ok(repo.head()?.id().map(gix::Id::detach))
+    } else {
+        ask_git_for(repo, "HEAD")
+    }
+}
+
+/// The tree of `head`, empty before the first commit.
+pub(crate) fn head_tree(repo: &Repository) -> Result<ObjectId> {
+    Ok(match head(repo)? {
+        Some(commit) => repo.find_commit(commit)?.tree_id()?.detach(),
+        None => ObjectId::empty_tree(repo.object_hash()),
+    })
 }
 
 /// What git has of a path on one side of a change.
@@ -230,6 +303,38 @@ impl tracker::Change for PathChange {
 }
 
 type Changes = BTreeMap<BString, PathChange>;
+
+/// What `git diff --raw` lists, for a working tree that gix cannot compare.
+fn ask_git_for_changes(repo: &Repository, tree: Option<ObjectId>) -> Result<Changes> {
+    let mut command = git_command(repo)?;
+    command.args(["diff", "--raw", "-z", "--no-abbrev", "--no-renames"]);
+    command.args(tree.map(|tree| tree.to_string())).arg("--");
+    let output = output_of(command)?;
+    // `:<old mode> <new mode> <old id> <new id> <status>`, then the path.
+    let mut fields = output.split(|&byte| byte == 0);
+    let mut changes = Changes::new();
+    while let (Some(header), Some(path)) = (fields.next(), fields.next()) {
+        let header = std::str::from_utf8(header)?;
+        let mut columns = header.trim_start_matches(':').split(' ');
+        let mut column = || {
+            columns
+                .next()
+                .context("a line of git diff --raw is too short")
+        };
+        let mut mode = || anyhow::Ok(Mode::from_bits_retain(u32::from_str_radix(column()?, 8)?));
+        let (old_mode, new_mode) = (mode()?, mode()?);
+        let old_id = ObjectId::from_hex(column()?.as_bytes())?;
+        // An unmerged path has no modes: the index names those.
+        changes.insert(
+            path.into(),
+            PathChange {
+                old: Side::new(old_mode, Some(old_id)),
+                new: Side::new(new_mode, None),
+            },
+        );
+    }
+    Ok(changes)
+}
 
 /// A changed path, or two for a rename.
 struct Delta {
@@ -385,9 +490,12 @@ fn worktree_changes(
     tree: Option<ObjectId>,
     pathspecs: Vec<BString>,
 ) -> Result<Changes> {
+    if !has_readable_worktree(repo)? {
+        return ask_git_for_changes(repo, tree);
+    }
     let status = repo
         .status(gix::progress::Discard)?
-        .index_worktree_submodules(gix::status::Submodule::AsConfigured { check_dirty: false })
+        .index_worktree_submodules(Submodule::AsConfigured { check_dirty: false })
         .index_worktree_rewrites(None)
         .index_worktree_options_mut(|options| options.dirwalk_options = None)
         .tree_index_track_renames(TrackRenames::Disabled);
@@ -397,7 +505,9 @@ fn worktree_changes(
         for item in status.head_tree(tree).into_iter(pathspecs)? {
             match item? {
                 gix::status::Item::TreeIndex(change) => changes.extend([staged_change(&change)]),
-                gix::status::Item::IndexWorktree(item) => unstaged.extend(unstaged_change(item)),
+                gix::status::Item::IndexWorktree(item) => {
+                    unstaged.extend(unstaged_change(item));
+                }
             }
         }
     } else {
@@ -496,10 +606,7 @@ pub fn read_changes(
     let mut selected = repo.pathspec(false, &pathspecs, false, &index, Source::IdMapping)?;
 
     let object_of = |revision: &str| -> Result<gix::Object<'_>> {
-        Ok(repo
-            .rev_parse_single(revision)
-            .with_context(|| format!("unknown revision {revision}"))?
-            .object()?)
+        Ok(repo.find_object(resolve(&repo, revision)?)?)
     };
     let tree_of = |revision: &str| -> Result<ObjectId> {
         Ok(object_of(revision)?
@@ -521,7 +628,7 @@ pub fn read_changes(
             let tree = match revision {
                 Some(revision) => tree_of(revision)?,
                 // Unborn HEAD: everything in the index is new.
-                None => repo.head_tree_id_or_empty()?.detach(),
+                None => head_tree(&repo)?,
             };
             let mut changes = Changes::new();
             repo.tree_index_status(

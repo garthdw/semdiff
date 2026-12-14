@@ -647,15 +647,52 @@ fn name_status(report: &Report) -> String {
 #[cfg(unix)]
 #[test]
 fn the_changed_files_are_those_git_lists() -> Result<()> {
+    changed_files_are_those_git_lists("--object-format=sha1")
+}
+
+#[cfg(unix)]
+#[test]
+fn the_changed_files_are_those_git_lists_with_sha256() -> Result<()> {
+    changed_files_are_those_git_lists("--object-format=sha256")
+}
+
+#[cfg(unix)]
+#[test]
+fn the_changed_files_are_those_git_lists_with_reftables() -> Result<()> {
+    changed_files_are_those_git_lists("--ref-format=reftable")
+}
+
+/// In a repository, and a submodule of it, that `git init <format>` makes.
+#[cfg(unix)]
+fn changed_files_are_those_git_lists(format: &str) -> Result<()> {
     use std::os::unix::fs::{PermissionsExt, symlink};
 
-    let module = TestRepo::new()?;
+    let commit = |directory: &Path, message: &str| {
+        harness::git(
+            directory,
+            &[
+                "-c",
+                "user.name=test",
+                "-c",
+                "user.email=test@example.com",
+                "commit",
+                "--quiet",
+                "--all",
+                "--message",
+                message,
+            ],
+        )
+    };
+    let module = TempDir::new()?;
+    harness::git(module.path(), &["init", "--quiet", format])?;
     fs::write(module.path().join("a.txt"), "a\n")?;
-    module.commit("base")?;
+    harness::git(module.path(), &["add", "."])?;
+    commit(module.path(), "base")?;
 
-    let test_repo = TestRepo::new()?;
-    let root = test_repo.path();
+    let directory = TempDir::new()?;
+    let root = directory.path();
     let git = |args: &[&str]| harness::git(root, args);
+    git(&["init", "--quiet", format])?;
     let write = |path: &str, text: &str| fs::write(root.join(path), text);
     let text = |name: &str| format!("{name}\n{}", "the same line\n".repeat(20));
     fs::create_dir(root.join("sub"))?;
@@ -674,25 +711,39 @@ fn the_changed_files_are_those_git_lists() -> Result<()> {
     }
     write("empty", "")?;
     let url = module.path().to_string_lossy();
-    git(&[
-        "-c",
-        "protocol.file.allow=always",
-        "submodule",
-        "--quiet",
-        "add",
-        &url,
-        "module",
-    ])?;
+    let ref_format = format!(
+        "--ref-format={}",
+        harness::git(module.path(), &["rev-parse", "--show-ref-format"])?.trim()
+    );
     git(&["add", "."])?;
-    git(&[
-        "-c",
-        "user.name=test",
-        "-c",
-        "user.email=test@example.com",
-        "commit",
-        "--quiet",
-        "--message=base",
-    ])?;
+    write("edited", &text("edited early"))?;
+    for (source, expected) in [
+        (
+            DiffSource::Staged(None),
+            git(&["ls-files"])?.lines().count(),
+        ),
+        (DiffSource::WorkingTreeVsIndex, 1),
+    ] {
+        let files = diff(root, &source, &[])?.files.len();
+        assert_eq!(files, expected, "{source:?} without commits or submodules");
+    }
+    write("edited", &text("edited"))?;
+
+    for path in ["module", "module-edited"] {
+        git(&[
+            "-c",
+            "protocol.file.allow=always",
+            "submodule",
+            "--quiet",
+            "add",
+            // Accepted by `git submodule add` as by `git init`.
+            &ref_format,
+            &url,
+            path,
+        ])?;
+    }
+    git(&["add", "."])?;
+    commit(root, "base")?;
 
     fs::remove_file(root.join("deleted"))?;
     write("edited", &text("changed"))?;
@@ -713,16 +764,9 @@ fn the_changed_files_are_those_git_lists() -> Result<()> {
     git(&["rm", "--quiet", "--cached", "unstaged"])?;
     write("untracked", "new\n")?;
     write("module/untracked", "new\n")?;
+    write("module-edited/a.txt", "b\n")?;
 
-    let sources = [
-        (DiffSource::WorkingTreeVsIndex, &[][..]),
-        (DiffSource::Staged(None), &["--cached"]),
-        (
-            DiffSource::WorkingTreeVsCommit("HEAD".to_owned()),
-            &["HEAD"],
-        ),
-    ];
-    for (source, arguments) in sources {
+    let assert_same_files = |source: DiffSource, arguments: &[&str]| -> Result<()> {
         for pathspec in ["", ".", "sub", "*edited", ":(glob)*edited", ":!sub"] {
             let pathspecs: Vec<_> = Some(pathspec)
                 .filter(|pathspec| !pathspec.is_empty())
@@ -747,22 +791,27 @@ fn the_changed_files_are_those_git_lists() -> Result<()> {
             let report = diff(root, &source, &pathspecs)?;
             assert_eq!(name_status(&report), listed, "{source:?} {pathspec}");
         }
-    }
-    Ok(())
-}
+        Ok(())
+    };
+    assert_same_files(DiffSource::WorkingTreeVsIndex, &[])?;
+    assert_same_files(DiffSource::Staged(None), &["--cached"])?;
+    let head = || "HEAD".to_owned();
+    assert_same_files(DiffSource::WorkingTreeVsCommit(head()), &["HEAD"])?;
 
-/// Its HEAD would look unborn, and every file a new one.
-#[test]
-fn a_repository_with_reftables_is_refused() -> Result<()> {
-    let test_repo = TestRepo::with_changes("unsupported", false)?;
-    for setting in [
-        ["core.repositoryFormatVersion", "1"],
-        ["extensions.refStorage", "reftable"],
-    ] {
-        test_repo.repo.config()?.set_str(setting[0], setting[1])?;
-    }
-    let error = diff(test_repo.path(), &DiffSource::Staged(None), &[]).expect_err("refused");
-    assert!(error.to_string().contains("reftables"), "{error:#}");
+    git(&["branch", "start"])?;
+    commit(root, "changed")?;
+    let (from, to) = ("start".to_owned(), head());
+    assert_same_files(
+        DiffSource::Range {
+            from: "HEAD~1".to_owned(),
+            to: head(),
+        },
+        &["HEAD~1", "HEAD"],
+    )?;
+    assert_same_files(DiffSource::MergeBase { from, to }, &["start...HEAD"])?;
+    let error = diff(root, &DiffSource::Staged(Some("missing".to_owned())), &[])
+        .expect_err("there is no such revision");
+    assert_eq!(error.to_string(), "unknown revision missing");
     Ok(())
 }
 

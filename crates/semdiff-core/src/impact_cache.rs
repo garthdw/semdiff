@@ -220,10 +220,10 @@ pub fn warm(directory: &Path) -> Result<()> {
         return Ok(());
     }
 
-    let source = if repo.head_id().is_ok() {
-        DiffSource::WorkingTreeVsCommit("HEAD".to_owned())
-    } else {
+    let source = if changed.head.is_empty() {
         DiffSource::Staged(None)
+    } else {
+        DiffSource::WorkingTreeVsCommit("HEAD".to_owned())
     };
     let repository = ImpactRepository::of_git(&repo, root);
     let ids = changed_entity_ids_building(&repository, directory, &source);

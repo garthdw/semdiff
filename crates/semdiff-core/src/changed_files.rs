@@ -21,6 +21,7 @@ use ignore::{WalkBuilder, WalkState};
 use serde::{Deserialize, Serialize};
 
 use crate::config::config_home;
+use crate::git;
 use crate::graph::relative_path;
 use crate::impact_cache::write_atomically;
 use crate::languages::map_in_parallel;
@@ -109,7 +110,7 @@ pub(crate) struct ChangedFiles {
 
 impl ChangedFiles {
     pub(crate) fn of(repo: &Repository, workdir: &Path) -> Result<Self> {
-        let head = repo.head_id().map_or_default(|id| id.to_string());
+        let head = git::head(repo)?.map_or_default(|id| id.to_string());
         let git_files = git_files(repo);
         if let Ok(bytes) = fs::read(file(repo))
             && let Ok(remembered) = postcard::from_bytes::<Remembered>(&bytes)
@@ -162,6 +163,9 @@ impl ChangedFiles {
 fn list(repo: &Repository) -> Result<Vec<String>> {
     use gix::status::Item;
 
+    if !git::has_readable_worktree(repo)? {
+        return ask_git_for_list(repo);
+    }
     let mut paths = Vec::new();
     for item in repo
         .status(gix::progress::Discard)?
@@ -180,6 +184,19 @@ fn list(repo: &Repository) -> Result<Vec<String>> {
     // One path can differ on both sides of the index.
     paths.sort();
     paths.dedup();
+    Ok(paths)
+}
+
+fn ask_git_for_list(repo: &Repository) -> Result<Vec<String>> {
+    let mut command = git::git_command(repo)?;
+    command.args(["status", "--porcelain", "-z", "--no-renames"]);
+    command.arg("--untracked-files=all");
+    let mut paths: Vec<String> = git::output_of(command)?
+        .split(|&byte| byte == 0)
+        // After two letters of status and a space.
+        .filter_map(|line| String::from_utf8(line.get(3..)?.to_vec()).ok())
+        .collect();
+    paths.sort();
     Ok(paths)
 }
 
@@ -506,6 +523,48 @@ mod tests {
         tree.write("src/a.txt", "b\n")?;
         files.remember(&repo, &workdir)?;
         assert_eq!(tree.changed()?, ["src/a.txt"]);
+        Ok(())
+    }
+
+    #[test]
+    fn the_list_is_the_same_with_reftables() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let root = directory.path();
+        let git = |arguments: &[&str]| {
+            let mut command = std::process::Command::new("git");
+            command
+                .args(["-c", "user.name=test", "-c", "user.email=test@example.com"])
+                .args(arguments)
+                .current_dir(root);
+            git::output_of(command)
+        };
+        git(&["init", "--quiet", "--ref-format=reftable"])?;
+        let (repo, workdir) = open_repository(root)?;
+        assert_eq!(ChangedFiles::of(&repo, &workdir)?.head, "");
+        for name in ["edited", "moved", "same", "staged"] {
+            fs::write(root.join(name), name)?;
+        }
+        git(&["add", "."])?;
+        git(&["commit", "--quiet", "--message=base"])?;
+        fs::write(root.join("edited"), "changed")?;
+        fs::write(root.join("staged"), "changed")?;
+        git(&["mv", "moved", "moved to"])?;
+        git(&["add", "staged"])?;
+        fs::create_dir(root.join("new"))?;
+        fs::write(root.join("new/é.txt"), "")?;
+
+        thread::sleep(CLOCK_TICK * 2);
+        let files = ChangedFiles::of(&repo, &workdir)?;
+        assert_eq!(
+            files.head.as_bytes(),
+            git(&["rev-parse", "HEAD"])?.trim_ascii()
+        );
+        let expected = ["edited", "moved", "moved to", "new/é.txt", "staged"];
+        assert_eq!(files.paths, expected);
+        files.remember(&repo, &workdir)?;
+        let remembered = ChangedFiles::of(&repo, &workdir)?;
+        assert!(remembered.listed.is_none());
+        assert_eq!(remembered.paths, expected);
         Ok(())
     }
 
