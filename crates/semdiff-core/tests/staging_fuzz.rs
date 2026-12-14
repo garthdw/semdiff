@@ -1923,7 +1923,8 @@ fn replay_checks(path: &str, old: &str, new: &str) -> Vec<(&'static str, Result<
                 .collect(),
             Err(error) => vec![("records", Err(error))],
         };
-    if has_syntax_errors(path, old) || has_syntax_errors(path, new) {
+    // Neither has entities to stage.
+    if file.minified || has_syntax_errors(path, old) || has_syntax_errors(path, new) {
         return verdicts;
     }
     let refusal = (|| {

@@ -588,6 +588,20 @@ pub(crate) fn changed_entity_ids(input: FileInput, split_sides: bool) -> Vec<Str
         .collect()
 }
 
+/// A line this long was not written by hand.
+const MINIFIED_LINE: usize = 5000;
+
+/// Whether most of `text` is on lines that nobody wrote: its entities share
+/// them, so showing each would repeat the line.
+fn is_minified(text: &str) -> bool {
+    let minified: usize = text
+        .lines()
+        .map(str::len)
+        .filter(|&length| length > MINIFIED_LINE)
+        .sum();
+    minified > text.len() / 2
+}
+
 /// The file's change without its entities, and both sides paired when its
 /// language takes it and they parse.
 fn pair_sides(input: FileInput, split_sides: bool) -> (FileChange, Option<PairedFile>) {
@@ -624,6 +638,7 @@ fn pair_sides(input: FileInput, split_sides: bool) -> (FileChange, Option<Paired
         supported: false,
         parse_errors: false,
         parse_timed_out: false,
+        minified: false,
         language: None,
         entities: Vec::new(),
         old_text: None,
@@ -651,6 +666,16 @@ fn pair_sides(input: FileInput, split_sides: bool) -> (FileChange, Option<Paired
     ) else {
         return (change, None);
     };
+    if [&old_text, &new_text]
+        .into_iter()
+        .flatten()
+        .any(|text| is_minified(text))
+    {
+        change.minified = true;
+        change.language = Some(language.name());
+        change.plan = Err("a side is minified".to_owned());
+        return (change, None);
+    }
     // A side with text but no tree ran over the parse budget.
     let timed_out = |mut change: FileChange| {
         change.parse_timed_out = true;
@@ -1630,6 +1655,43 @@ mod tests {
             })
             .collect();
         assert_eq!(changed, [("x.yaml::property::b", Some(1))]);
+    }
+
+    #[test]
+    fn a_minified_file_is_a_line_diff() {
+        let side = |text: &str| Some(("cart.js".to_owned(), text.as_bytes().to_vec()));
+        let bundle = "/*! cart 1.0 */\n".to_owned() + &"function a(b){return b+1}".repeat(400);
+        let edited = bundle.replacen("b+1", "b+2", 1);
+        let source = "function a(b) {\n  return b + 1;\n}\n";
+        for (old, new) in [
+            (bundle.as_str(), edited.as_str()),
+            (source, &bundle),
+            (&bundle, source),
+        ] {
+            let file = diff_contents(&Languages::default(), side(old), side(new));
+            assert!(file.minified && !file.supported, "{file:?}");
+            assert_eq!(file.entities.len(), 0);
+        }
+        let rendered = render_contents(
+            &Languages::default(),
+            side(&bundle),
+            side(&edited),
+            &RenderOptions::default(),
+        );
+        assert!(
+            rendered.starts_with("cart.js · JavaScript · minified, line diff\n"),
+            "{rendered}"
+        );
+    }
+
+    #[test]
+    fn a_long_line_in_a_file_of_code_is_not_minified() {
+        let side = |text: &str| Some(("cart.js".to_owned(), text.as_bytes().to_vec()));
+        let data = format!("const data = \"{}\";\n", "x".repeat(6000));
+        let old = data + &"function a(b) {\n  return b + 1;\n}\n".repeat(300);
+        let new = old.replacen("b + 1", "b + 2", 1);
+        let file = diff_contents(&Languages::default(), side(&old), side(&new));
+        assert!(file.supported && !file.minified, "{file:?}");
     }
 
     #[test]

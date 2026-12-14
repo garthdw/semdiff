@@ -2253,13 +2253,15 @@ fn has_word(text: &str) -> bool {
 /// How many words two lists have in common, each word counted as often as
 /// both have it.
 fn shared_words(one: &[&str], other: &[&str]) -> usize {
-    let mut other = other.to_vec();
+    let mut unmatched: HashMap<&str, usize> = HashMap::new();
+    for word in other {
+        *unmatched.entry(word).or_default() += 1;
+    }
     one.iter()
         .filter(|word| {
-            other
-                .iter()
-                .position(|candidate| candidate == *word)
-                .map(|at| other.swap_remove(at))
+            unmatched
+                .get_mut(**word)
+                .and_then(|count| count.checked_sub(1).map(|left| *count = left))
                 .is_some()
         })
         .count()
