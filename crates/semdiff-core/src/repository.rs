@@ -425,11 +425,13 @@ impl Built {
             ));
             containing.truncate(MAX_SCANNED_FILES);
         }
-        let mentions: Vec<_> = containing
-            .iter()
-            .flat_map(|candidate| scan_file(candidate, self.source(candidate), name, languages))
-            .filter(|mention| !self.is_signature(mention))
-            .collect();
+        let mentions: Vec<_> = map_in_parallel(&containing, |candidate| {
+            scan_file(candidate, self.source(candidate), name, languages)
+        })
+        .into_iter()
+        .flatten()
+        .filter(|mention| !self.is_signature(mention))
+        .collect();
         let alias_mentions = alias_hop(&mentions, name, |alias, scope| {
             scan_file(scope, self.source(scope), alias, languages)
         });
