@@ -163,7 +163,7 @@ impl Syntax {
                     node.parent()
                 })
                 .take_while(|node| node.start_byte() == start)
-                .filter(|node| node.kind().ends_with("comment"))
+                .filter(|node| is_comment(node.kind()))
                 .last()
             else {
                 return Some(start);
@@ -430,11 +430,10 @@ impl<'s> SyntaxNode<'s> {
     }
 }
 
-fn is_comment(kind: &str) -> bool {
-    matches!(
-        kind,
-        "comment" | "line_comment" | "block_comment" | "doc_comment" | "tag_comment"
-    )
+/// Grammars name their kinds of comment `comment`, `line_comment`,
+/// `js_comment` and so on.
+pub(crate) fn is_comment(kind: &str) -> bool {
+    kind.ends_with("comment")
 }
 
 fn is_within(range: &Range<usize>, names: &[Range<usize>]) -> bool {

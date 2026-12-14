@@ -13,7 +13,7 @@ use crate::data_formats;
 use crate::extract::LineIndex;
 use crate::languages::LanguagePlugin;
 use crate::model::TokenRange;
-use crate::syntax::{Syntax, SyntaxNode as Node};
+use crate::syntax::{Syntax, SyntaxNode as Node, is_comment};
 
 /// What a leaf is compared by: tree-sitter's symbol, or a name of our own
 /// where the symbol alone does not say (words of a text node, `field_name`).
@@ -248,7 +248,7 @@ impl<L: LanguagePlugin + ?Sized> Collector<'_, L> {
         }
         // tree-sitter-rust gives a comment's text no node of its own, only its
         // markers, so a comment is a node of its own, diffed by word.
-        if !node.has_children() || node.kind().ends_with("comment") {
+        if !node.has_children() || is_comment(node.kind()) {
             // The root of an empty file has no tokens.
             if node.byte_range().is_empty() && !node.is_missing() {
                 return;
@@ -260,7 +260,7 @@ impl<L: LanguagePlugin + ?Sized> Collector<'_, L> {
             if !trimmed.is_empty() {
                 bytes.end = bytes.start + trimmed.len();
             }
-            if node.kind().ends_with("comment") {
+            if is_comment(node.kind()) {
                 self.push_words(bytes, member, false);
                 return;
             }

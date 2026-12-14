@@ -19,7 +19,7 @@ use crate::model::{
 };
 use crate::pairing::Pair;
 use crate::render::FileLines;
-use crate::syntax::SyntaxNode;
+use crate::syntax::{SyntaxNode, is_comment};
 use crate::tokens::{LeafKind, like_pairs, parse_tree, reparse_tree};
 
 type EditId = usize;
@@ -71,8 +71,7 @@ impl ItemKind {
     }
 
     fn is_comment(self, language: Language) -> bool {
-        self.statement_name(language)
-            .is_some_and(|name| name.ends_with("comment"))
+        self.statement_name(language).is_some_and(is_comment)
     }
 }
 

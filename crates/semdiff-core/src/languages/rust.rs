@@ -12,7 +12,7 @@ use super::{
     chain, collect_scoped, directory_of, is_async, join, statements, unwrap_generic,
 };
 use crate::extract::{Entity, Extractor, Found, Name};
-use crate::syntax::{Syntax, SyntaxNode as Node};
+use crate::syntax::{Syntax, SyntaxNode as Node, is_comment};
 
 pub(super) static PLUGINS: &[&dyn LanguagePlugin] = &[&Rust];
 
@@ -1091,7 +1091,7 @@ fn rust_item(node: Node<'_>) -> Option<Found<'_>> {
 /// which document the enclosing item).
 fn attributes_start(node: Node) -> Option<usize> {
     let is_outer_comment = |sibling: &Node| {
-        sibling.kind().ends_with("comment")
+        is_comment(sibling.kind())
             && !sibling
                 .children()
                 .any(|child| child.kind() == "inner_doc_comment_marker")

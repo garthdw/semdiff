@@ -6,7 +6,7 @@ use tree_sitter::{Language as Grammar, Tree};
 use super::{Comments, LanguagePlugin, is_braced, same_line, statements};
 use crate::data_formats::{DataRules, leaves_of};
 use crate::extract::{Entity, Extractor, Found, Name, without_layout_spaces};
-use crate::syntax::{Syntax, SyntaxNode as Node};
+use crate::syntax::{Syntax, SyntaxNode as Node, is_comment};
 use crate::tokens::Leaf;
 
 pub(super) static PLUGINS: &[&dyn LanguagePlugin] = &[&Css];
@@ -140,7 +140,7 @@ fn rule(node: Node<'_>) -> Option<Found<'_>> {
     let head: Vec<Node> = node
         .children()
         .take_while(|child| *child != body)
-        .filter(|child| !child.kind().ends_with("comment"))
+        .filter(|child| !is_comment(child.kind()))
         .collect();
     // Without the comments between its parts.
     let mut text = String::new();
@@ -309,6 +309,20 @@ mod tests {
         assert_eq!(
             statements,
             ["color: red;", "--gap: 4px;", "&:hover { top: 0; }"]
+        );
+    }
+
+    #[test]
+    fn no_comment_counts_in_the_hash() {
+        let hash = |source: &str| {
+            syntax(&Css, source)
+                .root()
+                .expect("root")
+                .structural_hash(&[])
+        };
+        assert_eq!(
+            hash(".a {\n  // one\n  top: 0; /* one */\n}"),
+            hash(".a {\n  // two\n  top: 0; /* two */\n}")
         );
     }
 
