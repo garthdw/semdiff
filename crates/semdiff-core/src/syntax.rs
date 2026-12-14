@@ -368,9 +368,9 @@ impl<'s> SyntaxNode<'s> {
     }
 
     /// A hash of the subtree's kinds and leaf text, so that layout and
-    /// comments do not change it. The leaves that overlap `excluded` (the
-    /// name's byte ranges) are left out: a renamed entity keeps its hash, which
-    /// is how renames are paired.
+    /// comments do not change it. What `excluded` (the name's byte ranges)
+    /// holds is left out: a renamed entity keeps its hash, which is how renames
+    /// are paired.
     pub(crate) fn structural_hash(self, source: &str, excluded: &[Range<usize>]) -> String {
         let mut hasher = Xxh3::new();
         let mut index = self.index;
@@ -389,8 +389,10 @@ impl<'s> SyntaxNode<'s> {
                 continue;
             }
             if node.has_children() {
-                hasher.write(node.kind().as_bytes());
-                hasher.write(b":");
+                if !is_within(&node.byte_range(), excluded) {
+                    hasher.write(node.kind().as_bytes());
+                    hasher.write(b":");
+                }
             } else {
                 hash_text(&mut hasher, source, node.byte_range(), excluded);
                 read = node.end_byte();
@@ -407,6 +409,12 @@ fn is_comment(kind: &str) -> bool {
         kind,
         "comment" | "line_comment" | "block_comment" | "doc_comment" | "tag_comment"
     )
+}
+
+fn is_within(range: &Range<usize>, names: &[Range<usize>]) -> bool {
+    names
+        .iter()
+        .any(|name| name.start <= range.start && range.end <= name.end)
 }
 
 /// Adds the text of `range`, unless it overlaps `excluded` or is layout.
@@ -460,8 +468,10 @@ mod tests {
                 hash_text(&mut hasher, source, node.byte_range(), &excluded);
                 read = node.end_byte();
             } else {
-                hasher.write(node.kind().as_bytes());
-                hasher.write(b":");
+                if !is_within(&node.byte_range(), &excluded) {
+                    hasher.write(node.kind().as_bytes());
+                    hasher.write(b":");
+                }
                 cursor.goto_first_child();
                 continue;
             }
@@ -616,6 +626,22 @@ mod tests {
         };
         assert_ne!(hash("x = 'one\\n'"), hash("x = 'two\\n'"));
         assert_eq!(hash("x = 'one\\n'"), hash("x  =  'one\\n'"));
+    }
+
+    #[cfg(feature = "lang-rust")]
+    #[test]
+    fn the_shape_of_a_name_does_not_count_in_the_hash() {
+        let hash = |name: &str| {
+            let source = format!("impl {name} {{ fn f() {{}} }}");
+            let language = Languages::default().for_path("a.rs").expect("Rust");
+            let tree = parse_tree(language, &source).expect("parse");
+            let named = 5..5 + name.len();
+            Syntax::new(tree, language.grammar())
+                .root()
+                .expect("root")
+                .structural_hash(&source, std::slice::from_ref(&named))
+        };
+        assert_eq!(hash("Cart"), hash("Cart<Vec<u8>>"));
     }
 
     #[cfg(feature = "any-language")]

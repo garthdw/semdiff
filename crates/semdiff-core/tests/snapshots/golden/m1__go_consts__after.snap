@@ -25,7 +25,7 @@ source: crates/semdiff-core/tests/golden.rs
       "endLine": 5,
       "startByte": 42,
       "endByte": 51,
-      "structuralHash": "cbb4afec41da8deb"
+      "structuralHash": "2d06800538d394c2"
     },
     {
       "id": "consts.go::constant::ModeAppend",
@@ -37,7 +37,7 @@ source: crates/semdiff-core/tests/golden.rs
       "endLine": 6,
       "startByte": 53,
       "endByte": 63,
-      "structuralHash": "cbb4afec41da8deb"
+      "structuralHash": "2d06800538d394c2"
     },
     {
       "id": "consts.go::constant::ModeExec",
@@ -49,7 +49,7 @@ source: crates/semdiff-core/tests/golden.rs
       "endLine": 7,
       "startByte": 65,
       "endByte": 73,
-      "structuralHash": "cbb4afec41da8deb"
+      "structuralHash": "2d06800538d394c2"
     },
     {
       "id": "consts.go::variable::Version",

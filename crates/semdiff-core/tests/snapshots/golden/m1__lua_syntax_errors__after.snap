@@ -13,7 +13,7 @@ source: crates/semdiff-core/tests/golden.rs
       "endLine": 5,
       "startByte": 14,
       "endByte": 44,
-      "structuralHash": "dd1ff9ab4985e5b0"
+      "structuralHash": "a3fde91ff6ad76d5"
     },
     {
       "id": "lua/broken.lua::function::M.b",
@@ -25,7 +25,7 @@ source: crates/semdiff-core/tests/golden.rs
       "endLine": 9,
       "startByte": 46,
       "endByte": 75,
-      "structuralHash": "e08e9ef6ad99e64c"
+      "structuralHash": "358078a2e51678e4"
     }
   ]
 }
