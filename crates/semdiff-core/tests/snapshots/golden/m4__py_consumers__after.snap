@@ -38,7 +38,7 @@ source: crates/semdiff-core/tests/golden.rs
       "endLine": 9,
       "startByte": 148,
       "endByte": 202,
-      "structuralHash": "978f9d6e499f1e01"
+      "structuralHash": "e2b1d32e9c43cc68"
     },
     {
       "id": "cart/cart.py::class::Cart",
