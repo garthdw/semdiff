@@ -17,13 +17,11 @@ section() {
   cat "$4"
 }
 
-libgit2="$(crate_directory libgit2-sys)/libgit2/COPYING"
 unicode="$(crate_directory tree-sitter)/src/unicode/LICENSE"
 
 cargo about generate --locked --fail about.hbs -o THIRD-PARTY-LICENSES
 # cargo-about knows the licence of a crate, not of other projects' code inside it.
 {
-  section libgit2 https://github.com/libgit2/libgit2 "with the libraries it bundles, built into libgit2-sys" "$libgit2"
   section ICU https://github.com/unicode-org/icu "headers built into tree-sitter" "$unicode"
   section sem https://github.com/Ataraxy-Labs/sem "parts adapted in semdiff-core (MIT OR Apache-2.0, used under MIT)" crates/semdiff-core/third-party/sem-cli-LICENSE-MIT
 } >>THIRD-PARTY-LICENSES

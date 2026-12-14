@@ -41,7 +41,7 @@ any-language = []
 [dependencies]
 anyhow.workspace = true
 base64.workspace = true
-git2.workspace = true
+gix.workspace = true
 ignore.workspace = true
 image.workspace = true
 memchr.workspace = true
@@ -72,6 +72,7 @@ xxhash-rust.workspace = true
 xxhash-rust.workspace = true
 
 [dev-dependencies]
+git2.workspace = true
 insta.workspace = true
 proptest.workspace = true
 tempfile.workspace = true

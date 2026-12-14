@@ -20,6 +20,8 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
 use std::thread;
 use std::{fs, io};
 
+use gix::attrs::StateRef;
+use gix::worktree::stack::state::attributes::Source;
 use serde::{Deserialize, Serialize};
 use tree_sitter::{Language as Grammar, Tree};
 
@@ -27,7 +29,7 @@ use crate::data_formats::Layout;
 use xxhash_rust::xxh3::xxh3_64;
 
 use crate::extract::{Entity, compute_hashes};
-use crate::git::user_file;
+use crate::git::open_options;
 use crate::syntax::{Syntax, SyntaxNode};
 use crate::tokens::{self, Leaf, LeafKind};
 
@@ -1693,14 +1695,14 @@ impl Languages {
     /// Those of the working tree whose top is `root`; for any other
     /// directory, extensions alone choose.
     pub(crate) fn of_root(root: &Path) -> Self {
-        git2::Repository::open(root)
+        gix::open_opts(root, open_options())
             .ok()
             .filter(|repository| repository.workdir().is_some())
             .map_or_default(|repository| Self::of_repository(&repository, root.to_path_buf()))
     }
 
     /// Those of `repository`, whose working tree is `root`.
-    pub(crate) fn of_repository(repository: &git2::Repository, root: PathBuf) -> Self {
+    pub(crate) fn of_repository(repository: &gix::Repository, root: PathBuf) -> Self {
         Self {
             attributes: Some(Arc::new(Attributes::new(repository, root))),
         }
@@ -1750,35 +1752,71 @@ impl Languages {
 }
 
 /// The `.gitattributes` of the repository being diffed, which choose the
-/// language of paths in it (relative to its root). libgit2 pays a
-/// `realpath` and a stat of every attributes file on the way for each path
-/// and attribute, so it is only asked about an attribute that a file that
-/// could apply to the path names. The files are the working tree's: reading
-/// the index for a `.gitattributes` deleted from it would cost most of the
-/// setup of every external diff call. System-wide attributes are not read.
+/// language of paths in it (relative to its root). Looking them up takes the
+/// index, so it is only done for an attribute that a file that could apply to
+/// the path names. The files are the working tree's: reading the index for a
+/// `.gitattributes` deleted from it would cost most of the setup of every
+/// external diff call.
 struct Attributes {
     root: PathBuf,
-    /// What the global and `info/attributes` files name: they apply anywhere.
+    repository: gix::ThreadSafeRepository,
+    /// What `attribute_files` name: they apply anywhere.
     everywhere: Named,
     directories: RwLock<HashMap<String, Named>>,
     asked: RwLock<HashMap<String, Option<Language>>>,
-    /// Handles to ask libgit2 through, one per thread asking at once, so
-    /// that parallel lookups never wait on each other: a handle is not
-    /// `Sync`.
-    handles: Mutex<Vec<git2::Repository>>,
+    /// One per thread asking at once, so that parallel lookups never wait on
+    /// each other.
+    lookups: Mutex<Vec<Lookup>>,
+}
+
+/// Finds the attributes of one path after another.
+struct Lookup {
+    repository: gix::Repository,
+    stack: gix::worktree::Stack,
+    found: gix::attrs::search::Outcome,
+}
+
+impl Lookup {
+    fn new(repository: gix::Repository) -> Result<Self, gix::Error> {
+        let stack = repository
+            .attributes_only(
+                &*repository.index_or_empty()?,
+                Source::WorktreeThenIdMapping,
+            )?
+            .detach();
+        let found = stack.selected_attribute_matches(["semdiff", "linguist-language"]);
+        Ok(Self {
+            repository,
+            stack,
+            found,
+        })
+    }
+
+    /// The states of `semdiff` and `linguist-language`.
+    fn states(&mut self, path: &str) -> io::Result<[StateRef<'_>; 2]> {
+        self.found.reset();
+        self.stack
+            .at_entry(path, None, &self.repository.objects)?
+            .matching_attributes(&mut self.found);
+        let mut states = self
+            .found
+            .iter_selected()
+            .map(|found| found.assignment.state);
+        let mut next = || states.next().unwrap_or(StateRef::Unspecified);
+        Ok([next(), next()])
+    }
 }
 
 /// The unknown `semdiff` attribute values already reported.
 static REPORTED: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 
-/// The attributes files outside the working tree that git reads (but the
-/// system-wide one): `core.attributesFile`, by default
-/// `$XDG_CONFIG_HOME/git/attributes`, and `info/attributes`.
-pub(crate) fn attribute_files(repository: &git2::Repository) -> Vec<PathBuf> {
-    user_file(repository, "core.attributesFile", "attributes")
-        .into_iter()
-        .chain([repository.commondir().join("info").join("attributes")])
-        .collect()
+/// The attributes files outside the working tree that git reads: the
+/// system-wide one, `core.attributesFile` (by default
+/// `$XDG_CONFIG_HOME/git/attributes`) and `info/attributes`.
+pub(crate) fn attribute_files(repository: &gix::Repository) -> Result<Vec<PathBuf>, gix::Error> {
+    let mut files = repository.attribute_global_paths()?;
+    files.push(repository.common_dir().join("info").join("attributes"));
+    Ok(files)
 }
 
 fn cached<T: Copy>(map: &RwLock<HashMap<String, T>>, key: &str, compute: impl FnOnce() -> T) -> T {
@@ -1821,8 +1859,9 @@ impl Named {
 }
 
 impl Attributes {
-    fn new(repository: &git2::Repository, root: PathBuf) -> Self {
+    fn new(repository: &gix::Repository, root: PathBuf) -> Self {
         let everywhere = attribute_files(repository)
+            .unwrap_or_default()
             .into_iter()
             .filter_map(|file| fs::read(file).ok())
             .fold(Named::default(), |named, text| {
@@ -1830,10 +1869,11 @@ impl Attributes {
             });
         Self {
             root,
+            repository: repository.clone().into_sync(),
             everywhere,
             directories: RwLock::default(),
             asked: RwLock::default(),
-            handles: Mutex::default(),
+            lookups: Mutex::default(),
         }
     }
 
@@ -1860,7 +1900,7 @@ impl Attributes {
                     match fs::read(self.root.join(directory).join(".gitattributes")) {
                         Ok(text) => Named::in_text(&text),
                         Err(error) if error.kind() == io::ErrorKind::NotFound => Named::default(),
-                        // Unreadable here, so leave it to libgit2.
+                        // Unreadable here, so leave it to gix.
                         Err(_) => Named {
                             semdiff: true,
                             linguist: true,
@@ -1872,44 +1912,35 @@ impl Attributes {
             return None;
         }
         cached(&self.asked, path, || {
-            let handles = || self.handles.lock().unwrap_or_else(PoisonError::into_inner);
-            let repository = handles()
-                .pop()
-                .or_else(|| git2::Repository::open(&self.root).ok())?;
-            let language = {
-                let value = |name: &str| {
-                    repository
-                        .get_attr_bytes(
-                            Path::new(path),
-                            name,
-                            git2::AttrCheckFlags::FILE_THEN_INDEX | git2::AttrCheckFlags::NO_SYSTEM,
-                        )
-                        .map_or(git2::AttrValue::Unspecified, git2::AttrValue::from_bytes)
-                };
-                match named.semdiff.then(|| value("semdiff")) {
-                    Some(git2::AttrValue::False) => None,
-                    Some(git2::AttrValue::String(name)) => {
-                        let language = by_name(name);
-                        if language.is_none()
-                            && REPORTED
-                                .lock()
-                                .unwrap_or_else(PoisonError::into_inner)
-                                .get_or_insert_default()
-                                .insert(name.to_owned())
-                        {
-                            eprintln!(
-                                "semdiff: unknown language in .gitattributes: `semdiff={name}`"
-                            );
-                        }
-                        language
-                    }
-                    _ => match named.linguist.then(|| value("linguist-language")) {
-                        Some(git2::AttrValue::String(label)) => by_label(label),
-                        _ => None,
-                    },
-                }
+            let lookups = || self.lookups.lock().unwrap_or_else(PoisonError::into_inner);
+            let pooled = lookups().pop();
+            let mut lookup = match pooled {
+                Some(lookup) => lookup,
+                None => Lookup::new(self.repository.to_thread_local()).ok()?,
             };
-            handles().push(repository);
+            let [semdiff, linguist] = lookup.states(path).ok()?;
+            let language = match semdiff {
+                StateRef::Unset => None,
+                StateRef::Value(name) => {
+                    let name = name.as_bstr().to_string();
+                    let language = by_name(&name);
+                    if language.is_none()
+                        && REPORTED
+                            .lock()
+                            .unwrap_or_else(PoisonError::into_inner)
+                            .get_or_insert_default()
+                            .insert(name.clone())
+                    {
+                        eprintln!("semdiff: unknown language in .gitattributes: `semdiff={name}`");
+                    }
+                    language
+                }
+                _ => match linguist {
+                    StateRef::Value(label) => by_label(&label.as_bstr().to_string()),
+                    _ => None,
+                },
+            };
+            lookups().push(lookup);
             language
         })
     }

@@ -12,6 +12,7 @@ use serde::Deserialize;
 use similar::DiffTag;
 
 use crate::completeness;
+use crate::git::line_diff;
 use crate::images::{self, Drawing, ImageMode, Picture};
 use crate::impact::ImpactSummary;
 use crate::languages::{self, LanguagePlugin};
@@ -694,40 +695,19 @@ impl FileLines {
     }
 
     /// The changes are git's own (xdiff, indent heuristic), because those are
-    /// the line identities poorgit's patches use. `None` if git cannot diff.
+    /// the line identities poorgit's patches use.
     pub(crate) fn new(
         old_text: &str,
         new_text: &str,
         plan: Option<&StagePlan>,
         entities: &[EntityChange],
-    ) -> Option<Self> {
-        let mut options = git2::DiffOptions::new();
-        options.context_lines(0).indent_heuristic(true);
-        let patch = git2::Patch::from_buffers(
-            old_text.as_bytes(),
-            None,
-            new_text.as_bytes(),
-            None,
-            Some(&mut options),
-        )
-        .ok()?;
-        let range = |start: u32, count: u32| {
-            let start = start as usize;
-            if count == 0 {
-                start + 1..start + 1
-            } else {
-                start..start + count as usize
-            }
-        };
-        let changes = (0..patch.num_hunks())
-            .map(|index| {
-                let (hunk, _) = patch.hunk(index).ok()?;
-                Some((
-                    range(hunk.old_start(), hunk.old_lines()),
-                    range(hunk.new_start(), hunk.new_lines()),
-                ))
-            })
-            .collect::<Option<Vec<_>>>()?;
+    ) -> Self {
+        let one_based = |lines: Range<u32>| lines.start as usize + 1..lines.end as usize + 1;
+        let changes: Vec<_> = line_diff(old_text, new_text)
+            .1
+            .hunks()
+            .map(|hunk| (one_based(hunk.before), one_based(hunk.after)))
+            .collect();
         let blank_changes = |text: &str, is_old: bool| {
             let lines: Vec<&str> = text_lines(text).collect();
             changes
@@ -845,7 +825,7 @@ impl FileLines {
             relined_end,
         };
         lines.slid_owners = lines.line_owners.is_some().then(|| lines.slid_owners());
-        Some(lines)
+        lines
     }
 
     /// The entity that stages a row's line, its new one first.
@@ -1483,17 +1463,8 @@ impl<'a> Renderer<'a> {
         )
     }
 
-    /// Without git's changes there is nothing to state, so say so rather than
-    /// leave rows that silently cannot be staged.
-    fn records_note(&self, source: Option<&FileLines>) -> &'static str {
-        if self.options.osc1717 && source.is_none() {
-            " · no line records"
-        } else {
-            ""
-        }
-    }
-
-    /// Likewise for the entity records of a file that cannot be staged by entity.
+    /// Says so when a file cannot be staged by entity, rather than leave rows
+    /// that silently cannot.
     fn stage_note(&self, file: &FileChange) -> String {
         match &file.plan {
             Err(reason) if self.options.osc1717 => format!(" · no entity records: {reason}"),
@@ -2445,7 +2416,7 @@ impl<'a> Renderer<'a> {
         let source = FileLines::new(old_text, new_text, file.plan.as_ref().ok(), &file.entities);
         let tags = Tags {
             path: &file.path,
-            lines: source.as_ref(),
+            lines: Some(&source),
             entity: None,
             dedent: None,
             margin: 0,
@@ -2472,11 +2443,11 @@ impl<'a> Renderer<'a> {
                             },
                             &Emphasis::Words,
                         ),
-                        source.as_ref().and_then(|lines| lines.relined_end),
+                        source.relined_end,
                     ),
                     &old_lines,
                     &new_lines,
-                    source.as_ref(),
+                    Some(&source),
                     |_| true,
                 ),
                 self.options.context,
@@ -2487,7 +2458,7 @@ impl<'a> Renderer<'a> {
             let (stats, preview) = image
                 .map_or_default(|ImageView { stats, preview }| (format!("{stats} · "), preview));
             let details = format!(
-                "{stats}{}{}{}",
+                "{stats}{}{}",
                 match file.language {
                     Some(language) if file.parse_timed_out => {
                         format!(
@@ -2501,8 +2472,7 @@ impl<'a> Renderer<'a> {
                     Some(language) if file.supported => language_label(language).to_owned(),
                     _ => "line diff".to_owned(),
                 },
-                state(file.status),
-                self.records_note(source.as_ref())
+                state(file.status)
             );
             let in_data = file
                 .language
@@ -2520,7 +2490,7 @@ impl<'a> Renderer<'a> {
         let mut lines: Vec<String> = self
             .options
             .file_header
-            .then(|| self.file_header(file, source.as_ref()))
+            .then(|| self.file_header(file))
             .into_iter()
             .collect();
         // Entities whose block shows no rows, listed under the file header;
@@ -2536,7 +2506,7 @@ impl<'a> Renderer<'a> {
                 .map(|span| span.start_line)
                 .or_else(|| {
                     let old = entity.old_span.as_ref()?.start_line;
-                    Some(source.as_ref().map_or(old, |lines| lines.new_of(old)))
+                    Some(source.new_of(old))
                 })
         };
         let language = file.language.and_then(languages::by_name);
@@ -2852,7 +2822,7 @@ impl<'a> Renderer<'a> {
     }
 
     /// The path, language and entity count.
-    fn file_header(&self, file: &FileChange, source: Option<&FileLines>) -> String {
+    fn file_header(&self, file: &FileChange) -> String {
         let count = file.entities.len();
         let noun = if count == 1 { "entity" } else { "entities" };
         let language = file.language.map_or("", language_label);
@@ -2860,9 +2830,8 @@ impl<'a> Renderer<'a> {
             &file.path,
             file.old_path.as_deref(),
             &format!(
-                "{language} · {count} {noun}{}{}{}",
+                "{language} · {count} {noun}{}{}",
                 state(file.status),
-                self.records_note(source),
                 self.stage_note(file)
             ),
         )
@@ -6801,13 +6770,13 @@ mod tests {
 
     #[test]
     fn the_line_after_a_deletion_is_the_old_line_after_it() {
-        let lines = FileLines::new("A\nB\nC\n", "A\nC\n", None, &[]).expect("lines");
+        let lines = FileLines::new("A\nB\nC\n", "A\nC\n", None, &[]);
         assert_eq!((lines.old_of(1), lines.old_of(2)), (Some(1), Some(3)));
     }
 
     #[test]
     fn a_line_git_keeps_is_context_where_git_has_it() {
-        let lines = FileLines::new("A\nB\n", "X\nA\n", None, &[]).expect("lines");
+        let lines = FileLines::new("A\nB\n", "X\nA\n", None, &[]);
         let rows = vec![
             on_line(Change::Removed, "A", 1),
             on_line(Change::Removed, "B", 2),
@@ -6822,7 +6791,7 @@ mod tests {
 
     #[test]
     fn a_line_git_keeps_stays_moved_past_a_kept_line() {
-        let lines = FileLines::new("R\nF\nA\n", "R\nA\nF\n", None, &[]).expect("lines");
+        let lines = FileLines::new("R\nF\nA\n", "R\nA\nF\n", None, &[]);
         assert_eq!(lines.old_of(2), Some(3), "git keeps A");
         let rows = vec![
             on_line(Change::Added, "A", 2),
@@ -6837,7 +6806,7 @@ mod tests {
 
     #[test]
     fn a_line_git_keeps_is_context_with_its_added_copy_first() {
-        let lines = FileLines::new("A\nB\n", "A\nC\n", None, &[]).expect("lines");
+        let lines = FileLines::new("A\nB\n", "A\nC\n", None, &[]);
         let rows = vec![
             on_line(Change::Added, "A", 1),
             on_line(Change::Removed, "A", 1),
@@ -6852,7 +6821,7 @@ mod tests {
 
     #[test]
     fn removed_rows_among_added_ones_stay_in_their_run() {
-        let lines = FileLines::new("x\nA\nB\ny\n", "x\nC\nD\nE\ny\n", None, &[]).expect("lines");
+        let lines = FileLines::new("x\nA\nB\ny\n", "x\nC\nD\nE\ny\n", None, &[]);
         let rows = [
             on_line(Change::Removed, "A", 2),
             on_line(Change::Added, "C", 2),
@@ -6866,7 +6835,7 @@ mod tests {
 
     #[test]
     fn context_alone_joins_the_run_below_it() {
-        let lines = FileLines::new("a\nb\nc\nd\n", "a\nb\nc\nD\n", None, &[]).expect("lines");
+        let lines = FileLines::new("a\nb\nc\nd\n", "a\nb\nc\nD\n", None, &[]);
         let rows = [
             Row::context("a", 1, 1),
             on_line(Change::Removed, "d", 4),

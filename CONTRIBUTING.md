@@ -5,7 +5,7 @@
 You need:
 
 - **Rust**, through [rustup](https://rustup.rs). `rust-toolchain.toml` pins the version, and rustup installs it on the first `cargo` command.
-- **A C compiler**, for libgit2 and the tree-sitter grammars: the Xcode command line tools on macOS, or `build-essential` or similar on Linux.
+- **A C compiler**, for the tree-sitter grammars and the copy of libgit2 that the tests use: the Xcode command line tools on macOS, or `build-essential` or similar on Linux.
 - **git**.
 
 Some tasks need more:

@@ -7,7 +7,7 @@ expression: report
   "files": [
     {
       "path": "src/greeter.ts",
-      "status": "modified",
+      "status": "added",
       "stageable": true,
       "warnings": [],
       "entities": [

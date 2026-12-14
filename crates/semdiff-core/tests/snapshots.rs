@@ -9,8 +9,8 @@ use std::path::Path;
 use anyhow::{Context, Result};
 use git2::DiffFormat;
 use semdiff_core::{
-    Collapse, Config, DiffSource, ExternalDiff, Icons, ImageMode, Languages, RenderOptions, Report,
-    Theme, diff, render, render_patch_stream, staging_contents,
+    Collapse, Config, DiffSource, ExternalDiff, FileStatus, Icons, ImageMode, Languages,
+    RenderOptions, Report, Theme, diff, render, render_patch_stream, staging_contents,
 };
 
 #[path = "support/harness.rs"]
@@ -630,6 +630,142 @@ fn pathspecs_are_relative_to_the_current_directory() -> Result<()> {
     Ok(())
 }
 
+/// Each changed file as `git diff --name-status` prints it.
+fn name_status(report: &Report) -> String {
+    report
+        .files
+        .iter()
+        .map(|file| match (file.status, &file.old_path) {
+            (FileStatus::Renamed, Some(old)) => format!("R\t{old}\t{}\n", file.path),
+            (FileStatus::Added, _) => format!("A\t{}\n", file.path),
+            (FileStatus::Deleted, _) => format!("D\t{}\n", file.path),
+            _ => format!("M\t{}\n", file.path),
+        })
+        .collect()
+}
+
+#[cfg(unix)]
+#[test]
+fn the_changed_files_are_those_git_lists() -> Result<()> {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+
+    let module = TestRepo::new()?;
+    fs::write(module.path().join("a.txt"), "a\n")?;
+    module.commit("base")?;
+
+    let test_repo = TestRepo::new()?;
+    let root = test_repo.path();
+    let git = |args: &[&str]| harness::git(root, args);
+    let write = |path: &str, text: &str| fs::write(root.join(path), text);
+    let text = |name: &str| format!("{name}\n{}", "the same line\n".repeat(20));
+    fs::create_dir(root.join("sub"))?;
+    for name in [
+        "deleted",
+        "edited",
+        "mode",
+        "moved",
+        "staged",
+        "sub/edited",
+        "type",
+        "undone",
+        "unstaged",
+    ] {
+        write(name, &text(name))?;
+    }
+    write("empty", "")?;
+    let url = module.path().to_string_lossy();
+    git(&[
+        "-c",
+        "protocol.file.allow=always",
+        "submodule",
+        "--quiet",
+        "add",
+        &url,
+        "module",
+    ])?;
+    git(&["add", "."])?;
+    git(&[
+        "-c",
+        "user.name=test",
+        "-c",
+        "user.email=test@example.com",
+        "commit",
+        "--quiet",
+        "--message=base",
+    ])?;
+
+    fs::remove_file(root.join("deleted"))?;
+    write("edited", &text("changed"))?;
+    write("sub/edited", &text("changed"))?;
+    fs::set_permissions(root.join("mode"), fs::Permissions::from_mode(0o755))?;
+    fs::remove_file(root.join("type"))?;
+    symlink("edited", root.join("type"))?;
+    git(&["mv", "staged", "staged-moved"])?;
+    git(&["mv", "empty", "empty-moved"])?;
+    fs::rename(root.join("moved"), root.join("moved-unstaged"))?;
+    write("intended", "new\n")?;
+    git(&["add", "--intent-to-add", "moved-unstaged", "intended"])?;
+    write("undone", &text("changed"))?;
+    write("gone", "new\n")?;
+    git(&["add", "undone", "gone"])?;
+    write("undone", &text("undone"))?;
+    fs::remove_file(root.join("gone"))?;
+    git(&["rm", "--quiet", "--cached", "unstaged"])?;
+    write("untracked", "new\n")?;
+    write("module/untracked", "new\n")?;
+
+    let sources = [
+        (DiffSource::WorkingTreeVsIndex, &[][..]),
+        (DiffSource::Staged(None), &["--cached"]),
+        (
+            DiffSource::WorkingTreeVsCommit("HEAD".to_owned()),
+            &["HEAD"],
+        ),
+    ];
+    for (source, arguments) in sources {
+        for pathspec in ["", ".", "sub", "*edited", ":(glob)*edited", ":!sub"] {
+            let pathspecs: Vec<_> = Some(pathspec)
+                .filter(|pathspec| !pathspec.is_empty())
+                .into_iter()
+                .collect();
+            let listed = git(&[
+                &["diff", "--name-status", "--find-renames", "--no-ext-diff"],
+                arguments,
+                &["--"],
+                &pathspecs,
+            ]
+            .concat())?
+            .lines()
+            .map(|line| {
+                // Without the similarity of a rename (`R100`).
+                let (status, paths) = line.split_once('\t').unwrap_or_default();
+                let status = status.trim_end_matches(char::is_numeric).replace('T', "M");
+                format!("{status}\t{paths}\n")
+            })
+            .collect::<String>();
+            let pathspecs: Vec<_> = pathspecs.into_iter().map(str::to_owned).collect();
+            let report = diff(root, &source, &pathspecs)?;
+            assert_eq!(name_status(&report), listed, "{source:?} {pathspec}");
+        }
+    }
+    Ok(())
+}
+
+/// Its HEAD would look unborn, and every file a new one.
+#[test]
+fn a_repository_with_reftables_is_refused() -> Result<()> {
+    let test_repo = TestRepo::with_changes("unsupported", false)?;
+    for setting in [
+        ["core.repositoryFormatVersion", "1"],
+        ["extensions.refStorage", "reftable"],
+    ] {
+        test_repo.repo.config()?.set_str(setting[0], setting[1])?;
+    }
+    let error = diff(test_repo.path(), &DiffSource::Staged(None), &[]).expect_err("refused");
+    assert!(error.to_string().contains("reftables"), "{error:#}");
+    Ok(())
+}
+
 #[cfg(feature = "lang-typescript")]
 #[test]
 fn cart_renders_in_each_theme() -> Result<()> {
@@ -1028,6 +1164,62 @@ fn pager_renders_file_diffs_and_passes_the_rest_through() -> Result<()> {
         render(&range_report("cart")?, &plain())
     );
     assert_eq!(output, expected);
+    Ok(())
+}
+
+/// The header of each file that the pager renders in `patch`.
+fn pager_headers(patch: &str) -> Result<Vec<String>> {
+    let outside_any_repository = TempDir::new()?;
+    Ok(
+        render_patch_stream(outside_any_repository.path(), patch, &plain())
+            .lines()
+            .filter(|line| line.contains(" · "))
+            .map(str::to_owned)
+            .collect(),
+    )
+}
+
+#[test]
+fn pager_reads_the_names_git_writes() -> Result<()> {
+    for (names, path) in [
+        ("a/src/a.txt b/src/a.txt", "src/a.txt"),
+        ("a/a b/a b.txt b/a b/a b.txt", "a b/a b.txt"),
+        ("i/src/a.txt w/src/a.txt", "src/a.txt"),
+        ("src/a.txt src/a.txt", "src/a.txt"),
+        ("a.txt a.txt", "a.txt"),
+        (
+            r#""a/src/caf\303\251 \"q\".txt" "b/src/caf\303\251 \"q\".txt""#,
+            "src/café \"q\".txt",
+        ),
+    ] {
+        let patch =
+            format!("diff --git {names}\nindex deadbee..cafe123 100644\n@@ -1 +1 @@\n-a\n+b\n");
+        assert_eq!(
+            pager_headers(&patch)?,
+            [format!("{path} · line diff")],
+            "{names}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn pager_names_an_empty_new_file() -> Result<()> {
+    let patch =
+        "diff --git a/empty.txt b/empty.txt\nnew file mode 100644\nindex 0000000..e69de29\n";
+    assert_eq!(pager_headers(patch)?, ["empty.txt · line diff · new file"]);
+    Ok(())
+}
+
+#[test]
+fn pager_leaves_a_binary_patch_without_its_blobs_unchanged() -> Result<()> {
+    let outside_any_repository = TempDir::new()?;
+    let patch = "diff --git a/data.bin b/data.bin\nindex deadbee..cafe123 100644\n\
+                 GIT binary patch\ndelta 5\nMcmZQz00IC2\n\ndelta 5\nMcmZQz00IC2\n\n";
+    assert_eq!(
+        render_patch_stream(outside_any_repository.path(), patch, &plain()),
+        patch
+    );
     Ok(())
 }
 

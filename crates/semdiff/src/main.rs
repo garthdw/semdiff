@@ -201,7 +201,6 @@ enum ConfigCommand {
 }
 
 fn main() -> Result<()> {
-    semdiff_core::skip_hash_verification();
     let (args, external) = parse_arguments();
     // A missing or broken file must not stop `config init` from writing one.
     let config = if matches!(args.command, Some(Command::Config { .. })) {

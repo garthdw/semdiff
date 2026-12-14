@@ -30,7 +30,7 @@ use anyhow::{Context, Result, bail};
 
 pub use config::Config;
 use extract::StructuralHash;
-pub use git::{DiffSource, skip_hash_verification};
+pub use git::DiffSource;
 pub use images::ImageMode;
 pub use impact::{
     ImpactBasis, ImpactDiffReport, ImpactFailure, ImpactItem, ImpactReport, ImpactSummary,
@@ -42,7 +42,8 @@ use languages::map_in_parallel;
 pub use languages::{Languages, Registry, UnknownLanguage};
 use model::SCHEMA_VERSION;
 pub use model::{
-    ChangeKind, EntitiesReport, FileChange, Report, StagingFile, StagingWarning, WarningKind,
+    ChangeKind, EntitiesReport, FileChange, FileStatus, Report, StagingFile, StagingWarning,
+    WarningKind,
 };
 use render::Item;
 pub use render::{Collapse, Colors, Icons, RenderOptions, Rgb, Theme, render};

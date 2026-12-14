@@ -2,13 +2,15 @@
 //! (`GIT_EXTERNAL_DIFF` calls, unified diffs piped to a pager) and a file's
 //! two versions given as JSON.
 
+use std::iter::Peekable;
 use std::path::Path;
 
 use anyhow::{Context, Result, ensure};
-use git2::{Delta, Diff, DiffLineType, ObjectType, Oid, Patch, Repository};
+use gix::Repository;
 use serde::Deserialize;
 
 use crate::diff;
+use crate::git::open_repository;
 use crate::languages::Languages;
 use crate::model::{FileChange, FileStatus};
 use crate::render::{Hunk, HunkFile, HunkLine, Item, ItemWriter, Origin, RenderOptions};
@@ -138,14 +140,14 @@ impl ContentsDiff {
 /// both sides read from the repository containing `directory`. Everything
 /// that is not a file diff passes through unchanged, in order.
 pub fn render_patch_stream(directory: &Path, input: &str, options: &RenderOptions) -> String {
-    let repository = Repository::discover(directory).ok();
-    let languages = repository
-        .as_ref()
-        .and_then(|repository| {
-            let root = repository.workdir()?.to_path_buf();
-            Some(Languages::of_repository(repository, root))
+    let (repository, languages) = open_repository(directory)
+        .map(|(repository, root)| {
+            let languages = Languages::of_repository(&repository, root);
+            (repository, languages)
         })
-        .unwrap_or_default();
+        .ok()
+        .unzip();
+    let languages = languages.unwrap_or_default();
     let paths = input
         .lines()
         .filter(|line| line.starts_with("diff --git "))
@@ -209,140 +211,244 @@ fn starts_section(line: &str) -> bool {
 }
 
 /// `None` leaves the section unrendered: no blobs to diff (mode change, pure
-/// rename), or a section libgit2 cannot parse.
+/// rename), or not a patch that git writes.
 fn render_section(
     repository: Option<&Repository>,
     languages: &Languages,
     section: &str,
 ) -> Option<Piece> {
-    let diff = Diff::from_buffer(section.as_bytes()).ok()?;
-    let delta = diff.get_delta(0)?;
-    let (old_file, new_file) = (delta.old_file(), delta.new_file());
-    // Without an `index` line there is nothing to diff.
-    if old_file.id().is_zero() && new_file.id().is_zero() {
-        return None;
-    }
-    let status = match delta.status() {
-        Delta::Added => FileStatus::Added,
-        Delta::Deleted => FileStatus::Deleted,
-        Delta::Renamed => FileStatus::Renamed,
-        _ => FileStatus::Modified,
-    };
-    let path_of =
-        |file: &git2::DiffFile| file.path().map(|path| path.to_string_lossy().into_owned());
-    let new_path = path_of(&new_file).or_else(|| path_of(&old_file))?;
-    let old_path = path_of(&old_file).unwrap_or_else(|| new_path.clone());
-    let hunk_file = |(old_text, new_text)| {
-        Some(HunkFile {
-            path: new_path.clone(),
-            old_path: (status == FileStatus::Renamed).then(|| old_path.clone()),
-            status,
-            hunks: hunks_of(&diff).ok()?,
-            old_text,
-            new_text,
-        })
-    };
-
+    let FilePatch {
+        status,
+        old_path,
+        new_path,
+        old_id,
+        new_id,
+        is_binary,
+        hunks,
+    } = FilePatch::parse(section)?;
     let blobs = repository.and_then(|repository| {
         let old = if status == FileStatus::Added {
             Some(None)
         } else {
-            read_blob(repository, old_file.id(), None).map(Some)
+            read_blob(repository, old_id, None).map(Some)
         };
         let new = if status == FileStatus::Deleted {
             Some(None)
         } else {
-            read_blob(repository, new_file.id(), Some(&new_path)).map(Some)
+            read_blob(repository, new_id, Some(&new_path)).map(Some)
         };
         old.zip(new)
     });
-    if !delta.flags().is_binary() && !diff::reads_contents(languages, &new_path) {
+    let hunk_file = |(old_text, new_text)| HunkFile {
+        path: new_path.clone(),
+        old_path: (status == FileStatus::Renamed).then(|| old_path.clone()),
+        status,
+        hunks,
+        old_text,
+        new_text,
+    };
+    if !is_binary && !diff::reads_contents(languages, &new_path) {
         let text = |bytes: Option<Vec<u8>>| {
             String::from_utf8(bytes.unwrap_or_default())
                 .unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned())
         };
         let sides = blobs.map_or_default(|(old, new)| (text(old), text(new)));
-        return hunk_file(sides).map(Piece::Hunks);
+        return Some(Piece::Hunks(hunk_file(sides)));
     }
     if let Some((old, new)) = blobs {
         let change = diff_contents(
             languages,
-            old.map(|bytes| (old_path.clone(), bytes)),
-            new.map(|bytes| (new_path.clone(), bytes)),
+            old.map(|bytes| (old_path, bytes)),
+            new.map(|bytes| (new_path, bytes)),
         );
         return Some(Piece::File(Box::new(change)));
     }
-    hunk_file(Default::default())
+    Some(hunk_file(Default::default()))
         .filter(|file| !file.hunks.is_empty())
         .map(Piece::Hunks)
 }
 
-fn hunks_of(diff: &Diff) -> Result<Vec<Hunk>, git2::Error> {
-    let Some(patch) = Patch::from_diff(diff, 0)? else {
-        return Ok(Vec::new());
-    };
-    let mut hunks = Vec::new();
-    for hunk_index in 0..patch.num_hunks() {
-        let (header, line_count) = patch.hunk(hunk_index)?;
-        let mut lines: Vec<HunkLine> = Vec::new();
-        for line_index in 0..line_count {
-            let line = patch.line_in_hunk(hunk_index, line_index)?;
-            let origin = match line.origin_value() {
-                DiffLineType::Context => Origin::Context,
-                DiffLineType::Addition => Origin::Added,
-                DiffLineType::Deletion => Origin::Removed,
-                DiffLineType::ContextEOFNL | DiffLineType::AddEOFNL | DiffLineType::DeleteEOFNL => {
-                    if let Some(last) = lines.last_mut() {
-                        last.no_newline = true;
-                    }
-                    continue;
-                }
-                _ => continue,
-            };
-            let text = String::from_utf8_lossy(line.content());
-            // Like `str::lines`, which splits the blobs' text.
-            let text = text
-                .strip_suffix('\n')
-                .map_or(&*text, |line| line.strip_suffix('\r').unwrap_or(line));
-            lines.push(HunkLine {
-                origin,
-                text: text.to_owned(),
-                no_newline: false,
-            });
-        }
-        // A side with no lines in the hunk names the line before it.
-        let start = |start: u32, count: u32| start as usize + usize::from(count == 0);
-        hunks.push(Hunk {
-            old_start: start(header.old_start(), header.old_lines()),
-            new_start: start(header.new_start(), header.new_lines()),
-            lines,
-        });
-    }
-    Ok(hunks)
+/// One file's section of a patch that git wrote.
+struct FilePatch<'a> {
+    status: FileStatus,
+    old_path: String,
+    new_path: String,
+    /// Blob ids, usually abbreviated, all zeros for a side git has no blob of.
+    old_id: &'a str,
+    new_id: &'a str,
+    is_binary: bool,
+    hunks: Vec<Hunk>,
 }
 
-/// Blob content for the abbreviated id `id`: libgit2 pads what a patch gives
-/// with zeros. A new side that is not in the object database is the worktree
-/// file, if its hash matches (an all-zero id is how git marks a worktree file
-/// whose hash it did not compute).
-fn read_blob(repository: &Repository, id: Oid, worktree_path: Option<&str>) -> Option<Vec<u8>> {
+impl<'a> FilePatch<'a> {
+    fn parse(section: &'a str) -> Option<Self> {
+        let mut lines = section.split_inclusive('\n').peekable();
+        let names = trim_line_end(lines.next()?).strip_prefix("diff --git ")?;
+        let mut status = FileStatus::Modified;
+        let (mut old_path, mut new_path, mut ids) = (None, None, None);
+        let mut is_binary = false;
+        while let Some(line) = lines.next_if(|line| !line.starts_with("@@ ")) {
+            let line = trim_line_end(line);
+            if let Some(rest) = line.strip_prefix("index ") {
+                ids = rest.split(' ').next()?.split_once("..");
+            } else if line.starts_with("new file mode ") {
+                status = FileStatus::Added;
+            } else if line.starts_with("deleted file mode ") {
+                status = FileStatus::Deleted;
+            } else if let Some(path) = line.strip_prefix("rename from ") {
+                status = FileStatus::Renamed;
+                old_path = Some(unquote(path)?.0);
+            } else if let Some(path) = line.strip_prefix("copy from ") {
+                old_path = Some(unquote(path)?.0);
+            } else if let Some(path) = line
+                .strip_prefix("rename to ")
+                .or_else(|| line.strip_prefix("copy to "))
+            {
+                new_path = Some(unquote(path)?.0);
+            } else if line.starts_with("Binary files ") || line == "GIT binary patch" {
+                is_binary = true;
+            }
+        }
+        // Without an `index` line there is nothing to diff.
+        let (old_id, new_id) = ids.filter(|(old, new)| {
+            [old, new]
+                .iter()
+                .all(|id| id.bytes().all(|byte| byte.is_ascii_hexdigit()))
+                && !(is_zero(old) && is_zero(new))
+        })?;
+        let (old_path, new_path) = if let Some(paths) = old_path.zip(new_path) {
+            paths
+        } else {
+            let path = path_of(names)?;
+            (path.clone(), path)
+        };
+        let mut hunks = Vec::new();
+        while let Some(header) = lines.next_if(|line| line.starts_with("@@ ")) {
+            hunks.push(parse_hunk(header, &mut lines)?);
+        }
+        Some(Self {
+            status,
+            old_path,
+            new_path,
+            old_id,
+            new_id,
+            is_binary,
+            hunks,
+        })
+    }
+}
+
+/// The lines after `header`, as many as it counts.
+fn parse_hunk<'a>(
+    header: &str,
+    lines: &mut Peekable<impl Iterator<Item = &'a str>>,
+) -> Option<Hunk> {
+    let (old, rest) = header.strip_prefix("@@ -")?.split_once(" +")?;
+    let (new, _) = rest.split_once(" @@")?;
+    let range = |text: &str| -> Option<(usize, usize)> {
+        let (start, count) = text.split_once(',').unwrap_or((text, "1"));
+        Some((start.parse().ok()?, count.parse().ok()?))
+    };
+    let ((old_start, mut old_left), (new_start, mut new_left)) = (range(old)?, range(new)?);
+    // A side with no lines in the hunk names the line before it.
+    let start = |start: usize, count: usize| start + usize::from(count == 0);
+    let (old_start, new_start) = (start(old_start, old_left), start(new_start, new_left));
+    let mut parsed = Vec::new();
+    while old_left > 0 || new_left > 0 {
+        let line = trim_line_end(lines.next()?);
+        let (origin, text) = match line.split_at_checked(1) {
+            Some(("+", text)) => (Origin::Added, text),
+            Some(("-", text)) => (Origin::Removed, text),
+            Some((" ", text)) => (Origin::Context, text),
+            // Some mailers take the space off an empty line.
+            None => (Origin::Context, ""),
+            _ => return None,
+        };
+        if !matches!(origin, Origin::Added) {
+            old_left = old_left.checked_sub(1)?;
+        }
+        if !matches!(origin, Origin::Removed) {
+            new_left = new_left.checked_sub(1)?;
+        }
+        parsed.push(HunkLine {
+            origin,
+            text: text.to_owned(),
+            no_newline: lines.next_if(|line| line.starts_with('\\')).is_some(),
+        });
+    }
+    Some(Hunk {
+        old_start,
+        new_start,
+        lines: parsed,
+    })
+}
+
+/// Like `str::lines`, which splits the blobs' text.
+fn trim_line_end(line: &str) -> &str {
+    line.strip_suffix('\n')
+        .map_or(line, |line| line.strip_suffix('\r').unwrap_or(line))
+}
+
+/// The path in `a/<path> b/<path>`, or `<path> <path>` where the user turned
+/// the prefixes off. The two differ only for a rename or copy, which has
+/// lines of its own for them.
+fn path_of(names: &str) -> Option<String> {
+    let (old, new) = if names.starts_with('"') {
+        let (old, length) = unquote(names)?;
+        (old, unquote(names.get(length..)?.strip_prefix(' ')?)?.0)
+    } else {
+        names
+            .match_indices(' ')
+            .filter_map(|(middle, _)| Some((names.get(..middle)?, names.get(middle + 1..)?)))
+            .find(|(old, new)| old == new || without_prefix(old) == without_prefix(new))
+            .map(|(old, new)| (old.to_owned(), new.to_owned()))?
+    };
+    Some(if old == new {
+        new
+    } else {
+        without_prefix(&new).to_owned()
+    })
+}
+
+/// A path without the `a/` or `b/` before it.
+fn without_prefix(name: &str) -> &str {
+    name.split_once('/').map_or(name, |(_, path)| path)
+}
+
+/// A path that git may have quoted, and its length as written.
+fn unquote(name: &str) -> Option<(String, usize)> {
+    let (path, length) = gix::quote::ansi_c::undo(name.into()).ok()?;
+    Some((path.to_string(), length))
+}
+
+fn is_zero(id: &str) -> bool {
+    id.bytes().all(|byte| byte == b'0')
+}
+
+/// The blob whose id starts with `id`. A new side that is not in the object
+/// database is the worktree file, if its hash matches (an all-zero id is how
+/// git marks a worktree file whose hash it did not compute).
+fn read_blob(repository: &Repository, id: &str, worktree_path: Option<&str>) -> Option<Vec<u8>> {
     let worktree = || {
         let path = repository.workdir()?.join(worktree_path?);
         std::fs::read(path).ok()
     };
-    let hex = id.to_string();
-    let abbreviation = hex.trim_end_matches('0');
-    if abbreviation.is_empty() {
+    if is_zero(id) {
         return worktree();
     }
+    let prefix = gix::hash::Prefix::from_hex(id).ok()?;
     let stored = repository
-        .revparse_single(abbreviation)
+        .objects
+        .lookup_prefix(prefix, None)
         .ok()
-        .and_then(|object| object.peel_to_blob().ok())
-        .map(|blob| blob.content().to_vec());
+        .flatten()
+        .and_then(Result::ok)
+        .and_then(|id| repository.find_blob(id).ok())
+        .map(|mut blob| blob.take_data());
     stored.or_else(|| {
         let bytes = worktree()?;
-        let oid = Oid::hash_object(ObjectType::Blob, &bytes).ok()?;
-        oid.to_string().starts_with(abbreviation).then_some(bytes)
+        let hash = gix::objs::compute_hash(repository.object_hash(), gix::objs::Kind::Blob, &bytes)
+            .ok()?;
+        prefix.cmp_oid(&hash).is_eq().then_some(bytes)
     })
 }

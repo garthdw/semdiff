@@ -53,6 +53,14 @@ clap = { version = "4", features = ["derive", "env"] }
 git2 = { version = "0.21", default-features = false, features = [
   "vendored-libgit2",
 ] }
+gix = { version = "0.91", default-features = false, features = [
+  "pack-cache-lru-dynamic",
+  "parallel",
+  "revision",
+  "revparse-regex",
+  "sha1",
+  "status",
+] }
 image = { version = "0.25", default-features = false, features = [
   "png",
   "jpeg",

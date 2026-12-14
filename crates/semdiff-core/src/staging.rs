@@ -3,14 +3,15 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::ops::Range;
-use std::path::Path;
 
 use anyhow::{Context, Result, anyhow, bail};
-use git2::{DiffLineType, DiffOptions, Patch};
+use gix::diff::blob::UnifiedDiff;
+use gix::diff::blob::unified_diff::{ConsumeHunk, ContextSize, DiffLineKind, HunkHeader};
 use similar::{Algorithm, DiffTag, capture_diff_slices};
 
 use crate::diff::Parsed;
 use crate::extract::{Entity, trimmed};
+use crate::git::line_diff;
 use crate::languages::{Language, identifier_kind_ids};
 use crate::model::{
     ChangeUnit, FileChange, LinePair, LineRange, LineRun, StagingEntity, StagingFile,
@@ -3531,16 +3532,14 @@ pub(crate) fn staging_file(file: &FileChange) -> StagingFile {
                 breadcrumb: entity.breadcrumb.clone(),
                 old_span: entity.old_span.clone(),
                 new_span: entity.new_span.clone(),
-                lines: lines.as_ref().map_or_default(|lines| {
-                    lines
-                        .runs_of(entity, &unit_lines)
-                        .into_iter()
-                        .map(|(old, new)| LineRun {
-                            old: line_range(&old),
-                            new: line_range(&new),
-                        })
-                        .collect()
-                }),
+                lines: lines
+                    .runs_of(entity, &unit_lines)
+                    .into_iter()
+                    .map(|(old, new)| LineRun {
+                        old: line_range(&old),
+                        new: line_range(&new),
+                    })
+                    .collect(),
                 units,
                 warnings: plan.map_or_default(|plan| plan.warnings(&entity.id, &names)),
             }
@@ -3674,28 +3673,51 @@ struct FileSide<'a> {
     mode: Option<u32>,
 }
 
-fn unified_diff(base: &FileSide, result: &FileSide) -> Result<String> {
-    let mut options = DiffOptions::new();
-    options.context_lines(3).indent_heuristic(true);
-    let mut patch = Patch::from_buffers(
-        base.text.unwrap_or_default().as_bytes(),
-        Some(Path::new(base.path)),
-        result.text.unwrap_or_default().as_bytes(),
-        Some(Path::new(result.path)),
-        Some(&mut options),
-    )?;
-    let mut hunks = String::new();
-    patch.print(&mut |_, _, line| {
-        match line.origin_value() {
-            DiffLineType::FileHeader => {}
-            DiffLineType::Context | DiffLineType::Addition | DiffLineType::Deletion => {
-                hunks.push(line.origin());
-                hunks.push_str(&String::from_utf8_lossy(line.content()));
+/// Hunks as git writes them.
+struct HunkText(String);
+
+impl ConsumeHunk for HunkText {
+    type Out = String;
+
+    fn consume_hunk(
+        &mut self,
+        header: HunkHeader,
+        lines: &[(DiffLineKind, &[u8])],
+    ) -> std::io::Result<()> {
+        // git has a side without lines start at the line before it.
+        let range = |start: u32, count: u32| format!("{},{count}", start - u32::from(count == 0));
+        self.0 += &format!(
+            "@@ -{} +{} @@\n",
+            range(header.before_hunk_start, header.before_hunk_len),
+            range(header.after_hunk_start, header.after_hunk_len)
+        );
+        for (kind, line) in lines {
+            self.0.push(kind.to_prefix());
+            self.0 += &String::from_utf8_lossy(line);
+            if !line.ends_with(b"\n") {
+                self.0 += "\n\\ No newline at end of file\n";
             }
-            _ => hunks.push_str(&String::from_utf8_lossy(line.content())),
         }
-        true
-    })?;
+        Ok(())
+    }
+
+    fn finish(self) -> String {
+        self.0
+    }
+}
+
+fn unified_diff(base: &FileSide, result: &FileSide) -> Result<String> {
+    let (lines, diff) = line_diff(
+        base.text.unwrap_or_default(),
+        result.text.unwrap_or_default(),
+    );
+    let hunks = UnifiedDiff::new(
+        &diff,
+        &lines,
+        HunkText(String::new()),
+        ContextSize::symmetrical(3),
+    )
+    .consume()?;
 
     let mode = |side: &FileSide| format!("{:o}", side.mode.unwrap_or(0o100644));
     let mut out = format!(

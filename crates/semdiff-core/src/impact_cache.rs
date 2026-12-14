@@ -22,7 +22,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, UNIX_EPOCH};
 
 use anyhow::{Result, bail};
-use git2::{ObjectType, Oid, Repository};
+use gix::Repository;
 use serde::{Deserialize, Serialize};
 use xxhash_rust::xxh3::xxh3_64;
 
@@ -61,7 +61,7 @@ fn fresh_cache_file(path: &Path, root: &Path) -> Option<CacheFile> {
 }
 
 pub(crate) fn cache_directory(repo: &Repository) -> PathBuf {
-    repo.commondir().join("semdiff")
+    repo.common_dir().join("semdiff")
 }
 
 fn state_key(repo: &Repository, workdir: &Path, changed: &ChangedFiles) -> Result<String> {
@@ -70,7 +70,7 @@ fn state_key(repo: &Repository, workdir: &Path, changed: &ChangedFiles) -> Resul
     paths.extend([".semrc".to_owned(), ".semignore".to_owned()]);
     // They choose languages, from outside the working tree.
     paths.extend(
-        languages::attribute_files(repo)
+        languages::attribute_files(repo)?
             .iter()
             .map(|file| file.to_string_lossy().into_owned()),
     );
@@ -94,7 +94,9 @@ fn state_key(repo: &Repository, workdir: &Path, changed: &ChangedFiles) -> Resul
             .unwrap_or_else(|| "-".to_owned());
         state.push_str(&format!("{path}\t{stat}\n"));
     }
-    Ok(Oid::hash_object(ObjectType::Blob, state.as_bytes())?.to_string())
+    let hash =
+        gix::objs::compute_hash(repo.object_hash(), gix::objs::Kind::Blob, state.as_bytes())?;
+    Ok(hash.to_string())
 }
 
 fn cache_path(directory: &Path, key: &str) -> PathBuf {
@@ -218,7 +220,7 @@ pub fn warm(directory: &Path) -> Result<()> {
         return Ok(());
     }
 
-    let source = if repo.head().is_ok() {
+    let source = if repo.head_id().is_ok() {
         DiffSource::WorkingTreeVsCommit("HEAD".to_owned())
     } else {
         DiffSource::Staged(None)
@@ -313,7 +315,7 @@ mod tests {
         not(any(feature = "lang-typescript", feature = "lang-rust")),
         allow(dead_code)
     )]
-    fn commit_all(repo: &Repository) -> Result<()> {
+    fn commit_all(repo: &git2::Repository) -> Result<()> {
         let mut index = repo.index()?;
         index.add_all(["*"], git2::IndexAddOption::DEFAULT, None)?;
         let tree = repo.find_tree(index.write_tree()?)?;
@@ -351,7 +353,7 @@ mod tests {
     fn warm_up_arguments(directory: &Path, cached: bool, config: Option<&Path>) -> Result<String> {
         use std::os::unix::fs::PermissionsExt;
 
-        Repository::init(directory)?;
+        git2::Repository::init(directory)?;
         let (repo, workdir) = open_repository(directory)?;
         let cache = cache_directory(&repo);
         fs::create_dir_all(&cache)?;
@@ -420,7 +422,7 @@ mod tests {
     fn an_edit_to_an_ignored_extended_config_is_no_cache_hit() -> Result<()> {
         let directory = tempfile::tempdir()?;
         let root = directory.path();
-        let repo = Repository::init(root)?;
+        let repo = git2::Repository::init(root)?;
         fs::create_dir_all(root.join(".generated"))?;
         fs::create_dir_all(root.join("src"))?;
         fs::write(root.join(".gitignore"), ".generated/\n")?;
@@ -459,7 +461,7 @@ mod tests {
     fn an_edit_to_a_cargo_manifest_is_no_cache_hit() -> Result<()> {
         let directory = tempfile::tempdir()?;
         let root = directory.path();
-        let repo = Repository::init(root)?;
+        let repo = git2::Repository::init(root)?;
         fs::create_dir_all(root.join("core/src"))?;
         fs::create_dir_all(root.join("app/src"))?;
         let manifest = root.join("core/Cargo.toml");
@@ -497,7 +499,7 @@ mod tests {
     fn the_key_covers_ignored_graph_settings() -> Result<()> {
         for name in [".semrc", ".semignore"] {
             let directory = tempfile::tempdir()?;
-            Repository::init(directory.path())?;
+            git2::Repository::init(directory.path())?;
             let (repo, workdir) = open_repository(directory.path())?;
             fs::write(workdir.join(".gitignore"), format!("{name}\n"))?;
             fs::write(workdir.join(name), "")?;
@@ -511,14 +513,15 @@ mod tests {
     #[test]
     fn the_key_covers_attribute_files_outside_the_tree() -> Result<()> {
         let directory = tempfile::tempdir()?;
-        Repository::init(directory.path())?;
-        let (repo, workdir) = open_repository(directory.path())?;
-        // Outside the working tree, where `statuses` would not list it.
+        let created = git2::Repository::init(directory.path())?;
+        // Outside the working tree, where `git status` would not list it.
         let elsewhere = tempfile::tempdir()?;
         let global = elsewhere.path().join("attributes");
-        repo.config()?
+        created
+            .config()?
             .set_str("core.attributesFile", &global.to_string_lossy())?;
-        for file in [repo.commondir().join("info/attributes"), global] {
+        let (repo, workdir) = open_repository(directory.path())?;
+        for file in [repo.common_dir().join("info/attributes"), global] {
             if let Some(parent) = file.parent() {
                 fs::create_dir_all(parent)?;
             }
