@@ -1,6 +1,6 @@
 {
   "name": "semdiff",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Shows a repository's changes by entity in a pane beside the chat",
   "author": { "name": "Garth de Wet" },
   "homepage": "https://docs.dewet.dev/semdiff/claude-code/",
