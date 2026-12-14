@@ -3430,6 +3430,13 @@ impl<'a> Renderer<'a> {
                         outer.start_line <= *lines.start() && *lines.end() <= outer.end_line
                     })
                 });
+                let units = tags.entity.map_or(&[][..], |entity| entity.units);
+                let unit_of = |old: Option<usize>, new: Option<usize>| {
+                    units
+                        .iter()
+                        .find(|unit| unit_contains(unit, old, new))
+                        .map(|unit| unit.index)
+                };
                 let (rows, split) = if entity.parse_error {
                     (diff_rows(old, new, &Emphasis::Words), HashSet::new())
                 } else {
@@ -3445,30 +3452,27 @@ impl<'a> Renderer<'a> {
                         .filter(|&(_, &once)| once)
                         .map(|(&text, _)| text)
                         .collect();
-                    let units = tags.entity.map_or(&[][..], |entity| entity.units);
-                    let units_of = |lines: &[&str], first: usize, text: &str, old: bool| {
-                        let mut found: Vec<usize> = lines
-                            .iter()
-                            .enumerate()
-                            .filter(|(_, line)| line.trim() == text)
-                            .filter_map(|(offset, _)| {
-                                let line = Some(first + offset);
-                                let (old_line, new_line) =
-                                    if old { (line, None) } else { (None, line) };
-                                units
-                                    .iter()
-                                    .find(|unit| unit_contains(unit, old_line, new_line))
-                                    .map(|unit| unit.index)
+                    let unit_of_text = |side: Side| -> HashMap<&str, usize> {
+                        let (lines, first) = match side {
+                            Side::Removed => (old_lines, old_first),
+                            Side::Added => (new_lines, new_first),
+                        };
+                        (first..)
+                            .zip(lines)
+                            .map(|(number, line)| (number, line.trim()))
+                            .filter(|(_, text)| split.contains(text))
+                            .filter_map(|(number, text)| {
+                                let unit = match side {
+                                    Side::Removed => unit_of(Some(number), None),
+                                    Side::Added => unit_of(None, Some(number)),
+                                };
+                                Some((text, unit?))
                             })
-                            .collect();
-                        found.sort_unstable();
-                        found.dedup();
-                        found
+                            .collect()
                     };
-                    split.retain(|text| {
-                        units_of(old_lines, old_first, text, true)
-                            != units_of(new_lines, new_first, text, false)
-                    });
+                    let (old_units, new_units) =
+                        (unit_of_text(Side::Removed), unit_of_text(Side::Added));
+                    split.retain(|text| old_units.get(text) != new_units.get(text));
                     let moved = moved
                         .into_keys()
                         .filter(|text| !split.contains(text))
@@ -3495,13 +3499,6 @@ impl<'a> Renderer<'a> {
                 // A split move is a removal and an addition, wherever the
                 // token diff paired its ends; so is a changed or context line
                 // whose ends are staged by different units.
-                let units = tags.entity.map_or(&[][..], |entity| entity.units);
-                let unit_of = |old: Option<usize>, new: Option<usize>| {
-                    units
-                        .iter()
-                        .find(|unit| unit_contains(unit, old, new))
-                        .map(|unit| unit.index)
-                };
                 let mut whole = Vec::with_capacity(rows.len());
                 for row in rows {
                     match row {
