@@ -13,11 +13,15 @@ use std::sync::mpsc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::Result;
-use git2::{FileMode, Repository, StatusOptions};
+use gix::Repository;
+use gix::index::entry::Mode;
+use gix::status::tree_index::TrackRenames;
+use gix::status::{Submodule, UntrackedFiles};
 use ignore::{WalkBuilder, WalkState};
 use serde::{Deserialize, Serialize};
 
-use crate::git::user_file;
+use crate::config::config_home;
+use crate::git;
 use crate::graph::relative_path;
 use crate::impact_cache::write_atomically;
 use crate::languages::map_in_parallel;
@@ -106,11 +110,7 @@ pub(crate) struct ChangedFiles {
 
 impl ChangedFiles {
     pub(crate) fn of(repo: &Repository, workdir: &Path) -> Result<Self> {
-        let head = repo
-            .head()
-            .ok()
-            .and_then(|head| head.target())
-            .map_or_default(|oid| oid.to_string());
+        let head = git::head(repo)?.map_or_default(|id| id.to_string());
         let git_files = git_files(repo);
         if let Ok(bytes) = fs::read(file(repo))
             && let Ok(remembered) = postcard::from_bytes::<Remembered>(&bytes)
@@ -124,23 +124,16 @@ impl ChangedFiles {
             });
         }
         let listed = SystemTime::now().duration_since(UNIX_EPOCH)?;
-        let mut options = StatusOptions::new();
-        options.include_untracked(true).recurse_untracked_dirs(true);
-        let paths = repo
-            .statuses(Some(&mut options))?
-            .iter()
-            .filter_map(|entry| entry.path().ok().map(str::to_owned))
-            .collect();
         Ok(Self {
             head,
-            paths,
+            paths: list(repo)?,
             git_files,
             listed: Some(listed),
         })
     }
 
-    /// Keeps the list for the next run. This costs over half of listing it,
-    /// so it is for a state that will be asked for again.
+    /// Keeps the list for the next run. This costs about as much as listing
+    /// it, so it is for a state that will be asked for again.
     pub(crate) fn remember(self, repo: &Repository, workdir: &Path) -> Result<()> {
         let Some(listed) = self.listed else {
             return Ok(());
@@ -167,6 +160,46 @@ impl ChangedFiles {
     }
 }
 
+fn list(repo: &Repository) -> Result<Vec<String>> {
+    use gix::status::Item;
+
+    if !git::has_readable_worktree(repo)? {
+        return ask_git_for_list(repo);
+    }
+    let mut paths = Vec::new();
+    for item in repo
+        .status(gix::progress::Discard)?
+        .untracked_files(UntrackedFiles::Files)
+        .index_worktree_submodules(Submodule::AsConfigured { check_dirty: true })
+        .index_worktree_rewrites(None)
+        .tree_index_track_renames(TrackRenames::Disabled)
+        .into_iter(None)?
+    {
+        let item = item?;
+        // Without a summary, only its stat data in the index is out of date.
+        if !matches!(&item, Item::IndexWorktree(item) if item.summary().is_none()) {
+            paths.extend(String::from_utf8(item.location().to_vec()));
+        }
+    }
+    // One path can differ on both sides of the index.
+    paths.sort();
+    paths.dedup();
+    Ok(paths)
+}
+
+fn ask_git_for_list(repo: &Repository) -> Result<Vec<String>> {
+    let mut command = git::git_command(repo)?;
+    command.args(["status", "--porcelain", "-z", "--no-renames"]);
+    command.arg("--untracked-files=all");
+    let mut paths: Vec<String> = git::output_of(command)?
+        .split(|&byte| byte == 0)
+        // After two letters of status and a space.
+        .filter_map(|line| String::from_utf8(line.get(3..)?.to_vec()).ok())
+        .collect();
+    paths.sort();
+    Ok(paths)
+}
+
 /// In the worktree's own git dir: each has its own index and files.
 fn file(repo: &Repository) -> PathBuf {
     repo.path().join("semdiff").join(FILE)
@@ -176,11 +209,11 @@ fn file(repo: &Repository) -> PathBuf {
 /// dotfiles often are) resolved.
 fn git_files(repo: &Repository) -> Vec<String> {
     [
-        repo.path().join("index"),
-        repo.commondir().join("info").join("exclude"),
+        repo.index_path(),
+        repo.common_dir().join("info").join("exclude"),
     ]
     .into_iter()
-    .chain(user_file(repo, "core.excludesFile", "ignore"))
+    .chain(user_ignore_file(repo))
     .map(|file| {
         fs::canonicalize(&file)
             .unwrap_or(file)
@@ -190,13 +223,30 @@ fn git_files(repo: &Repository) -> Vec<String> {
     .collect()
 }
 
+/// The file that `core.excludesFile` names, by default
+/// `$XDG_CONFIG_HOME/git/ignore`.
+fn user_ignore_file(repo: &Repository) -> Option<PathBuf> {
+    repo.config_snapshot()
+        .trusted_path("core.excludesFile")
+        .ok()
+        .flatten()
+        .or_else(|| {
+            config_home(
+                std::env::var_os("XDG_CONFIG_HOME"),
+                std::env::var_os("HOME"),
+            )
+            .map(|directory| directory.join("git").join("ignore"))
+        })
+}
+
 /// The stamps of what the list is made from. `None` when a directory cannot
 /// be read, or with a submodule: its state is in its own git dir.
 fn watched(repo: &Repository, workdir: &Path, git_files: &[String]) -> Result<Option<Stamps>> {
-    let index = repo.index()?;
+    let index = repo.index_or_empty()?;
     if index
+        .entries()
         .iter()
-        .any(|entry| entry.mode == u32::from(FileMode::Commit))
+        .any(|entry| entry.mode == Mode::COMMIT)
     {
         return Ok(None);
     }
@@ -208,8 +258,9 @@ fn watched(repo: &Repository, workdir: &Path, git_files: &[String]) -> Result<Op
         .map(|path| relative_path(workdir, path))
         .chain(
             index
+                .entries()
                 .iter()
-                .filter_map(|entry| String::from_utf8(entry.path).ok()),
+                .filter_map(|entry| String::from_utf8(entry.path(&index).to_vec()).ok()),
         )
         .chain(git_files.iter().cloned())
         .collect();
@@ -260,10 +311,11 @@ mod tests {
     use std::time::Instant;
 
     use super::*;
+    use crate::git::open_repository;
 
     struct Tree {
         directory: tempfile::TempDir,
-        repo: Repository,
+        repo: git2::Repository,
     }
 
     impl Tree {
@@ -271,7 +323,7 @@ mod tests {
         /// empty directory.
         fn new() -> Result<Self> {
             let directory = tempfile::tempdir()?;
-            let repo = Repository::init(directory.path())?;
+            let repo = git2::Repository::init(directory.path())?;
             let tree = Self { directory, repo };
             // The user's own must not decide what the tests see.
             let excludes = tree.repo.path().join("excludes");
@@ -313,21 +365,27 @@ mod tests {
         }
 
         fn changed(&self) -> Result<Vec<String>> {
-            Ok(ChangedFiles::of(&self.repo, self.directory.path())?.paths)
+            let (repo, workdir) = open_repository(self.directory.path())?;
+            Ok(ChangedFiles::of(&repo, &workdir)?.paths)
         }
 
         fn list_and_remember(&self) -> Result<Vec<String>> {
-            let files = ChangedFiles::of(&self.repo, self.directory.path())?;
+            let (repo, workdir) = open_repository(self.directory.path())?;
+            let files = ChangedFiles::of(&repo, &workdir)?;
             let paths = files.paths.clone();
-            files.remember(&self.repo, self.directory.path())?;
+            files.remember(&repo, &workdir)?;
             Ok(paths)
+        }
+
+        fn remembered_file(&self) -> PathBuf {
+            self.repo.path().join("semdiff").join(FILE)
         }
 
         /// Lists the files once the last change is old enough to remember.
         fn remember(&self) -> Result<Vec<String>> {
             thread::sleep(CLOCK_TICK * 2);
             let changed = self.list_and_remember()?;
-            assert!(file(&self.repo).is_file());
+            assert!(self.remembered_file().is_file());
             Ok(changed)
         }
     }
@@ -337,9 +395,9 @@ mod tests {
         let tree = Tree::new()?;
         tree.write("new.txt", "")?;
         assert_eq!(tree.remember()?, ["new.txt"]);
-        let mut remembered: Remembered = postcard::from_bytes(&fs::read(file(&tree.repo))?)?;
+        let mut remembered: Remembered = postcard::from_bytes(&fs::read(tree.remembered_file())?)?;
         remembered.changed = vec!["from the file".to_owned()];
-        fs::write(file(&tree.repo), postcard::to_stdvec(&remembered)?)?;
+        fs::write(tree.remembered_file(), postcard::to_stdvec(&remembered)?)?;
         assert_eq!(tree.changed()?, ["from the file"]);
         Ok(())
     }
@@ -350,7 +408,7 @@ mod tests {
         let before = Instant::now();
         tree.write("new.txt", "")?;
         assert_eq!(tree.list_and_remember()?, ["new.txt"]);
-        let remembered = file(&tree.repo).exists();
+        let remembered = tree.remembered_file().exists();
         // A busy machine can take longer than the tick.
         assert!(!remembered || before.elapsed() > CLOCK_TICK);
         Ok(())
@@ -460,10 +518,53 @@ mod tests {
     fn a_change_after_the_listing_is_not_remembered_over() -> Result<()> {
         let tree = Tree::new()?;
         thread::sleep(CLOCK_TICK * 2);
-        let files = ChangedFiles::of(&tree.repo, tree.directory.path())?;
+        let (repo, workdir) = open_repository(tree.directory.path())?;
+        let files = ChangedFiles::of(&repo, &workdir)?;
         tree.write("src/a.txt", "b\n")?;
-        files.remember(&tree.repo, tree.directory.path())?;
+        files.remember(&repo, &workdir)?;
         assert_eq!(tree.changed()?, ["src/a.txt"]);
+        Ok(())
+    }
+
+    #[test]
+    fn the_list_is_the_same_with_reftables() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let root = directory.path();
+        let git = |arguments: &[&str]| {
+            let mut command = std::process::Command::new("git");
+            command
+                .args(["-c", "user.name=test", "-c", "user.email=test@example.com"])
+                .args(arguments)
+                .current_dir(root);
+            git::output_of(command)
+        };
+        git(&["init", "--quiet", "--ref-format=reftable"])?;
+        let (repo, workdir) = open_repository(root)?;
+        assert_eq!(ChangedFiles::of(&repo, &workdir)?.head, "");
+        for name in ["edited", "moved", "same", "staged"] {
+            fs::write(root.join(name), name)?;
+        }
+        git(&["add", "."])?;
+        git(&["commit", "--quiet", "--message=base"])?;
+        fs::write(root.join("edited"), "changed")?;
+        fs::write(root.join("staged"), "changed")?;
+        git(&["mv", "moved", "moved to"])?;
+        git(&["add", "staged"])?;
+        fs::create_dir(root.join("new"))?;
+        fs::write(root.join("new/é.txt"), "")?;
+
+        thread::sleep(CLOCK_TICK * 2);
+        let files = ChangedFiles::of(&repo, &workdir)?;
+        assert_eq!(
+            files.head.as_bytes(),
+            git(&["rev-parse", "HEAD"])?.trim_ascii()
+        );
+        let expected = ["edited", "moved", "moved to", "new/é.txt", "staged"];
+        assert_eq!(files.paths, expected);
+        files.remember(&repo, &workdir)?;
+        let remembered = ChangedFiles::of(&repo, &workdir)?;
+        assert!(remembered.listed.is_none());
+        assert_eq!(remembered.paths, expected);
         Ok(())
     }
 
@@ -473,7 +574,7 @@ mod tests {
         tree.write("new.txt", "")?;
         tree.remember()?;
         for bytes in [&b""[..], b"damaged"] {
-            fs::write(file(&tree.repo), bytes)?;
+            fs::write(tree.remembered_file(), bytes)?;
             assert_eq!(tree.changed()?, ["new.txt"]);
         }
         Ok(())
@@ -487,7 +588,7 @@ mod tests {
             .get_path(Path::new("src/a.txt"), 0)
             .ok_or_else(|| anyhow::anyhow!("not in the index"))?;
         entry.path = b"module".to_vec();
-        entry.mode = FileMode::Commit.into();
+        entry.mode = git2::FileMode::Commit.into();
         entry.id = tree
             .repo
             .head()?
@@ -497,7 +598,7 @@ mod tests {
         index.write()?;
         thread::sleep(CLOCK_TICK * 2);
         assert_eq!(tree.list_and_remember()?, ["module"]);
-        assert!(!file(&tree.repo).exists());
+        assert!(!tree.remembered_file().exists());
         Ok(())
     }
 }

@@ -24,7 +24,7 @@ All paths below are in `crates/semdiff-core/src`.
 
 ## Input
 
-`git.rs` reads changes through libgit2. It covers the working tree, the index, commits and ranges. `integration.rs` covers callers that bring their own input: git's external diff arguments, a unified diff on stdin, or two texts as JSON. Each ends up as the same pair of texts with a path.
+`git.rs` reads changes through [gitoxide](https://github.com/GitoxideLabs/gitoxide), the `gix` crate. It covers the working tree, the index, commits and ranges. `integration.rs` covers callers that bring their own input: git's external diff arguments, a unified diff on stdin, or two texts as JSON. Each ends up as the same pair of texts with a path.
 
 `languages.rs` then picks a language from `.gitattributes` or the file extension. A file without a language goes straight to the renderer as a line diff.
 

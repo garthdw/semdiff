@@ -17,6 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::fs;
 use std::ops::Not;
+use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
@@ -2158,7 +2159,7 @@ fn replayed_history_stages_and_renders() -> Result<()> {
                     let name = Path::new(&case.path)
                         .file_name()
                         .map_or_default(|name| name.to_string_lossy().into_owned());
-                    let verdicts = std::panic::catch_unwind(|| {
+                    let verdicts = std::panic::catch_unwind(AssertUnwindSafe(|| {
                         LANGUAGES.set(case.languages.clone());
                         let checks = replay_checks(&name, &case.old, &case.new);
                         LANGUAGES.take();
@@ -2172,7 +2173,7 @@ fn replayed_history_stages_and_renders() -> Result<()> {
                             .collect::<BTreeMap<_, _>>()
                             .into_iter()
                             .collect::<Vec<_>>()
-                    })
+                    }))
                     .unwrap_or_else(|panic| {
                         let message = panic
                             .downcast_ref::<String>()

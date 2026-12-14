@@ -117,7 +117,7 @@ impl Repository {
     }
 
     /// The working tree `root` of the opened `repository`.
-    pub(crate) fn of_git(repository: &git2::Repository, root: PathBuf) -> Self {
+    pub(crate) fn of_git(repository: &gix::Repository, root: PathBuf) -> Self {
         Self::with_languages(root.clone(), Languages::of_repository(repository, root))
     }
 

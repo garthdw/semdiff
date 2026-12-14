@@ -1,10 +1,28 @@
+use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
+use std::convert::Infallible;
+use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{Context, Result, bail, ensure};
-use git2::{Delta, Diff, DiffFile, DiffFindOptions, DiffOptions, FileMode, Oid, Repository, Tree};
+use gix::bstr::{BStr, BString};
+use gix::diff::Rewrites;
+use gix::diff::blob::pipeline::{Mode as Conversion, WorktreeRoots};
+use gix::diff::blob::{Algorithm, Diff, InternedInput, diff_with_slider_heuristics};
+use gix::diff::rewrites::Tracker;
+use gix::diff::rewrites::tracker::{self, ChangeKind};
+use gix::index::entry::{Mode, Stage};
+use gix::object::tree::diff::ChangeDetached;
+use gix::object::tree::{EntryKind, EntryMode};
+use gix::pathspec::MagicSignature;
+use gix::status::Submodule;
+use gix::status::index_worktree::Item;
+use gix::status::plumbing::index_as_worktree::{Change, EntryStatus};
+use gix::status::tree_index::TrackRenames;
+use gix::worktree::stack::state::attributes::Source;
+use gix::{ObjectId, Repository};
 
-use crate::config::config_home;
 use crate::images;
 use crate::languages::Languages;
 use crate::model::FileStatus;
@@ -130,16 +148,15 @@ pub enum FileContent {
     Opaque,
 }
 
-/// The repository containing `directory` and its working directory.
-/// Stops libgit2 re-hashing every object it reads, for the whole process.
-/// Git does not check what it reads from its own object store either, and
-/// the check is most of the time spent reading blobs.
-pub fn skip_hash_verification() {
-    git2::opts::strict_hash_verification(false);
-}
-
+/// The repository containing `directory` and its working directory, both by
+/// their real paths.
 pub(crate) fn open_repository(directory: &Path) -> Result<(Repository, PathBuf)> {
-    let repo = Repository::discover(directory).context("not in a git repository")?;
+    let repo = gix::discover_opts(
+        directory.canonicalize()?,
+        gix::discover::upwards::Options::default(),
+        open_options(),
+    )
+    .context("not in a git repository")?;
     let workdir = repo
         .workdir()
         .context("bare repositories are not supported")?
@@ -147,25 +164,436 @@ pub(crate) fn open_repository(directory: &Path) -> Result<(Repository, PathBuf)>
     Ok((repo, workdir))
 }
 
-/// The user's file that the setting `key` names, by default `name` in
-/// `$XDG_CONFIG_HOME/git`.
-pub(crate) fn user_file(repository: &Repository, key: &str, name: &str) -> Option<PathBuf> {
-    repository
-        .config()
-        .and_then(|config| config.get_path(key))
-        .ok()
-        .or_else(|| {
-            config_home(
-                std::env::var_os("XDG_CONFIG_HOME"),
-                std::env::var_os("HOME"),
-            )
-            .map(|directory| directory.join("git").join(name))
-        })
+/// Like git, refuses another user's repository unless `safe.directory` has it.
+pub(crate) fn open_options() -> gix::open::Options {
+    gix::open::Options::default().bail_if_untrusted(true)
 }
 
-/// The changed files, and apart from them the unmerged paths: libgit2 has no
-/// combined diff to read them by. Their languages come from `languages`, by
-/// default the repository's own.
+/// gix opens a repository with reftables but cannot read them. Only git can
+/// tell what a revision names there.
+fn has_readable_refs(repo: &Repository) -> bool {
+    let storage = repo.config_snapshot().string("extensions.refStorage");
+    storage.is_none_or(|storage| storage == "files")
+}
+
+/// Whether gix can compare the working tree: it reads the HEAD of the
+/// repository and of each submodule to do so.
+pub(crate) fn has_readable_worktree(repo: &Repository) -> Result<bool> {
+    Ok(has_readable_refs(repo)
+        && repo
+            .submodules()?
+            .into_iter()
+            .flatten()
+            // gix names a submodule that does not open in its own error.
+            .filter_map(|module| module.open().ok().flatten())
+            .all(|module| has_readable_refs(&module)))
+}
+
+/// git at the top of the working tree, leaving the index as it is.
+pub(crate) fn git_command(repo: &Repository) -> Result<Command> {
+    let mut command = Command::new("git");
+    command
+        .arg("--no-optional-locks")
+        .current_dir(repo.workdir().context("bare repositories have no files")?);
+    Ok(command)
+}
+
+pub(crate) fn output_of(mut command: Command) -> Result<Vec<u8>> {
+    let output = command
+        .output()
+        .context("running git, which repositories with reftables need")?;
+    ensure!(
+        output.status.success(),
+        "{command:?}: {}",
+        String::from_utf8_lossy(&output.stderr).trim_end()
+    );
+    Ok(output.stdout)
+}
+
+/// The object that `revision` names, `None` if git knows no such revision.
+fn ask_git_for(repo: &Repository, revision: &str) -> Result<Option<ObjectId>> {
+    let mut command = git_command(repo)?;
+    // `--revs-only` leaves out, without an error, what is not a revision.
+    command
+        .args(["rev-parse", "--revs-only", "--end-of-options"])
+        .arg(revision);
+    let output = output_of(command)?;
+    Ok(match output.trim_ascii() {
+        [] => None,
+        id => Some(ObjectId::from_hex(id)?),
+    })
+}
+
+fn resolve(repo: &Repository, revision: &str) -> Result<ObjectId> {
+    let unknown = || format!("unknown revision {revision}");
+    if has_readable_refs(repo) {
+        Ok(repo
+            .rev_parse_single(revision)
+            .with_context(unknown)?
+            .detach())
+    } else {
+        ask_git_for(repo, revision)?.with_context(unknown)
+    }
+}
+
+/// The commit that is checked out, `None` before the first one.
+pub(crate) fn head(repo: &Repository) -> Result<Option<ObjectId>> {
+    if has_readable_refs(repo) {
+        Ok(repo.head()?.id().map(gix::Id::detach))
+    } else {
+        ask_git_for(repo, "HEAD")
+    }
+}
+
+/// The tree of `head`, empty before the first commit.
+pub(crate) fn head_tree(repo: &Repository) -> Result<ObjectId> {
+    Ok(match head(repo)? {
+        Some(commit) => repo.find_commit(commit)?.tree_id()?.detach(),
+        None => ObjectId::empty_tree(repo.object_hash()),
+    })
+}
+
+/// What git has of a path on one side of a change.
+#[derive(Clone, Copy)]
+struct Side {
+    mode: EntryMode,
+    /// `None` for a file that only the working tree has.
+    id: Option<ObjectId>,
+}
+
+impl Side {
+    fn new(mode: Mode, id: Option<ObjectId>) -> Option<Self> {
+        Some(Self {
+            mode: mode.to_tree_entry_mode()?,
+            id,
+        })
+    }
+}
+
+#[derive(Clone)]
+struct PathChange {
+    old: Option<Side>,
+    new: Option<Side>,
+}
+
+impl PathChange {
+    /// The side that `Tracker` is told of.
+    fn tracked(&self) -> Option<&Side> {
+        self.old.as_ref().or(self.new.as_ref())
+    }
+}
+
+impl tracker::Change for PathChange {
+    fn id(&self) -> Option<&gix::hash::oid> {
+        self.tracked()?.id.as_deref()
+    }
+
+    fn kind(&self) -> ChangeKind {
+        match (&self.old, &self.new) {
+            (None, _) => ChangeKind::Addition,
+            (_, None) => ChangeKind::Deletion,
+            _ => ChangeKind::Modification,
+        }
+    }
+
+    fn entry_mode(&self) -> EntryMode {
+        self.tracked()
+            .map_or(EntryKind::Blob.into(), |side| side.mode)
+    }
+}
+
+type Changes = BTreeMap<BString, PathChange>;
+
+/// What `git diff --raw` lists, for a working tree that gix cannot compare.
+fn ask_git_for_changes(repo: &Repository, tree: Option<ObjectId>) -> Result<Changes> {
+    let mut command = git_command(repo)?;
+    command.args(["diff", "--raw", "-z", "--no-abbrev", "--no-renames"]);
+    command.args(tree.map(|tree| tree.to_string())).arg("--");
+    let output = output_of(command)?;
+    // `:<old mode> <new mode> <old id> <new id> <status>`, then the path.
+    let mut fields = output.split(|&byte| byte == 0);
+    let mut changes = Changes::new();
+    while let (Some(header), Some(path)) = (fields.next(), fields.next()) {
+        let header = std::str::from_utf8(header)?;
+        let mut columns = header.trim_start_matches(':').split(' ');
+        let mut column = || {
+            columns
+                .next()
+                .context("a line of git diff --raw is too short")
+        };
+        let mut mode = || anyhow::Ok(Mode::from_bits_retain(u32::from_str_radix(column()?, 8)?));
+        let (old_mode, new_mode) = (mode()?, mode()?);
+        let old_id = ObjectId::from_hex(column()?.as_bytes())?;
+        // An unmerged path has no modes: the index names those.
+        changes.insert(
+            path.into(),
+            PathChange {
+                old: Side::new(old_mode, Some(old_id)),
+                new: Side::new(new_mode, None),
+            },
+        );
+    }
+    Ok(changes)
+}
+
+/// A changed path, or two for a rename.
+struct Delta {
+    old: Option<(BString, Side)>,
+    new: Option<(BString, Side)>,
+}
+
+/// `pathspecs`, relative to `directory`, as ones relative to the top of the
+/// working tree: gix takes them as relative to the current directory.
+fn rooted(
+    repo: &Repository,
+    directory: &Path,
+    workdir: &Path,
+    pathspecs: &[String],
+) -> Result<Vec<BString>> {
+    let directory = directory.canonicalize()?;
+    let root = workdir.canonicalize()?;
+    let prefix = directory.strip_prefix(&root).unwrap_or(Path::new(""));
+    let defaults = repo.pathspec_defaults()?;
+    pathspecs
+        .iter()
+        .map(|pathspec| {
+            let mut pattern = gix::pathspec::parse(pathspec.as_bytes(), defaults)
+                .and_then(|mut pattern| pattern.normalize(prefix, &root).cloned())
+                .with_context(|| format!("pathspec {pathspec}"))?;
+            pattern.signature |= MagicSignature::TOP;
+            Ok(pattern.to_bstring())
+        })
+        .collect()
+}
+
+fn tree_changes(repo: &Repository, old: ObjectId, new: ObjectId) -> Result<Changes> {
+    let mut options = gix::diff::Options::default();
+    options.track_path().track_rewrites(None);
+    let (old, new) = (repo.find_tree(old)?, repo.find_tree(new)?);
+    let side = |mode, id| Some(Side { mode, id: Some(id) });
+    Ok(repo
+        .diff_tree_to_tree(&old, &new, options)?
+        .into_iter()
+        .filter(|change| !change.entry_mode().is_tree())
+        .filter_map(|change| {
+            Some(match change {
+                ChangeDetached::Addition {
+                    location,
+                    entry_mode,
+                    id,
+                    ..
+                } => (
+                    location,
+                    PathChange {
+                        old: None,
+                        new: side(entry_mode, id),
+                    },
+                ),
+                ChangeDetached::Deletion {
+                    location,
+                    entry_mode,
+                    id,
+                    ..
+                } => (
+                    location,
+                    PathChange {
+                        old: side(entry_mode, id),
+                        new: None,
+                    },
+                ),
+                ChangeDetached::Modification {
+                    location,
+                    previous_entry_mode,
+                    previous_id,
+                    entry_mode,
+                    id,
+                } => (
+                    location,
+                    PathChange {
+                        old: side(previous_entry_mode, previous_id),
+                        new: side(entry_mode, id),
+                    },
+                ),
+                ChangeDetached::Rewrite { .. } => return None,
+            })
+        })
+        .collect())
+}
+
+fn staged_change(change: &gix::diff::index::ChangeRef) -> (BString, PathChange) {
+    let side = |(_, _, mode, id): (&BStr, usize, Mode, &gix::hash::oid)| {
+        Side::new(mode, Some(id.to_owned()))
+    };
+    (
+        change.location().to_owned(),
+        PathChange {
+            old: change.lhs_fields().and_then(side),
+            new: change.rhs_fields().and_then(side),
+        },
+    )
+}
+
+/// `None` for what git does not list: an unmerged path (the index names
+/// those) or a file that only looked changed.
+fn unstaged_change(item: Item) -> Option<(BString, PathChange)> {
+    let Item::Modification {
+        entry,
+        rela_path,
+        status,
+        ..
+    } = item
+    else {
+        return None;
+    };
+    let mut old = Side::new(entry.mode, Some(entry.id));
+    let new_mode = match status {
+        EntryStatus::Change(Change::Removed) => None,
+        EntryStatus::Change(Change::Type { worktree_mode }) => Some(worktree_mode),
+        EntryStatus::Change(Change::Modification {
+            executable_bit_changed: true,
+            ..
+        }) if entry.mode == Mode::FILE => Some(Mode::FILE_EXECUTABLE),
+        EntryStatus::Change(Change::Modification {
+            executable_bit_changed: true,
+            ..
+        }) => Some(Mode::FILE),
+        EntryStatus::Change(Change::Modification { .. }) => Some(entry.mode),
+        EntryStatus::Change(Change::SubmoduleModification(status)) => {
+            let untracked = |item: &gix::status::Item| {
+                matches!(
+                    item,
+                    gix::status::Item::IndexWorktree(Item::DirectoryContents { .. })
+                )
+            };
+            // Unlike `git status`, `git diff` ignores untracked files in one.
+            if status.checked_out_head_id == status.index_id
+                && status.changes.iter().flatten().all(untracked)
+            {
+                return None;
+            }
+            Some(entry.mode)
+        }
+        EntryStatus::IntentToAdd => {
+            old = None;
+            Some(entry.mode)
+        }
+        EntryStatus::Conflict { .. } | EntryStatus::NeedsUpdate(_) => return None,
+    };
+    let new = new_mode.and_then(|mode| Side::new(mode, None));
+    Some((rela_path, PathChange { old, new }))
+}
+
+/// The changes from `tree` (by default the index) to the working tree, of
+/// the files that the index has.
+fn worktree_changes(
+    repo: &Repository,
+    tree: Option<ObjectId>,
+    pathspecs: Vec<BString>,
+) -> Result<Changes> {
+    if !has_readable_worktree(repo)? {
+        return ask_git_for_changes(repo, tree);
+    }
+    let status = repo
+        .status(gix::progress::Discard)?
+        .index_worktree_submodules(Submodule::AsConfigured { check_dirty: false })
+        .index_worktree_rewrites(None)
+        .index_worktree_options_mut(|options| options.dirwalk_options = None)
+        .tree_index_track_renames(TrackRenames::Disabled);
+    let mut changes = Changes::new();
+    let mut unstaged = Vec::new();
+    if let Some(tree) = tree {
+        for item in status.head_tree(tree).into_iter(pathspecs)? {
+            match item? {
+                gix::status::Item::TreeIndex(change) => changes.extend([staged_change(&change)]),
+                gix::status::Item::IndexWorktree(item) => {
+                    unstaged.extend(unstaged_change(item));
+                }
+            }
+        }
+    } else {
+        for item in status.into_index_worktree_iter(pathspecs)? {
+            unstaged.extend(unstaged_change(item?));
+        }
+    }
+    for (path, change) in unstaged {
+        match changes.entry(path) {
+            Entry::Occupied(mut staged) => staged.get_mut().new = change.new,
+            Entry::Vacant(entry) => {
+                entry.insert(change);
+            }
+        }
+    }
+    Ok(changes)
+}
+
+/// Pairs deleted files with new ones like them, in the order of the paths.
+fn with_renames(
+    repo: &Repository,
+    worktree: Option<&Path>,
+    changes: Changes,
+) -> Result<Vec<Delta>> {
+    let delta = |path: &BStr, change: PathChange| Delta {
+        old: change.old.map(|side| (path.to_owned(), side)),
+        new: change.new.map(|side| (path.to_owned(), side)),
+    };
+    let has = |kind| {
+        changes
+            .values()
+            .any(|change| tracker::Change::kind(change) == kind)
+    };
+    if !(has(ChangeKind::Addition) && has(ChangeKind::Deletion)) {
+        return Ok(changes
+            .into_iter()
+            .map(|(path, change)| delta(path.as_ref(), change))
+            .collect());
+    }
+    let mut deltas = Vec::new();
+    let mut tracker = Tracker::new(Rewrites {
+        track_empty: true,
+        ..Rewrites::default()
+    });
+    for (path, change) in changes {
+        if let Some(change) = tracker.try_push_change(change, path.as_ref()) {
+            deltas.push(delta(path.as_ref(), change));
+        }
+    }
+    let mut contents = repo.diff_resource_cache(
+        Conversion::ToGit,
+        WorktreeRoots {
+            old_root: None,
+            new_root: worktree.map(Path::to_owned),
+        },
+    )?;
+    tracker.emit(
+        |destination, source| {
+            let mut delta = delta(destination.location, destination.change);
+            if let Some(source) = source {
+                delta.old = source
+                    .change
+                    .old
+                    .map(|side| (source.location.to_owned(), side));
+            }
+            deltas.push(delta);
+            ControlFlow::Continue(())
+        },
+        &mut contents,
+        &repo.objects,
+        |_| Ok::<_, Infallible>(()),
+        tracker::Context::default(),
+    )?;
+    deltas.sort_by(|left, right| {
+        let path = |delta: &Delta| {
+            let side = delta.new.as_ref().or(delta.old.as_ref());
+            side.map(|(path, _)| path.clone())
+        };
+        path(left).cmp(&path(right))
+    });
+    Ok(deltas)
+}
+
+/// The changed files, and apart from them the unmerged paths, which have no
+/// two sides to compare. Their languages come from `languages`, by default
+/// the repository's own.
 pub fn read_changes(
     directory: &Path,
     source: &DiffSource,
@@ -173,111 +601,134 @@ pub fn read_changes(
     languages: Option<&Languages>,
 ) -> Result<(Vec<FileInput>, Vec<String>)> {
     let (repo, workdir) = open_repository(directory)?;
-    // Pathspecs are relative to the current directory, libgit2 wants them
-    // relative to the repository root.
-    let prefix = directory
-        .canonicalize()?
-        .strip_prefix(workdir.canonicalize()?)
-        .map_or_default(Path::to_path_buf);
+    let pathspecs = rooted(&repo, directory, &workdir, pathspecs)?;
+    let index = repo.index_or_empty()?;
+    let mut selected = repo.pathspec(false, &pathspecs, false, &index, Source::IdMapping)?;
 
-    let mut options = DiffOptions::new();
-    for pathspec in pathspecs {
-        options.pathspec(prefix.join(pathspec).to_string_lossy().as_ref());
-    }
-    let tree_of = |revision: &str| -> Result<Tree<'_>> {
-        repo.revparse_single(revision)
-            .with_context(|| format!("unknown revision {revision}"))?
-            .peel_to_tree()
-            .with_context(|| format!("{revision} has no tree"))
+    let object_of = |revision: &str| -> Result<gix::Object<'_>> {
+        Ok(repo.find_object(resolve(&repo, revision)?)?)
     };
-    let mut diff: Diff = match source {
-        DiffSource::WorkingTreeVsIndex => repo.diff_index_to_workdir(None, Some(&mut options))?,
+    let tree_of = |revision: &str| -> Result<ObjectId> {
+        Ok(object_of(revision)?
+            .peel_to_tree()
+            .with_context(|| format!("{revision} has no tree"))?
+            .id)
+    };
+    let worktree = matches!(
+        source,
+        DiffSource::WorkingTreeVsIndex | DiffSource::WorkingTreeVsCommit(_)
+    )
+    .then_some(workdir.as_path());
+    let mut changes = match source {
+        DiffSource::WorkingTreeVsIndex => worktree_changes(&repo, None, pathspecs)?,
+        DiffSource::WorkingTreeVsCommit(revision) => {
+            worktree_changes(&repo, Some(tree_of(revision)?), pathspecs)?
+        }
         DiffSource::Staged(revision) => {
             let tree = match revision {
-                Some(revision) => Some(tree_of(revision)?),
+                Some(revision) => tree_of(revision)?,
                 // Unborn HEAD: everything in the index is new.
-                None => repo
-                    .head()
-                    .ok()
-                    .map(|head| head.peel_to_tree())
-                    .transpose()?,
+                None => head_tree(&repo)?,
             };
-            repo.diff_tree_to_index(tree.as_ref(), None, Some(&mut options))?
+            let mut changes = Changes::new();
+            repo.tree_index_status(
+                &tree,
+                &index,
+                Some(&mut selected),
+                TrackRenames::Disabled,
+                |change, _, _| {
+                    changes.extend([staged_change(&change)]);
+                    Ok(ControlFlow::Continue(()))
+                },
+            )?;
+            changes
         }
-        DiffSource::WorkingTreeVsCommit(revision) => {
-            repo.diff_tree_to_workdir_with_index(Some(&tree_of(revision)?), Some(&mut options))?
-        }
-        DiffSource::Range { from, to } => repo.diff_tree_to_tree(
-            Some(&tree_of(from)?),
-            Some(&tree_of(to)?),
-            Some(&mut options),
-        )?,
+        DiffSource::Range { from, to } => tree_changes(&repo, tree_of(from)?, tree_of(to)?)?,
         DiffSource::MergeBase { from, to } => {
-            let commit_of = |revision: &str| -> Result<Oid> {
-                Ok(repo
-                    .revparse_single(revision)
-                    .with_context(|| format!("unknown revision {revision}"))?
-                    .peel_to_commit()?
-                    .id())
+            let commit_of = |revision: &str| -> Result<ObjectId> {
+                Ok(object_of(revision)?.peel_to_commit()?.id)
             };
             let base = repo
-                .merge_base(commit_of(from)?, commit_of(to)?)
+                .merge_base(commit_of(from)?, commit_of(to)?)?
                 .with_context(|| format!("{from} and {to} have no merge base"))?;
-            repo.diff_tree_to_tree(
-                Some(&repo.find_commit(base)?.tree()?),
-                Some(&tree_of(to)?),
-                Some(&mut options),
-            )?
+            let base = repo.find_commit(base)?.tree_id()?.detach();
+            tree_changes(&repo, base, tree_of(to)?)?
         }
     };
-    diff.find_similar(Some(DiffFindOptions::new().renames(true)))?;
+    changes.retain(|path, change| {
+        // Neither side has a file staged as new, then deleted.
+        change.tracked().is_some() && selected.is_included(path.as_ref() as &BStr, Some(false))
+    });
+
+    let mut unmerged = Vec::new();
+    if !matches!(
+        source,
+        DiffSource::Range { .. } | DiffSource::MergeBase { .. }
+    ) {
+        for entry in index.entries() {
+            let path = entry.path(&index);
+            if entry.stage() != Stage::Unconflicted && selected.is_included(path, Some(false)) {
+                changes.remove(path);
+                unmerged.push(path.to_string());
+            }
+        }
+        unmerged.dedup();
+    }
+
     let languages = match languages {
         Some(languages) => languages.clone(),
         None => Languages::of_repository(&repo, workdir.clone()),
     };
-    let path_of = |file: &DiffFile| file.path().map(|path| path.to_string_lossy().into_owned());
+    let mut inputs: Vec<FileInput> = with_renames(&repo, worktree, changes)?
+        .into_iter()
+        .map(|Delta { old, new }| {
+            let status = match (&old, &new) {
+                (None, _) => FileStatus::Added,
+                (_, None) => FileStatus::Deleted,
+                (Some((old, _)), Some((new, _))) if old != new => FileStatus::Renamed,
+                _ => FileStatus::Modified,
+            };
+            let mode_of =
+                |side: &Option<(BString, Side)>| Some(side.as_ref()?.1.mode.value().into());
+            let path_of = |side: &Option<(BString, Side)>| Some(side.as_ref()?.0.to_string());
+            Ok(FileInput {
+                status,
+                old_path: path_of(&old),
+                new_path: path_of(&new),
+                old_mode: mode_of(&old),
+                new_mode: mode_of(&new),
+                old: old
+                    .map(|(path, side)| read_blob(&repo, path.as_ref(), &side))
+                    .transpose()?,
+                new: new
+                    .map(|(path, side)| match worktree {
+                        Some(root) => read_disk(&root.join(gix::path::from_bstr(path)?)),
+                        None => read_blob(&repo, path.as_ref(), &side),
+                    })
+                    .transpose()?,
+                languages: languages.clone(),
+            })
+        })
+        .collect::<Result<_>>()?;
+    // A change staged, then undone in the working tree, is none against HEAD.
+    inputs.retain(|input| {
+        use FileContent::{Bytes, Image};
 
-    let mut inputs = Vec::new();
-    let mut unmerged = Vec::new();
-    for delta in diff.deltas() {
-        let status = match delta.status() {
-            Delta::Conflicted => {
-                unmerged.extend(path_of(&delta.new_file()).or_else(|| path_of(&delta.old_file())));
-                continue;
-            }
-            Delta::Added => FileStatus::Added,
-            Delta::Deleted => FileStatus::Deleted,
-            Delta::Renamed => FileStatus::Renamed,
-            Delta::Modified | Delta::Typechange => FileStatus::Modified,
-            _ => continue,
-        };
-        let (old_file, new_file) = (delta.old_file(), delta.new_file());
-        let old = (status != FileStatus::Added)
-            .then(|| read_blob(&repo, &old_file))
-            .transpose()?;
-        let new = if status == FileStatus::Deleted {
-            None
-        } else if matches!(
-            source,
-            DiffSource::WorkingTreeVsIndex | DiffSource::WorkingTreeVsCommit(_)
-        ) {
-            let path = workdir.join(new_file.path().context("delta without path")?);
-            Some(read_disk(&path)?)
-        } else {
-            Some(read_blob(&repo, &new_file)?)
-        };
-        inputs.push(FileInput {
-            status,
-            old_path: old.is_some().then(|| path_of(&old_file)).flatten(),
-            new_path: new.is_some().then(|| path_of(&new_file)).flatten(),
-            old,
-            new,
-            old_mode: mode_of(&old_file),
-            new_mode: mode_of(&new_file),
-            languages: languages.clone(),
-        });
-    }
+        let same_content = matches!(
+            (&input.old, &input.new),
+            (Some(Bytes(old) | Image(old)), Some(Bytes(new) | Image(new))) if old == new
+        );
+        !same_content || input.old_path != input.new_path || input.old_mode != input.new_mode
+    });
     Ok((inputs, unmerged))
+}
+
+/// The lines of both sides, and what `git diff` changes by default: the line
+/// identities that poorgit's patches use.
+pub(crate) fn line_diff<'a>(old: &'a str, new: &'a str) -> (InternedInput<&'a [u8]>, Diff) {
+    let lines = InternedInput::new(old.as_bytes(), new.as_bytes());
+    let diff = diff_with_slider_heuristics(Algorithm::Myers, &lines);
+    (lines, diff)
 }
 
 /// git's own diff of `path` (relative to the repository root) for `source`.
@@ -328,23 +779,16 @@ pub(crate) fn git_display(
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-fn mode_of(file: &DiffFile) -> Option<u32> {
-    u32::try_from(i32::from(file.mode()))
-        .ok()
-        .filter(|&mode| mode != 0)
-}
-
-fn read_blob(repo: &Repository, file: &DiffFile) -> Result<FileContent> {
-    if matches!(file.mode(), FileMode::Link | FileMode::Commit) {
+fn read_blob(repo: &Repository, path: &BStr, side: &Side) -> Result<FileContent> {
+    if !side.mode.is_blob() {
         return Ok(FileContent::Opaque);
     }
+    let id = side.id.context("a file that git has no blob of")?;
     let blob = repo
-        .find_blob(file.id())
-        .with_context(|| format!("reading blob {}", file.id()))?;
-    Ok(content_of(
-        blob.content().to_vec(),
-        file.path().unwrap_or(Path::new("")),
-    ))
+        .find_blob(id)
+        .with_context(|| format!("reading blob {id}"))?
+        .take_data();
+    Ok(content_of(blob, &gix::path::from_bstr(path)?))
 }
 
 fn read_disk(path: &Path) -> Result<FileContent> {
@@ -355,8 +799,7 @@ fn read_disk(path: &Path) -> Result<FileContent> {
     Ok(content_of(bytes, path))
 }
 
-// Same heuristic as git's diff: a NUL in the first 8000 bytes. Both sides
-// must agree, so libgit2's looser `Blob::is_binary` isn't used.
+// Same heuristic as git's diff: a NUL in the first 8000 bytes.
 fn content_of(bytes: Vec<u8>, path: &Path) -> FileContent {
     if !bytes.iter().take(8000).any(|&byte| byte == 0) {
         FileContent::Bytes(bytes)
