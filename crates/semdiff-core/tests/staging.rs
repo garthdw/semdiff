@@ -969,6 +969,8 @@ per_fixture! {
     #[cfg(feature = "lang-typescript")]
     tsx_reflow_neighbours: 1, 1;
     #[cfg(feature = "lang-typescript")]
+    tsx_value_in_reflow: 1, 1;
+    #[cfg(feature = "lang-typescript")]
     tsx_edits: 1, 1;
     #[cfg(feature = "lang-typescript")]
     tsx_strings: 1, 1;

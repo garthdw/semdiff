@@ -485,6 +485,8 @@ snapshot_case!(tsx_reformat);
 #[cfg(feature = "lang-typescript")]
 snapshot_case!(tsx_reflow_neighbours);
 #[cfg(feature = "lang-typescript")]
+snapshot_case!(tsx_value_in_reflow);
+#[cfg(feature = "lang-typescript")]
 snapshot_case!(tsx_edits);
 #[cfg(feature = "lang-typescript")]
 snapshot_case!(tsx_strings);

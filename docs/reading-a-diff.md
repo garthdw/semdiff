@@ -142,9 +142,9 @@ A new attribute can make an element too long for one line, so that a formatter s
          aria-label={`Remove ${item.name}`}
 ```
 
-`Quantity` took one line before it gained `max`. `Button` only has a new `variant`.
+`Quantity` took one line before it gained `max`. `Button` only has a new `variant`, and would look the same if it had also taken one line before.
 
-When an attribute's value changes and the element also splits over several lines, semdiff shows the old element and the new one in full.
+The same works in reverse. When an element loses an attribute and then fits on one line, semdiff shows that line once, with the old attribute marked as removed.
 
 ## Colours
 

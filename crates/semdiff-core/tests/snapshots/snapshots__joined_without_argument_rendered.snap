@@ -7,11 +7,6 @@ src/call.ts · TypeScript · 1 entity
 ── L1–5
   export function f(): void {
     begin();
--   call(
--     first,
--     second,
--     third,
--   );
-+   call(first, third);
+~   call(first, [-second,-] third[-,-]);
     end();
   }

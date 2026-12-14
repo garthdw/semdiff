@@ -12,13 +12,10 @@ src/CartItem.tsx · TSX · 1 entity
 +         max={item.stock}
           onChange={onChange}
         />
--       <Button compact onClick={onRemove}>Remove</Button>
-+       <Button
-+         onClick={onRemove}
+~       <Button [-compact-]
+          onClick={onRemove}
 +         aria-label={`Remove ${item.name}`}
-+       >
-+         Remove
-+       </Button>
-      </div>
-    );
-  }
+        >
+          Remove
+        </Button>
+  ⋯ 3 unchanged lines

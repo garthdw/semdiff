@@ -360,10 +360,6 @@ pub(crate) enum Row<'a> {
         /// The old lines after `old` the row stands for too, in order, where a
         /// reflow hid more old lines than it has rows for.
         hidden: Vec<usize>,
-        /// What a line joined from several changed besides its layout, each
-        /// at its byte offset in `text`: the punctuation the old lines had
-        /// (`call(first, second[-,-]);`), and a final line break.
-        marks: Vec<(usize, Piece<'a>)>,
         /// The first line of an entity where it moved to, marked `›`.
         moved: bool,
     },
@@ -382,6 +378,8 @@ pub(crate) enum Row<'a> {
         pieces: Vec<Piece<'a>>,
         old: usize,
         new: usize,
+        /// The old lines after `old` that were joined into the row's.
+        hidden: Vec<usize>,
     },
     Elided(usize),
     /// In place of the lines of a member shown as an entity of its own: its
@@ -408,7 +406,6 @@ impl<'a> Row<'a> {
             old,
             new,
             hidden: Vec::new(),
-            marks: Vec::new(),
             moved: false,
         }
     }
@@ -416,8 +413,7 @@ impl<'a> Row<'a> {
     /// Whether the row shows a change, rather than unchanged or hidden lines.
     fn is_change(&self) -> bool {
         match self {
-            Self::Context { marks, .. } => !marks.is_empty(),
-            Self::Elided(_) | Self::Member { .. } => false,
+            Self::Context { .. } | Self::Elided(_) | Self::Member { .. } => false,
             Self::Changed { .. } | Self::Replaced { .. } => true,
         }
     }
@@ -1655,6 +1651,25 @@ impl<'a> Renderer<'a> {
         )
     }
 
+    /// The records of the new line `new` and of the old lines `old` and
+    /// `hidden` it stands for, one for each run of them.
+    fn joined_span(&self, old: usize, hidden: &[usize], new: usize, path: &str) -> String {
+        let mut runs: Vec<(usize, usize)> = vec![(old, old)];
+        for &line in hidden {
+            match runs.last_mut() {
+                Some((_, last)) if *last + 1 == line => *last = line,
+                _ => runs.push((line, line)),
+            }
+        }
+        let mut shown = new..new + 1;
+        runs.into_iter()
+            .map(|(first, last)| {
+                let new = std::mem::take(&mut shown);
+                self.span(&new, &(first..last + 1), path)
+            })
+            .collect()
+    }
+
     /// The record naming the line of git's diff that the row stands for.
     fn line_record(&self, tags: &Tags, row: &Row) -> String {
         let path = tags.path;
@@ -1682,21 +1697,7 @@ impl<'a> Renderer<'a> {
                 };
                 match (changed(Some(old), None), changed(None, Some(new))) {
                     (true, true) => {
-                        let mut runs: Vec<(usize, usize)> = vec![(old, old)];
-                        for &line in hidden {
-                            match runs.last_mut() {
-                                Some((_, last)) if *last + 1 == line => *last = line,
-                                _ => runs.push((line, line)),
-                            }
-                        }
-                        let mut shown = new..new + 1;
-                        return runs
-                            .into_iter()
-                            .map(|(first, last)| {
-                                let new = std::mem::take(&mut shown);
-                                self.span(&new, &(first..last + 1), path)
-                            })
-                            .collect();
+                        return self.joined_span(old, hidden, new, path);
                     }
                     (false, true) => (Change::Added, None, Some(new)),
                     // The old line may be one a reflow hid, not the row's text.
@@ -1707,6 +1708,12 @@ impl<'a> Renderer<'a> {
                 }
             }
             Row::Elided(_) | Row::Member { .. } => return String::new(),
+            Row::Replaced {
+                old,
+                new,
+                ref hidden,
+                ..
+            } if !hidden.is_empty() => return self.joined_span(old, hidden, new, path),
             Row::Replaced { old, new, .. } => (Change::Gained, Some(old), Some(new)),
             Row::Changed {
                 change, old, new, ..
@@ -1736,20 +1743,6 @@ impl<'a> Renderer<'a> {
     /// was and `›` where it is.
     fn row(&self, row: &Row, moved: bool) -> String {
         match row {
-            Row::Context { text, marks, .. } if !marks.is_empty() => {
-                let first = marks.first().map_or(0, |(at, _)| *at);
-                let mut pieces = Vec::new();
-                let mut cursor = first;
-                for (at, mark) in marks {
-                    if *at > cursor {
-                        pieces.push(Piece::Unchanged(text.get(cursor..*at).unwrap_or_default()));
-                    }
-                    pieces.push(mark.clone());
-                    cursor = *at;
-                }
-                pieces.push(Piece::Unchanged(text.get(cursor..).unwrap_or_default()));
-                self.replaced(text.get(..first).unwrap_or_default(), &pieces)
-            }
             Row::Context {
                 text, moved: true, ..
             } => self.marked(Change::Added, true, text, &[]),
@@ -3360,7 +3353,6 @@ impl<'a> Renderer<'a> {
                 old: old_span.start_line,
                 new: new_span.start_line,
                 hidden: Vec::new(),
-                marks: Vec::new(),
                 moved: true,
             }),
         );
@@ -3615,11 +3607,22 @@ impl<'a> Renderer<'a> {
                             old: Some(old),
                             new: Some(new),
                             ..
-                        }
-                        | Row::Replaced { old, new, .. }
-                            if unit_of(Some(old), None) != unit_of(None, Some(new)) =>
-                        {
+                        } if unit_of(Some(old), None) != unit_of(None, Some(new)) => {
                             whole.push(whole_line(Side::Removed, old_text, old));
+                            whole.push(whole_line(Side::Added, new_text, new));
+                        }
+                        Row::Replaced {
+                            old,
+                            new,
+                            ref hidden,
+                            ..
+                        } if std::iter::once(&old)
+                            .chain(hidden)
+                            .any(|&old| unit_of(Some(old), None) != unit_of(None, Some(new))) =>
+                        {
+                            for &line in std::iter::once(&old).chain(hidden) {
+                                whole.push(whole_line(Side::Removed, old_text, line));
+                            }
                             whole.push(whole_line(Side::Added, new_text, new));
                         }
                         Row::Context {
@@ -3951,13 +3954,7 @@ fn strip_indentation(rows: &mut [Row<'_>], strip: usize) {
     };
     for row in rows.iter_mut() {
         match row {
-            Row::Context { text, marks, .. } => {
-                let removed = cut(text);
-                for (at, _) in marks.iter_mut() {
-                    *at = at.saturating_sub(removed);
-                }
-            }
-            Row::Replaced { before: text, .. } => {
+            Row::Context { text, .. } | Row::Replaced { before: text, .. } => {
                 cut(text);
             }
             Row::Changed { text, spans, .. } => {
@@ -4448,9 +4445,7 @@ fn row_runs(
             .unwrap_or_default()
             .iter()
             .any(|row| match row {
-                Row::Context { new, marks, .. } => {
-                    !marks.is_empty() || lines.is_some_and(|lines| lines.old_of(*new).is_none())
-                }
+                Row::Context { new, .. } => lines.is_some_and(|lines| lines.old_of(*new).is_none()),
                 row => row.is_change(),
             })
     };
@@ -4847,60 +4842,6 @@ fn line_keys<'a>(
     (anchor, gap)
 }
 
-/// What lines joined onto one may lose and still be a reflow.
-const JOIN_PUNCTUATION: [char; 10] = [',', ';', '(', ')', '[', ']', '{', '}', '<', '>'];
-
-/// Old lines joined onto one new line that lost only punctuation: that line
-/// once, standing for them all, with what they lost in place.
-fn joined_row<'a>(old: Run<'a, '_>, new: Run<'a, '_>, emphasis: &Emphasis) -> Option<Row<'a>> {
-    let &[new_text] = new.lines else {
-        return None;
-    };
-    if old.lines.len() < 2 || !emphasis.spans(Side::Added, new.index).is_empty() {
-        return None;
-    }
-    let mut cursor = new_text.len() - new_text.trim_start().len();
-    let mut marks = Vec::new();
-    for (offset, &old_text) in old.lines.iter().enumerate() {
-        let spans = emphasis.spans(Side::Removed, old.index + offset);
-        let mut at = 0;
-        let end = old_text.len()..old_text.len();
-        for span in spans.iter().chain(std::iter::once(&end)) {
-            let kept = old_text.get(at..span.start)?.trim();
-            if !kept.is_empty() {
-                let rest = new_text.get(cursor..)?;
-                let start = cursor + rest.len() - rest.trim_start().len();
-                if !new_text.get(start..)?.starts_with(kept) {
-                    return None;
-                }
-                cursor = start + kept.len();
-            }
-            let removed = old_text.get(span.clone())?.trim();
-            if !removed.is_empty() {
-                if !removed
-                    .chars()
-                    .all(|character| JOIN_PUNCTUATION.contains(&character))
-                {
-                    return None;
-                }
-                marks.push((cursor, Piece::Removed(removed)));
-            }
-            at = span.end;
-        }
-    }
-    if marks.is_empty() || !new_text.get(cursor..)?.trim().is_empty() {
-        return None;
-    }
-    Some(Row::Context {
-        text: new_text,
-        old: old.number,
-        new: new.number,
-        hidden: (old.number + 1..old.number + old.lines.len()).collect(),
-        marks,
-        moved: false,
-    })
-}
-
 /// The line `number` of `lines` as a row removed or added whole.
 fn whole_line<'a>(side: Side, lines: &[&'a str], number: usize) -> Row<'a> {
     let (change, old, new) = match side {
@@ -4946,6 +4887,297 @@ fn insert_removed<'a>(rows: &mut Vec<Row<'a>>, old_text: &[&'a str], number: usi
     rows.insert(at, whole_line(Side::Removed, old_text, number));
 }
 
+/// The characters of `text` outside `spans`, whitespace aside, and where each
+/// is.
+fn kept_characters(text: &str, spans: &[Range<usize>]) -> impl Iterator<Item = (usize, char)> {
+    text.char_indices().filter(|(at, character)| {
+        !character.is_whitespace() && !spans.iter().any(|span| span.contains(at))
+    })
+}
+
+/// Whether `words` are in `text`, not as part of longer words; brackets and
+/// separators alone have to be all of it.
+fn holds_words(text: &str, words: &str) -> bool {
+    if !has_code(words) {
+        return text.trim() == words;
+    }
+    let in_word = |character: Option<char>| {
+        character.is_some_and(|character| character.is_alphanumeric() || character == '_')
+    };
+    text.match_indices(words).any(|(at, _)| {
+        let (before, after) = (text.get(..at), text.get(at + words.len()..));
+        !in_word(before.and_then(|before| before.chars().next_back()))
+            && !in_word(after.and_then(|after| after.chars().next()))
+    })
+}
+
+/// How many changes a line laid out anew may mark: with more, what it kept is
+/// scraps between them.
+const MAX_RELAID_CHANGES: usize = 4;
+
+/// What an old line lost, in a run laid out over other lines.
+struct Lost<'a> {
+    text: &'a str,
+    /// How many characters the run kept before it.
+    at: usize,
+    /// Whether whitespace or a line break was before it, and after it.
+    spaced: (bool, bool),
+}
+
+/// Rows for one old line split over several, or several joined onto one: the
+/// new lines, each with what it gained and lost in place. `None` where the
+/// run mostly changed, or kept its code in another order.
+fn relaid_rows<'a>(
+    old: Run<'a, '_>,
+    new: Run<'a, '_>,
+    emphasis: &Emphasis,
+) -> Option<Vec<Row<'a>>> {
+    let (split, joined) = (old.lines.len() == 1, new.lines.len() == 1);
+    if !emphasis.is_tokens()
+        || split == joined
+        || old
+            .lines
+            .iter()
+            .chain(new.lines)
+            .any(|line| has_markers(line))
+        || (starts_changed(old.lines.first()?, emphasis.spans(Side::Removed, old.index))
+            && starts_changed(new.lines.first()?, emphasis.spans(Side::Added, new.index)))
+    {
+        return None;
+    }
+    let (mut old_kept, mut lost) = (Vec::new(), Vec::new());
+    for (offset, &line) in old.lines.iter().enumerate() {
+        let spans = emphasis.spans(Side::Removed, old.index + offset);
+        let kept: Vec<(usize, char)> = kept_characters(line, spans).collect();
+        for span in spans {
+            let removed = line.get(span.clone())?;
+            let start = span.end - removed.trim_start().len();
+            let end = span.start + removed.trim_end().len();
+            if start >= end {
+                continue;
+            }
+            let outside = |text: &str, character: Option<char>| {
+                text.is_empty() || character.is_none_or(char::is_whitespace)
+            };
+            let (before, after) = (line.get(..start)?, line.get(end..)?);
+            lost.push(Lost {
+                text: line.get(start..end)?,
+                at: old_kept.len() + kept.iter().take_while(|(at, _)| *at < start).count(),
+                spaced: (
+                    outside(before, before.chars().next_back()),
+                    outside(after, after.chars().next()),
+                ),
+            });
+        }
+        old_kept.extend(kept.into_iter().map(|(_, character)| character));
+    }
+
+    let new_lines: Vec<RelaidLine> = new
+        .lines
+        .iter()
+        .enumerate()
+        .map(|(offset, &text)| {
+            RelaidLine::new(text, emphasis.spans(Side::Added, new.index + offset))
+        })
+        .collect();
+    if !new_lines
+        .iter()
+        .flat_map(|line| line.kept.iter().map(|(_, character)| character))
+        .eq(&old_kept)
+    {
+        return None;
+    }
+    // What is both lost and gained moved to another line, which the token diff
+    // did not see: marking it lost would say that it is gone.
+    let moved = lost.iter().any(|lost| {
+        new_lines.iter().any(|line| {
+            line.added
+                .iter()
+                .filter_map(|span| line.text.get(span.clone()))
+                .any(|added| holds_words(added, lost.text))
+        })
+    });
+    if moved {
+        return None;
+    }
+    let visible = |text: &str| text.chars().filter(|one| !one.is_whitespace()).count();
+    let gained: usize = new_lines
+        .iter()
+        .filter(|line| line.keeps_word)
+        .map(|line| changed_and_kept(line.text, line.added).0)
+        .sum();
+    if gained + lost.iter().map(|lost| visible(lost.text)).sum::<usize>() >= old_kept.len() {
+        return None;
+    }
+
+    let hidden: Vec<usize> = (old.number + 1..old.number + old.lines.len()).collect();
+    let mut rows = Vec::with_capacity(new_lines.len());
+    let mut lost = lost.as_slice();
+    let mut start = 0;
+    for (offset, line) in new_lines.iter().enumerate() {
+        let number = new.number + offset;
+        let end = start + line.kept.len();
+        // What was lost at a line break shows at the end of the line before
+        // it, unless the next line has new text in its place.
+        let replaced_below = new_lines
+            .get(offset + 1)
+            .is_some_and(|next| next.keeps_word && starts_changed(next.text, next.added));
+        let own = if line.keeps_word {
+            lost.partition_point(|lost| lost.at < end || lost.at == end && !replaced_below)
+        } else {
+            0
+        };
+        let (own, later) = lost.split_at(own);
+        lost = later;
+        rows.push(if joined || !own.is_empty() {
+            let (before, pieces) = line.pieces(own, start);
+            // A replaced text and its replacement are one change.
+            let changes = pieces
+                .iter()
+                .filter(|piece| !matches!(piece, Piece::Unchanged(_)))
+                .count()
+                - pieces
+                    .windows(2)
+                    .filter(|pair| matches!(pair, [Piece::Removed(_), Piece::Added(_)]))
+                    .count();
+            if changes > MAX_RELAID_CHANGES {
+                return None;
+            }
+            Row::Replaced {
+                before,
+                pieces,
+                old: old.number,
+                new: number,
+                hidden: hidden.clone(),
+            }
+        } else if line.added.is_empty() && !line.kept.is_empty() {
+            Row::context(line.text, old.number, number)
+        } else {
+            let (change, spans, old) = if line.keeps_word {
+                (Change::Gained, line.added.to_vec(), Some(old.number))
+            } else {
+                (Change::Added, Vec::new(), None)
+            };
+            Row::Changed {
+                change,
+                text: line.text,
+                spans,
+                old,
+                new: Some(number),
+            }
+        });
+        start = end;
+    }
+    lost.is_empty().then_some(rows)
+}
+
+/// A new line of a run laid out over other lines.
+struct RelaidLine<'a, 'b> {
+    text: &'a str,
+    added: &'b [Range<usize>],
+    kept: Vec<(usize, char)>,
+    /// Whether it kept an identifier or literal, not punctuation alone.
+    keeps_word: bool,
+}
+
+impl<'a, 'b> RelaidLine<'a, 'b> {
+    fn new(text: &'a str, added: &'b [Range<usize>]) -> Self {
+        let kept: Vec<(usize, char)> = kept_characters(text, added).collect();
+        let keeps_word = kept
+            .iter()
+            .any(|(_, character)| character.is_alphanumeric() || *character == '_');
+        Self {
+            text,
+            added,
+            kept,
+            keeps_word,
+        }
+    }
+
+    /// The line as a `~` row shows it, with each of `lost` in its place: the
+    /// text before the first change, and the pieces from there. `start`: how
+    /// many characters the run kept before the line.
+    fn pieces(&self, lost: &[Lost<'a>], start: usize) -> (&'a str, Vec<Piece<'a>>) {
+        let text = self.text;
+        // Each change by where it goes, a lost text before what replaced it.
+        let mut changes: Vec<(usize, Option<&Lost<'a>>, Range<usize>)> = self
+            .added
+            .iter()
+            .map(|span| (span.start, None, span.clone()))
+            .collect();
+        for lost in lost {
+            let index = lost.at.saturating_sub(start);
+            let before = index
+                .checked_sub(1)
+                .and_then(|index| self.kept.get(index))
+                .map_or(0, |(at, character)| at + character.len_utf8());
+            let after = self
+                .kept
+                .get(index)
+                .map_or(text.trim_end().len(), |(at, _)| *at);
+            let at = self
+                .added
+                .iter()
+                .find(|span| span.start >= before && span.end <= after)
+                .map_or(after, |span| span.start);
+            changes.push((at, Some(lost), at..at));
+        }
+        changes.sort_by_key(|(at, lost, _)| (*at, lost.is_none()));
+
+        let replaced = |at: usize| self.added.iter().any(|span| span.start == at);
+        let mut pieces: Vec<Piece> = Vec::new();
+        let mut cursor = 0;
+        for (at, lost, span) in changes {
+            if at > cursor {
+                pieces.push(Piece::Unchanged(text.get(cursor..at).unwrap_or_default()));
+            }
+            cursor = span.end.max(cursor);
+            let Some(lost) = lost else {
+                pieces.push(Piece::Added(text.get(span).unwrap_or_default()));
+                continue;
+            };
+            let previous = pieces.last().and_then(|piece| match piece {
+                Piece::Unchanged(text) | Piece::Removed(text) | Piece::Added(text) => {
+                    text.chars().next_back()
+                }
+            });
+            let apart = |left: Option<char>, right: Option<char>| {
+                left.zip(right).is_some_and(|(left, right)| {
+                    !left.is_whitespace()
+                        && !right.is_whitespace()
+                        && !OPENERS.contains(&left)
+                        && !CLOSERS.contains(&right)
+                })
+            };
+            if lost.spaced.0 && !replaced(at) && apart(previous, lost.text.chars().next()) {
+                pieces.push(Piece::Unchanged(" "));
+            }
+            pieces.push(Piece::Removed(lost.text));
+            let next = text.get(at..).and_then(|rest| rest.chars().next());
+            if lost.spaced.1
+                && !replaced(at)
+                && next != Some('>')
+                && apart(lost.text.chars().next_back(), next)
+            {
+                pieces.push(Piece::Unchanged(" "));
+            }
+        }
+        if cursor < text.len() {
+            pieces.push(Piece::Unchanged(text.get(cursor..).unwrap_or_default()));
+        }
+        let mut pieces = renumbered_words(only_growth(pieces));
+        let before = match pieces.first() {
+            Some(Piece::Unchanged(text)) => {
+                let text = *text;
+                pieces.remove(0);
+                text
+            }
+            _ => "",
+        };
+        (before, pieces)
+    }
+}
+
 /// How many lines of each run come before the first line break that both
 /// have at the same place in the code they kept, between two siblings.
 /// Siblings laid out anew next to each other are one run, and an old line of
@@ -4962,14 +5194,7 @@ fn shared_line_break(old: Run, new: Run, emphasis: &Emphasis) -> Option<(usize, 
             .enumerate()
             .map(|(offset, line)| {
                 let spans = emphasis.spans(side, run.index + offset);
-                kept.extend(
-                    line.char_indices()
-                        .filter(|(at, character)| {
-                            !character.is_whitespace()
-                                && !spans.iter().any(|span| span.contains(at))
-                        })
-                        .map(|(_, character)| character),
-                );
+                kept.extend(kept_characters(line, spans).map(|(_, character)| character));
                 kept.clone()
             })
             .collect()
@@ -5030,6 +5255,9 @@ fn replace_rows<'a>(old: Run<'a, '_>, new: Run<'a, '_>, emphasis: &Emphasis) -> 
             ));
             return rows;
         }
+        if let Some(rows) = relaid_rows(old, new, emphasis) {
+            return rows;
+        }
         let unchanged = |side, run: Run| {
             run.lines
                 .iter()
@@ -5037,9 +5265,6 @@ fn replace_rows<'a>(old: Run<'a, '_>, new: Run<'a, '_>, emphasis: &Emphasis) -> 
                 .any(|(offset, line)| emphasis.unchanged_code(side, run.index + offset, line))
         };
         let reflowed = unchanged(Side::Removed, old) && unchanged(Side::Added, new);
-        if reflowed && let Some(row) = joined_row(old, new, emphasis) {
-            return vec![row];
-        }
         // Where the old lines lost a word and no new line shows a change of
         // its own, context rows would call the lines they were joined into
         // unchanged right beside what those lost.
@@ -5197,6 +5422,7 @@ fn changed_and_kept(text: &str, spans: &[Range<usize>]) -> (usize, usize) {
     (changed, visible(text).saturating_sub(changed))
 }
 
+const OPENERS: [char; 2] = ['(', '['];
 const CLOSERS: [char; 5] = [',', ';', ')', ']', '}'];
 
 /// `text` without the whitespace right before a `,`, `;` or closing bracket,
@@ -5374,6 +5600,7 @@ fn replaced_row<'a>(
         pieces,
         old,
         new,
+        hidden: Vec::new(),
     })
 }
 
@@ -5565,13 +5792,8 @@ fn mark_whitespace<'a>(
                 old,
                 new,
                 ref hidden,
-                ref marks,
                 ..
-            } if hidden.is_empty()
-                && marks.is_empty()
-                && marked(new)
-                && lines.is_changed(Some(old), Some(new)) =>
-            {
+            } if hidden.is_empty() && marked(new) && lines.is_changed(Some(old), Some(new)) => {
                 let end = return_piece(old, new).into_iter().collect();
                 whitespace_row(old_text, new_text, old, new, end).unwrap_or(row)
             }
@@ -5607,6 +5829,7 @@ fn line_end_row<'a>(
         pieces,
         old,
         new,
+        hidden: Vec::new(),
     })
 }
 
@@ -5629,6 +5852,7 @@ fn whitespace_row<'a>(
             pieces: end,
             old,
             new,
+            hidden: Vec::new(),
         });
     }
     let indentation = |line: &str| line.len() - line.trim_start().len();
@@ -5652,6 +5876,7 @@ fn whitespace_row<'a>(
         pieces,
         old,
         new,
+        hidden: Vec::new(),
     })
 }
 
@@ -5676,26 +5901,21 @@ fn mark_relined_end(mut rows: Vec<Row<'_>>, relined: Option<RelinedEnd>) -> Vec<
         }],
         old: old_line,
         new: new_line,
+        hidden: Vec::new(),
     };
     for row in &mut rows {
         match row {
-            Row::Context {
-                text,
-                old,
-                hidden,
+            Row::Replaced {
+                pieces,
                 new,
-                marks,
+                hidden,
                 ..
-            } if !marks.is_empty()
-                && *new == new_line
-                && (*old == old_line || hidden.contains(&old_line)) =>
-            {
-                let mark = if gained {
+            } if *new == new_line && hidden.contains(&old_line) => {
+                pieces.push(if gained {
                     Piece::Added("⏎")
                 } else {
                     Piece::Removed("⏎")
-                };
-                marks.push((text.len(), mark));
+                });
                 return rows;
             }
             Row::Context { text, old, new, .. } if (*old, *new) == (old_line, new_line) => {
@@ -6954,6 +7174,7 @@ mod tests {
                 ],
                 old: 2,
                 new: 2,
+                hidden: Vec::new(),
             },
         ];
         dedent_deep_rows(&mut rows, None);
