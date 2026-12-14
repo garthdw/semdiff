@@ -96,6 +96,7 @@ It replays every language and uses half of the cores. These variables change tha
 | `SEMDIFF_REPLAY_COMMITS=50` | Replays the newest 50 commits of each repository. |
 | `SEMDIFF_REPLAY_LIMIT=200` | Replays at most 200 files of each repository. |
 | `SEMDIFF_REPLAY_JOBS=4` | Replays four files at a time. |
+| `SEMDIFF_REPLAY_FULL=1` | Stages every change. By default, the replay stages at most 40 entities of a file and 40 units of an entity. It also skips staging in data files that change the same keys as two others in the commit. |
 
 Failures go to `target/replay`. To find repositories to replay, `scripts/replay-corpus` clones popular ones in each language. Reduce a failure to a small, generic `tests/fixtures/replay/<case>/{old,new}.<ext>`, and add a `replayed!` test for it in `staging_fuzz.rs`.
 

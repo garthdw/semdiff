@@ -16,6 +16,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::fs;
+use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::ops::Not;
 use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
@@ -197,6 +198,41 @@ fn enabled(property: &str) -> bool {
         .not()
 }
 
+/// How many entities of a file, and units of an entity, are staged.
+const SAMPLE: usize = 40;
+
+/// Whether `SEMDIFF_REPLAY_FULL` asks to stage everything.
+fn stage_all() -> bool {
+    std::env::var_os("SEMDIFF_REPLAY_FULL").is_some()
+}
+
+/// At most `SAMPLE` of `items`, one of each `class` first: hundreds of keys
+/// changed in one file mostly repeat the same check. The hash of its `name`
+/// picks an item, so two versions of semdiff that find different entities
+/// still check the same ones where they agree.
+fn sample<T, C: Ord>(items: &[T], class: impl Fn(&T) -> C, name: impl Fn(&T) -> String) -> Vec<&T> {
+    if items.len() <= SAMPLE || stage_all() {
+        return items.iter().collect();
+    }
+    let mut by_hash: Vec<(u64, &T)> = items
+        .iter()
+        .map(|item| {
+            let mut hasher = DefaultHasher::new();
+            name(item).hash(&mut hasher);
+            (hasher.finish(), item)
+        })
+        .collect();
+    by_hash.sort_by_key(|(hash, _)| *hash);
+    let mut seen = BTreeSet::new();
+    let (mut sample, repeats): (Vec<&T>, Vec<&T>) = by_hash
+        .into_iter()
+        .map(|(_, item)| item)
+        .partition(|item| seen.insert(class(item)));
+    sample.extend(repeats);
+    sample.truncate(SAMPLE);
+    sample
+}
+
 fn check(path: &str, old: &str, new: &str, choices: &Choices) -> Result<()> {
     let report = report(path, old, new);
     let file = &report.files[0];
@@ -213,14 +249,31 @@ fn check(path: &str, old: &str, new: &str, choices: &Choices) -> Result<()> {
     // An entity and its only unit stage the same text.
     let mut unstaged = BTreeSet::new();
 
-    for entity in &staging.entities {
+    let entities = sample(
+        &staging.entities,
+        |entity| {
+            (
+                entity.kind.clone(),
+                format!("{:?}", entity.change),
+                entity.breadcrumb.len(),
+                entity.units.is_empty(),
+            )
+        },
+        |entity| entity.id.clone(),
+    );
+    for entity in &entities {
         // A collapsed entity shows no unit rows: poorgit stages its units
         // together from the header, as the entity.
         let collapsed = !rows
             .keys()
             .any(|(id, unit)| *id == entity.id && !unit.is_empty());
         let mut selections = vec![Vec::new()];
-        selections.extend(entity.units.iter().map(|unit| vec![unit.index]));
+        let units = sample(
+            &entity.units,
+            |unit| (unit.old_lines.is_none(), unit.new_lines.is_none()),
+            |unit| unit.index.to_string(),
+        );
+        selections.extend(units.iter().map(|unit| vec![unit.index]));
         for units in selections {
             let label = format!("{} {units:?}", entity.id);
             let staged = stage(file, &entity.id, &units, false).context(label.clone())?;
@@ -291,7 +344,15 @@ fn check(path: &str, old: &str, new: &str, choices: &Choices) -> Result<()> {
     }
 
     if enabled("order") {
-        stage_in_order(path, old, new, staging.entities.len(), &choices.order)?;
+        // Staging hundreds of entities one by one costs a diff each: start
+        // where only the checked ones are left to stage.
+        let start = if entities.len() == staging.entities.len() {
+            old.to_owned()
+        } else {
+            let ids: Vec<&str> = entities.iter().map(|entity| entity.id.as_str()).collect();
+            unstage_entities(path, old, new, &ids)?
+        };
+        stage_in_order(path, &start, new, staging.entities.len(), &choices.order)?;
     }
     if enabled("pair") {
         stage_pair_both_ways(file, new, &staging, choices.pair)?;
@@ -587,6 +648,30 @@ fn check_shown<'a>(
         changed.1
     );
     Ok(())
+}
+
+/// `new` without the changes of the entities `ids`, up to an unstage that
+/// leaves a syntax error.
+fn unstage_entities(path: &str, old: &str, new: &str, ids: &[&str]) -> Result<String> {
+    let mut index = new.to_owned();
+    for id in ids {
+        let file = file_change(path, old, &index);
+        // Unstaging another one took it along (or changed its id).
+        if !file.entities.iter().any(|entity| entity.id == *id) {
+            continue;
+        }
+        let unstaged = stage(&file, id, &[], true).with_context(|| format!("unstaging {id}"))?;
+        if has_syntax_errors(path, &unstaged.text) {
+            ensure!(
+                unstaged.syntax_warning,
+                "unstaging {id} leaves a syntax error that no warning predicted\n{}",
+                unstaged.patch
+            );
+            break;
+        }
+        index = unstaged.text;
+    }
+    Ok(index)
 }
 
 /// Staging the `count` entities one at a time, in an order chosen by chance,
@@ -1896,7 +1981,13 @@ fn check_records<'a>(
 }
 
 /// The checks of one replayed file, by name, each with its own verdict.
-fn replay_checks(path: &str, old: &str, new: &str) -> Vec<(&'static str, Result<()>)> {
+/// `staging`: run the costly ones that stage each entity too.
+fn replay_checks(
+    path: &str,
+    old: &str,
+    new: &str,
+    staging: bool,
+) -> Vec<(&'static str, Result<()>)> {
     let report = report(path, old, new);
     let file = &report.files[0];
     let rendered = render(
@@ -1953,7 +2044,10 @@ fn replay_checks(path: &str, old: &str, new: &str) -> Vec<(&'static str, Result<
     if let Err(error) = refusal {
         verdicts.push(("refusal", Err(error)));
     }
-    if !verdicts.iter().any(|(check, _)| *check == "refusal") && old.lines().count() < 1500 {
+    if staging
+        && !verdicts.iter().any(|(check, _)| *check == "refusal")
+        && old.lines().count() < 1500
+    {
         let verdict = choices()
             .new_tree(&mut proptest::test_runner::TestRunner::deterministic())
             .map_err(|reason| anyhow::anyhow!(reason))
@@ -2011,6 +2105,32 @@ struct ReplayCase {
     path: String,
     old: String,
     new: String,
+    /// Files before it in the commit change the same keys.
+    look_alike: bool,
+}
+
+/// The keys of a data file that git's diff removes and adds, or `None` where
+/// they are few enough to stage all: translations of one text often change
+/// the same hundreds of keys. Read off the lines, so that it does not depend
+/// on the version of semdiff.
+fn changed_keys(language: &str, old: &str, new: &str) -> Result<Option<BTreeSet<(bool, String)>>> {
+    if !["json", "toml", "yaml"].contains(&language) || stage_all() {
+        return Ok(None);
+    }
+    let (removed, added) = git_changes(old, new)?;
+    let keys = |text: &str, numbers: &BTreeSet<usize>, is_new: bool| -> Vec<(bool, String)> {
+        text.lines()
+            .zip(1..)
+            .filter(|(_, number)| numbers.contains(number))
+            .map(|(line, _)| {
+                let key = line.split([':', '=']).next().unwrap_or_default();
+                (is_new, key.to_owned())
+            })
+            .collect()
+    };
+    let mut changed = keys(old, &removed, false);
+    changed.extend(keys(new, &added, true));
+    Ok((changed.len() > SAMPLE).then(|| changed.into_iter().collect()))
 }
 
 /// The changed files of the newest `commits` first-parent commits of `root`
@@ -2046,6 +2166,7 @@ fn replay_cases(
         let tree = commit.tree()?;
         let parent = commit.parent(0)?.tree()?;
         let diff = repo.diff_tree_to_tree(Some(&parent), Some(&tree), None)?;
+        let mut alike: BTreeMap<_, usize> = BTreeMap::new();
         for delta in diff.deltas() {
             if cases.len() - start >= limit {
                 break;
@@ -2075,7 +2196,13 @@ fn replay_cases(
             ) else {
                 continue;
             };
+            let look_alike = changed_keys(language, old, new)?.is_some_and(|keys| {
+                let before = alike.entry((language, keys)).or_default();
+                *before += 1;
+                *before > 2
+            });
             cases.push(ReplayCase {
+                look_alike,
                 repo: name.clone(),
                 languages: languages.clone(),
                 language,
@@ -2096,7 +2223,8 @@ fn replay_cases(
 /// `summary.tsv` and the texts of each case under `cases/`.
 /// `SEMDIFF_REPLAY_LANGUAGES=json,yaml` replays only those languages, and
 /// `SEMDIFF_REPLAY_JOBS` files at a time (default half the cores, so that the
-/// machine stays usable and cool).
+/// machine stays usable and cool). `SEMDIFF_REPLAY_FULL=1` stages every entity
+/// of every file, not a `sample` of them.
 #[test]
 #[ignore = "needs SEMDIFF_REPLAY; finds staging bugs not fixed yet"]
 fn replayed_history_stages_and_renders() -> Result<()> {
@@ -2126,7 +2254,11 @@ fn replayed_history_stages_and_renders() -> Result<()> {
         }
     }
     ensure!(!cases.is_empty(), "no files to replay, languages: {only:?}");
-    eprintln!("replaying {} files, {jobs} at a time", cases.len());
+    eprintln!(
+        "replaying {} files, {jobs} at a time, {} without staging as they look like another",
+        cases.len(),
+        cases.iter().filter(|case| case.look_alike).count()
+    );
     let next = std::sync::atomic::AtomicUsize::new(0);
     let results = std::sync::Mutex::new(Vec::new());
     std::panic::set_hook(Box::new(|_| {}));
@@ -2142,7 +2274,7 @@ fn replayed_history_stages_and_renders() -> Result<()> {
                         .map_or_default(|name| name.to_string_lossy().into_owned());
                     let verdicts = std::panic::catch_unwind(AssertUnwindSafe(|| {
                         LANGUAGES.set(case.languages.clone());
-                        let checks = replay_checks(&name, &case.old, &case.new);
+                        let checks = replay_checks(&name, &case.old, &case.new, !case.look_alike);
                         LANGUAGES.take();
                         checks
                             .into_iter()
@@ -2268,7 +2400,7 @@ fn replayed_pair(case: &str) -> Result<(String, String, String)> {
 /// A replayed pair through the checks of the replay.
 fn replayed_case(case: &str) -> Result<()> {
     let (path, old, new) = replayed_pair(case)?;
-    let failures: Vec<String> = replay_checks(&path, &old, &new)
+    let failures: Vec<String> = replay_checks(&path, &old, &new, true)
         .into_iter()
         .filter_map(|(check, verdict)| verdict.err().map(|error| format!("{check}: {error:#}")))
         .collect();
@@ -2583,7 +2715,7 @@ fn one_of_several_declarators_stays_whole() -> Result<()> {
 #[ignore = "needs SEMDIFF_REPLAY_PAIR"]
 fn replay_pair() -> Result<()> {
     let (extension, old, new) = read_pair(Path::new(&std::env::var("SEMDIFF_REPLAY_PAIR")?))?;
-    for (check, verdict) in replay_checks(&format!("pair.{extension}"), &old, &new) {
+    for (check, verdict) in replay_checks(&format!("pair.{extension}"), &old, &new, true) {
         if let Err(error) = verdict {
             println!("SIGNATURE\t{}", signature(check, &error));
             println!("DETAIL\t{}", format!("{error:#}").replace('\n', "⏎"));
