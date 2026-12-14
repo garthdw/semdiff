@@ -58,13 +58,15 @@ To quote other lines, select them and press **Add to chat** above the diff. With
 
 The pane starts with the repository that the session is in. When you move the session with `/cd`, the pane follows.
 
-When Claude changes a file in another repository or worktree, the pane adds a tab for it. To add a tab yourself, pass a folder:
+When Claude changes a file in another repository or worktree, the pane adds a tab for it. It leaves out repositories in Claude's scratchpad, the session's folder for temporary files. To add a tab yourself, pass a folder:
 
 ```text
 /semdiff ~/projects/shop
 ```
 
 To close a tab, press its **✕**. It stays closed until you pass its folder to `/semdiff` again. The session's own repository has the **session** label. You can't close its tab. To return to it, select the tab or run `/semdiff .`.
+
+After you or Claude delete a repository or worktree, its tab goes away at the next refresh.
 
 For a shell command, the pane looks only in the repositories whose folders the command names. It misses a repository that a script writes to, and a command that runs in the background.
 

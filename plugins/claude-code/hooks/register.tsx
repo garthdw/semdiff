@@ -49,11 +49,33 @@ function splitLast(text: string, separator: string) {
 
 const nameOf = (path: string) => splitLast(path, '/')[1]
 
+// Claude deletes clones and worktrees that it has finished with.
+async function dropDeletedRepositories($: EngineInterface) {
+  const open = (await read($, repositories)).filter(({ isClosed }) => !isClosed)
+  // A worktree's `.git` is a file, so this doesn't ask for a folder.
+  const exists = await Promise.all(open.map(({ root }) => $.fs.exists(`${root}/.git`)))
+  const deleted = open.filter((_, index) => !exists[index]).map(({ root }) => root)
+  if (deleted.length === 0) return
+
+  await update($, repositories, known => known.filter(({ root }) => !deleted.includes(root)))
+  await update($, selection, current =>
+    current.root !== null && deleted.includes(current.root)
+      ? { ...current, root: null, path: null }
+      : current,
+  )
+}
+
+async function loadSelected($: EngineInterface) {
+  await dropDeletedRepositories($)
+
+  return loadView($, await read($, selection))
+}
+
 let latestRefresh = 0
 
 async function refresh($: EngineInterface) {
   const ticket = ++latestRefresh
-  const loaded = await loadView($, await read($, selection)).catch(
+  const loaded = await loadSelected($).catch(
     (error: unknown): View => ({
       root: null,
       sessionRoot: null,
@@ -93,13 +115,19 @@ async function closeRepository($: EngineInterface, root: string) {
 }
 
 // A closed tab stays closed, so that Claude's next edit doesn't bring it back.
-const addRepositories = ($: EngineInterface, roots: string[]) =>
-  update($, repositories, known => [
+async function addRepositories($: EngineInterface, roots: string[]) {
+  const { scratchpadDir } = await $.session.info()
+  const lasting = roots.filter(
+    root => scratchpadDir === undefined || !`${root}/`.startsWith(`${scratchpadDir}/`),
+  )
+
+  await update($, repositories, known => [
     ...known,
-    ...roots
+    ...lasting
       .filter(root => !known.some(one => one.root === root))
       .map(root => ({ root, isClosed: false })),
   ])
+}
 
 async function addRepositoriesWritten($: EngineInterface, command: string, since: number) {
   const known = (await read($, repositories)).map(({ root }) => root)

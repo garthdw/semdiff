@@ -77,6 +77,7 @@ function world(
     return { isFilled: true, text: e.text, cursor: e.text.length }
   })
   on('session.cwd', () => ({ value: '/repo' }))
+  on('session.info', () => ({ value: { transcriptPath: '', scratchpadDir: '/tmp/scratchpad' } }) as never)
   on('env.get', () => ({ value: '/home/me' }))
   on('session.surfaces', () => ({ value: surfaces }))
   on('session.attach', (_, e) => ({ clientId: e.clientId }))
@@ -86,6 +87,9 @@ function world(
   on('tool.call', () => ({ result: {} }) as never)
   on('fs.stat', (_, e) => ({
     value: { kind: 'file', size: 1, isLink: false, mtimeMs: written[e.path] ?? 0 },
+  }))
+  on('fs.exists', (_, e) => ({
+    value: repositories.some(root => e.path === `${root}/.git`),
   }))
   on('fs.read', () => ({ value: 'let a = "\\n"\n' }))
   on('process.run', (_, e) => {
@@ -377,6 +381,42 @@ test('adds a tab for a repository that a shell command wrote to', async ($, on) 
   await $.tool.call({ tool: 'Bash', command: 'cd /other && echo hi > new.ts' })
   await clock.advance(1000)
   expect(await ui.find({ key: 'tab:/other' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('adds a tab for a scratchpad repository only when asked', async ($, on) => {
+  const clock = mock.clock(on)
+  const written: Record<string, number> = {}
+  world(on, { written, repositories: ['/repo', '/tmp/scratchpad/clone', '/tmp/scratchpad-tools'] })
+  await openPane($)
+  const ui = await $.ui.mount(PANE)
+
+  written['/tmp/scratchpad/clone/a.ts'] = clock.now()
+  await $.tool.call({ tool: 'Bash', command: 'echo hi > /tmp/scratchpad/clone/a.ts' })
+  await clock.advance(1000)
+  await edit($, '/tmp/scratchpad/clone/a.ts')
+  expect(await ui.find({ key: 'tab:/tmp/scratchpad/clone' })).toBeUndefined()
+
+  await edit($, '/tmp/scratchpad-tools/a.ts')
+  expect(await ui.find({ key: 'tab:/tmp/scratchpad-tools' })).toBeDefined()
+
+  await runCommand($, 'semdiff', '/tmp/scratchpad/clone')
+  expect(await ui.find({ key: 'tab:/tmp/scratchpad/clone' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('drops the tab of a repository that was deleted', async ($, on) => {
+  const repositories = ['/repo', '/other', '/home/me/shop']
+  const { ran } = world(on, { repositories })
+  await openPane($, '/home/me/shop')
+  await openPane($, '/other')
+  const ui = await $.ui.mount(PANE)
+
+  repositories.splice(repositories.indexOf('/other'), 1)
+  await runCommand($, 'semdiff', '')
+  expect(await ui.find({ key: 'tab:/other' })).toBeUndefined()
+  expect(await ui.find({ key: 'tab:/home/me/shop' })).toBeDefined()
+  expect(reportFolder(ran)).toBe('/repo')
   await ui.unmount()
 })
 
