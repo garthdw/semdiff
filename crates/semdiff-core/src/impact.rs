@@ -332,13 +332,15 @@ fn add_name_matches(
 }
 
 /// What an id's last segment names: it also carries the ordinal of a repeat
-/// (`x#2`) and the roles of a static member or accessor (`x.static.setter`).
+/// (`x#2`, `x#-2` for a deleted one) and the roles of a static member or
+/// accessor (`x.static.setter`).
 fn name_in_segment(segment: &str) -> &str {
     let mut name = segment;
     loop {
         let stripped = name
             .rsplit_once('#')
             .filter(|(_, ordinal)| {
+                let ordinal = ordinal.strip_prefix('-').unwrap_or(ordinal);
                 !ordinal.is_empty() && ordinal.bytes().all(|byte| byte.is_ascii_digit())
             })
             .map(|(head, _)| head)
