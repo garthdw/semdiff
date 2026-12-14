@@ -4,6 +4,81 @@ A diff viewer for git that shows which functions, classes and keys changed, inst
 
 ![A semdiff of a shopping cart: each changed function has its own heading, with only the changed words in colour](docs/media/cart.png)
 
+<details>
+<summary>The same change in git diff</summary>
+
+```diff
+@@ -1,46 +1,45 @@
+ import { Item } from "./item";
+-import { log } from "./log";
++import { log, warn } from "./log";
+ 
+-export function formatPrice(cents: number): string {
+-  return "$" + (cents / 100).toFixed(2);
+-}
+-
+-export function legacyTotal(items: Item[]): number {
+-  return items.reduce((sum, item) => sum + item.price, 0);
++export function formatPrice(cents: number, currency = "$"): string {
++  return currency + (cents / 100).toFixed(2);
+ }
+ 
+ export class Cart {
+   private items: Item[] = [];
+ 
+-  addItem(item: Item): void {
+-    if (item.quantity <= 0) {
+-      throw new Error("invalid quantity");
++  clear(): void {
++    this.items = [];
++  }
++
++  addItem(item: Item, quantity = 1): void {
++    if (quantity <= 0) {
++      warn("invalid quantity for " + item.name);
++      return;
+     }
+-    this.items.push(item);
+-    log("added " + item.name);
++    this.items.push({ ...item, quantity });
++    log("added ");
+   }
+ 
+-  removeItem(name: string): void {
++  deleteItem(name: string): void {
+     this.items = this.items.filter((item) => item.name !== name);
+   }
+ 
+   total(): number {
+     let sum = 0;
+-    for (const item of this.items) {
+-      sum += item.price * item.quantity;
+-    }
++    for (const item of this.items) { sum += item.price * item.quantity; }
+     return sum;
+   }
+ 
+-  clear(): void {
+-    this.items = [];
+-  }
+-
+   summary(): string {
+-    const names = this.items.map((item) => item.name);
+     if (this.items.length === 0) {
+       return "empty";
+     }
++    const names = this.items.map((item) => item.name);
+     return names.join(", ");
+   }
++
++  isEmpty(): boolean {
++    return this.items.length === 0;
++  }
+ }
+```
+
+</details>
+
 - **Read less.** Renamed, moved and reformatted code takes one line each, so what remains is the real change.
 - **See the exact change.** semdiff highlights the words that changed, and shows a line once when most of it stayed the same.
 - **Stage by meaning.** In [poorgit](https://github.com/garthdw/poorgit), stage a whole function or a single statement with one key.

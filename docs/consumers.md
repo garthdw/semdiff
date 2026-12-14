@@ -14,6 +14,20 @@ A **consumer** is code that uses an entity, such as a function that calls it. se
 ~ export function formatPrice(cents: number{+, currency = "$"+}): string {
 ```
 
+`git diff` shows the changed lines, without a count:
+
+```diff {summary="The same change in git diff"}
+-export function formatPrice(cents: number): string {
+-  return "$" + (cents / 100).toFixed(2);
+-}
+-
+-export function legacyTotal(prices: number[]): number {
+-  return prices.reduce((sum, price) => sum + price, 0);
++export function formatPrice(cents: number, currency = "$"): string {
++  return currency + (cents / 100).toFixed(2);
+ }
+```
+
 semdiff works this out from your source files. It runs no compiler or language server, and sends nothing over the network.
 
 ## What the counts mean

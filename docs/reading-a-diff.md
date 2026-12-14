@@ -23,6 +23,46 @@ The first line names the file, its language and how many entities changed. The s
 | `↕` | Moved. |
 | `≡` | Only the formatting changed, or only the order of items whose order has no effect. |
 
+`git diff` shows all three as removed and added lines, mixed with the changes to `addItem`:
+
+```diff {summary="The same change in git diff"}
+-  addItem(item: Item): void {
+-    if (item.quantity <= 0) {
+-      throw new Error("invalid quantity");
++  clear(): void {
++    this.items = [];
++  }
++
++  addItem(item: Item, quantity = 1): void {
++    if (quantity <= 0) {
++      warn("invalid quantity for " + item.name);
++      return;
+     }
+-    this.items.push(item);
+-    log("added " + item.name);
++    this.items.push({ ...item, quantity });
++    log("added ");
+   }
+ 
+-  removeItem(name: string): void {
++  deleteItem(name: string): void {
+     this.items = this.items.filter((item) => item.name !== name);
+   }
+ 
+   total(): number {
+     let sum = 0;
+-    for (const item of this.items) {
+-      sum += item.price * item.quantity;
+-    }
++    for (const item of this.items) { sum += item.price * item.quantity; }
+     return sum;
+   }
+ 
+-  clear(): void {
+-    this.items = [];
+-  }
+```
+
 ## Entity headings
 
 ```text
@@ -63,15 +103,57 @@ A `~` line saves you from comparing a `-` line and a `+` line by eye:
 
 The first line gained a parameter. On the second, `currency` replaced `"$"`. New text comes before the text it replaces, so the line reads as the code now stands.
 
+`git diff` shows whole lines, and mixes in `legacyTotal`, a deleted function that semdiff shows on its own:
+
+```diff {summary="The same change in git diff"}
+-export function formatPrice(cents: number): string {
+-  return "$" + (cents / 100).toFixed(2);
+-}
+-
+-export function legacyTotal(items: Item[]): number {
+-  return items.reduce((sum, item) => sum + item.price, 0);
++export function formatPrice(cents: number, currency = "$"): string {
++  return currency + (cents / 100).toFixed(2);
+ }
+```
+
 When most of a line changed, a `~` line would be hard to read. semdiff then shows the old line and the new one, without highlights:
 
 ![A red line marked - that throws an error, above a green line marked + that calls warn](media/replaced-line.png)
+
+`git diff` puts the two lines further apart, because `clear` moved to the place above `addItem`:
+
+```diff {summary="The same change in git diff"}
+-  addItem(item: Item): void {
+-    if (item.quantity <= 0) {
+-      throw new Error("invalid quantity");
++  clear(): void {
++    this.items = [];
++  }
++
++  addItem(item: Item, quantity = 1): void {
++    if (quantity <= 0) {
++      warn("invalid quantity for " + item.name);
++      return;
+     }
+```
 
 ### Lines that moved
 
 When lines move inside an entity, semdiff marks where they were and where they are now:
 
 ![The line that declares names appears twice in amber: dimmed and marked ‹ above an if statement, and bright and marked › below it. The lines around it are grey](media/moved-line.png)
+
+```diff {summary="The same change in git diff"}
+   summary(): string {
+-    const names = this.items.map((item) => item.name);
+     if (this.items.length === 0) {
+       return "empty";
+     }
++    const names = this.items.map((item) => item.name);
+     return names.join(", ");
+   }
+```
 
 ### Hidden lines
 
@@ -86,6 +168,15 @@ semdiff shows three unchanged lines around each change and counts the rest. To s
 Putting an `if` around existing code indents every line inside it. semdiff shows only the lines that you added:
 
 ![The first and last lines of an if statement are green and marked +. The line inside it is grey, without a marker](media/wrapped-code.png)
+
+```diff {summary="The same change in git diff"}
+ export function a() {
+-  const a = 0;
++  if (item) {
++    const a = 0;
++  }
+ }
+```
 
 In Python, where indentation decides what a line belongs to, a line that leaves its block counts as a change.
 
@@ -175,8 +266,23 @@ In a plain line diff, semdiff still marks the words that changed. Where it can, 
 
 ![A heading reads menu › main › items. Below it, in a line marked ~, the new key x has a green background and the old key q a red one](media/line-diff.png)
 
+```diff {summary="The same change in git diff"}
+@@ -9,7 +9,7 @@ menu {
+             }
+             quit {
+                 label: "Quit";
+-                key: "q";
++                key: "x";
+             }
+         }
+```
+
 ## Images
 
 semdiff shows the old and new version of a PNG, JPEG, GIF, WebP or SVG side by side, with their sizes. kitty and Ghostty show the real image. Other terminals show an approximation made of coloured blocks:
 
 ![The old and new versions of assets/shapes.png side by side, drawn in coloured blocks. The header gives the size of each](media/image-preview.png)
+
+```diff {summary="The same change in git diff"}
+Binary files a/assets/shapes.png and b/assets/shapes.png differ
+```
