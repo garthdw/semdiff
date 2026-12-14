@@ -34,6 +34,9 @@ type Names<'p> = HashMap<&'p str, usize>;
 struct SideTree {
     language: Language,
     parsed: Option<Parsed>,
+    /// `Parsed::staged_span` of each entity, kept because `StagePlan::new`
+    /// releases the syntax arena that finding one needs.
+    staged_spans: Vec<Range<usize>>,
     /// Byte ranges of the identifier leaves, in document order.
     identifier_leaves: Vec<Range<usize>>,
     /// `\r\n` when the side has one anywhere, else `\n`.
@@ -101,6 +104,15 @@ impl SideTree {
             )
             .map(|leaf| leaf.bytes.clone())
             .collect();
+        let staged_spans = parsed
+            .iter()
+            .flat_map(|parsed| {
+                parsed
+                    .entities
+                    .iter()
+                    .map(|entity| parsed.staged_span(entity))
+            })
+            .collect();
         let line_break = if parsed
             .as_ref()
             .is_some_and(|parsed| parsed.source.contains("\r\n"))
@@ -112,6 +124,7 @@ impl SideTree {
         Self {
             language,
             parsed,
+            staged_spans,
             identifier_leaves,
             line_break,
         }
@@ -216,8 +229,7 @@ impl SideTree {
     }
 
     fn staged_span(&self, index: usize) -> Option<Range<usize>> {
-        let parsed = self.parsed.as_ref()?;
-        Some(parsed.staged_span(parsed.entities.get(index)?))
+        self.staged_spans.get(index).cloned()
     }
 
     /// The lines that `ranges` span.
