@@ -58,7 +58,7 @@ To quote other lines, select them and press **Add to chat** above the diff. With
 
 The pane starts with the repository that the session is in. When you move the session with `/cd`, the pane follows.
 
-When Claude changes a file in another repository or worktree, the pane adds a tab for it. To add a tab yourself, pass a folder:
+When Claude changes a file in another repository or worktree, the pane adds a tab for it. It leaves out repositories in Claude's scratchpad, the session's folder for temporary files. To add a tab yourself, pass a folder:
 
 ```text
 /semdiff ~/projects/shop

@@ -93,13 +93,19 @@ async function closeRepository($: EngineInterface, root: string) {
 }
 
 // A closed tab stays closed, so that Claude's next edit doesn't bring it back.
-const addRepositories = ($: EngineInterface, roots: string[]) =>
-  update($, repositories, known => [
+async function addRepositories($: EngineInterface, roots: string[]) {
+  const { scratchpadDir } = await $.session.info()
+  const lasting = roots.filter(
+    root => scratchpadDir === undefined || !`${root}/`.startsWith(`${scratchpadDir}/`),
+  )
+
+  await update($, repositories, known => [
     ...known,
-    ...roots
+    ...lasting
       .filter(root => !known.some(one => one.root === root))
       .map(root => ({ root, isClosed: false })),
   ])
+}
 
 async function addRepositoriesWritten($: EngineInterface, command: string, since: number) {
   const known = (await read($, repositories)).map(({ root }) => root)

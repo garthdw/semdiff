@@ -77,6 +77,7 @@ function world(
     return { isFilled: true, text: e.text, cursor: e.text.length }
   })
   on('session.cwd', () => ({ value: '/repo' }))
+  on('session.info', () => ({ value: { transcriptPath: '', scratchpadDir: '/tmp/scratchpad' } }) as never)
   on('env.get', () => ({ value: '/home/me' }))
   on('session.surfaces', () => ({ value: surfaces }))
   on('session.attach', (_, e) => ({ clientId: e.clientId }))
@@ -377,6 +378,27 @@ test('adds a tab for a repository that a shell command wrote to', async ($, on) 
   await $.tool.call({ tool: 'Bash', command: 'cd /other && echo hi > new.ts' })
   await clock.advance(1000)
   expect(await ui.find({ key: 'tab:/other' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('adds a tab for a scratchpad repository only when asked', async ($, on) => {
+  const clock = mock.clock(on)
+  const written: Record<string, number> = {}
+  world(on, { written, repositories: ['/repo', '/tmp/scratchpad/clone', '/tmp/scratchpad-tools'] })
+  await openPane($)
+  const ui = await $.ui.mount(PANE)
+
+  written['/tmp/scratchpad/clone/a.ts'] = clock.now()
+  await $.tool.call({ tool: 'Bash', command: 'echo hi > /tmp/scratchpad/clone/a.ts' })
+  await clock.advance(1000)
+  await edit($, '/tmp/scratchpad/clone/a.ts')
+  expect(await ui.find({ key: 'tab:/tmp/scratchpad/clone' })).toBeUndefined()
+
+  await edit($, '/tmp/scratchpad-tools/a.ts')
+  expect(await ui.find({ key: 'tab:/tmp/scratchpad-tools' })).toBeDefined()
+
+  await runCommand($, 'semdiff', '/tmp/scratchpad/clone')
+  expect(await ui.find({ key: 'tab:/tmp/scratchpad/clone' })).toBeDefined()
   await ui.unmount()
 })
 
