@@ -518,9 +518,10 @@ pub(crate) struct FileLines {
     /// The changed blank lines (old, new) between statements, with the
     /// entity and change unit that stage each.
     blank_line_owners: (LineOwners, LineOwners),
-    /// The ids of the file's changed entities: an edit of any other entity
-    /// (a member reindented with its class) has no rows of its own.
-    changed: HashSet<String>,
+    /// The breadcrumbs of the file's changed entities by id: an edit of any
+    /// other entity (a member reindented with its class) has no rows of its
+    /// own.
+    changed: HashMap<String, String>,
     /// The changed lines (old, new) that no edit takes in and whose entity
     /// has nothing to stage: git's alignment slid them out of a neighbour.
     /// Each with the entity that stages an identical line next to it, when
@@ -660,6 +661,15 @@ fn blank_line_owners(
         }
     }
     owners
+}
+
+/// The side (new or not) and line of a row that shows one side only.
+fn one_sided(old: Option<usize>, new: Option<usize>) -> Option<(bool, usize)> {
+    match (old, new) {
+        (Some(line), None) => Some((false, line)),
+        (None, Some(line)) => Some((true, line)),
+        _ => None,
+    }
 }
 
 /// git's blank changed lines of each side that one entity stages, ascending.
@@ -826,7 +836,10 @@ impl FileLines {
             changes,
             line_owners,
             blank_line_owners,
-            changed: entities.iter().map(|entity| entity.id.clone()).collect(),
+            changed: entities
+                .iter()
+                .map(|entity| (entity.id.clone(), chain(entity, " → ")))
+                .collect(),
             stray_lines,
             slid_owners: None,
             relined_end,
@@ -860,12 +873,31 @@ impl FileLines {
         old: Option<usize>,
         new: Option<usize>,
     ) -> Option<usize> {
-        let (owner, unit) = match (old, new) {
-            (Some(line), None) => self.blank_line_owners.0.get(&line),
-            (None, Some(line)) => self.blank_line_owners.1.get(&line),
-            _ => None,
-        }?;
+        let (is_new, line) = one_sided(old, new)?;
+        let (owner, unit) = self.blank_line_owner(is_new, line)?;
         unit.filter(|_| owner == entity)
+    }
+
+    fn blank_line_owner(&self, is_new: bool, line: usize) -> Option<&(String, Option<usize>)> {
+        let (old, new) = &self.blank_line_owners;
+        (if is_new { new } else { old }).get(&line)
+    }
+
+    /// The changed entity that stages a row of one blank line, with its
+    /// breadcrumb.
+    fn blank_row_owner(&self, old: Option<usize>, new: Option<usize>) -> Option<(&str, &str)> {
+        let (is_new, line) = one_sided(old, new)?;
+        let (old_blanks, new_blanks) = &self.blank_changes;
+        if !(if is_new { new_blanks } else { old_blanks }).contains(&line) {
+            return None;
+        }
+        let (owner, _) = self.slid_owners.as_ref()?.iter().find(|(_, lines)| {
+            (if is_new { &lines.new } else { &lines.old })
+                .binary_search(&line)
+                .is_ok()
+        })?;
+        let breadcrumb = self.changed.get(owner)?;
+        Some((owner, breadcrumb))
     }
 
     /// The blank changed lines, and the stray lines of a change that only
@@ -892,7 +924,11 @@ impl FileLines {
                 .map(|number| {
                     let slides =
                         blanks.contains(&number) || one_sided && stray.contains_key(&number);
-                    (number, slides, self.owner(is_new, number))
+                    let owner = self
+                        .blank_line_owner(is_new, number)
+                        .map(|(owner, _)| owner.as_str())
+                        .or_else(|| self.owner(is_new, number));
+                    (number, slides, owner)
                 })
                 .collect::<Vec<_>>()
         };
@@ -1060,7 +1096,7 @@ impl FileLines {
     ) -> Vec<(Range<usize>, Range<usize>)> {
         let own_line = |is_new: bool, line: usize| {
             self.owner(is_new, line)
-                .is_none_or(|owner| owner == entity.id || !self.changed.contains(owner))
+                .is_none_or(|owner| owner == entity.id || !self.changed.contains_key(owner))
         };
         let own_pieces = |lines: &Range<usize>, is_new: bool| {
             let mut pieces: Vec<Range<usize>> = Vec::new();
@@ -1555,10 +1591,14 @@ impl<'a> Renderer<'a> {
         let Some(tag) = tags.entity else {
             return String::new();
         };
+        self.breadcrumb_record_of(tag.id, &chain(entity, " → "), tags.path)
+    }
+
+    fn breadcrumb_record_of(&self, id: &str, breadcrumb: &str, path: &str) -> String {
         self.record(&Record::Breadcrumb(Breadcrumb {
-            id: tag.id.to_owned(),
-            breadcrumb: chain(entity, " → "),
-            path: tags.path.to_owned(),
+            id: id.to_owned(),
+            breadcrumb: breadcrumb.to_owned(),
+            path: path.to_owned(),
         }))
     }
 
@@ -1595,7 +1635,13 @@ impl<'a> Renderer<'a> {
         }
         let stage = row
             .lines()
-            .and_then(|(old, new)| self.stage_record_elsewhere(tags, old, new))
+            .and_then(|(old, new)| {
+                self.stage_record_elsewhere(tags, old, new).or_else(|| {
+                    unit.is_none()
+                        .then(|| self.blank_row_records(tags, old, new))
+                        .flatten()
+                })
+            })
             .unwrap_or_else(|| self.stage_record(tags, unit));
         stage + &self.line_record(tags, row) + &shown
     }
@@ -1617,6 +1663,25 @@ impl<'a> Renderer<'a> {
         let (owner, unit) = lines.row_owner(old, new)?;
         let unit = unit.filter(|_| entity.inside_statement);
         (owner != entity.id).then(|| self.stage_record_of(owner, unit, tags.path))
+    }
+
+    /// The records of a blank line beside a nested entity that is staged with
+    /// it. Its breadcrumb too, as the row can come before the entity's header.
+    fn blank_row_records(
+        &self,
+        tags: &Tags,
+        old: Option<usize>,
+        new: Option<usize>,
+    ) -> Option<String> {
+        let entity = tags.entity?;
+        let (owner, breadcrumb) = tags
+            .lines?
+            .blank_row_owner(old, new)
+            .filter(|(owner, _)| *owner != entity.id)?;
+        Some(
+            self.stage_record_of(owner, None, tags.path)
+                + &self.breadcrumb_record_of(owner, breadcrumb, tags.path),
+        )
     }
 
     /// The record naming the line of git's diff that the row stands for.

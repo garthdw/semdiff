@@ -303,15 +303,21 @@ fn every_unit_of_an_entity_together_stages_the_entity() -> Result<()> {
 
 /// git may show an added blank line below the block that staging adds it
 /// above.
-#[cfg(feature = "lang-typescript")]
 #[test]
-fn each_blank_row_is_labelled_with_the_unit_that_stages_it() -> Result<()> {
-    for (case, path) in [
+fn each_blank_row_names_what_stages_it() -> Result<()> {
+    let cases: &[(&str, &str)] = &[
+        #[cfg(feature = "lang-typescript")]
         ("blank_lines_beside_units", "src/checkout.ts"),
+        #[cfg(feature = "lang-typescript")]
         ("extract_argument", "src/panel.ts"),
+        #[cfg(feature = "lang-typescript")]
         ("extract_argument_beside_edit", "src/panel.ts"),
+        #[cfg(feature = "lang-typescript")]
         ("extract_last_argument", "src/panel.ts"),
-    ] {
+        #[cfg(feature = "lang-rust")]
+        ("rust_blank_lines_beside_members", "src/checkout.rs"),
+    ];
+    for &(case, path) in cases {
         let test_repo = TestRepo::unstaged(case)?;
         let repo = test_repo.path();
         let paths = [path.to_owned()];
@@ -326,7 +332,7 @@ fn each_blank_row_is_labelled_with_the_unit_that_stages_it() -> Result<()> {
             let stage = format!("\x1b]1717;1;s;{unit};{id};{path}\x07");
             rendered
                 .lines()
-                .filter(|row| row.starts_with(&stage))
+                .filter(|row| row.contains(&stage))
                 .map(|row| strip_colors(row.rsplit('\x07').next().unwrap_or_default()))
                 .filter(|row| row.trim_end().ends_with(marker))
                 .count()
@@ -334,14 +340,16 @@ fn each_blank_row_is_labelled_with_the_unit_that_stages_it() -> Result<()> {
         let report = entities(repo, false, &paths)?;
         let file = report.files.first().context("no file")?;
         for entity in &file.entities {
-            for unit in &entity.units {
-                let text = patch(
-                    repo,
-                    false,
-                    &request(&entity.id, &[unit.index], false),
-                    &paths,
-                )?
-                .text;
+            // An entity without units is staged as a whole.
+            let selections = if entity.units.is_empty() {
+                vec![None]
+            } else {
+                entity.units.iter().map(|unit| Some(unit.index)).collect()
+            };
+            for unit in selections {
+                let units: Vec<usize> = unit.into_iter().collect();
+                let text = patch(repo, false, &request(&entity.id, &units, false), &paths)?.text;
+                let label = unit.map_or_default(|unit| unit.to_string());
                 for marker in ['+', '-'] {
                     let staged = text
                         .lines()
@@ -350,18 +358,19 @@ fn each_blank_row_is_labelled_with_the_unit_that_stages_it() -> Result<()> {
                                 .is_some_and(|line| line.trim().is_empty())
                         })
                         .count();
-                    let shown = blank_rows(&entity.id, &unit.index.to_string(), marker);
+                    let shown = blank_rows(&entity.id, &label, marker);
                     ensure!(
                         shown == staged,
-                        "{} unit {}: {shown} blank {marker} rows, {staged} staged\n{rendered}",
-                        entity.id,
-                        unit.index
+                        "{} unit {unit:?}: {shown} blank {marker} rows, {staged} staged\n{rendered}",
+                        entity.id
                     );
                 }
             }
-            for marker in ['+', '-'] {
-                let unlabelled = blank_rows(&entity.id, "", marker);
-                ensure!(unlabelled == 0, "{}: {rendered}", entity.id);
+            if !entity.units.is_empty() {
+                for marker in ['+', '-'] {
+                    let unlabelled = blank_rows(&entity.id, "", marker);
+                    ensure!(unlabelled == 0, "{}: {rendered}", entity.id);
+                }
             }
         }
     }
@@ -969,6 +978,8 @@ per_fixture! {
     changed_statement_moves: 1, 1;
     #[cfg(feature = "lang-typescript")]
     blank_lines_beside_units: 7, 7;
+    #[cfg(feature = "lang-rust")]
+    rust_blank_lines_beside_members: 9, 1;
     #[cfg(feature = "lang-typescript")]
     extract_argument: 2, 1;
     #[cfg(feature = "lang-typescript")]
