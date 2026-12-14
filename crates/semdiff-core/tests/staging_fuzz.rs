@@ -2089,6 +2089,50 @@ fn replay_cases(
     Ok(())
 }
 
+/// The failures of `case`: the signature and the message of each.
+fn replay_verdicts(case: &ReplayCase) -> Verdicts {
+    let started = std::time::Instant::now();
+    let name = Path::new(&case.path)
+        .file_name()
+        .map_or_default(|name| name.to_string_lossy().into_owned());
+    let verdicts = std::panic::catch_unwind(AssertUnwindSafe(|| {
+        LANGUAGES.set(case.languages.clone());
+        let checks = replay_checks(&name, &case.old, &case.new);
+        LANGUAGES.take();
+        checks
+            .into_iter()
+            .filter_map(|(check, verdict)| {
+                verdict
+                    .err()
+                    .map(|error| (signature(check, &error), format!("{error:#}")))
+            })
+            .collect::<BTreeMap<_, _>>()
+            .into_iter()
+            .collect::<Vec<_>>()
+    }))
+    .unwrap_or_else(|panic| {
+        let message = panic
+            .downcast_ref::<String>()
+            .cloned()
+            .or_else(|| panic.downcast_ref::<&str>().map(|text| (*text).to_owned()))
+            .unwrap_or_default();
+        vec![(
+            format!("panic: {}", message.lines().next().unwrap_or("")),
+            message,
+        )]
+    });
+    let elapsed = started.elapsed();
+    if elapsed.as_secs() >= 20 {
+        eprintln!(
+            "slow ({elapsed:?}): {} {} {}",
+            case.repo, case.commit, case.path
+        );
+    }
+    verdicts
+}
+
+type Verdicts = Vec<(String, String)>;
+
 /// `SEMDIFF_REPLAY=<repo>:<repo>` replays each repository's first-parent
 /// history in every language (`SEMDIFF_REPLAY_COMMITS` commits and at most
 /// `SEMDIFF_REPLAY_LIMIT` files per repository, newest first) and
@@ -2136,43 +2180,7 @@ fn replayed_history_stages_and_renders() -> Result<()> {
                 loop {
                     let number = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     let Some(case) = cases.get(number) else { break };
-                    let started = std::time::Instant::now();
-                    let name = Path::new(&case.path)
-                        .file_name()
-                        .map_or_default(|name| name.to_string_lossy().into_owned());
-                    let verdicts = std::panic::catch_unwind(AssertUnwindSafe(|| {
-                        LANGUAGES.set(case.languages.clone());
-                        let checks = replay_checks(&name, &case.old, &case.new);
-                        LANGUAGES.take();
-                        checks
-                            .into_iter()
-                            .filter_map(|(check, verdict)| {
-                                verdict
-                                    .err()
-                                    .map(|error| (signature(check, &error), format!("{error:#}")))
-                            })
-                            .collect::<BTreeMap<_, _>>()
-                            .into_iter()
-                            .collect::<Vec<_>>()
-                    }))
-                    .unwrap_or_else(|panic| {
-                        let message = panic
-                            .downcast_ref::<String>()
-                            .cloned()
-                            .or_else(|| panic.downcast_ref::<&str>().map(|text| (*text).to_owned()))
-                            .unwrap_or_default();
-                        vec![(
-                            format!("panic: {}", message.lines().next().unwrap_or("")),
-                            message,
-                        )]
-                    });
-                    let elapsed = started.elapsed();
-                    if elapsed.as_secs() >= 20 {
-                        eprintln!(
-                            "slow ({elapsed:?}): {} {} {}",
-                            case.repo, case.commit, case.path
-                        );
-                    }
+                    let verdicts = replay_verdicts(case);
                     if number.is_multiple_of(200) {
                         eprintln!("{number}/{}", cases.len());
                     }
