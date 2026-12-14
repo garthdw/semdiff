@@ -46,7 +46,7 @@ impl Inputs {
         Self {
             language: languages
                 .for_file(path, source)
-                .filter(|language| !language.is_data()),
+                .filter(|language| language.has_consumers()),
             in_test_file: is_test_path(path, test_dirs),
         }
     }
