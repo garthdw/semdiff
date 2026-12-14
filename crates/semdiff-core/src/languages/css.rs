@@ -3,7 +3,7 @@ use std::sync::LazyLock;
 
 use tree_sitter::{Language as Grammar, Tree};
 
-use super::{Body, Comments, LanguagePlugin, node_text, same_line, statements};
+use super::{Body, Comments, LanguagePlugin, same_line, statements};
 use crate::data_formats::{DataRules, leaves_of};
 use crate::extract::{Entity, Extractor, Found, Name, without_layout_spaces};
 use crate::syntax::{Syntax, SyntaxNode as Node};
@@ -34,9 +34,9 @@ impl LanguagePlugin for Css {
         &GRAMMAR
     }
 
-    fn extract_entities(&self, path: &str, syntax: &Syntax, source: &str) -> Option<Vec<Entity>> {
-        let mut extractor = Extractor::code(path, source, self.comments());
-        extractor.walk(syntax.root()?, |node| rule(node, source));
+    fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {
+        let mut extractor = Extractor::code(path, syntax.source(), self.comments());
+        extractor.walk(syntax.root()?, |node| rule(node));
         Some(extractor.finish())
     }
 
@@ -52,10 +52,10 @@ impl LanguagePlugin for Css {
         true
     }
 
-    fn leaves(&self, syntax: &Syntax, source: &str) -> (Vec<Leaf>, Vec<Range<usize>>) {
-        let (leaves, mut errors) = leaves_of(self, syntax, source);
+    fn leaves(&self, syntax: &Syntax) -> (Vec<Leaf>, Vec<Range<usize>>) {
+        let (leaves, mut errors) = leaves_of(self, syntax);
         if !errors.is_empty() {
-            errors = errors_outside_heads(syntax, source);
+            errors = errors_outside_heads(syntax);
         }
         (leaves, errors)
     }
@@ -69,7 +69,8 @@ impl LanguagePlugin for Css {
     /// staging one alone would make a line that is on neither side. A comment
     /// after a declaration on its line (`--fast: 80ms; /* hover */`) is part of
     /// it for the same reason.
-    fn declaration_parts(&self, body: Node, text: &str) -> Option<Body> {
+    fn declaration_parts(&self, body: Node) -> Option<Body> {
+        let text = body.source();
         if body.named_child(0).is_some() && same_line(text, body.start_byte(), body.end_byte()) {
             return None;
         }
@@ -95,7 +96,7 @@ impl LanguagePlugin for Css {
 
     fn has_syntax_error(&self, tree: &Tree, source: &str) -> bool {
         tree.root_node().has_error()
-            && !errors_outside_heads(&Syntax::new(tree.clone(), self.grammar()), source).is_empty()
+            && !errors_outside_heads(&Syntax::new(tree.clone(), source, self.grammar())).is_empty()
     }
 
     fn has_consumers(&self) -> bool {
@@ -109,9 +110,8 @@ impl DataRules for Css {
     }
 
     /// The grammar leaves the digits of a number or a colour in no child.
-    fn is_opaque(&self, node: Node, source: &str) -> bool {
-        matches!(node.kind(), "integer_value" | "float_value" | "color_value")
-            || is_in_head(node, source)
+    fn is_opaque(&self, node: Node) -> bool {
+        matches!(node.kind(), "integer_value" | "float_value" | "color_value") || is_in_head(node)
     }
 
     fn is_string(&self, kind: &str) -> bool {
@@ -128,7 +128,7 @@ impl DataRules for Css {
 /// A rule, named by its selectors, or an at-rule with a block, named by what
 /// stands before the block. One without (`@import`, `@layer a, b;`) is a
 /// statement.
-fn rule<'t>(node: Node<'t>, source: &str) -> Option<Found<'t>> {
+fn rule(node: Node<'_>) -> Option<Found<'_>> {
     let (kind, joints) = match node.kind() {
         "rule_set" => ("rule", ",>+~"),
         "at_rule"
@@ -151,7 +151,7 @@ fn rule<'t>(node: Node<'t>, source: &str) -> Option<Found<'t>> {
         if end < part.start_byte() {
             text.push(' ');
         }
-        text.push_str(node_text(*part, source));
+        text.push_str(part.text());
         end = part.end_byte();
     }
     let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -174,8 +174,8 @@ fn rule<'t>(node: Node<'t>, source: &str) -> Option<Found<'t>> {
 /// the `;` of a statement, both intact. The grammar lags behind CSS there
 /// (`@media (width >= 600px)`, `[dir="rtl"] & {`, `12.5% {`), and where the
 /// rule starts and ends is as clear as without the error.
-fn is_in_head(node: Node, source: &str) -> bool {
-    if !node.is_error() || node_text(node, source).contains(['{', '}', ';']) {
+fn is_in_head(node: Node) -> bool {
+    if !node.is_error() || node.text().contains(['{', '}', ';']) {
         return false;
     }
     let Some(owner) = std::iter::successors(node.parent(), |node| node.parent()).find(|node| {
@@ -202,27 +202,27 @@ fn is_in_head(node: Node, source: &str) -> bool {
         _ if owner.is_error() => false,
         _ => match Css.own_body(owner) {
             Some(body) => node.end_byte() <= body.start_byte(),
-            None => node_text(owner, source).ends_with(';'),
+            None => owner.text().ends_with(';'),
         },
     }
 }
 
 /// The byte ranges of the syntax errors that `is_in_head` does not excuse.
-fn errors_outside_heads(syntax: &Syntax, source: &str) -> Vec<Range<usize>> {
-    fn collect(node: Node, source: &str, errors: &mut Vec<Range<usize>>) {
-        if is_in_head(node, source) {
+fn errors_outside_heads(syntax: &Syntax) -> Vec<Range<usize>> {
+    fn collect(node: Node, errors: &mut Vec<Range<usize>>) {
+        if is_in_head(node) {
             return;
         }
         if node.is_error() || node.is_missing() {
             errors.push(node.byte_range());
         }
         for child in node.children() {
-            collect(child, source, errors);
+            collect(child, errors);
         }
     }
     let mut errors = Vec::new();
     if let Some(root) = syntax.root() {
-        collect(root, source, &mut errors);
+        collect(root, &mut errors);
     }
     errors
 }
@@ -242,7 +242,11 @@ mod tests {
     }
 
     fn syntax(source: &str) -> Syntax {
-        Syntax::new(parse_tree(&Css, source).expect("parse"), Css.grammar())
+        Syntax::new(
+            parse_tree(&Css, source).expect("parse"),
+            source,
+            Css.grammar(),
+        )
     }
 
     #[test]
@@ -323,7 +327,7 @@ mod tests {
     #[test]
     fn only_a_body_over_several_lines_splits() {
         let splits = |source: &str| {
-            Css.declaration_body(&syntax(source), &(0..source.len()), source)
+            Css.declaration_body(&syntax(source), &(0..source.len()))
                 .is_some()
         };
         assert!(!splits(".cart { color: red; top: 0; }"));
@@ -335,7 +339,7 @@ mod tests {
     fn a_body_splits_into_declarations_and_nested_rules() {
         let source = "/* Cart. */\n.cart {\n  color: red;\n  --gap: 4px;\n  &:hover { top: 0; }\n}";
         let body = Css
-            .declaration_body(&syntax(source), &(0..source.len()), source)
+            .declaration_body(&syntax(source), &(0..source.len()))
             .expect("body");
         assert_eq!(&source[..body.head_end], "/* Cart. */\n.cart {");
         let statements: Vec<_> = body
@@ -363,7 +367,7 @@ mod tests {
     fn a_comment_on_the_line_of_a_declaration_is_part_of_it() {
         let source = ".a {\n  top: 0; /* pinned */\n  /* aside */\n  left: 0;\n}";
         let body = Css
-            .declaration_body(&syntax(source), &(0..source.len()), source)
+            .declaration_body(&syntax(source), &(0..source.len()))
             .expect("body");
         let statements: Vec<_> = body
             .statements
@@ -405,7 +409,7 @@ mod tests {
             let tree = parse_tree(&Css, source).expect("parse");
             assert!(tree.root_node().has_error(), "{source}");
             assert!(!Css.has_syntax_error(&tree, source), "{source}");
-            assert!(Css.leaves(&syntax(source), source).1.is_empty(), "{source}");
+            assert!(Css.leaves(&syntax(source)).1.is_empty(), "{source}");
             assert_eq!(crumbs(source), names);
         }
     }
@@ -427,10 +431,7 @@ mod tests {
         ] {
             let tree = parse_tree(&Css, source).expect("parse");
             assert!(Css.has_syntax_error(&tree, source), "{source}");
-            assert!(
-                !Css.leaves(&syntax(source), source).1.is_empty(),
-                "{source}"
-            );
+            assert!(!Css.leaves(&syntax(source)).1.is_empty(), "{source}");
         }
     }
 }

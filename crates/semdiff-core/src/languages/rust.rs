@@ -9,7 +9,7 @@ use serde::Deserialize;
 use super::{
     Body, Chain, ChainSyntax, Export, Field, FileIndex, Implements, Import, LanguagePlugin, Locals,
     Manifest, ModuleRules, Qualifier, References, Slot, TestCandidate, ancestors, bind_local,
-    chain, collect_scoped, directory_of, is_async, join, node_text, statements, unwrap_generic,
+    chain, collect_scoped, directory_of, is_async, join, statements, unwrap_generic,
 };
 use crate::extract::{Entity, Extractor, Found, Name};
 use crate::syntax::{Syntax, SyntaxNode as Node};
@@ -42,10 +42,10 @@ impl LanguagePlugin for Rust {
         &GRAMMAR
     }
 
-    fn extract_entities(&self, path: &str, syntax: &Syntax, source: &str) -> Option<Vec<Entity>> {
+    fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {
         let mut extractor =
-            Extractor::code(path, source, self.comments()).methods_in(&["impl", "trait"]);
-        extractor.walk(syntax.root()?, |node| rust_item(node, source));
+            Extractor::code(path, syntax.source(), self.comments()).methods_in(&["impl", "trait"]);
+        extractor.walk(syntax.root()?, |node| rust_item(node));
         Some(extractor.finish())
     }
 
@@ -72,14 +72,14 @@ impl LanguagePlugin for Rust {
             .any(is_test_attribute)
     }
 
-    fn references(&self, syntax: &Syntax, source: &str) -> References {
+    fn references(&self, syntax: &Syntax) -> References {
         let mut found = References::default();
         let context = Context {
             slot: Slot::default(),
             items: None,
         };
         if let Some(root) = syntax.root() {
-            collect(root, context, source, &mut found);
+            collect(root, context, &mut found);
         }
         found
     }
@@ -135,7 +135,7 @@ impl LanguagePlugin for Rust {
         &["impl", "trait"]
     }
 
-    fn file_body(&self, syntax: &Syntax, _source: &str) -> Body {
+    fn file_body(&self, syntax: &Syntax) -> Body {
         Body {
             collection: None,
             head_end: 0,
@@ -380,36 +380,30 @@ fn parent_module<'a>(module: &str, root: &str, files: &FileIndex<'a>) -> Option<
 
 /// The class a type names, through references and generic arguments:
 /// `&mut Cart<T>` is `Cart`, `cart::Cart` is `cart.Cart`.
-fn type_path(node: Node, source: &str) -> Option<String> {
+fn type_path(node: Node) -> Option<String> {
     match node.kind() {
-        "type_identifier" => Some(node_text(node, source).to_owned()),
-        "reference_type" => type_path(node.child_by_field_name("type")?, source),
-        "dynamic_type" | "abstract_type" => type_path(node.child_by_field_name("trait")?, source),
+        "type_identifier" => Some(node.text().to_owned()),
+        "reference_type" => type_path(node.child_by_field_name("type")?),
+        "dynamic_type" | "abstract_type" => type_path(node.child_by_field_name("trait")?),
         "generic_type" => {
-            match unwrap_generic(
-                node,
-                source,
-                &["Box", "Rc", "Arc"],
-                "type",
-                "type_arguments",
-            ) {
-                Some(inner) => type_path(inner, source),
-                None => type_path(node.child_by_field_name("type")?, source),
+            match unwrap_generic(node, &["Box", "Rc", "Arc"], "type", "type_arguments") {
+                Some(inner) => type_path(inner),
+                None => type_path(node.child_by_field_name("type")?),
             }
         }
-        "scoped_type_identifier" => Some(node_text(node, source).replace("::", ".")),
+        "scoped_type_identifier" => Some(node.text().replace("::", ".")),
         _ => None,
     }
 }
 
 /// The type of `Cart::new(..)` and `Cart { .. }`: a path of types ends in a
 /// capital letter.
-fn built_type(value: Node, source: &str) -> Option<String> {
+fn built_type(value: Node) -> Option<String> {
     match value.kind() {
-        "struct_expression" => type_path(value.child_by_field_name("name")?, source),
+        "struct_expression" => type_path(value.child_by_field_name("name")?),
         "call_expression" => {
             let function = value.child_by_field_name("function")?;
-            let path = node_text(function.child_by_field_name("path")?, source);
+            let path = function.child_by_field_name("path")?.text();
             let named = path.rsplit("::").next()?;
             (function.kind() == "scoped_identifier"
                 && named.starts_with(|first: char| first.is_uppercase())
@@ -424,7 +418,7 @@ fn built_type(value: Node, source: &str) -> Option<String> {
 /// The first bound of each type parameter of `node` and of the items around
 /// it, by parameter name: what a `T: Trait` receiver calls. Markers say
 /// nothing of what a value can do, so they are passed over.
-fn generic_bounds(context: &Context, source: &str) -> HashMap<String, String> {
+fn generic_bounds(context: &Context) -> HashMap<String, String> {
     let mut bounds = HashMap::new();
     let mut bound = |name: Option<Node>, list: Option<Node>| {
         let (Some(name), Some(list)) = (name, list) else {
@@ -432,12 +426,10 @@ fn generic_bounds(context: &Context, source: &str) -> HashMap<String, String> {
         };
         let found = list
             .named_children()
-            .filter_map(|bound| type_path(bound, source))
+            .filter_map(|bound| type_path(bound))
             .find(|path| !MARKER_TRAITS.contains(&path.as_str()));
         if let Some(found) = found {
-            bounds
-                .entry(node_text(name, source).to_owned())
-                .or_insert(found);
+            bounds.entry(name.text().to_owned()).or_insert(found);
         }
     };
     for item in context.enclosing() {
@@ -488,16 +480,10 @@ const MARKER_TRAITS: &[&str] = &[
 
 /// The type of a function that returns `node`, as a path: what `?` or
 /// `unwrap` leaves of an `Option` or a `Result`.
-fn returned_type(node: Node, source: &str) -> Option<String> {
-    match unwrap_generic(
-        node,
-        source,
-        &["Option", "Result"],
-        "type",
-        "type_arguments",
-    ) {
-        Some(inner) => returned_type(inner, source),
-        None => type_path(node, source),
+fn returned_type(node: Node) -> Option<String> {
+    match unwrap_generic(node, &["Option", "Result"], "type", "type_arguments") {
+        Some(inner) => returned_type(inner),
+        None => type_path(node),
     }
 }
 
@@ -534,23 +520,22 @@ const CHAIN: ChainSyntax = ChainSyntax {
     loads: None,
 };
 
-fn bind_identifiers<'s>(pattern: Node, source: &'s str, from: usize, bound: &mut Locals<'s>) {
+fn bind_identifiers<'s>(pattern: Node<'s>, from: usize, bound: &mut Locals<'s>) {
     if pattern.kind() == "identifier" {
-        bind_local(bound, node_text(pattern, source), None, from);
+        bind_local(bound, pattern.text(), None, from);
     }
     for child in pattern.named_children() {
         let is_path = child.kind() == "scoped_identifier"
             || matches!(child.field_name(), Some("type" | "condition"));
         if !is_path {
-            bind_identifiers(child, source, from, bound);
+            bind_identifiers(child, from, bound);
         }
     }
 }
 
 fn bind_pattern<'s>(
-    pattern: Node,
+    pattern: Node<'s>,
     declared: Option<Chain>,
-    source: &'s str,
     from: usize,
     bound: &mut Locals<'s>,
 ) {
@@ -560,16 +545,15 @@ fn bind_pattern<'s>(
         Some(pattern)
     };
     match name.filter(|name| name.kind() == "identifier") {
-        Some(name) => bind_local(bound, node_text(name, source), declared, from),
-        None => bind_identifiers(pattern, source, from, bound),
+        Some(name) => bind_local(bound, name.text(), declared, from),
+        None => bind_identifiers(pattern, from, bound),
     }
 }
 
 /// The names parameters, `let`, `for`, closures and patterns bind in `node`,
 /// not those of the functions in it.
 fn bind_locals<'s>(
-    node: Node,
-    source: &'s str,
+    node: Node<'s>,
     bounds: &HashMap<String, String>,
     inline: usize,
     bound: &mut Locals<'s>,
@@ -585,31 +569,31 @@ fn bind_locals<'s>(
             if let Some(pattern) = node.child_by_field_name("pattern") {
                 let declared = node
                     .child_by_field_name("type")
-                    .and_then(|declared| type_path(declared, source))
+                    .and_then(|declared| type_path(declared))
                     .map(|declared| bounds.get(&declared).cloned().unwrap_or(declared))
                     .and_then(|declared| dotted_from_file(declared, inline))
                     .map(Chain::typed)
                     .or_else(|| {
                         let value = value?;
-                        built_type(value, source)
+                        built_type(value)
                             .and_then(|built| dotted_from_file(built, inline))
                             .map(Chain::typed)
-                            .or_else(|| chain(value, source, &CHAIN))
+                            .or_else(|| chain(value, &CHAIN))
                     });
-                bind_pattern(pattern, declared, source, from, bound);
+                bind_pattern(pattern, declared, from, bound);
             }
         }
         "for_expression" | "let_condition" => {
             if let Some(pattern) = node.child_by_field_name("pattern") {
-                bind_pattern(pattern, None, source, from, bound);
+                bind_pattern(pattern, None, from, bound);
             }
         }
-        "closure_parameters" | "match_pattern" => bind_identifiers(node, source, 0, bound),
+        "closure_parameters" | "match_pattern" => bind_identifiers(node, 0, bound),
         _ => {}
     }
     for child in node.named_children() {
         if child.kind() != "function_item" {
-            bind_locals(child, source, bounds, inline, bound);
+            bind_locals(child, bounds, inline, bound);
         }
     }
 }
@@ -633,12 +617,7 @@ impl Context<'_, '_> {
     }
 }
 
-fn collect<'tree>(
-    node: Node<'tree>,
-    context: Context<'tree, '_>,
-    source: &str,
-    found: &mut References,
-) {
+fn collect<'tree>(node: Node<'tree>, context: Context<'tree, '_>, found: &mut References) {
     let kind = node.kind();
     let item = Item {
         node,
@@ -659,10 +638,10 @@ fn collect<'tree>(
         kind,
         found,
         &["function_item"],
-        |found| walk(node, kind, context, source, found),
+        |found| walk(node, kind, context, found),
         |bound| {
-            let bounds = generic_bounds(&context, source);
-            bind_locals(node, source, &bounds, inline_depth(&context), bound);
+            let bounds = generic_bounds(&context);
+            bind_locals(node, &bounds, inline_depth(&context), bound);
         },
     );
 }
@@ -677,14 +656,14 @@ fn binds(slot: Slot) -> bool {
 }
 
 /// A use of a path (`cart::Cart::new`), written `inline` modules deep.
-fn path_reference(path: Node, source: &str, inline: usize, found: &mut References) {
+fn path_reference(path: Node, inline: usize, found: &mut References) {
     let (Some(qualifier), Some(name)) = (
         path.child_by_field_name("path"),
         path.child_by_field_name("name"),
     ) else {
         return;
     };
-    let spelled = node_text(qualifier, source).replace("::", ".");
+    let spelled = qualifier.text().replace("::", ".");
     let qualifier = match spelled.split('.').next().unwrap_or_default() {
         "Self" if spelled == "Self" => Qualifier::own(),
         _ if spelled.contains(['<', ' ']) => return,
@@ -693,16 +672,16 @@ fn path_reference(path: Node, source: &str, inline: usize, found: &mut Reference
             None => return,
         },
     };
-    found.push(path.start_byte(), node_text(name, source), qualifier);
+    found.push(path.start_byte(), name.text(), qualifier);
 }
 
 /// The type of the impl the code in `context` is declared in.
-fn impl_type(context: &Context, source: &str) -> Option<String> {
+fn impl_type(context: &Context) -> Option<String> {
     let item = context
         .enclosing()
         .find(|ancestor| ancestor.kind() == "impl_item")?;
     dotted_from_file(
-        type_path(item.child_by_field_name("type")?, source)?,
+        type_path(item.child_by_field_name("type")?)?,
         inline_depth(context),
     )
 }
@@ -711,7 +690,6 @@ fn walk<'tree>(
     node: Node<'tree>,
     kind: &'tree str,
     context: Context<'tree, '_>,
-    source: &str,
     found: &mut References,
 ) {
     match kind {
@@ -728,7 +706,7 @@ fn walk<'tree>(
             if let Some(argument) = node.child_by_field_name("argument") {
                 let mut leaves = Vec::new();
                 let mut globs = Vec::new();
-                use_leaves(argument, source, Vec::new(), &mut leaves, &mut globs);
+                use_leaves(argument, Vec::new(), &mut leaves, &mut globs);
                 let brought: Vec<Import> = leaves
                     .into_iter()
                     .filter_map(|leaf| import(leaf, inline, within.clone()))
@@ -756,7 +734,7 @@ fn walk<'tree>(
             return;
         }
         "token_tree" => {
-            macro_calls(node, source, found);
+            macro_calls(node, found);
             return;
         }
         "struct_item" => {
@@ -769,14 +747,14 @@ fn walk<'tree>(
                         field.child_by_field_name("name"),
                         field
                             .child_by_field_name("type")
-                            .and_then(|declared| returned_type(declared, source))
+                            .and_then(|declared| returned_type(declared))
                             .and_then(|declared| {
                                 dotted_from_file(declared, inline_depth(&context))
                             }),
                     ) {
                         found.fields.push(Field {
                             offset: field.start_byte(),
-                            name: Some(node_text(name, source).to_owned()),
+                            name: Some(name.text().to_owned()),
                             declared,
                         });
                     }
@@ -787,7 +765,7 @@ fn walk<'tree>(
             if let (Some(name), Some(held)) = (
                 node.child_by_field_name("name"),
                 node.child_by_field_name("type")
-                    .and_then(|held| type_path(held, source))
+                    .and_then(|held| type_path(held))
                     .and_then(|held| dotted_from_file(held, inline_depth(&context))),
             ) {
                 found.value_types.push((name.start_byte(), held));
@@ -802,11 +780,11 @@ fn walk<'tree>(
             if let (Some(name), Some(returned)) = (
                 node.child_by_field_name("name"),
                 node.child_by_field_name("return_type")
-                    .and_then(|returned| returned_type(returned, source))
+                    .and_then(|returned| returned_type(returned))
                     .and_then(|returned| dotted_from_file(returned, inline_depth(&context))),
             ) {
                 let returned = if returned == "Self" {
-                    impl_type(&context, source)
+                    impl_type(&context)
                 } else {
                     Some(returned)
                 };
@@ -825,14 +803,14 @@ fn walk<'tree>(
             if let (Some(name), Some(target)) = (
                 node.child_by_field_name("name"),
                 node.child_by_field_name("type")
-                    .and_then(|value| type_path(value, source)),
+                    .and_then(|value| type_path(value)),
             ) {
                 let (module, member) = match target.rsplit_once('.') {
                     Some((module, member)) => (Some(module.to_owned()), member.to_owned()),
                     None => (None, target),
                 };
                 found.exports.push(Export::Alias {
-                    name: node_text(name, source).to_owned(),
+                    name: name.text().to_owned(),
                     module,
                     member: Some(member),
                     offset: None,
@@ -842,7 +820,7 @@ fn walk<'tree>(
         "impl_item" => {
             if let Some(supertype) = node
                 .child_by_field_name("trait")
-                .and_then(|supertype| type_path(supertype, source))
+                .and_then(|supertype| type_path(supertype))
             {
                 found.implements.push(Implements {
                     offset: node.start_byte(),
@@ -852,7 +830,7 @@ fn walk<'tree>(
             }
             if let Some(self_type) = node
                 .child_by_field_name("type")
-                .and_then(|self_type| type_path(self_type, source))
+                .and_then(|self_type| type_path(self_type))
             {
                 // A path to a module the file does not hold still names
                 // the type by its last segment.
@@ -874,14 +852,14 @@ fn walk<'tree>(
                 _ => false,
             };
             if in_call_position {
-                found.push(node.start_byte(), node_text(node, source), Qualifier::None);
+                found.push(node.start_byte(), node.text(), Qualifier::None);
             }
         }
         "type_identifier" if !binds(context.slot) => {
-            found.push(node.start_byte(), node_text(node, source), Qualifier::None);
+            found.push(node.start_byte(), node.text(), Qualifier::None);
         }
         "scoped_identifier" | "scoped_type_identifier" => {
-            path_reference(node, source, inline_depth(&context), found);
+            path_reference(node, inline_depth(&context), found);
             return;
         }
         "field_expression" => {
@@ -889,12 +867,8 @@ fn walk<'tree>(
                 node.child_by_field_name("value"),
                 node.child_by_field_name("field"),
             ) {
-                if let Some(chained) = chain(value, source, &CHAIN) {
-                    found.push(
-                        node.start_byte(),
-                        node_text(field, source),
-                        Qualifier::Chain(chained),
-                    );
+                if let Some(chained) = chain(value, &CHAIN) {
+                    found.push(node.start_byte(), field.text(), Qualifier::Chain(chained));
                 }
                 // A bare name in front is no use of its own.
                 if matches!(value.kind(), "self" | "identifier") {
@@ -913,42 +887,42 @@ fn walk<'tree>(
             slot,
             items: context.items,
         };
-        collect(child, context, source, found);
+        collect(child, context, found);
     }
 }
 
 /// Calls inside the tokens of a macro, which tree-sitter does not parse:
 /// `name(`, `a::b(` and `receiver.name(`.
-fn macro_calls(tokens: Node, source: &str, found: &mut References) {
+fn macro_calls(tokens: Node, found: &mut References) {
     let children: Vec<Node> = tokens.children().collect();
     for (index, child) in children.iter().enumerate() {
         if child.kind() == "token_tree" {
-            macro_calls(*child, source, found);
+            macro_calls(*child, found);
             continue;
         }
         let is_call = child.kind() == "identifier"
-            && children.get(index + 1).is_some_and(|next| {
-                next.kind() == "token_tree" && node_text(*next, source).starts_with('(')
-            });
+            && children
+                .get(index + 1)
+                .is_some_and(|next| next.kind() == "token_tree" && next.text().starts_with('('));
         if !is_call {
             continue;
         }
         let kind_before = |back: usize| index.checked_sub(back).and_then(|at| children.get(at));
-        let mut path = vec![node_text(*child, source)];
+        let mut path = vec![child.text()];
         let mut back = 1;
         while kind_before(back).is_some_and(|token| token.kind() == "::")
             && let Some(segment) = kind_before(back + 1)
                 .filter(|token| matches!(token.kind(), "identifier" | "crate" | "super" | "self"))
         {
-            path.insert(0, node_text(*segment, source));
+            path.insert(0, segment.text());
             back += 2;
         }
         let name = path.pop().unwrap_or_default();
         let qualifier = if kind_before(back).is_some_and(|token| token.kind() == ".") {
             match kind_before(back + 1) {
-                Some(receiver) if node_text(*receiver, source) == "self" => Qualifier::own(),
+                Some(receiver) if receiver.text() == "self" => Qualifier::own(),
                 Some(receiver) if receiver.kind() == "identifier" => {
-                    Qualifier::named(node_text(*receiver, source))
+                    Qualifier::named(receiver.text())
                 }
                 _ => continue,
             }
@@ -973,17 +947,12 @@ struct UseLeaf {
 /// brings in all at once (`a::*`).
 fn use_leaves(
     node: Node,
-    source: &str,
     prefix: Vec<String>,
     leaves: &mut Vec<UseLeaf>,
     globs: &mut Vec<Vec<String>>,
 ) {
-    let spelled = |node: Node| -> Vec<String> {
-        node_text(node, source)
-            .split("::")
-            .map(str::to_owned)
-            .collect()
-    };
+    let spelled =
+        |node: Node| -> Vec<String> { node.text().split("::").map(str::to_owned).collect() };
     let extended = |path: Vec<String>| [prefix.clone(), path].concat();
     match node.kind() {
         "identifier" | "scoped_identifier" | "crate" | "super" => leaves.push(UseLeaf {
@@ -1001,7 +970,7 @@ fn use_leaves(
             ) {
                 leaves.push(UseLeaf {
                     segments: extended(spelled(path)),
-                    alias: Some(node_text(alias, source).to_owned()),
+                    alias: Some(alias.text().to_owned()),
                 });
             }
         }
@@ -1010,12 +979,12 @@ fn use_leaves(
                 node.child_by_field_name("path"),
                 node.child_by_field_name("list"),
             ) {
-                use_leaves(list, source, extended(spelled(path)), leaves, globs);
+                use_leaves(list, extended(spelled(path)), leaves, globs);
             }
         }
         "use_list" => {
             for child in node.named_children() {
-                use_leaves(child, source, prefix.clone(), leaves, globs);
+                use_leaves(child, prefix.clone(), leaves, globs);
             }
         }
         "use_wildcard" => {
@@ -1088,7 +1057,7 @@ fn import(leaf: UseLeaf, inline: usize, within: Option<Range<usize>>) -> Option<
 /// An item, its members (of an `impl`, `trait` or `mod`, or declared in a
 /// function body) included. The attributes above an item are part of its span
 /// but not of its hash.
-fn rust_item<'t>(node: Node<'t>, source: &str) -> Option<Found<'t>> {
+fn rust_item(node: Node<'_>) -> Option<Found<'_>> {
     let kind = match node.kind() {
         "function_item" | "function_signature_item" => "function",
         "struct_item" => "struct",
@@ -1103,10 +1072,7 @@ fn rust_item<'t>(node: Node<'t>, source: &str) -> Option<Found<'t>> {
         _ => return None,
     };
     let name = if node.kind() == "impl_item" {
-        let text = |field: &str| {
-            node.child_by_field_name(field)
-                .and_then(|part| source.get(part.byte_range()))
-        };
+        let text = |field: &str| node.child_by_field_name(field).map(Node::text);
         let self_type = text("type")?;
         Name::Composed {
             text: match text("trait") {
@@ -1390,7 +1356,7 @@ mod tests {
         let start = source.find(span_of)?;
         let span = start..start + span_of.len();
         let body =
-            Rust.declaration_body(&Syntax::new(tree.clone(), Rust.grammar()), &span, source)?;
+            Rust.declaration_body(&Syntax::new(tree.clone(), source, Rust.grammar()), &span)?;
         let head = source.get(span.start..body.head_end)?.to_owned();
         let kinds = statement_kind_names(Rust.grammar(), &body);
         Some((head, kinds))

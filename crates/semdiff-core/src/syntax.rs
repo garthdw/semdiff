@@ -17,7 +17,7 @@
 
 use std::hash::Hasher;
 use std::ops::Range;
-use std::sync::{Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use tree_sitter::{Language as Grammar, Tree};
 use xxhash_rust::xxh3::Xxh3;
@@ -88,21 +88,24 @@ struct Entry {
     is_missing: bool,
 }
 
-/// A parsed tree and, once a pass asks for them, its visible nodes in
-/// document order (each node before its descendants, which come before its
-/// next sibling). Flattening waits for the first pass that steps through the
-/// arena, so a language that still walks the tree does not pay for it.
+/// A parsed tree with its source and, once a pass asks for them, its visible
+/// nodes in document order (each node before its descendants, which come before
+/// its next sibling). Flattening waits for the first pass that steps through
+/// the arena, so a language that still walks the tree does not pay for it.
 pub(crate) struct Syntax {
     tree: Tree,
+    source: Arc<str>,
     names: &'static Names,
     /// `None` when an offset does not fit, which tree-sitter's own do.
     entries: OnceLock<Option<Vec<Entry>>>,
 }
 
 impl Syntax {
-    pub(crate) fn new(tree: Tree, grammar: &'static Grammar) -> Self {
+    /// `source` is the text that `tree` was parsed from.
+    pub(crate) fn new(tree: Tree, source: impl Into<Arc<str>>, grammar: &'static Grammar) -> Self {
         Self {
             tree,
+            source: source.into(),
             names: Names::of(grammar),
             entries: OnceLock::new(),
         }
@@ -110,6 +113,10 @@ impl Syntax {
 
     pub(crate) fn tree(&self) -> &Tree {
         &self.tree
+    }
+
+    pub(crate) fn source(&self) -> &str {
+        &self.source
     }
 
     /// Frees the arena once no pass needs it; a later one flattens again.
@@ -187,10 +194,10 @@ impl Syntax {
 
     /// The hash `SyntaxNode::deferred_hash` put off. `None` when the arena
     /// has no such node.
-    pub(crate) fn structural_hash(&self, deferred: &DeferredHash, source: &str) -> Option<String> {
+    pub(crate) fn structural_hash(&self, deferred: &DeferredHash) -> Option<String> {
         Some(
             self.node(deferred.node)?
-                .structural_hash(source, &deferred.excluded),
+                .structural_hash(&deferred.excluded),
         )
     }
 }
@@ -250,6 +257,15 @@ pub(crate) struct SyntaxNode<'s> {
 }
 
 impl<'s> SyntaxNode<'s> {
+    pub(crate) fn text(self) -> &'s str {
+        self.source().get(self.byte_range()).unwrap_or_default()
+    }
+
+    /// The source of the whole file.
+    pub(crate) fn source(self) -> &'s str {
+        self.syntax.source()
+    }
+
     pub(crate) fn field_name(self) -> Option<&'static str> {
         self.syntax.names.field(self.entry.field)
     }
@@ -371,7 +387,8 @@ impl<'s> SyntaxNode<'s> {
     /// comments do not change it. What `excluded` (the name's byte ranges)
     /// holds is left out: a renamed entity keeps its hash, which is how renames
     /// are paired.
-    pub(crate) fn structural_hash(self, source: &str, excluded: &[Range<usize>]) -> String {
+    pub(crate) fn structural_hash(self, excluded: &[Range<usize>]) -> String {
+        let source = self.source();
         let mut hasher = Xxh3::new();
         let mut index = self.index;
         // Where the text read so far ends. A grammar can leave text between
@@ -550,7 +567,7 @@ mod tests {
         );
         assert_eq!(
             tree_sitter_hash(node, source, &[]),
-            flat.structural_hash(source, &[])
+            flat.structural_hash(&[])
         );
         let children: Vec<_> = node.children(&mut node.walk()).collect();
         let flat_children: Vec<_> = flat.children().collect();
@@ -582,7 +599,7 @@ mod tests {
         let tree = parse_tree(language, source).expect("tree");
         let names = Names::of(language.grammar());
         let fields: Vec<&str> = names.fields.iter().copied().skip(1).collect();
-        let syntax = Syntax::new(tree.clone(), language.grammar());
+        let syntax = Syntax::new(tree.clone(), source, language.grammar());
         assert_eq!(syntax.nodes().count(), syntax.entries().len());
         // Not empty ranges: for one, tree-sitter can stop in a hidden zero-width
         // node, which the arena does not keep. Staging asks for entity spans.
@@ -619,10 +636,10 @@ mod tests {
         let hash = |source: &str| {
             let language = Languages::default().for_path("a.py").expect("Python");
             let tree = parse_tree(language, source).expect("parse");
-            Syntax::new(tree, language.grammar())
+            Syntax::new(tree, source, language.grammar())
                 .root()
                 .expect("root")
-                .structural_hash(source, &[])
+                .structural_hash(&[])
         };
         assert_ne!(hash("x = 'one\\n'"), hash("x = 'two\\n'"));
         assert_eq!(hash("x = 'one\\n'"), hash("x  =  'one\\n'"));
@@ -636,10 +653,10 @@ mod tests {
             let language = Languages::default().for_path("a.rs").expect("Rust");
             let tree = parse_tree(language, &source).expect("parse");
             let named = 5..5 + name.len();
-            Syntax::new(tree, language.grammar())
+            Syntax::new(tree, source.as_str(), language.grammar())
                 .root()
                 .expect("root")
-                .structural_hash(&source, std::slice::from_ref(&named))
+                .structural_hash(std::slice::from_ref(&named))
         };
         assert_eq!(hash("Cart"), hash("Cart<Vec<u8>>"));
     }
@@ -664,17 +681,13 @@ mod tests {
         let Some(tree) = parse_tree(language, source) else {
             return 0;
         };
-        let mut syntax = Syntax::new(tree, language.grammar());
-        let extract = |syntax: &Syntax| {
-            language
-                .extract_entities(path, syntax, source)
-                .expect("entities")
-        };
+        let mut syntax = Syntax::new(tree, source, language.grammar());
+        let extract = |syntax: &Syntax| language.extract_entities(path, syntax).expect("entities");
         let mut before = extract(&syntax);
-        compute_hashes(&mut before, &syntax, source);
+        compute_hashes(&mut before, &syntax);
         let mut after = extract(&syntax);
         syntax.release();
-        compute_hashes(&mut after, &syntax, source);
+        compute_hashes(&mut after, &syntax);
         assert_eq!(before.len(), after.len(), "{path}");
         for (before, after) in before.iter().zip(&after) {
             assert_eq!(before.id, after.id, "{path}");

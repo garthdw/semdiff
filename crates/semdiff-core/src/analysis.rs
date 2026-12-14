@@ -70,14 +70,15 @@ pub(crate) fn analyse(
     let language = language?;
     let syntax = Syntax::new(
         tokens::parse_tree_in_full(language, source)?,
+        source,
         language.grammar(),
     );
-    let mut entities = language.extract_entities(path, &syntax, source)?;
+    let mut entities = language.extract_entities(path, &syntax)?;
     // A deferred hash means nothing without this file's syntax tree.
     for entity in &mut entities {
         entity.structural_hash = None;
     }
-    let found = language.references(&syntax, source);
+    let found = language.references(&syntax);
     let tests = entities
         .iter()
         .map(|entity| {
@@ -108,7 +109,7 @@ pub(crate) fn analyse(
             )
         })
         .collect();
-    let declared_name = language.declared_name(&syntax, source);
+    let declared_name = language.declared_name(&syntax);
     let (names, found) = found.intern();
     Some(Analysed {
         entities,
