@@ -13,7 +13,7 @@ use crate::data_formats::Layout;
 use crate::extract::{Entity, LineIndex, scope, trimmed};
 use crate::git::{FileContent, FileInput};
 use crate::images;
-use crate::languages::{Language, LanguagePlugin, Languages};
+use crate::languages::{Language, Languages};
 use crate::model::{
     ChangeKind, ChangedTokens, EntityChange, FileChange, FileStatus, NestedMember, Span, module_id,
 };
@@ -561,12 +561,12 @@ fn recovery_stretched(entities: &[EntityChange], kept: &[(usize, usize)]) -> boo
 }
 
 /// The ids of what impact runs on: the entities `diff_file` reports changed,
-/// in its order, but not those of data files or of kind `module`.
+/// in its order, but not those of files without consumers or of kind `module`.
 pub(crate) fn changed_entity_ids(input: FileInput, split_sides: bool) -> Vec<String> {
     if input
         .languages
         .for_path(input.path())
-        .is_none_or(LanguagePlugin::is_data)
+        .is_none_or(|language| !language.has_consumers())
     {
         return Vec::new();
     }
@@ -1546,7 +1546,7 @@ mod tests {
 
     use super::changed_entity_ids;
     use crate::git::FileInput;
-    use crate::languages::Languages;
+    use crate::languages::{LanguagePlugin, Languages};
     use crate::tokens::with_parse_budget;
     use crate::{RenderOptions, diff_contents, render_contents};
 
@@ -1595,7 +1595,7 @@ mod tests {
             let file = diff_contents(&Languages::default(), side(old), side(new));
             let has_impact = Languages::default()
                 .for_path(&file.path)
-                .is_none_or(|language| !language.is_data());
+                .is_none_or(LanguagePlugin::has_consumers);
             let expected: Vec<String> = file
                 .entities
                 .into_iter()

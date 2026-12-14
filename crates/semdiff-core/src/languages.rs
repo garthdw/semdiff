@@ -329,6 +329,12 @@ pub(crate) trait LanguagePlugin: Sync {
 
     // Impact
 
+    /// Whether other code can use an entity of this language, so that the
+    /// impact graph reads its files and answers for its entities.
+    fn has_consumers(&self) -> bool {
+        !self.is_data()
+    }
+
     /// Prose, not config: no name in it is a use of code.
     fn is_prose(&self) -> bool {
         false

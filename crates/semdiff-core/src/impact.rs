@@ -404,9 +404,9 @@ pub(crate) fn report_in(repository: &Repository, id: &str, depth: usize) -> Resu
         if !Registry::is_enabled(language.name()) {
             bail!("language {} is disabled", language.name());
         }
-        if language.is_data() {
+        if !language.has_consumers() {
             bail!(
-                "impact is not supported for {}: config keys and prose have no consumers",
+                "impact is not supported for {}: its entities have no consumers",
                 language.name()
             );
         }

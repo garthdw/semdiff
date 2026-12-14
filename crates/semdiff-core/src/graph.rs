@@ -2935,7 +2935,10 @@ fn wanted_file(root: &Path, entry: &DirEntry, languages: Option<&Languages>) -> 
     let wanted = if let Some(languages) = languages {
         languages
             .for_path(&relative)
-            .is_some_and(|language| !language.is_prose())
+            // Config can name code.
+            .is_some_and(|language| {
+                language.has_consumers() || language.is_data() && !language.is_prose()
+            })
             || is_manifest(&relative)
     } else {
         let lower = relative.to_ascii_lowercase();
