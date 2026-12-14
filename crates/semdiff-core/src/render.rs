@@ -3430,6 +3430,13 @@ impl<'a> Renderer<'a> {
                         outer.start_line <= *lines.start() && *lines.end() <= outer.end_line
                     })
                 });
+                let units = tags.entity.map_or(&[][..], |entity| entity.units);
+                let unit_of = |old: Option<usize>, new: Option<usize>| {
+                    units
+                        .iter()
+                        .find(|unit| unit_contains(unit, old, new))
+                        .map(|unit| unit.index)
+                };
                 let (rows, split) = if entity.parse_error {
                     (diff_rows(old, new, &Emphasis::Words), HashSet::new())
                 } else {
@@ -3445,7 +3452,6 @@ impl<'a> Renderer<'a> {
                         .filter(|&(_, &once)| once)
                         .map(|(&text, _)| text)
                         .collect();
-                    let units = tags.entity.map_or(&[][..], |entity| entity.units);
                     let units_of = |lines: &[&str], first: usize, text: &str, old: bool| {
                         let mut found: Vec<usize> = lines
                             .iter()
@@ -3495,13 +3501,6 @@ impl<'a> Renderer<'a> {
                 // A split move is a removal and an addition, wherever the
                 // token diff paired its ends; so is a changed or context line
                 // whose ends are staged by different units.
-                let units = tags.entity.map_or(&[][..], |entity| entity.units);
-                let unit_of = |old: Option<usize>, new: Option<usize>| {
-                    units
-                        .iter()
-                        .find(|unit| unit_contains(unit, old, new))
-                        .map(|unit| unit.index)
-                };
                 let mut whole = Vec::with_capacity(rows.len());
                 for row in rows {
                     match row {
