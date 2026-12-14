@@ -195,7 +195,7 @@ impl SideTree {
             .is_some_and(|parent| self.language.lists_members(parent.kind()))
             && self
                 .language
-                .declaration_body(&parsed.syntax, &span, self.text())
+                .declaration_body(&parsed.syntax, &span)
                 .is_some()
     }
 
@@ -324,7 +324,7 @@ impl SideTree {
                     .collect();
                 (
                     0..self.text().len(),
-                    self.language.file_body(&parsed.syntax, &parsed.source),
+                    self.language.file_body(&parsed.syntax),
                     roots,
                 )
             }
@@ -333,7 +333,6 @@ impl SideTree {
                 let Some(body) = self.language.declaration_body(
                     &parsed.syntax,
                     &(entity.span.start_byte..entity.span.end_byte),
-                    self.text(),
                 ) else {
                     return Ok(None);
                 };

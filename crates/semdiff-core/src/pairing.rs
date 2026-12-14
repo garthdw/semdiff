@@ -49,7 +49,7 @@ impl Candidate<'_> {
                 self.entity
                     .structural_hash
                     .as_ref()?
-                    .compute(&self.side.syntax, &self.side.source)
+                    .compute(&self.side.syntax)
             })
             .as_deref()
     }

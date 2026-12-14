@@ -250,7 +250,7 @@ impl Parsed {
     /// counts (`LanguagePlugin::layout_of`).
     fn layout_of(&self, entity: &Entity) -> Option<Layout<'_>> {
         self.language
-            .layout_of(&self.syntax, &self.source, &self.staged_span(entity))
+            .layout_of(&self.syntax, &self.staged_span(entity))
     }
 
     /// 1-based number of the line holding `byte`.
@@ -377,9 +377,9 @@ pub(crate) fn parse(
     language: Language,
     tree: Tree,
 ) -> Option<Parsed> {
-    let syntax = Syntax::new(tree, language.grammar());
-    let (leaves, errors) = language.leaves(&syntax, &source);
-    let entities = language.extract_entities(&path, &syntax, &source)?;
+    let syntax = Syntax::new(tree, source.clone(), language.grammar());
+    let (leaves, errors) = language.leaves(&syntax);
+    let entities = language.extract_entities(&path, &syntax)?;
     let lines = LineIndex::new(&source);
     let children = child_indices(&entities);
     Some(Parsed {

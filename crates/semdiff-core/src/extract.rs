@@ -49,10 +49,10 @@ pub(crate) enum StructuralHash {
 impl StructuralHash {
     /// The hash, computing a deferred one from `syntax`, which the entity
     /// was extracted from.
-    pub(crate) fn compute(&self, syntax: &Syntax, source: &str) -> Option<Cow<'_, str>> {
+    pub(crate) fn compute(&self, syntax: &Syntax) -> Option<Cow<'_, str>> {
         match self {
             Self::Computed(hash) => Some(Cow::Borrowed(hash)),
-            Self::Deferred(deferred) => syntax.structural_hash(deferred, source).map(Cow::Owned),
+            Self::Deferred(deferred) => syntax.structural_hash(deferred).map(Cow::Owned),
         }
     }
 }
@@ -69,11 +69,11 @@ impl Entity {
 }
 
 /// Computes the deferred hashes of `entities`, extracted from `syntax`.
-pub(crate) fn compute_hashes(entities: &mut [Entity], syntax: &Syntax, source: &str) {
+pub(crate) fn compute_hashes(entities: &mut [Entity], syntax: &Syntax) {
     for entity in entities {
         if let Some(hash @ StructuralHash::Deferred(_)) = &entity.structural_hash {
             entity.structural_hash = hash
-                .compute(syntax, source)
+                .compute(syntax)
                 .map(|hash| StructuralHash::Computed(hash.into_owned()));
         }
     }
@@ -415,14 +415,7 @@ impl<'s> Extractor<'s> {
                 nodes.iter().map(|node| node.byte_range()).collect()
             };
             let (name, excluded, id_name) = match found.name {
-                Name::Node(name) => (
-                    self.source
-                        .get(name.byte_range())
-                        .unwrap_or_default()
-                        .to_owned(),
-                    vec![name.byte_range()],
-                    None,
-                ),
+                Name::Node(name) => (name.text().to_owned(), vec![name.byte_range()], None),
                 Name::Composed { text, excluded } => {
                     let id_name = without_layout_spaces(&text, "<>()[]{},.:;");
                     (text, ranges(excluded), id_name)

@@ -4,8 +4,8 @@ use tree_sitter::Language as Grammar;
 
 use super::{
     Body, Chain, Comments, FileIndex, Import, LanguagePlugin, Locals, ModuleRules, Qualifier,
-    References, Start, Step, TestCandidate, bind_local, collect_scoped_returning, node_text,
-    returned_values, same_line, statements,
+    References, Start, Step, TestCandidate, bind_local, collect_scoped_returning, returned_values,
+    same_line, statements,
 };
 use crate::extract::{Entity, Extractor, Found, Name, Scope};
 use crate::syntax::{Syntax, SyntaxNode as Node};
@@ -38,9 +38,9 @@ impl LanguagePlugin for Lua {
         &GRAMMAR
     }
 
-    fn extract_entities(&self, path: &str, syntax: &Syntax, source: &str) -> Option<Vec<Entity>> {
-        let mut extractor = Extractor::code(path, source, self.comments());
-        extractor.walk(syntax.root()?, |node| lua_function(node, source));
+    fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {
+        let mut extractor = Extractor::code(path, syntax.source(), self.comments());
+        extractor.walk(syntax.root()?, |node| lua_function(node));
         Some(extractor.finish())
     }
 
@@ -82,21 +82,21 @@ impl LanguagePlugin for Lua {
         kind == "return_statement"
     }
 
-    fn is_delimited(&self, body: Node, _text: &str) -> bool {
+    fn is_delimited(&self, body: Node) -> bool {
         body.kind() == "block"
     }
 
     /// The header ends at the parameter list (or at a comment on its line);
     /// `end` is the tail. tree-sitter-lua leaves the comments before the first
     /// statement and after the last one outside the `block`.
-    fn declaration_parts(&self, body: Node, text: &str) -> Option<Body> {
+    fn declaration_parts(&self, body: Node) -> Option<Body> {
         let parameters =
             std::iter::successors(body.prev_sibling(), |node: &Node| node.prev_sibling())
                 .find(|node| node.kind() == "parameters")?;
         let leading = comments_from(parameters.next_sibling());
         let trailing = comments_from(body.next_sibling());
         let on_header_line =
-            |comment: &&Node| same_line(text, parameters.end_byte(), comment.start_byte());
+            |comment: &&Node| same_line(body.source(), parameters.end_byte(), comment.start_byte());
         let head_end = leading
             .iter()
             .take_while(on_header_line)
@@ -123,10 +123,10 @@ impl LanguagePlugin for Lua {
         candidate.file.ends_with("_spec.lua") || candidate.file.ends_with("_test.lua")
     }
 
-    fn references(&self, syntax: &Syntax, source: &str) -> References {
+    fn references(&self, syntax: &Syntax) -> References {
         let mut found = References::default();
         if let Some(root) = syntax.root() {
-            collect(root, None, source, &mut found);
+            collect(root, None, &mut found);
         }
         found
     }
@@ -170,7 +170,7 @@ const RECEIVER_SEPARATOR: &str = " › ";
 
 /// `function M.sub.f` or `function M:m`. The id keeps the whole path; the
 /// table is the scope of the function, as a Go receiver is.
-fn lua_function<'t>(node: Node<'t>, source: &str) -> Option<Found<'t>> {
+fn lua_function(node: Node<'_>) -> Option<Found<'_>> {
     if node.kind() != "function_declaration" {
         return None;
     }
@@ -178,7 +178,7 @@ fn lua_function<'t>(node: Node<'t>, source: &str) -> Option<Found<'t>> {
         node.named_children()
             .find(|child| child.kind() == "identifier")
     })?;
-    let path = source.get(name.byte_range())?;
+    let path = name.text();
     let compact = path.split_whitespace().collect::<String>();
     let scope = compact.rsplit_once(['.', ':']).map(|(table, name)| Scope {
         receiver: table.replace('.', RECEIVER_SEPARATOR),
@@ -198,13 +198,13 @@ fn lua_function<'t>(node: Node<'t>, source: &str) -> Option<Found<'t>> {
 }
 
 /// `a.b.c` of a table expression; `None` when it is not a path of names.
-fn table_path(node: Node, source: &str) -> Option<String> {
+fn table_path(node: Node) -> Option<String> {
     match node.kind() {
-        "identifier" => Some(node_text(node, source).to_owned()),
+        "identifier" => Some(node.text().to_owned()),
         "dot_index_expression" => Some(format!(
             "{}.{}",
-            table_path(node.child_by_field_name("table")?, source)?,
-            node_text(node.child_by_field_name("field")?, source)
+            table_path(node.child_by_field_name("table")?)?,
+            node.child_by_field_name("field")?.text()
         )),
         _ => None,
     }
@@ -214,7 +214,7 @@ const FUNCTIONS: &[&str] = &["function_declaration", "function_definition"];
 
 /// Names a function declares as parameters, loop variables or locals, not
 /// those of the functions in it. A name `require` binds is an import.
-fn bound_names<'s>(function: Node, source: &'s str, names: &mut Locals<'s>) {
+fn bound_names<'s>(function: Node<'s>, names: &mut Locals<'s>) {
     for child in function.named_children() {
         if FUNCTIONS.contains(&child.kind()) {
             continue;
@@ -223,7 +223,7 @@ fn bound_names<'s>(function: Node, source: &'s str, names: &mut Locals<'s>) {
             "parameters" => (Some(child), 0, None),
             "for_numeric_clause" => {
                 if let Some(name) = child.child_by_field_name("name") {
-                    bind_local(names, node_text(name, source), None, 0);
+                    bind_local(names, name.text(), None, 0);
                 }
                 (None, 0, None)
             }
@@ -231,7 +231,7 @@ fn bound_names<'s>(function: Node, source: &'s str, names: &mut Locals<'s>) {
             "variable_declaration" => match child.named_child(0) {
                 Some(inner) if inner.kind() == "assignment_statement" => (
                     inner.named_child(0),
-                    usize::from(required_module(inner, source).is_some()),
+                    usize::from(required_module(inner).is_some()),
                     inner.named_child(1),
                 ),
                 inner => (inner, 0, None),
@@ -247,46 +247,40 @@ fn bound_names<'s>(function: Node, source: &'s str, names: &mut Locals<'s>) {
                 .enumerate()
                 .skip(imports)
             {
-                let value = values
-                    .get(index)
-                    .and_then(|&value| value_chain(value, source));
-                bind_local(names, node_text(name, source), value, 0);
+                let value = values.get(index).and_then(|&value| value_chain(value));
+                bind_local(names, name.text(), value, 0);
             }
         }
-        bound_names(child, source, names);
+        bound_names(child, names);
     }
 }
 
 /// The value of an expression: a name, a member of one, the result of a call,
 /// or the table `setmetatable` gives the metatable `T` (an instance of `T`).
-fn value_chain(node: Node, source: &str) -> Option<Chain> {
+fn value_chain(node: Node) -> Option<Chain> {
     match node.kind() {
-        "identifier" => Some(Chain::from(Start::Named(
-            node_text(node, source).to_owned(),
-        ))),
-        "dot_index_expression" => Some(
-            value_chain(node.child_by_field_name("table")?, source)?.then(Step::Field(
-                node_text(node.child_by_field_name("field")?, source).to_owned(),
-            )),
-        ),
-        "parenthesized_expression" => value_chain(node.named_child(0)?, source),
+        "identifier" => Some(Chain::from(Start::Named(node.text().to_owned()))),
+        "dot_index_expression" => Some(value_chain(node.child_by_field_name("table")?)?.then(
+            Step::Field(node.child_by_field_name("field")?.text().to_owned()),
+        )),
+        "parenthesized_expression" => value_chain(node.named_child(0)?),
         "function_call" => {
-            if let Some(module) = required(node, source) {
+            if let Some(module) = required(node) {
                 return Some(Chain::from(Start::Module(module.to_owned())));
             }
             let callee = node.child_by_field_name("name")?;
             if callee.kind() == "method_index_expression" {
-                let method = node_text(callee.child_by_field_name("method")?, source);
+                let method = callee.child_by_field_name("method")?.text();
                 return Some(
-                    value_chain(callee.child_by_field_name("table")?, source)?
+                    value_chain(callee.child_by_field_name("table")?)?
                         .then(Step::Call(method.to_owned())),
                 );
             }
-            match table_path(callee, source)?.as_str() {
+            match table_path(callee)?.as_str() {
                 "setmetatable" => {
                     let metatable = node.child_by_field_name("arguments")?.named_child(1)?;
-                    match table_path(metatable, source)? {
-                        path if path == "self" => value_chain(metatable, source),
+                    match table_path(metatable)? {
+                        path if path == "self" => value_chain(metatable),
                         path => Some(Chain::typed(path)),
                     }
                 }
@@ -299,14 +293,14 @@ fn value_chain(node: Node, source: &str) -> Option<Chain> {
     }
 }
 
-fn collect(node: Node, parent: Option<Node>, source: &str, found: &mut References) {
+fn collect(node: Node, parent: Option<Node>, found: &mut References) {
     collect_scoped_returning(
         node.kind(),
         found,
         FUNCTIONS,
-        |found| walk(node, parent, source, found),
+        |found| walk(node, parent, found),
         |locals| {
-            bound_names(node, source, locals);
+            bound_names(node, locals);
             // `function T:m` declares `self`, unless a local of its own does.
             if is_method(node) {
                 locals
@@ -323,7 +317,7 @@ fn collect(node: Node, parent: Option<Node>, source: &str, found: &mut Reference
                         .filter(|_| returned.named_children().count() == 1)?,
                     _ => returned,
                 };
-                value_chain(value, source)
+                value_chain(value)
             })
         },
     );
@@ -336,17 +330,17 @@ fn is_method(function: Node) -> bool {
         .is_some_and(|name| name.kind() == "method_index_expression")
 }
 
-fn walk(node: Node, parent: Option<Node>, source: &str, found: &mut References) {
+fn walk(node: Node, parent: Option<Node>, found: &mut References) {
     let member = match node.kind() {
         // The declaration's own name and parameters bind, they do not use.
         "function_declaration" => {
             if let Some(body) = node.child_by_field_name("body") {
-                collect(body, Some(node), source, found);
+                collect(body, Some(node), found);
             }
             return;
         }
         "assignment_statement" => {
-            found.imports.extend(require(node, source));
+            found.imports.extend(require(node));
             None
         }
         "dot_index_expression" => node.child_by_field_name("field"),
@@ -360,33 +354,33 @@ fn walk(node: Node, parent: Option<Node>, source: &str, found: &mut References) 
                 _ => false,
             });
             if !is_member {
-                found.push(node.start_byte(), node_text(node, source), Qualifier::None);
+                found.push(node.start_byte(), node.text(), Qualifier::None);
             }
             None
         }
         _ => None,
     };
     if let (Some(member), Some(table)) = (member, node.child_by_field_name("table")) {
-        let qualifier = table_path(table, source)
+        let qualifier = table_path(table)
             .map(Qualifier::named)
-            .or_else(|| value_chain(table, source).map(Qualifier::Chain));
+            .or_else(|| value_chain(table).map(Qualifier::Chain));
         if let Some(qualifier) = qualifier {
-            found.push(node.start_byte(), node_text(member, source), qualifier);
+            found.push(node.start_byte(), member.text(), qualifier);
         }
     }
     for child in node.named_children() {
-        collect(child, Some(node), source, found);
+        collect(child, Some(node), found);
     }
 }
 
 /// The module `require("a.b")` loads in the first value of an assignment.
-fn required_module<'s>(assignment: Node, source: &'s str) -> Option<&'s str> {
-    required(assignment.named_child(1)?.named_child(0)?, source)
+fn required_module(assignment: Node<'_>) -> Option<&str> {
+    required(assignment.named_child(1)?.named_child(0)?)
 }
 
 /// The module the call `require("a.b")` loads. Decided by spelling: a file
 /// that defines its own `require` is taken to load modules with it too.
-fn required<'s>(call: Node, source: &'s str) -> Option<&'s str> {
+fn required(call: Node<'_>) -> Option<&str> {
     if call.kind() != "function_call" {
         return None;
     }
@@ -396,13 +390,13 @@ fn required<'s>(call: Node, source: &'s str) -> Option<&'s str> {
         .named_child(0)
         .filter(|argument| argument.kind() == "string")?
         .child_by_field_name("content")?;
-    (node_text(callee, source) == "require").then(|| node_text(module, source))
+    (callee.text() == "require").then(|| module.text())
 }
 
 /// `local x = require("a.b")`, which holds from its declaration to the end of
 /// its block. A plain `x = require("a.b")` binds the name file-wide.
-fn require(assignment: Node, source: &str) -> Option<Import> {
-    let module = required_module(assignment, source)?;
+fn require(assignment: Node) -> Option<Import> {
+    let module = required_module(assignment)?;
     let local = assignment.named_child(0)?.named_child(0)?;
     let declaration = assignment
         .parent()
@@ -414,7 +408,7 @@ fn require(assignment: Node, source: &str) -> Option<Import> {
         .zip(block)
         .map(|(declaration, block)| declaration.start_byte()..block.end_byte());
     Some(Import {
-        local: Some(node_text(local, source).to_owned()),
+        local: Some(local.text().to_owned()),
         module: module.to_owned(),
         member: None,
         within,
@@ -639,7 +633,7 @@ mod tests {
             let tree = parse(source);
             let span = 0..source.trim_end().len();
             let body = Lua
-                .declaration_body(&Syntax::new(tree.clone(), Lua.grammar()), &span, source)
+                .declaration_body(&Syntax::new(tree.clone(), source, Lua.grammar()), &span)
                 .expect("body");
             assert_eq!(source.get(..body.head_end), Some(head), "{source}");
             let grammar = tree.language();
@@ -654,9 +648,8 @@ mod tests {
         let tree = parse(source);
         assert!(
             Lua.declaration_body(
-                &Syntax::new(tree.clone(), Lua.grammar()),
-                &(0..source.len()),
-                source
+                &Syntax::new(tree.clone(), source, Lua.grammar()),
+                &(0..source.len())
             )
             .is_none()
         );
