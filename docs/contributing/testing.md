@@ -78,13 +78,13 @@ These tests look for bugs in generated edits and in the history of real reposito
 Try more generated edits than the default:
 
 ```sh
-PROPTEST_CASES=20000 cargo test --release -p semdiff-core --test staging_fuzz
+PROPTEST_CASES=20000 cargo test --profile profiling -p semdiff-core --test staging_fuzz
 ```
 
 Replay the commits of repositories on your machine:
 
 ```sh
-SEMDIFF_REPLAY=<repo>:<repo> cargo test --release -p semdiff-core --test staging_fuzz \
+SEMDIFF_REPLAY=<repo>:<repo> cargo test --profile profiling -p semdiff-core --test staging_fuzz \
   replayed_history_stages_and_renders -- --ignored
 ```
 
@@ -93,7 +93,7 @@ Failures go to `target/replay`. To find repositories to replay, `scripts/replay-
 Record what extraction and the graph find in a set of projects, to compare before and after a change:
 
 ```sh
-SEMDIFF_GOLDEN_CORPUS=<dir>:<dir> cargo test --release -p semdiff-core -- --ignored golden_
+SEMDIFF_GOLDEN_CORPUS=<dir>:<dir> cargo test --profile profiling -p semdiff-core -- --ignored golden_
 ```
 
 ## Profile a slow diff

@@ -49,7 +49,7 @@ test-plugin:
     claude plugin test plugins/claude-code
     scripts/check-plugin-version
 
-# Build a release with symbols, for samply
+# Build with optimisations and symbols, for samply
 profile:
     cargo build --profile profiling
 

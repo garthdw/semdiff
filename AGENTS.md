@@ -29,6 +29,6 @@
 # Commands
 
 ```sh
-cargo build --profile profiling                      # release with symbols
+cargo build --profile profiling                      # optimised, with symbols
 samply record target/profiling/semdiff ...           # profile; opens the Firefox Profiler
 ```
