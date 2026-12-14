@@ -1,0 +1,211 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/checkout.rs": [
+    {
+      "id": "src/checkout.rs::module::added_last",
+      "kind": "module",
+      "name": "added_last",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 16,
+      "startByte": 0,
+      "endByte": 199,
+      "structuralHash": "3ed2957bb79c13cb"
+    },
+    {
+      "id": "src/checkout.rs::module::added_last::open",
+      "kind": "function",
+      "name": "open",
+      "parent": "src/checkout.rs::module::added_last",
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 7,
+      "startByte": 61,
+      "endByte": 101,
+      "structuralHash": "96a8c49ae8d2c8be"
+    },
+    {
+      "id": "src/checkout.rs::module::added_last::close",
+      "kind": "function",
+      "name": "close",
+      "parent": "src/checkout.rs::module::added_last",
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 11,
+      "startByte": 107,
+      "endByte": 149,
+      "structuralHash": "77268ba0abebc953"
+    },
+    {
+      "id": "src/checkout.rs::module::added_last::count",
+      "kind": "function",
+      "name": "count",
+      "parent": "src/checkout.rs::module::added_last",
+      "receiver": null,
+      "startLine": 13,
+      "endLine": 15,
+      "startByte": 155,
+      "endByte": 197,
+      "structuralHash": "3027aecd11a8e673"
+    },
+    {
+      "id": "src/checkout.rs::module::added_between",
+      "kind": "module",
+      "name": "added_between",
+      "parent": null,
+      "receiver": null,
+      "startLine": 18,
+      "endLine": 37,
+      "startByte": 201,
+      "endByte": 445,
+      "structuralHash": "3df5b75d4d51c8c9"
+    },
+    {
+      "id": "src/checkout.rs::module::added_between::load",
+      "kind": "function",
+      "name": "load",
+      "parent": "src/checkout.rs::module::added_between",
+      "receiver": null,
+      "startLine": 22,
+      "endLine": 24,
+      "startByte": 265,
+      "endByte": 305,
+      "structuralHash": "b2d3698104d23c74"
+    },
+    {
+      "id": "src/checkout.rs::module::added_between::pack",
+      "kind": "function",
+      "name": "pack",
+      "parent": "src/checkout.rs::module::added_between",
+      "receiver": null,
+      "startLine": 26,
+      "endLine": 28,
+      "startByte": 311,
+      "endByte": 351,
+      "structuralHash": "f42b9010daf3a0e5"
+    },
+    {
+      "id": "src/checkout.rs::module::added_between::seal",
+      "kind": "function",
+      "name": "seal",
+      "parent": "src/checkout.rs::module::added_between",
+      "receiver": null,
+      "startLine": 30,
+      "endLine": 32,
+      "startByte": 357,
+      "endByte": 397,
+      "structuralHash": "aea9e6e2408c9379"
+    },
+    {
+      "id": "src/checkout.rs::module::added_between::send",
+      "kind": "function",
+      "name": "send",
+      "parent": "src/checkout.rs::module::added_between",
+      "receiver": null,
+      "startLine": 34,
+      "endLine": 36,
+      "startByte": 403,
+      "endByte": 443,
+      "structuralHash": "5791fa8e3649c71e"
+    },
+    {
+      "id": "src/checkout.rs::module::deleted",
+      "kind": "module",
+      "name": "deleted",
+      "parent": null,
+      "receiver": null,
+      "startLine": 39,
+      "endLine": 50,
+      "startByte": 447,
+      "endByte": 595,
+      "structuralHash": "117b524d873098b0"
+    },
+    {
+      "id": "src/checkout.rs::module::deleted::scan",
+      "kind": "function",
+      "name": "scan",
+      "parent": "src/checkout.rs::module::deleted",
+      "receiver": null,
+      "startLine": 43,
+      "endLine": 45,
+      "startByte": 505,
+      "endByte": 545,
+      "structuralHash": "6daf905f6eb2b691"
+    },
+    {
+      "id": "src/checkout.rs::module::deleted::store",
+      "kind": "function",
+      "name": "store",
+      "parent": "src/checkout.rs::module::deleted",
+      "receiver": null,
+      "startLine": 47,
+      "endLine": 49,
+      "startByte": 551,
+      "endByte": 593,
+      "structuralHash": "dcd00efefc2d01e8"
+    },
+    {
+      "id": "src/checkout.rs::module::moved",
+      "kind": "module",
+      "name": "moved",
+      "parent": null,
+      "receiver": null,
+      "startLine": 52,
+      "endLine": 71,
+      "startByte": 597,
+      "endByte": 843,
+      "structuralHash": "36ca2d7aef587a69"
+    },
+    {
+      "id": "src/checkout.rs::module::moved::finish",
+      "kind": "function",
+      "name": "finish",
+      "parent": "src/checkout.rs::module::moved",
+      "receiver": null,
+      "startLine": 56,
+      "endLine": 58,
+      "startByte": 653,
+      "endByte": 697,
+      "structuralHash": "2019340d60803f8a"
+    },
+    {
+      "id": "src/checkout.rs::module::moved::begin",
+      "kind": "function",
+      "name": "begin",
+      "parent": "src/checkout.rs::module::moved",
+      "receiver": null,
+      "startLine": 60,
+      "endLine": 62,
+      "startByte": 703,
+      "endByte": 745,
+      "structuralHash": "0302e276b31bff93"
+    },
+    {
+      "id": "src/checkout.rs::module::moved::weigh",
+      "kind": "function",
+      "name": "weigh",
+      "parent": "src/checkout.rs::module::moved",
+      "receiver": null,
+      "startLine": 64,
+      "endLine": 66,
+      "startByte": 751,
+      "endByte": 793,
+      "structuralHash": "45705b8a9e7c1221"
+    },
+    {
+      "id": "src/checkout.rs::module::moved::label",
+      "kind": "function",
+      "name": "label",
+      "parent": "src/checkout.rs::module::moved",
+      "receiver": null,
+      "startLine": 68,
+      "endLine": 70,
+      "startByte": 799,
+      "endByte": 841,
+      "structuralHash": "e2a918b2840bb15b"
+    }
+  ]
+}

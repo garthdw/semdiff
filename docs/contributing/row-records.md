@@ -64,7 +64,7 @@ An `s` record comes first among the records of its row. It appears on every row 
 
 ### Breadcrumbs
 
-A `b` record follows the `s` record of a heading. It holds the names in the heading, such as `Cart › addItem`, percent-encoded. Use it as a title. Don't split the entity ID instead, because names can contain `::`.
+A `b` record follows the `s` record of a heading. It also follows the one of a blank line that stages with a nested entity, because that row can come before the heading. It holds the names in the heading, such as `Cart › addItem`, percent-encoded. Use it as a title. Don't split the entity ID instead, because names can contain `::`.
 
 ## Staging a selection
 

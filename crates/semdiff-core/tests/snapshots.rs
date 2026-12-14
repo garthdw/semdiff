@@ -494,6 +494,8 @@ snapshot_case!(statement_past_block);
 snapshot_case!(changed_statement_moves);
 #[cfg(feature = "lang-typescript")]
 snapshot_case!(blank_lines_beside_units);
+#[cfg(feature = "lang-rust")]
+snapshot_case!(rust_blank_lines_beside_members);
 #[cfg(feature = "lang-typescript")]
 snapshot_case!(extract_argument);
 #[cfg(feature = "lang-typescript")]
