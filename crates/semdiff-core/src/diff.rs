@@ -1329,9 +1329,9 @@ fn diff_pair(
     let formatting_only = !real_changes
         && (reordered
             || old
-                .own_gaps(&old_own)
+                .own_gaps(&old_compared)
                 .iter()
-                .zip(new.own_gaps(&new_own))
+                .zip(new.own_gaps(&new_compared))
                 // A child where there was none, or none where there was one,
                 // is the child's change, not this entity's layout.
                 .any(|(old_gap, new_gap)| {
