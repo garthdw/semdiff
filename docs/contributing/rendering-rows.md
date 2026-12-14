@@ -133,5 +133,5 @@ u3 ─ ~     this.items.push({+{ ...+}item{+, quantity }+});
 - A unit is one changed statement, key, item or paragraph. Neighbouring units stay separate.
 - A block put around statements or taken away, such as an `if`, is one unit with the edits inside it and a new comment directly above it.
 - A move with other changes is a unit without rows. The heading stands for it.
-- Blank lines stage with the change below them.
+- Blank lines stage with the change below them. Git can show such a line below the change instead. It still gets the unit that stages it.
 - The rows of a unit show exactly what staging it changes.

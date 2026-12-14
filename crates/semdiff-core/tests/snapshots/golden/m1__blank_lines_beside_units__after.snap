@@ -1,0 +1,91 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/checkout.ts": [
+    {
+      "id": "src/checkout.ts::function::addBetween",
+      "kind": "function",
+      "name": "addBetween",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 9,
+      "startByte": 0,
+      "endByte": 108,
+      "structuralHash": "f7d685a56e9feb26"
+    },
+    {
+      "id": "src/checkout.ts::function::addAtEnd",
+      "kind": "function",
+      "name": "addAtEnd",
+      "parent": null,
+      "receiver": null,
+      "startLine": 11,
+      "endLine": 17,
+      "startByte": 110,
+      "endByte": 198,
+      "structuralHash": "b9e1caf9b896318c"
+    },
+    {
+      "id": "src/checkout.ts::function::addAtStart",
+      "kind": "function",
+      "name": "addAtStart",
+      "parent": null,
+      "receiver": null,
+      "startLine": 19,
+      "endLine": 25,
+      "startByte": 200,
+      "endByte": 289,
+      "structuralHash": "1ac448a07ac9d521"
+    },
+    {
+      "id": "src/checkout.ts::function::addAboveEdit",
+      "kind": "function",
+      "name": "addAboveEdit",
+      "parent": null,
+      "receiver": null,
+      "startLine": 27,
+      "endLine": 33,
+      "startByte": 291,
+      "endByte": 389,
+      "structuralHash": "b3470a0772f69dab"
+    },
+    {
+      "id": "src/checkout.ts::function::editGainsBlank",
+      "kind": "function",
+      "name": "editGainsBlank",
+      "parent": null,
+      "receiver": null,
+      "startLine": 35,
+      "endLine": 40,
+      "startByte": 391,
+      "endByte": 488,
+      "structuralHash": "ef04cc2c57d9034a"
+    },
+    {
+      "id": "src/checkout.ts::function::addTwoBlanks",
+      "kind": "function",
+      "name": "addTwoBlanks",
+      "parent": null,
+      "receiver": null,
+      "startLine": 42,
+      "endLine": 50,
+      "startByte": 490,
+      "endByte": 587,
+      "structuralHash": "f70b103b02795889"
+    },
+    {
+      "id": "src/checkout.ts::function::removeBetween",
+      "kind": "function",
+      "name": "removeBetween",
+      "parent": null,
+      "receiver": null,
+      "startLine": 52,
+      "endLine": 56,
+      "startByte": 589,
+      "endByte": 667,
+      "structuralHash": "66ca10502b44ed45"
+    }
+  ]
+}

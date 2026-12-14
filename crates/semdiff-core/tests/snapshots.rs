@@ -493,6 +493,8 @@ snapshot_case!(statement_past_block);
 #[cfg(feature = "lang-typescript")]
 snapshot_case!(changed_statement_moves);
 #[cfg(feature = "lang-typescript")]
+snapshot_case!(blank_lines_beside_units);
+#[cfg(feature = "lang-typescript")]
 snapshot_case!(extract_argument);
 #[cfg(feature = "lang-typescript")]
 snapshot_case!(extract_argument_beside_edit);

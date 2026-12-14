@@ -232,6 +232,38 @@ impl SideTree {
         self.staged_spans.get(index).cloned()
     }
 
+    /// The whole lines of `lead`, the whitespace before an item.
+    fn blank_lines(&self, lead: &Range<usize>) -> Option<Range<usize>> {
+        let text = self.text_of(lead);
+        // The newline that ends the line before the lead is not a blank
+        // line; at the start of the file there is no such line.
+        let starts_line =
+            lead.start == 0 || self.text().get(lead.start - 1..lead.start) == Some("\n");
+        let first = if starts_line {
+            Some(0)
+        } else {
+            text.find('\n').map(|at| at + 1)
+        };
+        let last = text.rfind('\n').map(|at| at + 1);
+        first
+            .zip(last)
+            .filter(|(first, last)| first < last)
+            .map(|(first, last)| lead.start + first..lead.start + last)
+    }
+
+    /// The numbers of the blank lines that an item's slot starts with; where
+    /// its own lines start when there are none.
+    fn blank_lines_above(&self, slot: &Range<usize>) -> Range<usize> {
+        let Some(parsed) = &self.parsed else {
+            return 0..0;
+        };
+        let text = self.text_of(slot);
+        let start = slot.start + text.len() - text.trim_start().len();
+        let item = parsed.line_of(start);
+        self.blank_lines(&(slot.start..start))
+            .map_or(item..item, |blank| parsed.line_of(blank.start)..item)
+    }
+
     /// The lines that `ranges` span.
     fn lines(&self, ranges: &[Range<usize>]) -> Option<LineRange> {
         let parsed = self.parsed.as_ref()?;
@@ -704,6 +736,16 @@ impl Unit {
             statement_kinds,
         }
     }
+}
+
+/// How the blank lines of one side of a file are staged.
+#[derive(Default)]
+pub(crate) struct BlankLines<'a> {
+    /// The ones above changed statements that staging them adds or removes,
+    /// ascending, each with the entity and unit that stage it.
+    pub(crate) staged: Vec<(usize, (&'a str, Option<usize>))>,
+    /// The lines of the changed statements themselves.
+    pub(crate) inside: Vec<Range<usize>>,
 }
 
 /// What a container takes from one side of the file.
@@ -2022,26 +2064,9 @@ impl Builder<'_> {
             side.text_of(trail).split('\n').next().map(str::to_owned)
         };
         let trail = trail.filter(|(old, new)| line_end(self.old, old) != line_end(self.new, new));
-        let blank_lines = |side: &SideTree, lead: Range<usize>| {
-            let text = side.text_of(&lead);
-            // The newline that ends the line before the lead is not a blank
-            // line; at the start of the file there is no such line.
-            let starts_line =
-                lead.start == 0 || side.text().get(lead.start - 1..lead.start) == Some("\n");
-            let first = if starts_line {
-                Some(0)
-            } else {
-                text.find('\n').map(|at| at + 1)
-            };
-            let last = text.rfind('\n').map(|at| at + 1);
-            first
-                .zip(last)
-                .filter(|(first, last)| first < last)
-                .map(|(first, last)| lead.start + first..lead.start + last)
-        };
         let lines = |side: &SideTree, is_new: bool| -> Vec<_> {
             let pick = |(old, new): &OldAndNew| if is_new { new.clone() } else { old.clone() };
-            let lead = lead.as_ref().and_then(|lead| blank_lines(side, pick(lead)));
+            let lead = lead.as_ref().and_then(|lead| side.blank_lines(&pick(lead)));
             lead.into_iter().chain(trail.as_ref().map(pick)).collect()
         };
         let unit = Unit::statements(
@@ -3162,7 +3187,10 @@ impl StagePlan {
         is_new: bool,
         at: usize,
     ) -> Option<(&str, Option<usize>)> {
-        let edit = self.edit_at(is_new, at)?;
+        self.owner_and_unit_of(self.edit_at(is_new, at)?)
+    }
+
+    fn owner_and_unit_of(&self, edit: EditId) -> Option<(&str, Option<usize>)> {
         let owner = self.owners.get(edit)?;
         let unit = self
             .container_of
@@ -3176,6 +3204,41 @@ impl StagePlan {
             })
             .map(|index| index + 1);
         Some((owner, unit))
+    }
+
+    /// How a side's blank lines are staged.
+    pub(crate) fn blank_lines(&self, is_new: bool) -> BlankLines<'_> {
+        let mut blank_lines = BlankLines::default();
+        let side = self.side(is_new);
+        let Some(parsed) = &side.parsed else {
+            return blank_lines;
+        };
+        for container in &self.containers {
+            for (old, new, edit) in container.statement_pieces() {
+                let (own, other) = if is_new { (new, old) } else { (old, new) };
+                let Some(own) = own else {
+                    continue;
+                };
+                // A statement on both sides only brings the blank lines that
+                // it has more of than on the other side.
+                let kept =
+                    other.map_or(0, |other| self.side(!is_new).blank_lines_above(other).len());
+                let above = side.blank_lines_above(own);
+                let mut brought = above.clone().skip(kept).peekable();
+                if brought.peek().is_some()
+                    && let Some(stager) = self.owner_and_unit_of(edit)
+                {
+                    blank_lines
+                        .staged
+                        .extend(brought.map(|line| (line, stager)));
+                }
+                blank_lines
+                    .inside
+                    .push(above.end..parsed.line_of(own.end.saturating_sub(1)) + 1);
+            }
+        }
+        blank_lines.staged.sort_unstable();
+        blank_lines
     }
 
     /// The edit that puts the byte at `at` of a side in or out of the
