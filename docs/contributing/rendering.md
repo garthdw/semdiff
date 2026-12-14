@@ -46,7 +46,7 @@ Each changed entity gets a block: a heading, then its changed rows with context.
 
 ### Module blocks
 
-Text outside every entity belongs to the module entity. Its name is `module` in code, `top level` in JSON, YAML and TOML, and `intro` in Markdown.
+Text outside every entity belongs to the module entity. Its name is `module` in code, `top level` in JSON, YAML, TOML and CSS, and `intro` in Markdown.
 
 Its lines are often far apart, so semdiff splits the block where it would hide lines in between (`module_only`). Each part has its own heading with its own lines. When only whitespace between entities changed, the heading adds `whitespace between entities` (`crlf_file`).
 
@@ -114,7 +114,7 @@ A heading isn't enough to show where such an entity went, so its block shows the
 
 - The rows are the parent's first line, the entity's first line marked `›`, and the line after it.
 - When the parent is new, its own block already shows the place, so the heading stands alone.
-- An entry that moved within a list whose order matters also shows the entry above it.
+- An entry that moved within a list whose order matters also shows the entry above it. In CSS the order of all rules matters, so a rule that moved at the top level shows the rule above it too (`css_rule_order`). Neither shows when lines between the two changed, because the `⋯` row would call them unchanged.
 - An entity added to a parent that was already there shows its place in the same way (`go_consts`).
 - Renaming a parent doesn't move its members.
 
