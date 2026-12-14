@@ -515,6 +515,9 @@ pub(crate) struct FileLines {
     /// non-blank byte, or its start when it is blank.
     /// With the owner's change unit that stages the line.
     line_owners: Option<(LineOwners, LineOwners)>,
+    /// The changed blank lines (old, new) between statements, with the
+    /// entity and change unit that stage each.
+    blank_line_owners: (LineOwners, LineOwners),
     /// The ids of the file's changed entities: an edit of any other entity
     /// (a member reindented with its class) has no rows of its own.
     changed: HashSet<String>,
@@ -609,6 +612,55 @@ fn text_lines(text: &str) -> impl Iterator<Item = &str> {
 }
 
 type LineOwners = HashMap<usize, (String, Option<usize>)>;
+
+/// The blank lines between statements that `changes` has on a side, with what
+/// stages each. A statement is staged with the blank lines above it, but git
+/// slides an added or removed block as far down as it goes, so that the blank
+/// line above it counts as unchanged and the one below it as changed. Their
+/// order stays, so git's blank lines pair up with the ones staging changes.
+fn blank_line_owners(
+    plan: &StagePlan,
+    text: &str,
+    changes: &[(Range<usize>, Range<usize>)],
+    is_new: bool,
+) -> LineOwners {
+    let lines: Vec<&str> = text_lines(text).collect();
+    let is_blank = |line: usize| {
+        line.checked_sub(1)
+            .and_then(|index| lines.get(index))
+            .is_some_and(|text| text.trim().is_empty())
+    };
+    let blank_lines = plan.blank_lines(is_new);
+    let mut owners = LineOwners::new();
+    for (old, new) in changes {
+        let changed = if is_new { new } else { old };
+        let shown: Vec<usize> = changed
+            .clone()
+            .filter(|&line| {
+                is_blank(line) && !blank_lines.inside.iter().any(|range| range.contains(&line))
+            })
+            .collect();
+        let mut start = changed.start;
+        while is_blank(start - 1) {
+            start -= 1;
+        }
+        let staged: Vec<_> = blank_lines
+            .staged
+            .iter()
+            .filter(|(line, _)| (start..changed.end).contains(line))
+            .collect();
+        // Otherwise git pairs the lines of the change in another way.
+        if shown.len() == staged.len() {
+            owners.extend(
+                shown
+                    .into_iter()
+                    .zip(staged)
+                    .map(|(line, (_, (owner, unit)))| (line, ((*owner).to_owned(), *unit))),
+            );
+        }
+    }
+    owners
+}
 
 /// git's blank changed lines of each side that one entity stages, ascending.
 #[derive(Default)]
@@ -749,6 +801,12 @@ impl FileLines {
                 (owners(old_text, false), owners(new_text, true));
             ((old_owned, new_owned), (old_stray, new_stray))
         });
+        let blank_line_owners = plan.map_or_default(|plan| {
+            (
+                blank_line_owners(plan, old_text, &changes, false),
+                blank_line_owners(plan, new_text, &changes, true),
+            )
+        });
         let (line_owners, stray_lines) = match line_owners {
             Some((owners, stray)) => (Some(owners), stray),
             None => (None, (HashMap::new(), HashMap::new())),
@@ -767,6 +825,7 @@ impl FileLines {
             blank_changes,
             changes,
             line_owners,
+            blank_line_owners,
             changed: entities.iter().map(|entity| entity.id.clone()).collect(),
             stray_lines,
             slid_owners: None,
@@ -792,6 +851,21 @@ impl FileLines {
         (if is_new { new } else { old })
             .get(&line)
             .map(|(owner, unit)| (owner.as_str(), *unit))
+    }
+
+    /// The change unit of `entity` that stages a row of one blank line.
+    fn blank_row_unit(
+        &self,
+        entity: &str,
+        old: Option<usize>,
+        new: Option<usize>,
+    ) -> Option<usize> {
+        let (owner, unit) = match (old, new) {
+            (Some(line), None) => self.blank_line_owners.0.get(&line),
+            (None, Some(line)) => self.blank_line_owners.1.get(&line),
+            _ => None,
+        }?;
+        unit.filter(|_| owner == entity)
     }
 
     /// The blank changed lines, and the stray lines of a change that only
@@ -1803,6 +1877,7 @@ impl<'a> Renderer<'a> {
                     .iter()
                     .find(|unit| unit_contains(unit, old, new))
                     .map(|unit| unit.index)
+                    .or_else(|| tags.lines?.blank_row_unit(tags.entity?.id, old, new))
             })
             .collect();
         let (margins, margin) = self.unit_margins(units, &unit_of, tags.margin);

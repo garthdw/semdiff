@@ -9,13 +9,14 @@ use std::path::Path;
 
 use anyhow::{Context, Result, bail, ensure};
 use semdiff_core::{
-    DiffSource, Languages, PatchRequest, WarningKind, diff, diff_contents, entities, patch,
+    DiffSource, Languages, PatchRequest, RenderOptions, WarningKind, diff, diff_contents, entities,
+    patch, render,
 };
 use tempfile::TempDir;
 
 #[path = "support/harness.rs"]
 mod harness;
-use harness::{TestRepo, copy_tree, fixture, git, git_with_input};
+use harness::{TestRepo, copy_tree, fixture, git, git_with_input, strip_colors};
 
 fn changed_paths(repo: &Path) -> Result<Vec<String>> {
     Ok(git(repo, &["diff", "--name-only"])?
@@ -296,6 +297,73 @@ fn every_unit_of_an_entity_together_stages_the_entity() -> Result<()> {
         let whole = patch(repo, false, &request(id, &[], false), &paths)?.text;
         let units = patch(repo, false, &request(id, &all, false), &paths)?.text;
         ensure!(whole == units, "{id}");
+    }
+    Ok(())
+}
+
+/// git may show an added blank line below the block that staging adds it
+/// above.
+#[cfg(feature = "lang-typescript")]
+#[test]
+fn each_blank_row_is_labelled_with_the_unit_that_stages_it() -> Result<()> {
+    for (case, path) in [
+        ("blank_lines_beside_units", "src/checkout.ts"),
+        ("extract_argument", "src/panel.ts"),
+        ("extract_argument_beside_edit", "src/panel.ts"),
+        ("extract_last_argument", "src/panel.ts"),
+    ] {
+        let test_repo = TestRepo::unstaged(case)?;
+        let repo = test_repo.path();
+        let paths = [path.to_owned()];
+        let rendered = render(
+            &diff(repo, &DiffSource::WorkingTreeVsIndex, &paths)?,
+            &RenderOptions {
+                osc1717: true,
+                ..RenderOptions::default()
+            },
+        );
+        let blank_rows = |id: &str, unit: &str, marker: char| {
+            let stage = format!("\x1b]1717;1;s;{unit};{id};{path}\x07");
+            rendered
+                .lines()
+                .filter(|row| row.starts_with(&stage))
+                .map(|row| strip_colors(row.rsplit('\x07').next().unwrap_or_default()))
+                .filter(|row| row.trim_end().ends_with(marker))
+                .count()
+        };
+        let report = entities(repo, false, &paths)?;
+        let file = report.files.first().context("no file")?;
+        for entity in &file.entities {
+            for unit in &entity.units {
+                let text = patch(
+                    repo,
+                    false,
+                    &request(&entity.id, &[unit.index], false),
+                    &paths,
+                )?
+                .text;
+                for marker in ['+', '-'] {
+                    let staged = text
+                        .lines()
+                        .filter(|line| {
+                            line.strip_prefix(marker)
+                                .is_some_and(|line| line.trim().is_empty())
+                        })
+                        .count();
+                    let shown = blank_rows(&entity.id, &unit.index.to_string(), marker);
+                    ensure!(
+                        shown == staged,
+                        "{} unit {}: {shown} blank {marker} rows, {staged} staged\n{rendered}",
+                        entity.id,
+                        unit.index
+                    );
+                }
+            }
+            for marker in ['+', '-'] {
+                let unlabelled = blank_rows(&entity.id, "", marker);
+                ensure!(unlabelled == 0, "{}: {rendered}", entity.id);
+            }
+        }
     }
     Ok(())
 }
@@ -899,6 +967,8 @@ per_fixture! {
     statement_past_block: 1, 1;
     #[cfg(feature = "lang-typescript")]
     changed_statement_moves: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    blank_lines_beside_units: 7, 7;
     #[cfg(feature = "lang-typescript")]
     extract_argument: 2, 1;
     #[cfg(feature = "lang-typescript")]

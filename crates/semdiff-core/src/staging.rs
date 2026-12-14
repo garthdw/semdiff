@@ -251,6 +251,19 @@ impl SideTree {
             .map(|(first, last)| lead.start + first..lead.start + last)
     }
 
+    /// The numbers of the blank lines that an item's slot starts with; where
+    /// its own lines start when there are none.
+    fn blank_lines_above(&self, slot: &Range<usize>) -> Range<usize> {
+        let Some(parsed) = &self.parsed else {
+            return 0..0;
+        };
+        let text = self.text_of(slot);
+        let start = slot.start + text.len() - text.trim_start().len();
+        let item = parsed.line_of(start);
+        self.blank_lines(&(slot.start..start))
+            .map_or(item..item, |blank| parsed.line_of(blank.start)..item)
+    }
+
     /// The lines that `ranges` span.
     fn lines(&self, ranges: &[Range<usize>]) -> Option<LineRange> {
         let parsed = self.parsed.as_ref()?;
@@ -723,6 +736,16 @@ impl Unit {
             statement_kinds,
         }
     }
+}
+
+/// How the blank lines of one side of a file are staged.
+#[derive(Default)]
+pub(crate) struct BlankLines<'a> {
+    /// The ones above changed statements that staging them adds or removes,
+    /// ascending, each with the entity and unit that stage it.
+    pub(crate) staged: Vec<(usize, (&'a str, Option<usize>))>,
+    /// The lines of the changed statements themselves.
+    pub(crate) inside: Vec<Range<usize>>,
 }
 
 /// What a container takes from one side of the file.
@@ -3181,6 +3204,41 @@ impl StagePlan {
             })
             .map(|index| index + 1);
         Some((owner, unit))
+    }
+
+    /// How a side's blank lines are staged.
+    pub(crate) fn blank_lines(&self, is_new: bool) -> BlankLines<'_> {
+        let mut blank_lines = BlankLines::default();
+        let side = self.side(is_new);
+        let Some(parsed) = &side.parsed else {
+            return blank_lines;
+        };
+        for container in &self.containers {
+            for (old, new, edit) in container.statement_pieces() {
+                let (own, other) = if is_new { (new, old) } else { (old, new) };
+                let Some(own) = own else {
+                    continue;
+                };
+                // A statement on both sides only brings the blank lines that
+                // it has more of than on the other side.
+                let kept =
+                    other.map_or(0, |other| self.side(!is_new).blank_lines_above(other).len());
+                let above = side.blank_lines_above(own);
+                let mut brought = above.clone().skip(kept).peekable();
+                if brought.peek().is_some()
+                    && let Some(stager) = self.owner_and_unit_of(edit)
+                {
+                    blank_lines
+                        .staged
+                        .extend(brought.map(|line| (line, stager)));
+                }
+                blank_lines
+                    .inside
+                    .push(above.end..parsed.line_of(own.end.saturating_sub(1)) + 1);
+            }
+        }
+        blank_lines.staged.sort_unstable();
+        blank_lines
     }
 
     /// The edit that puts the byte at `at` of a side in or out of the
