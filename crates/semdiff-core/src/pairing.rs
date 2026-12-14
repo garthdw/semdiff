@@ -79,7 +79,8 @@ fn candidates(side: &Parsed) -> Vec<Candidate<'_>> {
         .map(|(index, (entity, owner))| {
             let chain = scope(&side.entities, index);
             let words = words(
-                side.source
+                side.syntax
+                    .source()
                     .get(entity.span.start_byte..entity.span.end_byte)
                     .unwrap_or_default(),
             )
@@ -492,14 +493,14 @@ impl NamePairing<'_, '_> {
             .map_or(Weight::default(), |(old_candidate, new_candidate)| {
                 let (old_entity, new_entity) = (old_candidate.entity, new_candidate.entity);
                 let aligned = self.aligned.get_or_init(|| {
-                    kept_lines(&self.old.source, &self.new.source)
+                    kept_lines(self.old.syntax.source(), self.new.syntax.source())
                         .into_iter()
                         .collect()
                 });
                 Weight {
                     identical: same_structure(old_candidate, new_candidate),
-                    same_lines: lines_of(&self.old.source, old_entity)
-                        == lines_of(&self.new.source, new_entity),
+                    same_lines: lines_of(self.old.syntax.source(), old_entity)
+                        == lines_of(self.new.syntax.source(), new_entity),
                     aligned: aligned.get(&old_entity.span.start_line)
                         == Some(&new_entity.span.start_line),
                 }

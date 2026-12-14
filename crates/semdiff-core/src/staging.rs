@@ -116,7 +116,7 @@ impl SideTree {
             .collect();
         let line_break = if parsed
             .as_ref()
-            .is_some_and(|parsed| parsed.source.contains("\r\n"))
+            .is_some_and(|parsed| parsed.syntax.source().contains("\r\n"))
         {
             "\r\n"
         } else {
@@ -132,7 +132,9 @@ impl SideTree {
     }
 
     fn text(&self) -> &str {
-        self.parsed.as_ref().map_or("", |parsed| &parsed.source)
+        self.parsed
+            .as_ref()
+            .map_or("", |parsed| parsed.syntax.source())
     }
 
     fn entities(&self) -> &[Entity] {
@@ -3501,7 +3503,7 @@ impl StagePlan {
     fn has_error(&self, text: &str) -> bool {
         let language = self.old.language;
         match &self.old.parsed {
-            Some(old) => reparse_tree(language, old.syntax.tree(), &old.source, text),
+            Some(old) => reparse_tree(language, old.syntax.tree(), old.syntax.source(), text),
             None => parse_tree(language, text),
         }
         .is_none_or(|tree| language.has_syntax_error(&tree, text))

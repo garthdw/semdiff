@@ -7,7 +7,7 @@ use super::{Body, Comments, LanguagePlugin};
 use crate::data_formats::{
     DataRules, Layout, entity_node, layout, leaves_of, named_children, statements, unquoted,
 };
-use crate::extract::{Entity, Extractor};
+use crate::extract::{Entity, Extractor, words_hash};
 use crate::syntax::{Syntax, SyntaxNode as Node};
 use crate::tokens::Leaf;
 
@@ -78,7 +78,7 @@ impl LanguagePlugin for Json {
         Body {
             collection: value.map(Node::kind_id),
             head_end: value.map_or(0, |value| value.start_byte() + 1),
-            statements: value.map_or_else(Vec::new, |value| statements(value)),
+            statements: value.map_or_else(Vec::new, statements),
         }
     }
 
@@ -146,7 +146,7 @@ fn json_value(extractor: &mut Extractor, value: Node, parent: Option<usize>) {
                     continue;
                 };
                 let name = unquoted(key.text());
-                let hash = extractor.hash_of(value);
+                let hash = Some(words_hash(value.text()));
                 let index = extractor.push(
                     "property",
                     name.to_owned(),
@@ -160,7 +160,7 @@ fn json_value(extractor: &mut Extractor, value: Node, parent: Option<usize>) {
         }
         "array" => {
             for (position, item) in children.into_iter().enumerate() {
-                let hash = extractor.hash_of(item);
+                let hash = Some(words_hash(item.text()));
                 let index = extractor.push(
                     "item",
                     position.to_string(),

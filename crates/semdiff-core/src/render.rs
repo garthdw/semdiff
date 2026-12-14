@@ -463,8 +463,6 @@ struct FileView<'a> {
     comments: languages::Comments,
     old_lines: &'a [&'a str],
     new_lines: &'a [&'a str],
-    /// `LanguagePlugin::field_kinds`.
-    field_kinds: &'a [&'a str],
     language: Option<Language>,
 }
 
@@ -2191,7 +2189,6 @@ impl<'a> Renderer<'a> {
             comments,
             old_lines,
             new_lines,
-            field_kinds,
             language,
         } = *view;
         // The module's rows are its units in both views.
@@ -2281,7 +2278,7 @@ impl<'a> Renderer<'a> {
                 &whitespace,
                 old_lines,
                 new_lines,
-                field_kinds.contains(&entity.kind.as_str()),
+                is_field_kind(entity, language),
             )
         });
         // Its changes are its children's blocks.
@@ -2502,10 +2499,9 @@ impl<'a> Renderer<'a> {
                 })
         };
         let language = file.language.and_then(languages::by_name);
-        let field_kinds = language.map_or(&[][..], |language| language.field_kinds());
         // A move in a list keeps the header that says where it came from.
         let is_field = |entity: &EntityChange| {
-            field_kinds.contains(&entity.kind.as_str()) && !moved_in_list(entity, language)
+            is_field_kind(entity, language) && !moved_in_list(entity, language)
         };
         let groups = field_groups(&file.entities, &module, is_field, start);
         let view = FileView {
@@ -2517,7 +2513,6 @@ impl<'a> Renderer<'a> {
             comments,
             old_lines: &old_lines,
             new_lines: &new_lines,
-            field_kinds,
             language,
         };
         let mut blocks: Vec<ShownBlock> = Vec::new();
@@ -6626,18 +6621,23 @@ fn is_inside(entity: &EntityChange, outer: &EntityChange) -> bool {
     within(&entity.old_span, &outer.old_span) || within(&entity.new_span, &outer.new_span)
 }
 
+/// Whether the entity's kind is one of `LanguagePlugin::field_kinds`.
+fn is_field_kind(entity: &EntityChange, language: Option<Language>) -> bool {
+    language.is_some_and(|language| language.field_kinds().contains(&entity.kind.as_str()))
+}
+
 /// Whether the entity only moved among siblings whose order counts: the
 /// entries of a list, a block that `LanguagePlugin::container_key` names (a
 /// menu's buttons), or any of a language's where `siblings_override`.
 fn moved_in_list(entity: &EntityChange, language: Option<Language>) -> bool {
-    let container_key = language.and_then(LanguagePlugin::container_key);
-    let in_list = || {
-        container_key.is_some()
-            && parent_id(entity).and_then(|parent| parent.rsplit("::").next()) == container_key
-    };
     entity.change == ChangeKind::Moved
         && !entity.reparented
-        && (language.is_some_and(LanguagePlugin::siblings_override) || in_list())
+        && language.is_some_and(|language| {
+            language.siblings_override()
+                || language.container_key().is_some_and(|key| {
+                    parent_id(entity).and_then(|parent| parent.rsplit("::").next()) == Some(key)
+                })
+        })
 }
 
 /// The id of the entity `entity`'s id is built on.

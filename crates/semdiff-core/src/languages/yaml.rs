@@ -8,7 +8,7 @@ use crate::data_formats::{
     DataRules, Layout, entity_node, layout, leaves_of, named_children, statement, statements,
     unquoted,
 };
-use crate::extract::{Entity, Extractor, without_comments_below};
+use crate::extract::{Entity, Extractor, without_comments_below, words_hash};
 use crate::syntax::{Syntax, SyntaxNode as Node};
 use crate::tokens::Leaf;
 
@@ -220,7 +220,7 @@ fn collection_statements(holder: Node, content: Node, from: usize) -> Vec<(Range
             && from <= child.start_byte()
             && child.end_byte() <= content.start_byte()
     })
-    .map(|comment| statement(comment))
+    .map(statement)
     .collect();
     found.sort_by_key(|(range, _)| range.start);
     found.extend(statements(content));
@@ -250,7 +250,7 @@ fn yaml_stream(extractor: &mut Extractor, stream: Node) {
         return;
     }
     for (position, document) in documents.into_iter().enumerate() {
-        let hash = extractor.hash_of(document);
+        let hash = Some(words_hash(document.text()));
         let index = extractor.push(
             "document",
             position.to_string(),
@@ -279,7 +279,7 @@ fn yaml_value(extractor: &mut Extractor, node: Node, parent: Option<usize>) {
                     .map_or("", |key| unquoted(key.text()))
                     .to_owned();
                 let value = pair.child_by_field_name("value");
-                let hash = value.and_then(|value| extractor.hash_of(value));
+                let hash = value.map(|value| words_hash(value.text()));
                 let index = extractor.push("property", name, None, parent, pair.byte_range(), hash);
                 if let Some(value) = value {
                     yaml_value(extractor, value, Some(index));
@@ -295,7 +295,7 @@ fn yaml_value(extractor: &mut Extractor, node: Node, parent: Option<usize>) {
                 let value = named_children(item)
                     .into_iter()
                     .find(|child| child.kind() != "comment");
-                let hash = value.and_then(|value| extractor.hash_of(value));
+                let hash = value.map(|value| words_hash(value.text()));
                 let index = extractor.push(
                     "item",
                     position.to_string(),

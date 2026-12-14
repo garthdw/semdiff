@@ -7,7 +7,7 @@ use super::{Body, Comments, LanguagePlugin, same_line};
 use crate::data_formats::{
     DataRules, Layout, entity_node, layout, leaves_of, named_children, statement,
 };
-use crate::extract::{Entity, Extractor, trimmed};
+use crate::extract::{Entity, Extractor, trimmed, words_hash};
 use crate::syntax::{Syntax, SyntaxNode as Node};
 use crate::tokens::Leaf;
 
@@ -139,11 +139,11 @@ fn push_statements(extractor: &mut Extractor, container: Node, parent: Option<us
         let name = name.text().to_owned();
         let body = statement.child_by_field_name("body");
         // Not the name, so that a renamed one with the same content pairs.
-        let hash = extractor.hash_of(
-            body.or_else(|| statement.child_by_field_name("value"))
-                .or_else(|| statement.child_by_field_name("edit"))
-                .unwrap_or(*statement),
-        );
+        let hashed = body
+            .or_else(|| statement.child_by_field_name("value"))
+            .or_else(|| statement.child_by_field_name("edit"))
+            .unwrap_or(*statement);
+        let hash = Some(words_hash(hashed.text()));
         let index = extractor.push(kind, name, None, parent, statement.byte_range(), hash);
         if let Some(body) = body.filter(|body| !is_one_line(*body)) {
             push_statements(extractor, body, Some(index));

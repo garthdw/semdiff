@@ -45,7 +45,7 @@ impl LanguagePlugin for Rust {
     fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {
         let mut extractor =
             Extractor::code(path, syntax.source(), self.comments()).methods_in(&["impl", "trait"]);
-        extractor.walk(syntax.root()?, |node| rust_item(node));
+        extractor.walk(syntax.root()?, rust_item);
         Some(extractor.finish())
     }
 
@@ -426,7 +426,7 @@ fn generic_bounds(context: &Context) -> HashMap<String, String> {
         };
         let found = list
             .named_children()
-            .filter_map(|bound| type_path(bound))
+            .filter_map(type_path)
             .find(|path| !MARKER_TRAITS.contains(&path.as_str()));
         if let Some(found) = found {
             bounds.entry(name.text().to_owned()).or_insert(found);
@@ -569,7 +569,7 @@ fn bind_locals<'s>(
             if let Some(pattern) = node.child_by_field_name("pattern") {
                 let declared = node
                     .child_by_field_name("type")
-                    .and_then(|declared| type_path(declared))
+                    .and_then(type_path)
                     .map(|declared| bounds.get(&declared).cloned().unwrap_or(declared))
                     .and_then(|declared| dotted_from_file(declared, inline))
                     .map(Chain::typed)
@@ -747,7 +747,7 @@ fn walk<'tree>(
                         field.child_by_field_name("name"),
                         field
                             .child_by_field_name("type")
-                            .and_then(|declared| returned_type(declared))
+                            .and_then(returned_type)
                             .and_then(|declared| {
                                 dotted_from_file(declared, inline_depth(&context))
                             }),
@@ -765,7 +765,7 @@ fn walk<'tree>(
             if let (Some(name), Some(held)) = (
                 node.child_by_field_name("name"),
                 node.child_by_field_name("type")
-                    .and_then(|held| type_path(held))
+                    .and_then(type_path)
                     .and_then(|held| dotted_from_file(held, inline_depth(&context))),
             ) {
                 found.value_types.push((name.start_byte(), held));
@@ -780,7 +780,7 @@ fn walk<'tree>(
             if let (Some(name), Some(returned)) = (
                 node.child_by_field_name("name"),
                 node.child_by_field_name("return_type")
-                    .and_then(|returned| returned_type(returned))
+                    .and_then(returned_type)
                     .and_then(|returned| dotted_from_file(returned, inline_depth(&context))),
             ) {
                 let returned = if returned == "Self" {
@@ -802,8 +802,7 @@ fn walk<'tree>(
         {
             if let (Some(name), Some(target)) = (
                 node.child_by_field_name("name"),
-                node.child_by_field_name("type")
-                    .and_then(|value| type_path(value)),
+                node.child_by_field_name("type").and_then(type_path),
             ) {
                 let (module, member) = match target.rsplit_once('.') {
                     Some((module, member)) => (Some(module.to_owned()), member.to_owned()),
@@ -818,20 +817,14 @@ fn walk<'tree>(
             }
         }
         "impl_item" => {
-            if let Some(supertype) = node
-                .child_by_field_name("trait")
-                .and_then(|supertype| type_path(supertype))
-            {
+            if let Some(supertype) = node.child_by_field_name("trait").and_then(type_path) {
                 found.implements.push(Implements {
                     offset: node.start_byte(),
                     supertype,
                     inherits: true,
                 });
             }
-            if let Some(self_type) = node
-                .child_by_field_name("type")
-                .and_then(|self_type| type_path(self_type))
-            {
+            if let Some(self_type) = node.child_by_field_name("type").and_then(type_path) {
                 // A path to a module the file does not hold still names
                 // the type by its last segment.
                 let spelled = match dotted_from_file(self_type.clone(), inline_depth(&context)) {

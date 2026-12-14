@@ -122,8 +122,7 @@ impl LanguagePlugin for Script {
     }
 
     fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {
-        let source = syntax.source();
-        let mut extractor = Extractor::code(path, source, self.comments());
+        let mut extractor = Extractor::code(path, syntax.source(), self.comments());
         let mut classifier = Classifier {
             implementations: HashMap::new(),
         };
@@ -1130,7 +1129,7 @@ impl<'s> Classifier<'s> {
         };
         arguments
             .parent()
-            .and_then(|call| Self::test_call_of(call))
+            .and_then(Self::test_call_of)
             .is_some_and(|test| {
                 test.container
                     && test_callback(arguments)
@@ -1512,7 +1511,7 @@ fn walk(node: Node, slot: Slot, found: &mut References) {
     {
         let declared = node
             .child_by_field_name("return_type")
-            .and_then(|returned| returned_type(returned));
+            .and_then(returned_type);
         if is_async(node) || declared.as_ref().is_some_and(|(_, promised)| *promised) {
             found.promised.push(name.start_byte());
         }
@@ -1730,7 +1729,7 @@ fn union_members<'t>(union: Node<'t>, members: &mut Vec<Node<'t>>) {
 fn declared_type(declaration: Node) -> Option<String> {
     declaration
         .child_by_field_name("type")
-        .and_then(|annotation| type_path(annotation))
+        .and_then(type_path)
         .or_else(|| {
             let value = declaration
                 .child_by_field_name("value")
@@ -2088,9 +2087,7 @@ fn destructured_import(entry: Node<'_>) -> Option<(Node<'_>, Node<'_>)> {
 /// `export { a as b }` and `export * as ns`, with or without `from`,
 /// `export * from` and `export default`.
 fn exports(statement: Node, found: &mut References) {
-    let module = statement
-        .child_by_field_name("source")
-        .map(|module| unquoted(module));
+    let module = statement.child_by_field_name("source").map(unquoted);
     let mut names = false;
     let mut is_default = false;
     for child in statement.children() {
@@ -2219,7 +2216,7 @@ fn assigned_value(assignment: Node) -> Option<Node> {
 fn inner_export_name(assignment: Node<'_>) -> Option<&str> {
     assignment_chain(assignment)
         .skip(1)
-        .filter_map(|inner| module_level_export(inner))
+        .filter_map(module_level_export)
         .last()
         .map(|export| export.name())
 }

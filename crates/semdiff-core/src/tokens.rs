@@ -226,7 +226,7 @@ impl<L: LanguagePlugin + ?Sized> Collector<'_, L> {
     }
 
     fn collect(&mut self, node: Node, (is_name, member): Context, nesting: Nesting) {
-        let (language, source) = (self.language, self.source);
+        let language = self.language;
         if node.is_error() || node.is_missing() {
             self.errors.push(node.byte_range());
         }
@@ -256,8 +256,7 @@ impl<L: LanguagePlugin + ?Sized> Collector<'_, L> {
             let mut bytes = node.byte_range();
             // A line comment's node includes its newline, and a multi-line
             // string's content can end with one.
-            let text = source.get(bytes.clone()).unwrap_or_default();
-            let trimmed = text.trim_end_matches(['\n', '\r']);
+            let trimmed = node.text().trim_end_matches(['\n', '\r']);
             if !trimmed.is_empty() {
                 bytes.end = bytes.start + trimmed.len();
             }

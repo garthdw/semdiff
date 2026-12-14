@@ -70,7 +70,7 @@ impl LanguagePlugin for Markdown {
                 .filter(|section| {
                     section.kind() == "section" && markdown_heading(*section).is_none()
                 })
-                .flat_map(|section| blocks(section))
+                .flat_map(blocks)
                 .collect(),
         }
     }
@@ -143,8 +143,8 @@ fn sections(extractor: &mut Extractor, container: Node, parent: Option<usize>) {
                     .map_or("", Node::text)
                     .trim()
                     .to_owned();
-                let body = extractor
-                    .source
+                let body = child
+                    .source()
                     .get(heading.end_byte()..child.end_byte())
                     .unwrap_or_default();
                 let hash = (!body.trim().is_empty()).then(|| words_hash(body));

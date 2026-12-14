@@ -38,7 +38,7 @@ impl LanguagePlugin for Python {
     fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {
         let mut extractor =
             Extractor::code(path, syntax.source(), self.comments()).methods_in(&["class"]);
-        extractor.walk(syntax.root()?, |node| python_definition(node));
+        extractor.walk(syntax.root()?, python_definition);
         Some(extractor.finish())
     }
 
@@ -260,7 +260,7 @@ fn collect(node: Node, parent: Option<Node>, found: &mut References) {
         }
         if let Some(returned) = node
             .child_by_field_name("return_type")
-            .and_then(|returned| annotation_path(returned))
+            .and_then(annotation_path)
         {
             found.returns.push((name.start_byte(), returned));
         }
@@ -277,7 +277,7 @@ fn collect(node: Node, parent: Option<Node>, found: &mut References) {
                     "subscript" => base.child_by_field_name("value"),
                     _ => Some(base),
                 })
-                .filter_map(|base| dotted_path(base))
+                .filter_map(dotted_path)
                 .map(|supertype| Implements {
                     offset: node.start_byte(),
                     supertype,
@@ -325,7 +325,7 @@ fn annotation_path(node: Node) -> Option<String> {
         ]
         .into_iter()
         .filter(|side| side.text() != "None")
-        .find_map(|side| annotation_path(side)),
+        .find_map(annotation_path),
         _ => None,
     }
 }
@@ -346,7 +346,7 @@ fn bind_class<'s>(node: Node<'s>, names: &mut Locals<'s>) {
         _ => return,
     };
     let value = declared
-        .and_then(|declared| annotation_path(declared))
+        .and_then(annotation_path)
         .map(Chain::typed)
         .or_else(|| chain(node.child_by_field_name("right")?, &CHAIN));
     if let (Some(name), Some(value)) = (name.filter(|name| name.kind() == "identifier"), value) {
@@ -458,9 +458,7 @@ fn defined_after(statement: Node, name: &str) -> bool {
 
 /// The names `import a.b`, `import a.b as c` and `from a import b as c` bind.
 fn imports(statement: Node) -> Vec<Import> {
-    let module = statement
-        .child_by_field_name("module_name")
-        .map(super::super::syntax::SyntaxNode::text);
+    let module = statement.child_by_field_name("module_name").map(Node::text);
     statement
         .children_by_field_name("name")
         .filter_map(|name| {
