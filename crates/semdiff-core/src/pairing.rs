@@ -23,6 +23,7 @@ pub struct Pair {
 type Chain<'a> = Vec<(&'a str, &'a str)>;
 
 struct Candidate<'a> {
+    index: usize,
     entity: &'a Entity,
     side: &'a Parsed,
     /// (kind, name) of the ancestors, outermost first.
@@ -63,6 +64,7 @@ fn candidates(side: &Parsed) -> Vec<Candidate<'_>> {
             )
             .collect();
             Candidate {
+                index,
                 entity,
                 side,
                 chain,
@@ -158,6 +160,8 @@ fn pairing_kind(kind: &str) -> &str {
 fn pair_entities(old: &Parsed, new: &Parsed, has_errors: bool) -> Vec<Pair> {
     let old_side = candidates(old);
     let new_side = candidates(new);
+    let (all_old, all_new): (Vec<_>, Vec<_>) =
+        (old_side.iter().collect(), new_side.iter().collect());
     let aligned = OnceCell::new();
     // Which groups must pair in order is known only once every pass has
     // paired, and pairing a group in order can call for another.
@@ -169,7 +173,10 @@ fn pair_entities(old: &Parsed, new: &Parsed, has_errors: bool) -> Vec<Pair> {
             (false, Some(same_structure)),
             (true, None),
         ] {
-            pair_matching(&old_side, &new_side, same_ancestors, exact, &mut pairs);
+            let eligible = |old_candidate: &Candidate, new_candidate: &Candidate| {
+                !same_ancestors || old_candidate.chain == new_candidate.chain
+            };
+            pairs.extend(pair_matching(&all_old, &all_new, eligible, exact));
         }
         let forced = out_of_order(old, new, &pairs, &twins);
         if forced.iter().all(|twin| in_order.contains(twin)) {
@@ -227,52 +234,45 @@ fn out_of_order(old: &Parsed, new: &Parsed, pairs: &[Pair], twins: &[Twins]) -> 
 type Matches = fn(&Candidate, &Candidate) -> bool;
 
 /// Pairs each unpaired new candidate with the first unpaired old one of its
-/// kind (and ancestors) that `exact` matches; with no `exact`, the one of
-/// most word overlap.
+/// kind, of those `eligible`, that `exact` matches; with no `exact`, the one
+/// of most word overlap.
 fn pair_matching(
-    old_side: &[Candidate],
-    new_side: &[Candidate],
-    same_ancestors: bool,
+    old_side: &[&Candidate],
+    new_side: &[&Candidate],
+    eligible: impl Fn(&Candidate, &Candidate) -> bool,
     exact: Option<Matches>,
-    pairs: &mut Vec<Pair>,
-) {
-    for (new_index, new_candidate) in new_side.iter().enumerate() {
+) -> Vec<Pair> {
+    let mut pairs = Vec::new();
+    for new_candidate in new_side {
         if new_candidate.taken.get() {
             continue;
         }
-        let mut eligible = old_side.iter().enumerate().filter(|(_, old_candidate)| {
+        let mut free = old_side.iter().filter(|old_candidate| {
             !old_candidate.taken.get()
                 && same_kind(old_candidate.entity, new_candidate.entity)
-                && (!same_ancestors || old_candidate.chain == new_candidate.chain)
+                && eligible(old_candidate, new_candidate)
         });
         let found = match exact {
-            Some(matches) => {
-                eligible.find(|(_, old_candidate)| matches(old_candidate, new_candidate))
-            }
-            None => eligible
-                .map(|(index, old_candidate)| {
-                    (
-                        index,
-                        old_candidate,
-                        word_overlap(old_candidate, new_candidate),
-                    )
-                })
-                .filter(|&(_, _, score)| score >= SIMILARITY_THRESHOLD)
-                .reduce(|best, next| if next.2 > best.2 { next } else { best })
-                .map(|(index, old_candidate, _)| (index, old_candidate)),
+            Some(matches) => free.find(|old_candidate| matches(old_candidate, new_candidate)),
+            None => free
+                .map(|old_candidate| (old_candidate, word_overlap(old_candidate, new_candidate)))
+                .filter(|&(_, score)| score >= SIMILARITY_THRESHOLD)
+                .reduce(|best, next| if next.1 > best.1 { next } else { best })
+                .map(|(old_candidate, _)| old_candidate),
         };
-        if let Some((old_index, old_candidate)) = found {
+        if let Some(old_candidate) = found {
             old_candidate.taken.set(true);
             new_candidate.taken.set(true);
             pairs.push(Pair {
-                old: old_index,
-                new: new_index,
+                old: old_candidate.index,
+                new: new_candidate.index,
                 renamed: old_candidate.entity.name != new_candidate.entity.name,
                 moved: false,
                 reparented: false,
             });
         }
     }
+    pairs
 }
 
 /// Pairs same-named entities shallow to deep, first among the members of
@@ -356,8 +356,15 @@ fn pair_by_name<'a>(
     fn unchanged(old: &Candidate, new: &Candidate) -> bool {
         same_name(old, new) && same_structure(old, new)
     }
+    let (all_old, all_new): (Vec<_>, Vec<_>) =
+        (old_side.iter().collect(), new_side.iter().collect());
     for matches in [unchanged as Matches, same_name] {
-        pair_matching(old_side, new_side, false, Some(matches), &mut pairs);
+        pairs.extend(pair_matching(
+            &all_old,
+            &all_new,
+            |_, _| true,
+            Some(matches),
+        ));
     }
     (pairs, twins)
 }
