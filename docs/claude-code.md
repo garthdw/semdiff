@@ -66,6 +66,8 @@ When Claude changes a file in another repository or worktree, the pane adds a ta
 
 To close a tab, press its **✕**. It stays closed until you pass its folder to `/semdiff` again. The session's own repository has the **session** label. You can't close its tab. To return to it, select the tab or run `/semdiff .`.
 
+After you or Claude delete a repository or worktree, its tab goes away at the next refresh.
+
 For a shell command, the pane looks only in the repositories whose folders the command names. It misses a repository that a script writes to, and a command that runs in the background.
 
 ## Change the colours

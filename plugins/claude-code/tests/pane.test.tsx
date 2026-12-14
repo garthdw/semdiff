@@ -88,6 +88,9 @@ function world(
   on('fs.stat', (_, e) => ({
     value: { kind: 'file', size: 1, isLink: false, mtimeMs: written[e.path] ?? 0 },
   }))
+  on('fs.exists', (_, e) => ({
+    value: repositories.some(root => e.path === `${root}/.git`),
+  }))
   on('fs.read', () => ({ value: 'let a = "\\n"\n' }))
   on('process.run', (_, e) => {
     ran.push({ argv: e.argv, cwd: e.init?.cwd, stdin: e.init?.stdin })
@@ -399,6 +402,21 @@ test('adds a tab for a scratchpad repository only when asked', async ($, on) => 
 
   await runCommand($, 'semdiff', '/tmp/scratchpad/clone')
   expect(await ui.find({ key: 'tab:/tmp/scratchpad/clone' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('drops the tab of a repository that was deleted', async ($, on) => {
+  const repositories = ['/repo', '/other', '/home/me/shop']
+  const { ran } = world(on, { repositories })
+  await openPane($, '/home/me/shop')
+  await openPane($, '/other')
+  const ui = await $.ui.mount(PANE)
+
+  repositories.splice(repositories.indexOf('/other'), 1)
+  await runCommand($, 'semdiff', '')
+  expect(await ui.find({ key: 'tab:/other' })).toBeUndefined()
+  expect(await ui.find({ key: 'tab:/home/me/shop' })).toBeDefined()
+  expect(reportFolder(ran)).toBe('/repo')
   await ui.unmount()
 })
 
