@@ -76,6 +76,8 @@ The `#` heading repeats the title for readers on GitHub. The site hides it.
 
 Take an example from a fixture, so that a reader can reproduce it with `scripts/example`. Copy semdiff's real output instead of writing it by hand. Don't use code from other projects.
 
+On a page for users, follow an example of a change with the same change in `git diff`, as a [collapsed block](#formatting). Copy the lines from git's output, and explain any that belong to another change.
+
 Where colour matters, show a screenshot instead of a `text` block. `scripts/docs-images` draws every image in `docs/media/` from the fixtures. To add an image, add a line to the script. Run it again after a change to semdiff's output.
 
 ## Check a change

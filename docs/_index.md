@@ -11,6 +11,76 @@ semdiff is a diff viewer for git that understands code. It parses both versions 
 
 ![A semdiff of a shopping cart: each changed function has its own heading, with only the changed words in colour](media/cart.png)
 
+```diff {summary="The same change in git diff"}
+@@ -1,46 +1,45 @@
+ import { Item } from "./item";
+-import { log } from "./log";
++import { log, warn } from "./log";
+ 
+-export function formatPrice(cents: number): string {
+-  return "$" + (cents / 100).toFixed(2);
+-}
+-
+-export function legacyTotal(items: Item[]): number {
+-  return items.reduce((sum, item) => sum + item.price, 0);
++export function formatPrice(cents: number, currency = "$"): string {
++  return currency + (cents / 100).toFixed(2);
+ }
+ 
+ export class Cart {
+   private items: Item[] = [];
+ 
+-  addItem(item: Item): void {
+-    if (item.quantity <= 0) {
+-      throw new Error("invalid quantity");
++  clear(): void {
++    this.items = [];
++  }
++
++  addItem(item: Item, quantity = 1): void {
++    if (quantity <= 0) {
++      warn("invalid quantity for " + item.name);
++      return;
+     }
+-    this.items.push(item);
+-    log("added " + item.name);
++    this.items.push({ ...item, quantity });
++    log("added ");
+   }
+ 
+-  removeItem(name: string): void {
++  deleteItem(name: string): void {
+     this.items = this.items.filter((item) => item.name !== name);
+   }
+ 
+   total(): number {
+     let sum = 0;
+-    for (const item of this.items) {
+-      sum += item.price * item.quantity;
+-    }
++    for (const item of this.items) { sum += item.price * item.quantity; }
+     return sum;
+   }
+ 
+-  clear(): void {
+-    this.items = [];
+-  }
+-
+   summary(): string {
+-    const names = this.items.map((item) => item.name);
+     if (this.items.length === 0) {
+       return "empty";
+     }
++    const names = this.items.map((item) => item.name);
+     return names.join(", ");
+   }
++
++  isEmpty(): boolean {
++    return this.items.length === 0;
++  }
+ }
+```
+
 A line-based diff shows a renamed method as a deletion and an addition. semdiff shows it as one line: `removeItem → deleteItem, renamed`. Moves and reformatted code collapse in the same way, which leaves the changes that need reading.
 
 ## Getting started

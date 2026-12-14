@@ -33,6 +33,28 @@ u4 ─ ~     log("added "[- + item.name-]);
 - A block added around existing code, such as a new `if`, is one unit with the code inside it.
 - An entity that moved and also changed has its move as a separate unit.
 
+`git diff` puts these lines in one hunk with the rest of the file, and mixes in `clear`, a method that moved:
+
+```diff {summary="The same change in git diff"}
+-  addItem(item: Item): void {
+-    if (item.quantity <= 0) {
+-      throw new Error("invalid quantity");
++  clear(): void {
++    this.items = [];
++  }
++
++  addItem(item: Item, quantity = 1): void {
++    if (quantity <= 0) {
++      warn("invalid quantity for " + item.name);
++      return;
+     }
+-    this.items.push(item);
+-    log("added " + item.name);
++    this.items.push({ ...item, quantity });
++    log("added ");
+   }
+```
+
 ## Entities staged as a whole
 
 An entity that is new or deleted has no units, so it stages as a whole. The same applies to one that only moved, changed its name or changed its formatting.
