@@ -28,7 +28,7 @@ weight: 55
    claude plugin install semdiff@semdiff
    ```
 
-3. Start a new session in a git repository with changes, and run `/semdiff`. The pane opens with the changed files.
+3. Start a new session in a git repository with changes, and run `/semdiff`. The pane opens with the changed files. Run `/semdiff` again to close it.
 
 A plugin that you install in the terminal also loads in the desktop app's local sessions.
 
