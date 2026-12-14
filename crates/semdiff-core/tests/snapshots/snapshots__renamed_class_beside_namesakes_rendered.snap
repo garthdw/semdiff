@@ -1,0 +1,35 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+src/basket.ts · TypeScript · 3 entities
+
+  → Basket⇢Cart
+
+── src/basket.ts L1–3 added
++ export function load() {
++   return new Cart().load();
++ }
+
+── src/basket.ts › Basket → Cart L5–10 renamed
+
+── src/basket.ts › Cart L6–9
+    load() {
+~     const limit = {+20+}[-10-];
+      return fetchItems(limit);
+    }
+
+src/lists.ts · TypeScript · 2 entities
+
+  → Basket⇢Cart
+
+── src/lists.ts › Basket → Cart L1–8 renamed, body unchanged
+
+── src/lists.ts L1–7 deleted
+- export class Wishlist {
+-   owner: User;
+- 
+-   total() {
+-     return sum(this.prices);
+-   }
+- }

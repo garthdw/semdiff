@@ -1,0 +1,93 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/basket.ts": [
+    {
+      "id": "src/basket.ts::function::load",
+      "kind": "function",
+      "name": "load",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 3,
+      "startByte": 0,
+      "endByte": 54,
+      "structuralHash": "80b5ac088cd5c32a"
+    },
+    {
+      "id": "src/basket.ts::class::Cart",
+      "kind": "class",
+      "name": "Cart",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 10,
+      "startByte": 56,
+      "endByte": 144,
+      "structuralHash": "b0fd2ca6175d9627"
+    },
+    {
+      "id": "src/basket.ts::class::Cart::load",
+      "kind": "method",
+      "name": "load",
+      "parent": "src/basket.ts::class::Cart",
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 9,
+      "startByte": 78,
+      "endByte": 142,
+      "structuralHash": "08faa6db8c9beacb"
+    }
+  ],
+  "src/lists.ts": [
+    {
+      "id": "src/lists.ts::class::Cart",
+      "kind": "class",
+      "name": "Cart",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 8,
+      "startByte": 0,
+      "endByte": 105,
+      "structuralHash": "03d3c68648ff0029"
+    },
+    {
+      "id": "src/lists.ts::class::Cart::coupon",
+      "kind": "field",
+      "name": "coupon",
+      "parent": "src/lists.ts::class::Cart",
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 2,
+      "startByte": 22,
+      "endByte": 36,
+      "structuralHash": "9ab056bca97f2cbe"
+    },
+    {
+      "id": "src/lists.ts::class::Cart::currency",
+      "kind": "field",
+      "name": "currency",
+      "parent": "src/lists.ts::class::Cart",
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 3,
+      "startByte": 40,
+      "endByte": 56,
+      "structuralHash": "cef71b0ff8822e21"
+    },
+    {
+      "id": "src/lists.ts::class::Cart::total",
+      "kind": "method",
+      "name": "total",
+      "parent": "src/lists.ts::class::Cart",
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 7,
+      "startByte": 61,
+      "endByte": 103,
+      "structuralHash": "9eff14b392e96660"
+    }
+  ]
+}

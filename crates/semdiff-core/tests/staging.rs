@@ -925,6 +925,8 @@ per_fixture! {
     #[cfg(feature = "lang-typescript")]
     renamed_beside_new_namesake: 1, 1;
     #[cfg(feature = "lang-typescript")]
+    renamed_class_beside_namesakes: 8, 5;
+    #[cfg(feature = "lang-typescript")]
     list_beside_added_list: 1, 1;
     #[cfg(feature = "lang-ferric-content")]
     ferric_fields: 12, 7;

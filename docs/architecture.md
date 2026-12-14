@@ -41,7 +41,7 @@ A parse stops after 500 ms, and the file becomes a line diff. Files that take th
 `pairing.rs` decides which old entity became which new one:
 
 1. Entities with the same parent, kind and name pair first.
-2. Among the rest, an old and a new entity pair as a rename when they have the same structure or share at least half their content.
+2. Among the rest, an old and a new entity pair as a rename when they have the same structure or share at least half their content. A renamed class pairs before its members do, so they stay with it even when something else has the same name.
 3. Entities whose order changed among their siblings, or whose parent changed, count as moved. semdiff marks the smallest set of moves that explains the new order.
 
 Configuration files and Markdown pair from the top down. An entry pairs only inside its parent, because `name` under one key has nothing to do with `name` under another. List items pair by content before position, so inserting an item at the front doesn't change the rest.
