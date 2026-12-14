@@ -15,7 +15,8 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
-use std::fs;
+use std::fs::{self, File};
+use std::io::{Read as _, Write as _};
 use std::ops::Not;
 use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
@@ -2133,6 +2134,54 @@ fn replay_verdicts(case: &ReplayCase) -> Verdicts {
 
 type Verdicts = Vec<(String, String)>;
 
+/// The verdicts of one version of semdiff on the files it has replayed, a line
+/// of JSON each, added as each file finishes so that a stopped replay resumes.
+struct ReplayCache {
+    file: File,
+    verdicts: BTreeMap<String, Verdicts>,
+}
+
+impl ReplayCache {
+    /// Waits for another replay that uses the cache to finish.
+    fn open(path: &Path) -> Result<Self> {
+        let mut file = File::options()
+            .read(true)
+            .append(true)
+            .create(true)
+            .open(path)
+            .with_context(|| format!("opening {}", path.display()))?;
+        file.lock()?;
+        let mut text = String::new();
+        file.read_to_string(&mut text)?;
+        if !text.is_empty() && !text.ends_with('\n') {
+            file.write_all(b"\n")?;
+        }
+        // A line cut short by a stopped replay does not parse.
+        let verdicts = text
+            .lines()
+            .filter_map(|line| serde_json::from_str(line).ok())
+            .collect();
+        Ok(Self { file, verdicts })
+    }
+
+    fn key(case: &ReplayCase) -> Result<String> {
+        let parts = [&case.repo, &case.path, case.language, &case.old, &case.new];
+        let oid = git2::Oid::hash_object(git2::ObjectType::Blob, parts.join("\0").as_bytes())?;
+        Ok(oid.to_string())
+    }
+
+    fn get_or_run(&self, case: &ReplayCase) -> Result<Verdicts> {
+        let key = Self::key(case)?;
+        if let Some(verdicts) = self.verdicts.get(&key) {
+            return Ok(verdicts.clone());
+        }
+        let verdicts = replay_verdicts(case);
+        let line = serde_json::to_string(&(key, &verdicts))? + "\n";
+        (&self.file).write_all(line.as_bytes())?;
+        Ok(verdicts)
+    }
+}
+
 /// `SEMDIFF_REPLAY=<repo>:<repo>` replays each repository's first-parent
 /// history in every language (`SEMDIFF_REPLAY_COMMITS` commits and at most
 /// `SEMDIFF_REPLAY_LIMIT` files per repository, newest first) and
@@ -2140,7 +2189,8 @@ type Verdicts = Vec<(String, String)>;
 /// `summary.tsv` and the texts of each case under `cases/`.
 /// `SEMDIFF_REPLAY_LANGUAGES=json,yaml` replays only those languages, and
 /// `SEMDIFF_REPLAY_JOBS` files at a time (default half the cores, so that the
-/// machine stays usable and cool).
+/// machine stays usable and cool). `SEMDIFF_REPLAY_CACHE=<file>` keeps the
+/// verdicts of this build there and reads them back; `scripts/replay` sets it.
 #[test]
 #[ignore = "needs SEMDIFF_REPLAY; finds staging bugs not fixed yet"]
 fn replayed_history_stages_and_renders() -> Result<()> {
@@ -2171,6 +2221,12 @@ fn replayed_history_stages_and_renders() -> Result<()> {
     }
     ensure!(!cases.is_empty(), "no files to replay, languages: {only:?}");
     eprintln!("replaying {} files, {jobs} at a time", cases.len());
+    let cache = std::env::var_os("SEMDIFF_REPLAY_CACHE")
+        .map(|path| ReplayCache::open(Path::new(&path)))
+        .transpose()?;
+    if let Some(cache) = &cache {
+        eprintln!("{} files are in the cache", cache.verdicts.len());
+    }
     let next = std::sync::atomic::AtomicUsize::new(0);
     let results = std::sync::Mutex::new(Vec::new());
     std::panic::set_hook(Box::new(|_| {}));
@@ -2180,7 +2236,9 @@ fn replayed_history_stages_and_renders() -> Result<()> {
                 loop {
                     let number = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     let Some(case) = cases.get(number) else { break };
-                    let verdicts = replay_verdicts(case);
+                    let verdicts = cache
+                        .as_ref()
+                        .map_or_else(|| Ok(replay_verdicts(case)), |cache| cache.get_or_run(case));
                     if number.is_multiple_of(200) {
                         eprintln!("{number}/{}", cases.len());
                     }
@@ -2198,8 +2256,9 @@ fn replayed_history_stages_and_renders() -> Result<()> {
     results.sort_by_key(|(number, _)| *number);
     let mut summary = String::from("repo\tcommit\tlanguage\tpath\tcase\tsignature\n");
     let mut groups: BTreeMap<String, usize> = BTreeMap::new();
-    for (number, verdicts) in &results {
-        let Some(case) = cases.get(*number) else {
+    for (number, verdicts) in results {
+        let verdicts = verdicts?;
+        let Some(case) = cases.get(number) else {
             continue;
         };
         for (signature, message) in verdicts {

@@ -13,7 +13,7 @@ description: Open, update or stack pull requests in semdiff. Covers what the des
    - a snapshot that changed for a reason you can't name
    - names or code from a private project
 3. For a change to rendering or staging, try it in poorgit (`docs/contributing/testing.md`).
-4. For a change to pairing, staging or rendering, replay real history on the base and on the branch, and compare the failures (same page).
+4. For a change to pairing, staging or rendering, run `scripts/replay`, which replays real history on the base and on the branch and compares the failures (same page). Set `SEMDIFF_REPLAY_LANGUAGES` for a change to one language.
 
 ## Description
 

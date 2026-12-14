@@ -81,23 +81,34 @@ Try more generated edits than the default:
 PROPTEST_CASES=20000 cargo test --profile profiling -p semdiff-core --test staging_fuzz
 ```
 
-Replay the commits of repositories on your machine:
+Replay real commits on your branch and on the commit of `main` that it left, and see which failures are new:
+
+```sh
+scripts/replay-corpus            # once: clones popular repositories in each language
+scripts/replay                   # all of them
+scripts/replay <repo> <repo>     # or only these
+scripts/replay --base <branch>   # compare with the parent of a stacked branch
+```
+
+The script keeps the results in `~/.cache/semdiff/replay-results`. All worktrees share one replay of `main`, and a stopped replay picks up where it was. The failures of your branch go to `target/replay/branch`.
+
+To replay only your checkout, without the cache:
 
 ```sh
 SEMDIFF_REPLAY=<repo>:<repo> cargo test --profile profiling -p semdiff-core --test staging_fuzz \
   replayed_history_stages_and_renders -- --ignored --nocapture
 ```
 
-It replays every language and uses half of the cores. These variables change that:
+A replay covers every language and uses half of the cores. These variables change that, for `scripts/replay` too:
 
 | Variable | Effect |
 |----------|--------|
 | `SEMDIFF_REPLAY_LANGUAGES=json,yaml` | Replays only these languages. `.tsx` files are `tsx`, not `typescript`. |
-| `SEMDIFF_REPLAY_COMMITS=50` | Replays the newest 50 commits of each repository. |
+| `SEMDIFF_REPLAY_COMMITS=50` | Replays the newest 50 commits of each repository. `scripts/replay` defaults to 20. |
 | `SEMDIFF_REPLAY_LIMIT=200` | Replays at most 200 files of each repository. |
 | `SEMDIFF_REPLAY_JOBS=4` | Replays four files at a time. |
 
-Failures go to `target/replay`. To find repositories to replay, `scripts/replay-corpus` clones popular ones in each language. Reduce a failure to a small, generic `tests/fixtures/replay/<case>/{old,new}.<ext>`, and add a `replayed!` test for it in `staging_fuzz.rs`.
+Failures go to `target/replay`. Reduce a failure to a small, generic `tests/fixtures/replay/<case>/{old,new}.<ext>`, and add a `replayed!` test for it in `staging_fuzz.rs`.
 
 Record what extraction and the graph find in a set of projects, to compare before and after a change:
 
