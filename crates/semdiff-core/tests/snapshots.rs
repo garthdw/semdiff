@@ -481,6 +481,8 @@ snapshot_case!(flow_cart);
 #[cfg(feature = "lang-typescript")]
 snapshot_case!(tsx_wrap);
 #[cfg(feature = "lang-typescript")]
+snapshot_case!(tsx_reformat);
+#[cfg(feature = "lang-typescript")]
 snapshot_case!(tsx_reflow_neighbours);
 #[cfg(feature = "lang-typescript")]
 snapshot_case!(tsx_edits);

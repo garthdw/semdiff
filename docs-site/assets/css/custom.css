@@ -15,6 +15,14 @@
   display: none;
 }
 
+.content details {
+  margin-top: 1rem;
+}
+
+.content summary {
+  cursor: pointer;
+}
+
 /* Mermaid's theme variables cover colours but not shapes. Its styles are scoped by the diagram's id, so these need `!important`. */
 .mermaid .node rect {
   rx: 6px !important;

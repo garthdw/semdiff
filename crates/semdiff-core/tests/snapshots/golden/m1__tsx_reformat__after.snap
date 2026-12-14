@@ -1,0 +1,31 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/CartPage.tsx": [
+    {
+      "id": "src/CartPage.tsx::function::CartSummary",
+      "kind": "function",
+      "name": "CartSummary",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 17,
+      "startByte": 55,
+      "endByte": 419,
+      "structuralHash": "795eb6d4095533d2"
+    },
+    {
+      "id": "src/CartPage.tsx::function::CartItem",
+      "kind": "function",
+      "name": "CartItem",
+      "parent": null,
+      "receiver": null,
+      "startLine": 19,
+      "endLine": 36,
+      "startByte": 421,
+      "endByte": 810,
+      "structuralHash": "886bb5fed83bd6d4"
+    }
+  ]
+}

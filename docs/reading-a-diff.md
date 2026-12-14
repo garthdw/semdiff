@@ -89,6 +89,63 @@ Putting an `if` around existing code indents every line inside it. semdiff shows
 
 In Python, where indentation decides what a line belongs to, a line that leaves its block counts as a change.
 
+### JSX elements
+
+A new wrapper around JSX works in the same way. Here, a `Card` now surrounds the whole section, which indents every line. `git diff` marks 20 lines, and semdiff marks three:
+
+![The opening and closing Card tags are green and marked +. Between them the section is grey, except for a line marked ~ where the new attribute size="large" has a green background](media/jsx-wrapper.png)
+
+```diff {summary="The same change in git diff"}
+ export function CartSummary({ items, total }: SummaryProps) {
+   return (
+-    <section className="summary">
+-      <h2>Your cart</h2>
+-      <ul>
+-        {items.map((item) => (
+-          <li key={item.id}>{item.name}</li>
+-        ))}
+-      </ul>
+-      <Price amount={total} />
+-    </section>
++    <Card shadow="small">
++      <section className="summary">
++        <h2>Your cart</h2>
++        <ul>
++          {items.map((item) => (
++            <li key={item.id}>{item.name}</li>
++          ))}
++        </ul>
++        <Price amount={total} size="large" />
++      </section>
++    </Card>
+   );
+ }
+```
+
+The `~` line shows that `Price` also gained an attribute, which is easy to miss among re-indented lines.
+
+A new attribute can make an element too long for one line, so that a formatter such as Prettier puts each attribute on its own line. semdiff marks only the new attribute:
+
+![The Quantity element has one attribute on each line. Only the max attribute is green and marked +. Below it, in a line marked ~, danger has a green background and the old value plain a red one](media/jsx-attributes.png)
+
+```diff {summary="The same change in git diff"}
+-      <Quantity value={item.quantity} onChange={onChange} />
++      <Quantity
++        value={item.quantity}
++        max={item.product.stock}
++        onChange={onChange}
++      />
+       <Button
+-        variant="plain"
++        variant="danger"
+         onClick={onRemove}
+         aria-label={`Remove ${item.name}`}
+```
+
+`Quantity` took one line before it gained `max`. `Button` only has a new `variant`.
+
+When an attribute's value changes and the element also splits over several lines, semdiff shows the old element and the new one in full.
+
 ## Colours
 
 | Colour | Meaning |
