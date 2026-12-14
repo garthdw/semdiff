@@ -164,8 +164,8 @@ impl DataRules for Toml {
         matches!(node.kind(), "string" | "quoted_key" | "comment")
     }
 
-    fn is_opaque(&self, kind: &str) -> bool {
-        matches!(kind, "string" | "quoted_key")
+    fn is_opaque(&self, node: Node, _source: &str) -> bool {
+        matches!(node.kind(), "string" | "quoted_key")
     }
 
     fn is_string(&self, kind: &str) -> bool {

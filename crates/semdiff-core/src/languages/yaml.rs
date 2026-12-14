@@ -159,9 +159,9 @@ impl DataRules for Yaml {
         )
     }
 
-    fn is_opaque(&self, kind: &str) -> bool {
+    fn is_opaque(&self, node: Node, _source: &str) -> bool {
         matches!(
-            kind,
+            node.kind(),
             "double_quote_scalar" | "single_quote_scalar" | "block_scalar"
         )
     }

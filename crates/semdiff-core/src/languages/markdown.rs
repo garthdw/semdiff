@@ -97,9 +97,9 @@ impl DataRules for Markdown {
         true
     }
 
-    fn is_opaque(&self, kind: &str) -> bool {
+    fn is_opaque(&self, node: Node, _source: &str) -> bool {
         matches!(
-            kind,
+            node.kind(),
             "inline"
                 | "code_fence_content"
                 | "indented_code_block"

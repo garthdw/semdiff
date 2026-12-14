@@ -15,7 +15,7 @@ use crate::completeness;
 use crate::git::line_diff;
 use crate::images::{self, Drawing, ImageMode, Picture};
 use crate::impact::ImpactSummary;
-use crate::languages::{self, LanguagePlugin};
+use crate::languages::{self, Language, LanguagePlugin};
 use crate::model::{
     ChangeKind, ChangeUnit, ChangedTokens, EntityChange, FileChange, FileStatus, LinePair,
     LineRange, NestedMember, Report, Span, TokenRange, UnitKind, module_id,
@@ -465,8 +465,7 @@ struct FileView<'a> {
     new_lines: &'a [&'a str],
     /// `LanguagePlugin::field_kinds`.
     field_kinds: &'a [&'a str],
-    /// `LanguagePlugin::container_key`.
-    container_key: Option<&'a str>,
+    language: Option<Language>,
 }
 
 /// An entity's block as the file shows it.
@@ -2193,7 +2192,7 @@ impl<'a> Renderer<'a> {
             old_lines,
             new_lines,
             field_kinds,
-            container_key,
+            language,
         } = *view;
         // The module's rows are its units in both views.
         let units = plan
@@ -2264,7 +2263,7 @@ impl<'a> Renderer<'a> {
             .then(|| self.module_rows(&tags, entity, &file.entities, old_lines, new_lines))
             .flatten()
             .or_else(|| {
-                moved_in_list(entity, container_key)
+                moved_in_list(entity, language)
                     .then(|| self.moved_into_rows(&tags, entity, &file.entities, new_lines, true))
             });
         let Block {
@@ -2504,10 +2503,9 @@ impl<'a> Renderer<'a> {
         };
         let language = file.language.and_then(languages::by_name);
         let field_kinds = language.map_or(&[][..], |language| language.field_kinds());
-        let container_key = language.and_then(LanguagePlugin::container_key);
         // A move in a list keeps the header that says where it came from.
         let is_field = |entity: &EntityChange| {
-            field_kinds.contains(&entity.kind.as_str()) && !moved_in_list(entity, container_key)
+            field_kinds.contains(&entity.kind.as_str()) && !moved_in_list(entity, language)
         };
         let groups = field_groups(&file.entities, &module, is_field, start);
         let view = FileView {
@@ -2520,7 +2518,7 @@ impl<'a> Renderer<'a> {
             old_lines: &old_lines,
             new_lines: &new_lines,
             field_kinds,
-            container_key,
+            language,
         };
         let mut blocks: Vec<ShownBlock> = Vec::new();
         for entity in &file.entities {
@@ -6624,7 +6622,8 @@ fn is_inside(entity: &EntityChange, outer: &EntityChange) -> bool {
 /// Whether the entity only moved among the entries of a list, a block that
 /// `LanguagePlugin::container_key` names, whose order is what it shows (a
 /// menu's buttons).
-fn moved_in_list(entity: &EntityChange, container_key: Option<&str>) -> bool {
+fn moved_in_list(entity: &EntityChange, language: Option<Language>) -> bool {
+    let container_key = language.and_then(LanguagePlugin::container_key);
     entity.change == ChangeKind::Moved
         && !entity.reparented
         && container_key.is_some()

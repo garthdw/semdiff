@@ -53,7 +53,7 @@ pub(crate) trait DataRules {
     fn is_text(&self, node: SyntaxNode) -> bool;
 
     /// Nodes that are one leaf (or one run of words) although they have children.
-    fn is_opaque(&self, _kind: &str) -> bool {
+    fn is_opaque(&self, _node: SyntaxNode, _source: &str) -> bool {
         false
     }
 
@@ -119,7 +119,7 @@ impl<R: DataRules + ?Sized> Collector<'_, R> {
         if node.is_error() || node.is_missing() {
             self.errors.push(node.byte_range());
         }
-        if !node.has_children() || self.rules.is_opaque(node.kind()) {
+        if !node.has_children() || self.rules.is_opaque(node, self.source) {
             self.emit(node, is_name);
             return;
         }
