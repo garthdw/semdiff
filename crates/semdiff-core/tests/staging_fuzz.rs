@@ -2014,10 +2014,12 @@ struct ReplayCase {
 }
 
 /// The changed files of the newest `commits` first-parent commits of `root`
-/// that a language takes, at most `limit` of them. A merge is diffed against
-/// its first parent, like the pull request it merges.
+/// that a language takes (one of `only`, by name, unless it is empty), at
+/// most `limit` of them. A merge is diffed against its first parent, like the
+/// pull request it merges.
 fn replay_cases(
     root: &Path,
+    only: &[&str],
     commits: usize,
     limit: usize,
     cases: &mut Vec<ReplayCase>,
@@ -2058,7 +2060,9 @@ fn replay_cases(
             if path.ends_with(".d.ts") || !seen.insert((old_id, new_id)) {
                 continue;
             }
-            let Some(language) = language_of(&languages, path) else {
+            let Some(language) = language_of(&languages, path)
+                .filter(|language| only.is_empty() || only.contains(language))
+            else {
                 continue;
             };
             let (old_blob, new_blob) = (repo.find_blob(old_id)?, repo.find_blob(new_id)?);
@@ -2090,18 +2094,26 @@ fn replay_cases(
 /// `SEMDIFF_REPLAY_LIMIT` files per repository, newest first) and
 /// writes every failure to `SEMDIFF_REPLAY_OUT` (default `target/replay`):
 /// `summary.tsv` and the texts of each case under `cases/`.
+/// `SEMDIFF_REPLAY_LANGUAGES=json,yaml` replays only those languages, and
+/// `SEMDIFF_REPLAY_JOBS` files at a time (default half the cores, so that the
+/// machine stays usable and cool).
 #[test]
 #[ignore = "needs SEMDIFF_REPLAY; finds staging bugs not fixed yet"]
 fn replayed_history_stages_and_renders() -> Result<()> {
     let repos = std::env::var("SEMDIFF_REPLAY").context("set SEMDIFF_REPLAY=<repo>:<repo>")?;
-    let limit_from_env = |variable| {
-        std::env::var(variable)
-            .ok()
-            .and_then(|limit| limit.parse().ok())
-            .unwrap_or(usize::MAX)
-    };
-    let commits = limit_from_env("SEMDIFF_REPLAY_COMMITS");
-    let limit = limit_from_env("SEMDIFF_REPLAY_LIMIT");
+    let number_from_env =
+        |variable| -> Option<usize> { std::env::var(variable).ok()?.parse().ok() };
+    let commits = number_from_env("SEMDIFF_REPLAY_COMMITS").unwrap_or(usize::MAX);
+    let limit = number_from_env("SEMDIFF_REPLAY_LIMIT").unwrap_or(usize::MAX);
+    let jobs = number_from_env("SEMDIFF_REPLAY_JOBS")
+        .unwrap_or_else(|| std::thread::available_parallelism().map_or(4, usize::from) / 2)
+        .max(1);
+    let only = std::env::var("SEMDIFF_REPLAY_LANGUAGES").unwrap_or_default();
+    let only: Vec<&str> = only
+        .split(',')
+        .map(str::trim)
+        .filter(|language| !language.is_empty())
+        .collect();
     let out = std::env::var("SEMDIFF_REPLAY_OUT").map_or_else(
         |_| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/replay"),
         PathBuf::from,
@@ -2109,16 +2121,17 @@ fn replayed_history_stages_and_renders() -> Result<()> {
     fs::create_dir_all(out.join("cases"))?;
     let mut cases = Vec::new();
     for root in std::env::split_paths(&repos) {
-        if let Err(error) = replay_cases(&root, commits, limit, &mut cases) {
+        if let Err(error) = replay_cases(&root, &only, commits, limit, &mut cases) {
             eprintln!("skipping {}: {error:#}", root.display());
         }
     }
-    eprintln!("replaying {} files", cases.len());
+    ensure!(!cases.is_empty(), "no files to replay, languages: {only:?}");
+    eprintln!("replaying {} files, {jobs} at a time", cases.len());
     let next = std::sync::atomic::AtomicUsize::new(0);
     let results = std::sync::Mutex::new(Vec::new());
     std::panic::set_hook(Box::new(|_| {}));
     std::thread::scope(|scope| {
-        for _ in 0..std::thread::available_parallelism().map_or(4, std::num::NonZero::get) {
+        for _ in 0..jobs {
             scope.spawn(|| {
                 loop {
                     let number = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);

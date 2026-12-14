@@ -85,8 +85,17 @@ Replay the commits of repositories on your machine:
 
 ```sh
 SEMDIFF_REPLAY=<repo>:<repo> cargo test --profile profiling -p semdiff-core --test staging_fuzz \
-  replayed_history_stages_and_renders -- --ignored
+  replayed_history_stages_and_renders -- --ignored --nocapture
 ```
+
+It replays every language and uses half of the cores. These variables change that:
+
+| Variable | Effect |
+|----------|--------|
+| `SEMDIFF_REPLAY_LANGUAGES=json,yaml` | Replays only these languages. `.tsx` files are `tsx`, not `typescript`. |
+| `SEMDIFF_REPLAY_COMMITS=50` | Replays the newest 50 commits of each repository. |
+| `SEMDIFF_REPLAY_LIMIT=200` | Replays at most 200 files of each repository. |
+| `SEMDIFF_REPLAY_JOBS=4` | Replays four files at a time. |
 
 Failures go to `target/replay`. To find repositories to replay, `scripts/replay-corpus` clones popular ones in each language. Reduce a failure to a small, generic `tests/fixtures/replay/<case>/{old,new}.<ext>`, and add a `replayed!` test for it in `staging_fuzz.rs`.
 
