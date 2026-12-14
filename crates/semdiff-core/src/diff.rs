@@ -17,7 +17,9 @@ use crate::languages::{Language, Languages};
 use crate::model::{
     ChangeKind, ChangedTokens, EntityChange, FileChange, FileStatus, NestedMember, Span, module_id,
 };
-use crate::pairing::{Pair, SIMILARITY_THRESHOLD, kept_lines, pair_file, words};
+use crate::pairing::{
+    Pair, SIMILARITY_THRESHOLD, kept_lines, pair_file, rename_deleted_twins, words,
+};
 use crate::staging::StagePlan;
 use crate::syntax::Syntax;
 use crate::tokens::{
@@ -707,6 +709,7 @@ fn pair_sides(input: FileInput, split_sides: bool) -> (FileChange, Option<Paired
     };
     if let (Some(old), Some(new)) = (old.as_mut(), new.as_mut()) {
         detach_regrouped_comments(old, new, &pairs);
+        rename_deleted_twins(&mut old.entities, &new.entities, &pairs);
     }
     (
         change,

@@ -19,7 +19,7 @@ A `?` after a field name means that semdiff leaves the field out when it doesn't
 
 ## Entity IDs
 
-An ID such as `src/cart.ts::class::Cart::addItem` names an entity in all three reports. It holds the path, the kind of the outermost entity and the names down to the entity itself. When two entities would get the same ID, each gets a number, such as `#1`.
+An ID such as `src/cart.ts::class::Cart::addItem` names an entity in all three reports. It holds the path, the kind of the outermost entity and the names down to the entity itself. When two entities would get the same ID, each gets a number, such as `#1`. The numbers count by position, so a later entity can take the number of a deleted one. The deleted one then has a minus in front of its number, such as `#-1`.
 
 Treat an ID as opaque text: names can contain `::` themselves. To show where an entity is, use `breadcrumb`.
 
