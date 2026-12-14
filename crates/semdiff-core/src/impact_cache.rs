@@ -22,10 +22,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, UNIX_EPOCH};
 
 use anyhow::{Result, bail};
-use git2::{ObjectType, Oid, Repository, StatusOptions};
+use git2::{ObjectType, Oid, Repository};
 use serde::{Deserialize, Serialize};
 use xxhash_rust::xxh3::xxh3_64;
 
+use crate::changed_files::ChangedFiles;
 use crate::git::{DiffSource, open_repository};
 use crate::impact::{ImpactSummary, changed_entity_ids_building, report_in};
 use crate::languages::{self, Registry, map_in_parallel, read_regular_file};
@@ -63,20 +64,8 @@ pub(crate) fn cache_directory(repo: &Repository) -> PathBuf {
     repo.commondir().join("semdiff")
 }
 
-fn state_key(repo: &Repository, workdir: &Path) -> Result<String> {
-    let head = repo
-        .head()
-        .ok()
-        .and_then(|head| head.target())
-        .map_or_default(|oid| oid.to_string());
-    let mut options = StatusOptions::new();
-    options.include_untracked(true).recurse_untracked_dirs(true);
-    let mut paths: Vec<String> = repo
-        .statuses(Some(&mut options))?
-        .iter()
-        // The graph cannot read a file whose path is not UTF-8 either.
-        .filter_map(|entry| entry.path().ok().map(str::to_owned))
-        .collect();
+fn state_key(repo: &Repository, workdir: &Path, changed: &ChangedFiles) -> Result<String> {
+    let mut paths = changed.paths.clone();
     // They decide what the graph reads even when git ignores them.
     paths.extend([".semrc".to_owned(), ".semignore".to_owned()]);
     // They choose languages, from outside the working tree.
@@ -87,7 +76,11 @@ fn state_key(repo: &Repository, workdir: &Path) -> Result<String> {
     );
     paths.sort();
     paths.dedup();
-    let mut state = format!("{FORMAT}\n{head}\n{}\n", Registry::disabled().join(","));
+    let mut state = format!(
+        "{FORMAT}\n{}\n{}\n",
+        changed.head,
+        Registry::disabled().join(",")
+    );
     for path in paths {
         // Stat data instead of content: rendering must stay cheap. An edit
         // that keeps both size and mtime goes unnoticed. A deleted (or
@@ -161,8 +154,8 @@ pub fn cached_summaries(
         return HashMap::new();
     };
     let cache = cache_directory(&repo);
-    // Without a cache file there is nothing to look up, and the whole-worktree
-    // status behind the key is the slowest part of a render. The warm-up
+    // Without a cache file there is nothing to look up, and listing the changed
+    // files for the key can be the slowest part of a render. The warm-up
     // always keys the state itself: a key from here could be stale by the
     // time it runs.
     if fs::read_dir(&cache).is_ok_and(|entries| {
@@ -170,10 +163,17 @@ pub fn cached_summaries(
             .flatten()
             .any(|entry| entry.file_name().to_string_lossy().starts_with("impact-"))
     }) {
-        let Ok(key) = state_key(&repo, &workdir) else {
+        let Ok((changed, key)) = ChangedFiles::of(&repo, &workdir).and_then(|changed| {
+            let key = state_key(&repo, &workdir, &changed)?;
+            Ok((changed, key))
+        }) else {
             return HashMap::new();
         };
         if let Some(file) = fresh_cache_file(&cache_path(&cache, &key), &workdir) {
+            // Only here: a state without counts is likely still being edited.
+            if let Err(error) = changed.remember(&repo, &workdir) {
+                eprintln!("semdiff: cannot remember the changed files: {error}");
+            }
             return file
                 .entities
                 .into_iter()
@@ -209,7 +209,8 @@ pub fn warm(directory: &Path) -> Result<()> {
     let (repo, root) = open_repository(directory)?;
     let cache = cache_directory(&repo);
     create_cache_directory(&cache)?;
-    let path = cache_path(&cache, &state_key(&repo, &root)?);
+    let changed = ChangedFiles::of(&repo, &root)?;
+    let path = cache_path(&cache, &state_key(&repo, &root, &changed)?);
     let Some(_lock) = WarmLock::acquire(&cache)? else {
         return Ok(());
     };
@@ -488,6 +489,10 @@ mod tests {
         Ok(())
     }
 
+    fn key_of(repo: &Repository, workdir: &Path) -> Result<String> {
+        state_key(repo, workdir, &ChangedFiles::of(repo, workdir)?)
+    }
+
     #[test]
     fn the_key_covers_ignored_graph_settings() -> Result<()> {
         for name in [".semrc", ".semignore"] {
@@ -496,9 +501,9 @@ mod tests {
             let (repo, workdir) = open_repository(directory.path())?;
             fs::write(workdir.join(".gitignore"), format!("{name}\n"))?;
             fs::write(workdir.join(name), "")?;
-            let before = state_key(&repo, &workdir)?;
+            let before = key_of(&repo, &workdir)?;
             fs::write(workdir.join(name), "test-dirs = checks\n")?;
-            assert_ne!(state_key(&repo, &workdir)?, before, "{name}");
+            assert_ne!(key_of(&repo, &workdir)?, before, "{name}");
         }
         Ok(())
     }
@@ -518,9 +523,9 @@ mod tests {
                 fs::create_dir_all(parent)?;
             }
             fs::write(&file, "")?;
-            let before = state_key(&repo, &workdir)?;
+            let before = key_of(&repo, &workdir)?;
             fs::write(&file, "*.cfg semdiff=json\n")?;
-            assert_ne!(state_key(&repo, &workdir)?, before, "{}", file.display());
+            assert_ne!(key_of(&repo, &workdir)?, before, "{}", file.display());
         }
         Ok(())
     }

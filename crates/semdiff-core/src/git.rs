@@ -4,6 +4,7 @@ use std::process::Command;
 use anyhow::{Context, Result, bail, ensure};
 use git2::{Delta, Diff, DiffFile, DiffFindOptions, DiffOptions, FileMode, Oid, Repository, Tree};
 
+use crate::config::config_home;
 use crate::images;
 use crate::languages::Languages;
 use crate::model::FileStatus;
@@ -144,6 +145,22 @@ pub(crate) fn open_repository(directory: &Path) -> Result<(Repository, PathBuf)>
         .context("bare repositories are not supported")?
         .to_owned();
     Ok((repo, workdir))
+}
+
+/// The user's file that the setting `key` names, by default `name` in
+/// `$XDG_CONFIG_HOME/git`.
+pub(crate) fn user_file(repository: &Repository, key: &str, name: &str) -> Option<PathBuf> {
+    repository
+        .config()
+        .and_then(|config| config.get_path(key))
+        .ok()
+        .or_else(|| {
+            config_home(
+                std::env::var_os("XDG_CONFIG_HOME"),
+                std::env::var_os("HOME"),
+            )
+            .map(|directory| directory.join("git").join(name))
+        })
 }
 
 /// The changed files, and apart from them the unmerged paths: libgit2 has no

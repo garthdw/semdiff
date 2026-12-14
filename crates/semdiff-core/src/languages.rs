@@ -27,6 +27,7 @@ use crate::data_formats::Layout;
 use xxhash_rust::xxh3::xxh3_64;
 
 use crate::extract::{Entity, compute_hashes};
+use crate::git::user_file;
 use crate::syntax::{Syntax, SyntaxNode};
 use crate::tokens::{self, Leaf, LeafKind};
 
@@ -1774,18 +1775,7 @@ static REPORTED: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 /// system-wide one): `core.attributesFile`, by default
 /// `$XDG_CONFIG_HOME/git/attributes`, and `info/attributes`.
 pub(crate) fn attribute_files(repository: &git2::Repository) -> Vec<PathBuf> {
-    let global = repository
-        .config()
-        .and_then(|config| config.get_path("core.attributesFile"))
-        .ok()
-        .or_else(|| {
-            crate::config::config_home(
-                std::env::var_os("XDG_CONFIG_HOME"),
-                std::env::var_os("HOME"),
-            )
-            .map(|directory| directory.join("git").join("attributes"))
-        });
-    global
+    user_file(repository, "core.attributesFile", "attributes")
         .into_iter()
         .chain([repository.commondir().join("info").join("attributes")])
         .collect()

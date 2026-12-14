@@ -93,10 +93,11 @@ The completeness scan and the dependents query began as ports from [sem](https:/
 
 Building the graph can take longer than anyone wants to wait for a diff, so a render only reads counts from a cache. When the cache has none for the current state, the render starts `semdiff impact --warm` in the background and carries on.
 
-Both caches live in `.git/semdiff`, shared by the worktrees of a repository:
+The caches live in `.git/semdiff`. The worktrees of a repository share the first two:
 
 - **Counts**, in `impact_cache.rs`, keyed by the commit and the state of every changed file.
 - **Analysis**, in `analysis_cache.rs`, with the entities and references of each file, keyed by its content. After an edit, semdiff parses only the changed files again.
+- **Changed files**, in `changed_files.rs`, with the paths `git status` lists, which the key of the counts needs. A worktree keeps its own, in its own git directory. semdiff asks git again once a tracked file, a directory, an ignore file, the index or `HEAD` changes.
 
 A damaged cache file counts as missing, and never changes an answer.
 
