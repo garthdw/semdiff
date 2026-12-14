@@ -926,6 +926,7 @@ per_fixture! {
     rust_kept_one_side: 2, 2;
     #[cfg(feature = "lang-rust")]
     rust_condition_edits: 2, 2;
+    #[cfg(feature = "lang-rust")]
     rust_macros: 4, 2;
     #[cfg(feature = "lang-rust")]
     rust_syntax_errors: 0, 0;
@@ -933,6 +934,7 @@ per_fixture! {
     rust_test_module: 5, 3;
     #[cfg(feature = "lang-rust")]
     rust_reflow_units: 1, 1;
+    #[cfg(feature = "lang-rust")]
     rust_type_rename: 4, 2;
     #[cfg(feature = "lang-typescript")]
     shared_hunk: 4, 2;
@@ -1008,6 +1010,7 @@ per_fixture! {
     edited_lines_swap: 1, 1;
     #[cfg(feature = "lang-typescript")]
     joined_without_argument: 1, 1;
+    #[cfg(feature = "lang-typescript")]
     reflow_join_comma: 1, 1;
     #[cfg(feature = "lang-typescript")]
     renamed_beside_new_namesake: 1, 1;
