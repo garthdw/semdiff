@@ -248,7 +248,7 @@ pub(crate) trait LanguagePlugin: Sync {
 
     /// The ids of the children of `node` that may be reordered freely, when it
     /// is such a list of at least two.
-    fn unordered_members(&self, _node: SyntaxNode) -> Vec<usize> {
+    fn unordered_members(&self, _node: SyntaxNode, _source: &str) -> Vec<usize> {
         Vec::new()
     }
 

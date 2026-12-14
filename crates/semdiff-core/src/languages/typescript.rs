@@ -307,7 +307,7 @@ impl LanguagePlugin for Script {
         }
     }
 
-    fn unordered_members(&self, node: Node) -> Vec<usize> {
+    fn unordered_members(&self, node: Node, _source: &str) -> Vec<usize> {
         let kinds: &[&str] = match node.kind() {
             "jsx_opening_element" | "jsx_self_closing_element" => &["jsx_attribute"],
             "object_pattern" => &[

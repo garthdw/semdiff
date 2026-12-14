@@ -299,8 +299,12 @@ impl<'s> Extractor<'s> {
         Self::styled(path, source, Style::Data, Some(comments))
     }
 
-    pub(crate) fn code(path: &'s str, source: &'s str, comments: Comments) -> Self {
-        Self::styled(path, source, Style::Code, Some(comments))
+    pub(crate) fn code(
+        path: &'s str,
+        source: &'s str,
+        comments: impl Into<Option<Comments>>,
+    ) -> Self {
+        Self::styled(path, source, Style::Code, comments.into())
     }
 
     /// A function that sits directly in an entity of one of `parents` is a

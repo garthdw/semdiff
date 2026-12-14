@@ -295,7 +295,7 @@ impl<L: LanguagePlugin + ?Sized> Collector<'_, L> {
         let has_text_gaps = language.text_gap_kinds().contains(&node.kind());
         let mut covered = node.start_byte();
         let members = if member.is_none() {
-            language.unordered_members(node)
+            language.unordered_members(node, source)
         } else {
             Vec::new()
         };
