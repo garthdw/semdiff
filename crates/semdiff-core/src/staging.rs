@@ -1,5 +1,5 @@
 use std::borrow::Cow;
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::ops::{Range, RangeInclusive};
 
@@ -20,6 +20,7 @@ use crate::pairing::Pair;
 use crate::render::FileLines;
 use crate::syntax::{SyntaxNode, is_comment};
 use crate::tokens::{LeafKind, like_pairs, parse_tree, reparse_tree};
+use crate::{FastMap, FastSet};
 
 type EditId = usize;
 
@@ -27,7 +28,7 @@ type EditId = usize;
 type OldAndNew = (Range<usize>, Range<usize>);
 
 /// The identifiers of some text, each with where it first occurs.
-type Names<'p> = HashMap<&'p str, usize>;
+type Names<'p> = FastMap<&'p str, usize>;
 
 /// One side of a file: its text, entities and syntax tree. A side that does
 /// not exist is empty.
@@ -324,7 +325,7 @@ impl SideTree {
 
     /// The identifiers within `ranges`.
     fn identifiers(&self, ranges: &[Range<usize>]) -> Names<'_> {
-        let mut found = HashMap::new();
+        let mut found = FastMap::default();
         for leaf in &self.identifier_leaves {
             if ranges
                 .iter()
@@ -645,7 +646,7 @@ impl SideTree {
 /// the joint composing puts after an entry that was last on its side.
 #[derive(Default)]
 struct List {
-    items: HashMap<usize, ListItem>,
+    items: FastMap<usize, ListItem>,
     joint: String,
 }
 
@@ -852,7 +853,7 @@ struct Container {
 
 impl Container {
     /// The edits of the statements of a side that hold `span`.
-    fn statement_edits(&self, is_new: bool, span: &Range<usize>) -> HashSet<EditId> {
+    fn statement_edits(&self, is_new: bool, span: &Range<usize>) -> FastSet<EditId> {
         self.statement_pieces()
             .filter(|(old, new, _)| {
                 if is_new { new } else { old }.is_some_and(|range| encloses(range, span))
@@ -1153,7 +1154,7 @@ fn edit_spans(claims: &[(Range<usize>, Claim)]) -> Spans<Option<EditId>> {
                 Claim::EditAt(other) => first_edit(claims, other),
             })
     }
-    let mut redirects: HashMap<usize, Option<EditId>> = HashMap::new();
+    let mut redirects: FastMap<usize, Option<EditId>> = FastMap::default();
     Spans::new(
         claims
             .iter()
@@ -1180,26 +1181,26 @@ pub(crate) struct StagePlan {
     /// The entity that owns each edit.
     owners: Vec<String>,
     /// The entities that own an edit, as rendering asks for every entity.
-    owning: HashSet<String>,
+    owning: FastSet<String>,
     /// Index 0 is the file, `1 + n` the `n`th pair of entities.
     containers: Vec<Container>,
-    container_of: HashMap<String, usize>,
+    container_of: FastMap<String, usize>,
     /// `(a, b)`: staging edit `a` without `b` leaves broken code.
     requires: Vec<(EditId, EditId)>,
     /// The entity that a member of an entity changed whole, or a declaration
     /// inside a statement, stages with.
-    stages_with: HashMap<String, String>,
+    stages_with: FastMap<String, String>,
     /// What a top-level declaration inside a statement stages: the module's
     /// edits of that statement.
-    stages_edits: HashMap<String, HashSet<EditId>>,
+    stages_edits: FastMap<String, FastSet<EditId>>,
     /// The declarations inside a statement, which stage with it.
-    inside_statement: HashSet<String>,
+    inside_statement: FastSet<String>,
     /// The pairs (old and new entity) of the declarations that sit in one
     /// statement on the old side and another on the new side.
     moved_across: Vec<(usize, usize)>,
     /// The module's edits of statements whose only change is the
     /// declarations in them.
-    carriers: HashSet<EditId>,
+    carriers: FastSet<EditId>,
 }
 
 /// A child that sits inside a statement of `container` on one side.
@@ -1357,9 +1358,9 @@ struct Visit<'p> {
 /// container it composed once.
 #[derive(Default)]
 struct Checkpoints<'p> {
-    visits: HashMap<usize, Visit<'p>>,
+    visits: FastMap<usize, Visit<'p>>,
     /// Containers composed more than once, which have no one place to start.
-    revisited: HashSet<usize>,
+    revisited: FastSet<usize>,
 }
 
 impl<'p> Checkpoints<'p> {
@@ -1391,8 +1392,8 @@ enum Sites {
     Elsewhere,
 }
 
-fn sites(containers: &[Container]) -> HashMap<EditId, Sites> {
-    let mut sites = HashMap::new();
+fn sites(containers: &[Container]) -> FastMap<EditId, Sites> {
+    let mut sites = FastMap::default();
     for (index, container) in containers.iter().enumerate() {
         if let Some(edit) = container.header {
             sites.insert(edit, Sites::Elsewhere);
@@ -1424,7 +1425,7 @@ fn sites(containers: &[Container]) -> HashMap<EditId, Sites> {
 /// parts in turn, then its tail.
 struct Composer<'p> {
     plan: &'p StagePlan,
-    selected: &'p HashSet<EditId>,
+    selected: &'p FastSet<EditId>,
     container: &'p Container,
     /// The bases of the moved entity being composed and the side it is
     /// placed on, whose indentation the other side's text takes.
@@ -1438,7 +1439,7 @@ impl<'p> Composer<'p> {
     fn new(
         plan: &'p StagePlan,
         index: usize,
-        selected: &'p HashSet<EditId>,
+        selected: &'p FastSet<EditId>,
         rebase: Option<(&'p Bases, bool)>,
     ) -> Option<Self> {
         let container = plan.containers.get(index)?;
@@ -1641,17 +1642,17 @@ impl fmt::Debug for StagePlan {
 struct Builder<'s> {
     old: &'s SideTree,
     new: &'s SideTree,
-    pair_of_old: HashMap<usize, usize>,
-    pair_of_new: HashMap<usize, usize>,
-    moved: HashSet<usize>,
+    pair_of_old: FastMap<usize, usize>,
+    pair_of_new: FastMap<usize, usize>,
+    moved: FastSet<usize>,
     /// The pairs in place that have an entity around them on one side only.
-    rewrapped: HashSet<usize>,
+    rewrapped: FastSet<usize>,
     /// The id of each pair's entity (the new side's).
     pair_ids: Vec<String>,
     owners: Vec<String>,
-    placements: HashMap<usize, EditId>,
+    placements: FastMap<usize, EditId>,
     /// The edit for the layout in front of a pair's entity (data formats).
-    leads: HashMap<usize, EditId>,
+    leads: FastMap<usize, EditId>,
     module: String,
     /// Whitespace changes between entities nested in an entity, which the
     /// module entity (the file's root) owns. Those between top-level entities
@@ -1914,7 +1915,7 @@ impl Builder<'_> {
                 for edit in members {
                     self.requires.extend([(edit, into), (into, edit)]);
                 }
-                let merged: HashSet<EditId> =
+                let merged: FastSet<EditId> =
                     fragments.into_iter().filter(|&edit| edit != into).collect();
                 self.merge_edits(parts, units, &merged, into);
             }
@@ -1990,7 +1991,7 @@ impl Builder<'_> {
         }
         let owned = |edit: &EditId| self.owners.get(*edit).is_some_and(|edit| edit == owner);
         together.retain(|(one, other)| one != other && owned(one) && owned(other));
-        let mut became: HashMap<EditId, EditId> = HashMap::new();
+        let mut became: FastMap<EditId, EditId> = FastMap::default();
         for (one, other) in together {
             let current = |edit: EditId| {
                 std::iter::successors(Some(edit), |edit| became.get(edit).copied())
@@ -1999,7 +2000,7 @@ impl Builder<'_> {
             };
             let (one, other) = (current(one), current(other));
             if one != other {
-                self.merge_edits(parts, units, &HashSet::from([other]), one);
+                self.merge_edits(parts, units, &FastSet::from_iter([other]), one);
                 became.insert(other, one);
             }
         }
@@ -2042,7 +2043,7 @@ impl Builder<'_> {
         // The edit of the first piece that holds an end, and the statement
         // edits composed after it, in its region or a later one.
         let mut end_edit = None;
-        let mut merged = HashSet::new();
+        let mut merged = FastSet::default();
         let mut placed_after = Vec::new();
         for piece in region_pieces_of(parts) {
             match (end_edit, piece) {
@@ -2074,7 +2075,7 @@ impl Builder<'_> {
         &mut self,
         parts: &mut [Part],
         units: &mut Vec<Unit>,
-        merged: &HashSet<EditId>,
+        merged: &FastSet<EditId>,
         into: EditId,
     ) {
         let merge = |edit: &mut EditId| {
@@ -3047,7 +3048,7 @@ fn has_word(text: &str) -> bool {
 /// How many words two lists have in common, each word counted as often as
 /// both have it.
 fn shared_words(one: &[&str], other: &[&str]) -> usize {
-    let mut unmatched: HashMap<&str, usize> = HashMap::new();
+    let mut unmatched: FastMap<&str, usize> = FastMap::default();
     for word in other {
         *unmatched.entry(word).or_default() += 1;
     }
@@ -3087,7 +3088,7 @@ fn like_statements<'t>(old_keys: &[Key<'t>], new_keys: &[Key<'t>]) -> Vec<(usize
     let ((old_lines, old_items), (new_lines, new_items)) =
         (item_lines(old_keys), item_lines(new_keys));
     // Per pair: (lines shared, of which past the opening and with a word).
-    let mut shared: HashMap<(usize, usize), (usize, usize)> = HashMap::new();
+    let mut shared: FastMap<(usize, usize), (usize, usize)> = FastMap::default();
     for operation in capture_diff_slices(Algorithm::Patience, &old_lines, &new_lines) {
         let (tag, old_range, new_range) = operation.as_tag_tuple();
         if tag != DiffTag::Equal {
@@ -3206,7 +3207,7 @@ fn dependencies<'p>(
     elsewhere: &Names,
     users: &[Use],
 ) -> Vec<Dependency<'p>> {
-    let mut names: Vec<&str> = declarers.iter().flat_map(HashMap::keys).copied().collect();
+    let mut names: Vec<&str> = declarers.iter().flat_map(FastMap::keys).copied().collect();
     names.sort_unstable();
     names.dedup();
     let mut found = Vec::new();
@@ -3283,8 +3284,8 @@ impl StagePlan {
                 })
                 .collect(),
             owners: Vec::new(),
-            placements: HashMap::new(),
-            leads: HashMap::new(),
+            placements: FastMap::default(),
+            leads: FastMap::default(),
             module: module.clone(),
             nested_orphans: Vec::new(),
             bases: None,
@@ -3300,9 +3301,9 @@ impl StagePlan {
             None,
             None,
         )?];
-        let mut container_of = HashMap::from([(module, 0)]);
+        let mut container_of = FastMap::from_iter([(module, 0)]);
         let mut nested_in_whole: Vec<(usize, String)> = Vec::new();
-        let mut stages_with: HashMap<String, String> = HashMap::new();
+        let mut stages_with: FastMap<String, String> = FastMap::default();
         for (index, pair) in pairs.iter().enumerate() {
             let (Some(old_entity), Some(new_entity)) =
                 (old.entities().get(pair.old), new.entities().get(pair.new))
@@ -3314,7 +3315,7 @@ impl StagePlan {
             // says; separators and keywords can change with it.
             let crosses = |pair: &Pair| {
                 let parent_pair =
-                    |side: &SideTree, pairs: &HashMap<usize, usize>, entity: usize| {
+                    |side: &SideTree, pairs: &FastMap<usize, usize>, entity: usize| {
                         side.entities()
                             .get(entity)
                             .and_then(|entity| entity.parent)
@@ -3514,7 +3515,7 @@ impl StagePlan {
             held.1 = builder.pair_of(embedded.is_new, embedded.entity);
         }
         // Each edit merged away, with the edit it became.
-        let mut became: HashMap<EditId, EditId> = HashMap::new();
+        let mut became: FastMap<EditId, EditId> = FastMap::default();
         let mut moved_across = Vec::new();
         for ((container, _), (edits, pair)) in holding {
             let current = |edit: EditId| {
@@ -3522,11 +3523,11 @@ impl StagePlan {
                     .last()
                     .unwrap_or(edit)
             };
-            let edits: HashSet<EditId> = edits.into_iter().map(current).collect();
+            let edits: FastSet<EditId> = edits.into_iter().map(current).collect();
             let Some(&into) = edits.iter().min() else {
                 continue;
             };
-            let merged: HashSet<EditId> = edits.into_iter().filter(|&edit| edit != into).collect();
+            let merged: FastSet<EditId> = edits.into_iter().filter(|&edit| edit != into).collect();
             if merged.is_empty() {
                 continue;
             }
@@ -3541,14 +3542,14 @@ impl StagePlan {
         }
         // A declaration inside a statement is staged with the statement: its
         // edits are tied to the statement's, and it has no units.
-        let mut edits_of: HashMap<&str, Vec<EditId>> = HashMap::new();
+        let mut edits_of: FastMap<&str, Vec<EditId>> = FastMap::default();
         for (edit, owner) in builder.owners.iter().enumerate() {
             edits_of.entry(owner).or_default().push(edit);
         }
-        let mut stages_edits: HashMap<String, HashSet<EditId>> = HashMap::new();
-        let mut inside_statement = HashSet::new();
+        let mut stages_edits: FastMap<String, FastSet<EditId>> = FastMap::default();
+        let mut inside_statement = FastSet::default();
         let mut requires = Vec::new();
-        let mut top_level_edits: HashSet<EditId> = HashSet::new();
+        let mut top_level_edits: FastSet<EditId> = FastSet::default();
         let mut top_level_spans = Vec::new();
         for Embedded {
             is_new,
@@ -3647,7 +3648,7 @@ impl StagePlan {
             moved_across,
             carriers,
         };
-        let nothing = HashSet::new();
+        let nothing = FastSet::default();
         let mut checkpoints = Checkpoints::default();
         let mut unselected = String::new();
         plan.compose_container(0, &nothing, &mut unselected, None, Some(&mut checkpoints));
@@ -3655,7 +3656,7 @@ impl StagePlan {
         // A unit with no lines that changes nothing on its own, such as a
         // move that does not change where the entity sits (a Go method whose
         // receiver changed), is no unit.
-        let unmoved: HashSet<EditId> = plan
+        let unmoved: FastSet<EditId> = plan
             .containers
             .iter()
             .flat_map(|container| &container.units)
@@ -3666,7 +3667,7 @@ impl StagePlan {
         for container in &mut plan.containers {
             container.units.retain(|unit| !unmoved.contains(&unit.edit));
         }
-        let everything: HashSet<EditId> = (0..plan.owners.len()).collect();
+        let everything: FastSet<EditId> = (0..plan.owners.len()).collect();
         if unselected != plan.old.text() || plan.compose(&everything) != plan.new.text() {
             bail!("semdiff's alignment does not reproduce the file, refusing to stage by entity");
         }
@@ -3677,7 +3678,7 @@ impl StagePlan {
         if is_new { &self.new } else { &self.old }
     }
 
-    fn compose(&self, selected: &HashSet<EditId>) -> String {
+    fn compose(&self, selected: &FastSet<EditId>) -> String {
         let mut out = String::new();
         self.compose_container(0, selected, &mut out, None, None);
         out
@@ -3688,7 +3689,7 @@ impl StagePlan {
     fn compose_container<'p>(
         &'p self,
         index: usize,
-        selected: &'p HashSet<EditId>,
+        selected: &'p FastSet<EditId>,
         out: &mut String,
         rebase: Option<(&'p Bases, bool)>,
         mut checkpoints: Option<&mut Checkpoints<'p>>,
@@ -3717,10 +3718,10 @@ impl StagePlan {
         &self,
         edit: EditId,
         unselected: &str,
-        sites: &HashMap<EditId, Sites>,
+        sites: &FastMap<EditId, Sites>,
         checkpoints: &Checkpoints<'_>,
     ) -> bool {
-        let selected = HashSet::from([edit]);
+        let selected = FastSet::from_iter([edit]);
         let local = match sites.get(&edit) {
             Some(&Sites::Parts {
                 container,
@@ -3740,12 +3741,12 @@ impl StagePlan {
         &self,
         index: usize,
         parts: RangeInclusive<usize>,
-        selected: &HashSet<EditId>,
+        selected: &FastSet<EditId>,
         checkpoints: &Checkpoints<'_>,
     ) -> Option<bool> {
         let visit = checkpoints.visits.get(&index)?;
         let start = visit.parts.get(*parts.start())?.as_ref()?;
-        let unselected = HashSet::new();
+        let unselected = FastSet::default();
         let run = |selected| {
             let mut composer = Composer::new(self, index, selected, visit.rebase)?;
             composer.joiner = start.joiner.clone();
@@ -3767,7 +3768,7 @@ impl StagePlan {
         (ends(&a.1) == ends(&b.1)).then(|| a.1 == b.1)
     }
 
-    fn selection(&self, entity: &str, units: &[usize]) -> Result<HashSet<EditId>> {
+    fn selection(&self, entity: &str, units: &[usize]) -> Result<FastSet<EditId>> {
         if let Some(edits) = self.stages_edits.get(entity) {
             if edits.is_empty() || !units.is_empty() {
                 bail!("{entity} has no change units and nothing to stage of its own");
@@ -3779,7 +3780,7 @@ impl StagePlan {
             entity = whole;
         }
         if units.is_empty() {
-            let edits: HashSet<EditId> = self
+            let edits: FastSet<EditId> = self
                 .owners
                 .iter()
                 .enumerate()
@@ -3815,7 +3816,7 @@ impl StagePlan {
 
     /// `edits` with the edits they require to be staged too (when
     /// `reverse`, to be unstaged too: the edits that require them).
-    fn with_required(&self, mut edits: HashSet<EditId>, reverse: bool) -> HashSet<EditId> {
+    fn with_required(&self, mut edits: FastSet<EditId>, reverse: bool) -> FastSet<EditId> {
         loop {
             let missing: Vec<EditId> = self
                 .requires
@@ -4060,7 +4061,7 @@ impl StagePlan {
             return warnings;
         };
         for (position, unit) in container.units.iter().enumerate() {
-            if self.leaves_error(self.with_required(HashSet::from([unit.edit]), false)) {
+            if self.leaves_error(self.with_required(FastSet::from_iter([unit.edit]), false)) {
                 warnings.push(StagingWarning::syntax_error(Some(position + 1)));
             }
         }
@@ -4196,7 +4197,7 @@ impl StagePlan {
             .collect()
     }
 
-    fn leaves_error(&self, selected: HashSet<EditId>) -> bool {
+    fn leaves_error(&self, selected: FastSet<EditId>) -> bool {
         self.has_error(&self.compose(&selected))
     }
 

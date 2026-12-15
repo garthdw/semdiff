@@ -1,5 +1,4 @@
 use std::cell::OnceCell;
-use std::collections::{HashMap, HashSet};
 use std::iter::once;
 use std::ops::{Range, RangeInclusive};
 use std::sync::Arc;
@@ -8,7 +7,6 @@ use std::thread;
 use similar::{Algorithm, DiffOp, capture_diff_slices};
 use tree_sitter::Tree;
 
-use crate::FastSet;
 use crate::data_formats::Layout;
 use crate::extract::{Entity, LineIndex, scope, trimmed};
 use crate::git::{FileContent, FileInput};
@@ -25,6 +23,7 @@ use crate::syntax::Syntax;
 use crate::tokens::{
     Leaf, Side, TokenDiff, diff_tokens, leaf_range, merge_ranges, parse_tree, reparse_tree,
 };
+use crate::{FastMap, FastSet};
 
 pub(crate) struct Parsed {
     path: String,
@@ -160,7 +159,7 @@ impl Parsed {
         own: &[usize],
         excluded: impl Iterator<Item = &'a Entity>,
     ) -> Vec<RangeInclusive<usize>> {
-        let own_lines: HashSet<usize> = own
+        let own_lines: FastSet<usize> = own
             .iter()
             .filter_map(|&index| self.leaves.get(index))
             .flat_map(|leaf| leaf.start.row + 1..=leaf.end.row + 1)
@@ -548,12 +547,12 @@ pub fn diff_file(input: FileInput, split_sides: bool) -> FileChange {
 /// a neighbour's or the module's, or reported one added or deleted whose
 /// every line it keeps: entity blocks would show changes that are not there.
 fn recovery_stretched(entities: &[EntityChange], kept: &[(usize, usize)]) -> bool {
-    let new_of: HashMap<usize, usize> = kept.iter().copied().collect();
-    let old_of: HashMap<usize, usize> = kept.iter().map(|&(old, new)| (new, old)).collect();
+    let new_of: FastMap<usize, usize> = kept.iter().copied().collect();
+    let old_of: FastMap<usize, usize> = kept.iter().map(|&(old, new)| (new, old)).collect();
     let lines = |span: Option<&Span>| span.map(|span| span.start_line..=span.end_line);
     let strays = |lines: &RangeInclusive<usize>,
                   other: &RangeInclusive<usize>,
-                  counterpart: &HashMap<usize, usize>| {
+                  counterpart: &FastMap<usize, usize>| {
         lines.clone().any(|line| {
             counterpart
                 .get(&line)
@@ -775,8 +774,8 @@ fn pair_sides(input: FileInput, split_sides: bool) -> (FileChange, Option<Paired
 /// parent has it on both sides and its change is the wrapper's tags. Returns
 /// whether there were any.
 fn dissolve_wrappers(old: &mut Parsed, new: &mut Parsed, pairs: &[Pair]) -> bool {
-    let new_of_old: HashMap<usize, usize> = pairs.iter().map(|pair| (pair.old, pair.new)).collect();
-    let old_of_new: HashMap<usize, usize> = pairs.iter().map(|pair| (pair.new, pair.old)).collect();
+    let new_of_old: FastMap<usize, usize> = pairs.iter().map(|pair| (pair.old, pair.new)).collect();
+    let old_of_new: FastMap<usize, usize> = pairs.iter().map(|pair| (pair.new, pair.old)).collect();
     let (old_lines, new_lines) = (lines_by_owner(old), lines_by_owner(new));
     let keep_old = kept_entities(old, &old_lines, &new_lines, &new_of_old);
     let keep_new = kept_entities(new, &new_lines, &old_lines, &old_of_new);
@@ -795,7 +794,7 @@ fn dissolve_wrappers(old: &mut Parsed, new: &mut Parsed, pairs: &[Pair]) -> bool
 /// How often each line of text, without its indentation, occurs among the
 /// lines that belong to an entity (`None`: to no entity) but to none inside it
 /// and are not its first or last, which hold its tags.
-type OwnLines<'a> = HashMap<Option<usize>, HashMap<&'a str, usize>>;
+type OwnLines<'a> = FastMap<Option<usize>, FastMap<&'a str, usize>>;
 
 fn lines_by_owner(side: &Parsed) -> OwnLines<'_> {
     let mut owners: Vec<(Option<usize>, &str)> = side
@@ -811,7 +810,7 @@ fn lines_by_owner(side: &Parsed) -> OwnLines<'_> {
             *owner = Some(index);
         }
     }
-    let mut own = OwnLines::new();
+    let mut own = OwnLines::default();
     for (number, (owner, text)) in (1..).zip(owners) {
         let is_tag = owner
             .and_then(|index| side.entities.get(index))
@@ -829,10 +828,10 @@ fn kept_entities(
     side: &Parsed,
     own: &OwnLines,
     other_own: &OwnLines,
-    counterparts: &HashMap<usize, usize>,
+    counterparts: &FastMap<usize, usize>,
 ) -> Vec<bool> {
     let parent = |index: usize| side.entities.get(index).and_then(|entity| entity.parent);
-    let none = HashMap::new();
+    let none = FastMap::default();
     (0..side.entities.len())
         .map(|index| {
             let Some(lines) = own
@@ -847,7 +846,7 @@ fn kept_entities(
             let was = other_own
                 .get(&around.and_then(|ancestor| counterparts.get(&ancestor).copied()))
                 .unwrap_or(&none);
-            let count = |lines: &HashMap<&str, usize>, text: &str| {
+            let count = |lines: &FastMap<&str, usize>, text: &str| {
                 lines.get(text).copied().unwrap_or_default()
             };
             let wrapped: usize = lines
@@ -866,7 +865,7 @@ fn kept_entities(
 /// line on the `other` side: a one-line array or object is one value there,
 /// so laying it out over several lines is its formatting, not new entries.
 fn unfold_reflowed(side: &mut Parsed, other: &Parsed) {
-    let inline: HashSet<&str> = other
+    let inline: FastSet<&str> = other
         .entities
         .iter()
         .enumerate()
@@ -922,8 +921,8 @@ fn detach_regrouped_comments(old: &mut Parsed, new: &mut Parsed, pairs: &[Pair])
         lines.iter().map(|line| line.trim().to_owned()).collect()
     };
     // 1-based line numbers of the lines the diff keeps, each way.
-    let mut old_to_new = HashMap::new();
-    let mut new_to_old = HashMap::new();
+    let mut old_to_new = FastMap::default();
+    let mut new_to_old = FastMap::default();
     for operation in
         capture_diff_slices(Algorithm::Myers, &trimmed(&old_lines), &trimmed(&new_lines))
     {
@@ -977,8 +976,8 @@ fn detach_regrouped_comments(old: &mut Parsed, new: &mut Parsed, pairs: &[Pair])
     // Which side's entity to leave the comments out of, and where it starts then.
     let detached = |side: &Parsed,
                     other: &Parsed,
-                    counterparts: &HashMap<usize, usize>,
-                    map: &HashMap<usize, usize>| {
+                    counterparts: &FastMap<usize, usize>,
+                    map: &FastMap<usize, usize>| {
         side.entities
             .iter()
             .enumerate()
@@ -1119,7 +1118,7 @@ fn changed_entities<'a>(
         }
     }
     if let Some(new) = new {
-        let paired_new: HashSet<usize> = pairs.iter().map(|pair| pair.new).collect();
+        let paired_new: FastSet<usize> = pairs.iter().map(|pair| pair.new).collect();
         let is_added = |index: usize| !paired_new.contains(&index);
         for (index, entity) in new.entities.iter().enumerate() {
             // An added entity covers its descendants.
@@ -1146,7 +1145,7 @@ fn changed_entities<'a>(
         }
     }
     if let Some(old) = old {
-        let new_of_old: HashMap<usize, usize> =
+        let new_of_old: FastMap<usize, usize> =
             pairs.iter().map(|pair| (pair.old, pair.new)).collect();
         // A deleted entity sorts right after the closest preceding entity
         // that survives, so the output follows document order.

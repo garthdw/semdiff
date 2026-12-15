@@ -1,7 +1,7 @@
 //! Pure rendering of a report to text (optionally ANSI): no I/O.
 
 use std::borrow::Cow;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::hash::Hash;
 use std::ops::{Range, RangeInclusive};
 use std::str::FromStr;
@@ -11,7 +11,6 @@ use osc1717e::{Breadcrumb, Entity, Line, LineKind, Record};
 use serde::Deserialize;
 use similar::DiffTag;
 
-use crate::completeness;
 use crate::git::line_diff;
 use crate::images::{self, Drawing, ImageMode, Picture};
 use crate::impact::ImpactSummary;
@@ -22,6 +21,7 @@ use crate::model::{
 };
 use crate::staging::StagePlan;
 use crate::tokens::{is_word, patience};
+use crate::{FastMap, FastSet, completeness};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -431,7 +431,7 @@ impl<'a> Row<'a> {
 
 /// The name of the block each hunk of a line diff is in, by the index of the
 /// hunk's first row, and the lines to say with it.
-type HunkBlocks = HashMap<usize, (String, Option<RangeInclusive<usize>>)>;
+type HunkBlocks = FastMap<usize, (String, Option<RangeInclusive<usize>>)>;
 
 /// A block's rendered rows, and its runs of rows between `⋯` rows.
 #[derive(Default)]
@@ -450,7 +450,7 @@ struct Block {
 
 /// For each block (by index), its member rows: the blocks that go in a
 /// row's place, or `None` to keep the row.
-type Nesting = HashMap<usize, Vec<(usize, Option<Vec<usize>>)>>;
+type Nesting = FastMap<usize, Vec<(usize, Option<Vec<usize>>)>>;
 
 /// What every entity block of a file is built from.
 #[derive(Clone, Copy)]
@@ -505,7 +505,7 @@ struct RowRun {
 pub(crate) struct FileLines {
     changes: Vec<(Range<usize>, Range<usize>)>,
     /// The changed lines that are blank, (old, new).
-    blank_changes: (HashSet<usize>, HashSet<usize>),
+    blank_changes: (FastSet<usize>, FastSet<usize>),
     /// The entity that stages each changed line (old, new), when the file has
     /// a stage plan to say so: the one whose edit takes in the line's first
     /// non-blank byte, or its start when it is blank.
@@ -517,7 +517,7 @@ pub(crate) struct FileLines {
     /// The breadcrumbs of the file's changed entities by id: an edit of any
     /// other entity (a member reindented with its class) has no rows of its
     /// own.
-    changed: HashMap<String, String>,
+    changed: FastMap<String, String>,
     /// The changed lines (old, new) that no edit takes in and whose entity
     /// has nothing to stage: git's alignment slid them out of a neighbour.
     /// Each with the entity that stages an identical line next to it, when
@@ -525,13 +525,13 @@ pub(crate) struct FileLines {
     stray_lines: (StrayLines, StrayLines),
     /// The blank changed lines each entity stages, when the file has a stage
     /// plan to say so.
-    slid_owners: Option<HashMap<String, SlidLines>>,
+    slid_owners: Option<FastMap<String, SlidLines>>,
     /// The last line of the side without a final line break, when git
     /// changes it only to add or drop that break (or to append a line).
     relined_end: Option<RelinedEnd>,
     /// The lines that end in a carriage return, (old, new): `lines()` drops
     /// it from their text.
-    carriage_returns: (HashSet<usize>, HashSet<usize>),
+    carriage_returns: (FastSet<usize>, FastSet<usize>),
 }
 
 /// A line that is the same text on both sides but gained (or lost) the line
@@ -599,7 +599,7 @@ impl RelinedEnd {
     }
 }
 
-type StrayLines = HashMap<usize, Option<String>>;
+type StrayLines = FastMap<usize, Option<String>>;
 
 /// A text's lines without their carriage returns: `str::lines` keeps the one
 /// ending a last line that has no line feed.
@@ -608,7 +608,7 @@ fn text_lines(text: &str) -> impl Iterator<Item = &str> {
         .map(|line| line.strip_suffix('\r').unwrap_or(line))
 }
 
-type LineOwners = HashMap<usize, (String, Option<usize>)>;
+type LineOwners = FastMap<usize, (String, Option<usize>)>;
 
 /// The blank lines between statements that `changes` has on a side, with what
 /// stages each. A statement is staged with the blank lines above it, but git
@@ -628,7 +628,7 @@ fn blank_line_owners(
             .is_some_and(|text| text.trim().is_empty())
     };
     let blank_lines = plan.blank_lines(is_new);
-    let mut owners = LineOwners::new();
+    let mut owners = LineOwners::default();
     for (old, new) in changes {
         let changed = if is_new { new } else { old };
         let shown: Vec<usize> = changed
@@ -721,7 +721,7 @@ impl FileLines {
         );
         let line_owners = plan.map(|plan| {
             let owners = |text: &str, is_new: bool| {
-                let blanks: &HashSet<usize> = if is_new {
+                let blanks: &FastSet<usize> = if is_new {
                     &blank_changes.1
                 } else {
                     &blank_changes.0
@@ -761,8 +761,8 @@ impl FileLines {
                         }
                     })
                 };
-                let mut owned = HashMap::new();
-                let mut stray = HashMap::new();
+                let mut owned = FastMap::default();
+                let mut stray = FastMap::default();
                 for number in changes
                     .iter()
                     .flat_map(|(old, new)| if is_new { new.clone() } else { old.clone() })
@@ -798,7 +798,7 @@ impl FileLines {
         });
         let (line_owners, stray_lines) = match line_owners {
             Some((owners, stray)) => (Some(owners), stray),
-            None => (None, (HashMap::new(), HashMap::new())),
+            None => (None, (FastMap::default(), FastMap::default())),
         };
         let relined_end = RelinedEnd::of_texts(old_text, new_text, &changes);
         let carriage_returns = |text: &str| {
@@ -888,7 +888,7 @@ impl FileLines {
     /// final line break), so a line no edit takes in goes with the nearest
     /// line of its change that one does, the one above on a tie, else with
     /// the entity staging an identical line next to it.
-    fn slid_owners(&self) -> HashMap<String, SlidLines> {
+    fn slid_owners(&self) -> FastMap<String, SlidLines> {
         let (old_blanks, new_blanks) = &self.blank_changes;
         // Each changed line of one side, whether it may slide (blank, or
         // stray) and who stages it.
@@ -911,7 +911,7 @@ impl FileLines {
                 })
                 .collect::<Vec<_>>()
         };
-        let mut owned: HashMap<String, SlidLines> = HashMap::new();
+        let mut owned: FastMap<String, SlidLines> = FastMap::default();
         for (old, new) in &self.changes {
             let one_sided = old.is_empty() || new.is_empty();
             let (old_side, new_side) =
@@ -989,7 +989,7 @@ impl FileLines {
         } else {
             let whole = self.slid_owners.is_none()
                 && matches!(entity.change, ChangeKind::Added | ChangeKind::Deleted);
-            let lines = |span: &Option<Span>, blank_changes: &HashSet<usize>| {
+            let lines = |span: &Option<Span>, blank_changes: &FastSet<usize>| {
                 span.as_ref().map(|span| {
                     let mut start = span.start_line;
                     while whole && blank_changes.contains(&start.wrapping_sub(1)) {
@@ -1327,7 +1327,7 @@ enum Emphasis<'e> {
         new: &'e [Vec<Range<usize>>],
         /// Lines (without indentation) that are unchanged on both sides, so
         /// where they are not aligned they merely moved or were re-indented.
-        moved: HashSet<&'e str>,
+        moved: FastSet<&'e str>,
         /// The old and new name of a renamed field.
         renamed: Option<(&'e str, &'e str)>,
     },
@@ -2261,7 +2261,7 @@ impl<'a> Renderer<'a> {
             // line there is an unchanged entity's that git aligns with its
             // twin.
             let units = plan.map(|plan| plan.change_units(module));
-            let (old_moved_along, new_moved_along): (HashSet<usize>, HashSet<usize>) = tags
+            let (old_moved_along, new_moved_along): (FastSet<usize>, FastSet<usize>) = tags
                 .lines
                 .into_iter()
                 .flat_map(|lines| lines.blanks_moved_along(&file.entities))
@@ -2674,7 +2674,7 @@ impl<'a> Renderer<'a> {
         }
         // A child's block goes in its parent's, indented, in place of the row
         // naming it.
-        let block_of: HashMap<&str, usize> = ordered
+        let block_of: FastMap<&str, usize> = ordered
             .iter()
             .enumerate()
             .filter(|(_, block)| block.entity.id != module)
@@ -2714,8 +2714,8 @@ impl<'a> Renderer<'a> {
         // Each member row of each block: the blocks that go in its place, or
         // `None` to keep the row (no block names its children). A block goes
         // in one place only.
-        let mut claimed: HashSet<usize> = HashSet::new();
-        let mut nesting: Nesting = HashMap::new();
+        let mut claimed: FastSet<usize> = FastSet::default();
+        let mut nesting: Nesting = FastMap::default();
         for (index, block) in ordered.iter().enumerate() {
             for (row, ids) in &block.members {
                 let resolved: Vec<usize> = ids.iter().flat_map(|id| resolve(id)).collect();
@@ -2737,7 +2737,7 @@ impl<'a> Renderer<'a> {
         };
         // A field's block with rows is rows of its parent's, which is not the
         // module's.
-        let inline: HashSet<usize> = (0..ordered.len())
+        let inline: FastSet<usize> = (0..ordered.len())
             .filter(|&parent| {
                 ordered
                     .get(parent)
@@ -2808,7 +2808,7 @@ impl<'a> Renderer<'a> {
             index: usize,
             ordered: &[ShownBlock<'a>],
             nesting: &Nesting,
-            inline: &HashSet<usize>,
+            inline: &FastSet<usize>,
             lines: &mut Vec<String>,
             rowless: &mut Vec<&'a EntityChange>,
         ) {
@@ -2895,7 +2895,7 @@ impl<'a> Renderer<'a> {
         // Of `current` as shown, without its colour codes.
         let mut width = 0;
         // A type and its `impl` read the same: one item says both.
-        let mut listed = HashSet::new();
+        let mut listed = FastSet::default();
         for entity in entities {
             let item = format!(
                 "{} {}",
@@ -3275,7 +3275,7 @@ impl<'a> Renderer<'a> {
         let emphasis = Emphasis::Tokens {
             old: &old_spans,
             new: &new_spans,
-            moved: HashSet::new(),
+            moved: FastSet::default(),
             renamed: None,
         };
         fn run<'a, 'b>(text: &'b [&'a str], range: Option<&RangeInclusive<usize>>) -> Run<'a, 'b> {
@@ -3595,7 +3595,7 @@ impl<'a> Renderer<'a> {
                 });
                 let unit_of = |old, new| tags.unit_of(old, new);
                 let (rows, split) = if entity.parse_error {
-                    (diff_rows(old, new, &Emphasis::Words), HashSet::new())
+                    (diff_rows(old, new, &Emphasis::Words), FastSet::default())
                 } else {
                     let tokens = &entity.changed_tokens;
                     let old_spans = line_spans(&tokens.old, old_span, old_lines);
@@ -3604,12 +3604,12 @@ impl<'a> Renderer<'a> {
                     // A move that staging splits across units shows both ends,
                     // so each unit has its rows. Only a line that occurs once
                     // on each side has ends that can be told apart.
-                    let mut split: HashSet<&str> = moved
+                    let mut split: FastSet<&str> = moved
                         .iter()
                         .filter(|&(_, &once)| once)
                         .map(|(&text, _)| text)
                         .collect();
-                    let unit_of_text = |side: Side| -> HashMap<&str, usize> {
+                    let unit_of_text = |side: Side| -> FastMap<&str, usize> {
                         let (lines, first) = match side {
                             Side::Removed => (old_lines, old_first),
                             Side::Added => (new_lines, new_first),
@@ -4409,7 +4409,7 @@ fn moved_rows(rows: &[Row]) -> Vec<bool> {
     // its indentation changed (a reindent).
     // Per text: each leftover row with the (start, end) of its run.
     type Leftover = (usize, (usize, usize));
-    let mut leftovers: HashMap<&str, (Vec<Leftover>, Vec<Leftover>)> = HashMap::new();
+    let mut leftovers: FastMap<&str, (Vec<Leftover>, Vec<Leftover>)> = FastMap::default();
     for &(side, start, end) in &runs {
         for index in start..end {
             let (Some(&text), Some(false)) = (texts.get(index), moved.get(index).copied()) else {
@@ -4461,7 +4461,7 @@ fn row_runs(
     let mut parts: Vec<Range<usize>> = Vec::new();
     let mut start = 0;
     // Moved lines with one end shown so far, by text.
-    let mut open: HashMap<&str, isize> = HashMap::new();
+    let mut open: FastMap<&str, isize> = FastMap::default();
     // The last new line the rows have reached since a `⋯` or member row.
     let mut reached: Option<usize> = None;
     for index in 0..=rows.len() {
@@ -4635,7 +4635,7 @@ fn kept_pair<'a>(
         _ => None,
     };
     // Each added row, by its new line: (index, text).
-    let added: HashMap<usize, (usize, &str)> = rows
+    let added: FastMap<usize, (usize, &str)> = rows
         .iter()
         .enumerate()
         .filter_map(|(index, row)| {
@@ -4828,10 +4828,10 @@ fn moved_lines<'a>(
     old_spans: &[Vec<Range<usize>>],
     new_lines: &[&'a str],
     new_spans: &[Vec<Range<usize>>],
-) -> HashMap<&'a str, bool> {
+) -> FastMap<&'a str, bool> {
     // Per line text: (untouched copies, all copies).
     let count = |lines: &[&'a str], spans: &[Vec<Range<usize>>]| {
-        let mut counts: HashMap<&'a str, (usize, usize)> = HashMap::new();
+        let mut counts: FastMap<&'a str, (usize, usize)> = FastMap::default();
         for (index, line) in lines.iter().enumerate() {
             if has_code(line) {
                 let (untouched, all) = counts.entry(line.trim()).or_default();
@@ -6192,7 +6192,7 @@ fn member_labels(
 /// that open the blocks it is in, outermost first. Lines the hunk shows are
 /// left out.
 fn hunk_scopes(rows: &[Row], old: &[&str], new: &[&str]) -> HunkBlocks {
-    let mut scopes = HashMap::new();
+    let mut scopes = FastMap::default();
     let mut start = 0;
     for hunk in rows.split(|row| matches!(row, Row::Elided(_))) {
         let hunk_start = start;
@@ -6289,7 +6289,7 @@ fn enclose_in_blocks<'a>(
 ) -> (Vec<Row<'a>>, HunkBlocks) {
     let indent = |text: &str| text.len() - text.trim_start().len();
     let mut enclosed: Vec<Row> = Vec::with_capacity(rows.len());
-    let mut blocks = HashMap::new();
+    let mut blocks = FastMap::default();
     let mut rows = rows.into_iter().peekable();
     // Lines cut from the hunk above a `⋯` row, which it counts.
     let mut cut = 0;
