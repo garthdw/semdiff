@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::ops::Range;
 
@@ -894,9 +894,188 @@ impl Bases {
     }
 }
 
+/// What a range of one side says about `StagePlan::edit_at`.
+#[derive(Clone, Copy)]
+enum Claim {
+    Edit(EditId),
+    /// A changed head outside the part its header edits: the edit at the
+    /// head's end, when there is one; otherwise the next claim decides.
+    EditAt(usize),
+}
+
+/// Every range of a side that can decide `edit_at`, in the order they are
+/// tried: by container, its head, header and parts in turn, and last the
+/// entities placed elsewhere, whose lines come from their own container,
+/// unchanged ones with no edit, but placing them moves them.
+fn claims(containers: &[Container], is_new: bool) -> Vec<(Range<usize>, Claim)> {
+    fn pick<T>(is_new: bool, old: T, new: T) -> T {
+        if is_new { new } else { old }
+    }
+    let mut claims = Vec::new();
+    for container in containers {
+        let frame = pick(is_new, &container.old, &container.new);
+        let (head, edited) = (&frame.head, &frame.edited_head);
+        if container.head_changed {
+            // The head without its edited part.
+            let before = head.start..edited.start.min(head.end);
+            let after = edited.end.max(head.start)..head.end;
+            claims.extend([before, after].map(|range| (range, Claim::EditAt(head.end))));
+        }
+        if let Some(header) = container.header {
+            for (changed, range) in [
+                (container.head_changed, head),
+                (container.tail_changed, &frame.tail),
+            ] {
+                if changed {
+                    claims.push((range.clone(), Claim::Edit(header)));
+                }
+            }
+        }
+        for part in &container.parts {
+            match part {
+                Part::Statement {
+                    old,
+                    new,
+                    edit: Some(edit),
+                } => claims.push((pick(is_new, old, new).clone(), Claim::Edit(*edit))),
+                Part::Entity {
+                    old_lead,
+                    new_lead,
+                    old_trail,
+                    new_trail,
+                    edit: Some(edit),
+                    ..
+                } => claims.extend(
+                    [
+                        pick(is_new, old_lead, new_lead),
+                        pick(is_new, old_trail, new_trail),
+                    ]
+                    .map(|range| (range.clone(), Claim::Edit(*edit))),
+                ),
+                Part::Region(pieces) => {
+                    for piece in pieces {
+                        match piece {
+                            Piece::Statement { old, new, edit } => {
+                                if let Some(range) = pick(is_new, old, new) {
+                                    claims.push((range.clone(), Claim::Edit(*edit)));
+                                }
+                            }
+                            Piece::Entity {
+                                text,
+                                trail,
+                                edit,
+                                is_new: piece_is_new,
+                                ..
+                            } if *piece_is_new == is_new => claims.extend(
+                                [text, trail].map(|range| (range.clone(), Claim::Edit(*edit))),
+                            ),
+                            Piece::Entity { .. } => {}
+                        }
+                    }
+                }
+                Part::Statement { edit: None, .. } | Part::Entity { edit: None, .. } => {}
+            }
+        }
+    }
+    let placed = containers
+        .iter()
+        .flat_map(|container| &container.parts)
+        .filter_map(|part| match part {
+            Part::Region(pieces) => Some(pieces),
+            _ => None,
+        })
+        .flatten()
+        .filter_map(|piece| match piece {
+            Piece::Entity {
+                text,
+                trail,
+                child: Some(_),
+                edit,
+                is_new: piece_is_new,
+            } if *piece_is_new == is_new => Some((text.start..trail.end, Claim::Edit(*edit))),
+            _ => None,
+        });
+    claims.extend(placed);
+    claims.retain(|(range, _)| !range.is_empty());
+    claims
+}
+
+/// `edit_at` of one side, answered once for each span between the bytes
+/// where a claim starts or ends: rendering asks it for every changed line,
+/// so one lookup can't afford to try every claim.
+struct EditSpans {
+    /// Where each span starts, ascending.
+    starts: Vec<usize>,
+    edits: Vec<Option<EditId>>,
+}
+
+impl EditSpans {
+    fn new(claims: &[(Range<usize>, Claim)]) -> Self {
+        fn first_edit(claims: &[(Range<usize>, Claim)], at: usize) -> Option<EditId> {
+            claims
+                .iter()
+                .filter(|(range, _)| range.contains(&at))
+                .find_map(|&(_, claim)| match claim {
+                    Claim::Edit(edit) => Some(edit),
+                    Claim::EditAt(other) => first_edit(claims, other),
+                })
+        }
+        let mut bounds: Vec<usize> = claims
+            .iter()
+            .flat_map(|(range, _)| [range.start, range.end])
+            .collect();
+        bounds.sort_unstable();
+        bounds.dedup();
+        // `(byte, claim)` for where each claim starts, and where it ends.
+        let events = |bound: fn(&Range<usize>) -> usize| {
+            let mut events: Vec<(usize, usize)> = claims
+                .iter()
+                .enumerate()
+                .map(|(index, (range, _))| (bound(range), index))
+                .collect();
+            events.sort_unstable();
+            events.into_iter().peekable()
+        };
+        let (mut openings, mut closings) = (events(|range| range.start), events(|range| range.end));
+        // The claims covering the current span, in the order they are tried.
+        let mut active = BTreeSet::new();
+        let mut redirects: HashMap<usize, Option<EditId>> = HashMap::new();
+        let mut edits = Vec::with_capacity(bounds.len());
+        for &at in &bounds {
+            while let Some((_, index)) = closings.next_if(|&(end, _)| end == at) {
+                active.remove(&index);
+            }
+            while let Some((_, index)) = openings.next_if(|&(start, _)| start == at) {
+                active.insert(index);
+            }
+            let edit = active.iter().find_map(|&index| match claims.get(index)?.1 {
+                Claim::Edit(edit) => Some(edit),
+                Claim::EditAt(other) => *redirects
+                    .entry(other)
+                    .or_insert_with(|| first_edit(claims, other)),
+            });
+            edits.push(edit);
+        }
+        Self {
+            starts: bounds,
+            edits,
+        }
+    }
+
+    fn edit_at(&self, at: usize) -> Option<EditId> {
+        let span = self
+            .starts
+            .partition_point(|&start| start <= at)
+            .checked_sub(1)?;
+        *self.edits.get(span)?
+    }
+}
+
 pub(crate) struct StagePlan {
     old: SideTree,
     new: SideTree,
+    /// `edit_at` of the old side and the new.
+    edit_spans: [EditSpans; 2],
     /// The entity that owns each edit.
     owners: Vec<String>,
     /// Index 0 is the file, `1 + n` the `n`th pair of entities.
@@ -2988,9 +3167,11 @@ impl StagePlan {
                 parsed.syntax.release();
             }
         }
+        let edit_spans = [false, true].map(|is_new| EditSpans::new(&claims(&containers, is_new)));
         let mut plan = Self {
             old,
             new,
+            edit_spans,
             owners,
             containers,
             container_of,
@@ -3447,80 +3628,7 @@ impl StagePlan {
     /// composed text. Leading blank lines and line breaks go with the item
     /// their slot belongs to.
     fn edit_at(&self, is_new: bool, at: usize) -> Option<EditId> {
-        let contains = |range: &Range<usize>| range.contains(&at);
-        let side = |old, new| if is_new { new } else { old };
-        let edit = self.containers.iter().find_map(|container| {
-            let frame = if is_new {
-                &container.new
-            } else {
-                &container.old
-            };
-            if container.head_changed
-                && contains(&frame.head)
-                && !contains(&frame.edited_head)
-                && let Some(edit) = self.edit_at(is_new, frame.head.end)
-            {
-                return Some(edit);
-            }
-            let header = container.header.filter(|_| {
-                (container.head_changed && contains(&frame.head))
-                    || (container.tail_changed && contains(&frame.tail))
-            });
-            header.or_else(|| {
-                container.parts.iter().find_map(|part| match part {
-                    Part::Statement { old, new, edit } => edit.filter(|_| contains(side(old, new))),
-                    Part::Entity {
-                        old_lead,
-                        new_lead,
-                        old_trail,
-                        new_trail,
-                        edit,
-                        ..
-                    } => edit.filter(|_| {
-                        contains(side(old_lead, new_lead)) || contains(side(old_trail, new_trail))
-                    }),
-                    Part::Region(pieces) => pieces.iter().find_map(|piece| match piece {
-                        Piece::Statement { old, new, edit } => (if is_new { new } else { old })
-                            .as_ref()
-                            .is_some_and(contains)
-                            .then_some(*edit),
-                        Piece::Entity {
-                            text,
-                            trail,
-                            edit,
-                            is_new: piece_is_new,
-                            ..
-                        } => (*piece_is_new == is_new && (contains(text) || contains(trail)))
-                            .then_some(*edit),
-                    }),
-                })
-            })
-        });
-        // The lines of an entity placed elsewhere come from its own
-        // container, unchanged ones with no edit, but placing it moves them.
-        let placed = || {
-            self.containers
-                .iter()
-                .flat_map(|container| &container.parts)
-                .filter_map(|part| match part {
-                    Part::Region(pieces) => Some(pieces),
-                    _ => None,
-                })
-                .flatten()
-                .find_map(|piece| match piece {
-                    Piece::Entity {
-                        text,
-                        trail,
-                        child: Some(_),
-                        edit,
-                        is_new: piece_is_new,
-                    } if *piece_is_new == is_new && (text.start..trail.end).contains(&at) => {
-                        Some(*edit)
-                    }
-                    _ => None,
-                })
-        };
-        edit.or_else(placed)
+        self.edit_spans[usize::from(is_new)].edit_at(at)
     }
 
     /// The identifiers of every container, computed once for `warnings`.
@@ -3986,4 +4094,42 @@ fn quote(path: &str) -> String {
     }
     out.push('"');
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn edits_at(claims: &[(Range<usize>, Claim)], bytes: &[usize]) -> Vec<Option<EditId>> {
+        let spans = EditSpans::new(claims);
+        bytes.iter().map(|&at| spans.edit_at(at)).collect()
+    }
+
+    #[test]
+    fn edit_spans_take_the_first_claim_covering_a_byte() {
+        let claims = [(0..10, Claim::Edit(1)), (5..20, Claim::Edit(2))];
+        assert_eq!(
+            edits_at(&claims, &[0, 7, 9, 10, 19, 20, 25]),
+            [Some(1), Some(1), Some(1), Some(2), Some(2), None, None]
+        );
+    }
+
+    #[test]
+    fn edit_spans_follow_a_head_to_the_edit_at_its_end() {
+        let claims = [
+            (0..10, Claim::EditAt(20)),
+            (5..15, Claim::Edit(1)),
+            (20..30, Claim::Edit(2)),
+        ];
+        assert_eq!(
+            edits_at(&claims, &[3, 7, 12, 25]),
+            [Some(2), Some(2), Some(1), Some(2)]
+        );
+    }
+
+    #[test]
+    fn edit_spans_pass_over_a_head_whose_end_has_no_edit() {
+        let claims = [(0..10, Claim::EditAt(50)), (0..10, Claim::Edit(3))];
+        assert_eq!(edits_at(&claims, &[4, 10]), [Some(3), None]);
+    }
 }
