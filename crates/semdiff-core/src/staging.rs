@@ -30,6 +30,12 @@ type OldAndNew = (Range<usize>, Range<usize>);
 /// The identifiers of some text, each with where it first occurs.
 type Names<'p> = HashMap<&'p str, usize>;
 
+#[cfg(test)]
+thread_local! {
+    /// How many times an entity's staged span was read.
+    static SPANS_READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// One side of a file: its text, entities and syntax tree. A side that does
 /// not exist is empty.
 struct SideTree {
@@ -38,6 +44,8 @@ struct SideTree {
     /// `Parsed::staged_span` of each entity, kept because `StagePlan::new`
     /// releases the syntax arena that finding one needs.
     staged_spans: Vec<Range<usize>>,
+    /// The innermost entity whose staged span holds each byte.
+    innermost: Spans<Option<usize>>,
     /// Byte ranges of the identifier leaves, in document order.
     identifier_leaves: Vec<Range<usize>>,
     /// `\r\n` when the side has one anywhere, else `\n`.
@@ -112,7 +120,15 @@ impl SideTree {
                     .iter()
                     .map(|entity| parsed.staged_span(entity))
             })
-            .collect();
+            .collect::<Vec<_>>();
+        // The shortest span is the innermost; of equal ones, the first.
+        let innermost = Spans::new(
+            staged_spans
+                .iter()
+                .enumerate()
+                .map(|(index, span)| (span.clone(), (span.len(), index))),
+            |covering| covering.first().map(|&(_, index)| index),
+        );
         let line_break = if parsed
             .as_ref()
             .is_some_and(|parsed| parsed.syntax.source().contains("\r\n"))
@@ -125,6 +141,7 @@ impl SideTree {
             language,
             parsed,
             staged_spans,
+            innermost,
             identifier_leaves,
             line_break,
         }
@@ -231,6 +248,8 @@ impl SideTree {
     }
 
     fn staged_span(&self, index: usize) -> Option<Range<usize>> {
+        #[cfg(test)]
+        SPANS_READ.set(SPANS_READ.get() + 1);
         self.staged_spans.get(index).cloned()
     }
 
@@ -3549,13 +3568,10 @@ impl StagePlan {
     pub(crate) fn stages_nothing_at(&self, is_new: bool, at: usize) -> bool {
         let side = self.side(is_new);
         let innermost = side
-            .entities()
-            .iter()
-            .enumerate()
-            .filter_map(|(index, entity)| Some((side.staged_span(index)?, entity)))
-            .filter(|(span, _)| span.contains(&at))
-            .min_by_key(|(span, _)| span.len())
-            .map(|(_, entity)| entity.id.as_str());
+            .innermost
+            .at(at)
+            .and_then(|index| side.entities().get(index))
+            .map(|entity| entity.id.as_str());
         innermost
             .or_else(|| self.containers.first().map(|root| root.owner.as_str()))
             .is_none_or(|entity| !self.owns_edits(entity))
@@ -4130,6 +4146,35 @@ fn quote(path: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finding_the_entity_at_each_line_reads_each_span_a_bounded_number_of_times() {
+        const ENTRIES: usize = 300;
+        let text = |value: &str| {
+            let entries: Vec<String> = (0..ENTRIES)
+                .map(|index| format!("    {{ \"id\": \"{index}{value}\" }}"))
+                .collect();
+            format!("{{\n  \"data\": [\n{}\n  ]\n}}\n", entries.join(",\n")).into_bytes()
+        };
+        let path = "cities.json".to_owned();
+        let new = text("b");
+        let change = crate::diff_contents(
+            &crate::Languages::default(),
+            Some((path.clone(), text("a"))),
+            Some((path, new.clone())),
+        );
+        let plan = change.plan.expect("a plan");
+        SPANS_READ.set(0);
+        let line_starts = (0..new.len()).filter(|&at| at == 0 || new.get(at - 1) == Some(&b'\n'));
+        for at in line_starts {
+            plan.stages_nothing_at(true, at);
+        }
+        let read = SPANS_READ.get();
+        assert!(
+            read <= 20 * ENTRIES,
+            "read {read} spans for {ENTRIES} entries"
+        );
+    }
 
     fn edits_at(claims: &[(Range<usize>, Claim)], bytes: &[usize]) -> Vec<Option<EditId>> {
         let spans = edit_spans(claims);
