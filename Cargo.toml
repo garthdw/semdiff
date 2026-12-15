@@ -95,10 +95,9 @@ tree-sitter-javascript = "0.25"
 tree-sitter-json = "0.24"
 tree-sitter-lua = "0.5"
 tree-sitter-md = "0.5"
-# 0.25 parses a run of comment lines in quadratic time (64k lines take
-# 20 s; `graph::tests::a_file_over_the_size_limit_with_a_line_over_it_is_skipped`
-# never finishes), so stay on 0.23 until a release fixes it.
-tree-sitter-python = "0.23"
+# Upstream's last release, 0.25.0, parses a run of comment lines in
+# quadratic time; the fork fixes that and takes in the unmerged upstream PRs.
+tree-sitter-python = { git = "https://github.com/garthdw/tree-sitter-python", rev = "e69cc8eb79594d5a003fa7f6ab21b97fffc0d9da" }
 tree-sitter-rust = "0.24"
 tree-sitter-toml-ng = "0.7"
 tree-sitter-typescript = "0.23"
