@@ -11,6 +11,7 @@ use tree_sitter::{InputEdit, ParseOptions, ParseState, Parser, Point, Tree};
 use crate::FastMap;
 use crate::data_formats;
 use crate::extract::LineIndex;
+use crate::git::line_diff;
 use crate::languages::LanguagePlugin;
 use crate::model::TokenRange;
 use crate::syntax::{Syntax, SyntaxNode as Node, is_comment};
@@ -153,39 +154,63 @@ fn parse_within<L: LanguagePlugin + ?Sized>(
 }
 
 /// The tree of `source`, parsed incrementally from `old_tree` (the tree of
-/// `old_source`): one edit spans every difference, so only that region is
-/// parsed again.
+/// `old_source`): one edit per changed run of lines, so the lines between
+/// changes keep their subtrees.
 pub(crate) fn reparse_tree<L: LanguagePlugin + ?Sized>(
     language: &L,
     old_tree: &Tree,
     old_source: &str,
     source: &str,
 ) -> Option<Tree> {
-    let (old, new) = (old_source.as_bytes(), source.as_bytes());
-    let prefix = old.iter().zip(new).take_while(|(a, b)| a == b).count();
-    let (old_rest, new_rest) = (old.get(prefix..)?, new.get(prefix..)?);
-    let suffix = old_rest
-        .iter()
-        .rev()
-        .zip(new_rest.iter().rev())
-        .take_while(|(a, b)| a == b)
-        .count();
-    let (old_end, new_end) = (old.len() - suffix, new.len() - suffix);
-    let point_at = |bytes: &[u8], at: usize| {
-        let before = bytes.get(..at).unwrap_or_default();
-        let line_start = memchr::memrchr(b'\n', before).map_or(0, |newline| newline + 1);
-        Point::new(memchr::memchr_iter(b'\n', before).count(), at - line_start)
-    };
+    let (old, new) = (Lines::new(old_source), Lines::new(source));
     let mut tree = old_tree.clone();
-    tree.edit(&InputEdit {
-        start_byte: prefix,
-        old_end_byte: old_end,
-        new_end_byte: new_end,
-        start_position: point_at(old, prefix),
-        old_end_position: point_at(old, old_end),
-        new_end_position: point_at(new, new_end),
-    });
+    // Each edit is applied after the ones before it, so it is placed in the
+    // new text's coordinates; a hunk starts at a line start, column 0.
+    for hunk in line_diff(old_source, source).1.hunks() {
+        let ((old_start, old_start_at), (old_end, old_end_at)) =
+            (old.at(hunk.before.start), old.at(hunk.before.end));
+        let ((start, start_at), (new_end, new_end_at)) =
+            (new.at(hunk.after.start), new.at(hunk.after.end));
+        tree.edit(&InputEdit {
+            start_byte: start,
+            old_end_byte: start + old_end - old_start,
+            new_end_byte: new_end,
+            start_position: start_at,
+            old_end_position: Point::new(
+                start_at.row + old_end_at.row - old_start_at.row,
+                old_end_at.column,
+            ),
+            new_end_position: new_end_at,
+        });
+    }
     parse_within(language, source, Some(&tree), Some(budget()))
+}
+
+/// Where each line of a text starts, numbered as a line diff numbers them.
+struct Lines {
+    starts: Vec<usize>,
+    end: (usize, Point),
+}
+
+impl Lines {
+    fn new(text: &str) -> Self {
+        let bytes = text.as_bytes();
+        let mut starts: Vec<usize> = std::iter::once(0)
+            .chain(memchr::memchr_iter(b'\n', bytes).map(|newline| newline + 1))
+            .collect();
+        let last = starts.last().copied().unwrap_or(0);
+        let end = (text.len(), Point::new(starts.len() - 1, text.len() - last));
+        starts.retain(|&start| start < text.len());
+        Self { starts, end }
+    }
+
+    /// The byte and point where line `line` starts, or the end of the text.
+    fn at(&self, line: u32) -> (usize, Point) {
+        let line = line as usize;
+        self.starts
+            .get(line)
+            .map_or(self.end, |&start| (start, Point::new(line, 0)))
+    }
 }
 
 /// Leaf tokens of a code language in document order, and the byte ranges of
@@ -1578,18 +1603,59 @@ mod tests {
                 python.replace("        return 1", "    return 1"),
             ),
             ("a.py", python, python.replace("pass", "x = (")),
+            (
+                "a.py",
+                python,
+                python
+                    .replace("class Cart", "class Basket")
+                    .replace("pass", "return 2"),
+            ),
+            ("a.py", python, format!("{python}x = 1")),
+            ("a.py", python, python.trim_end().to_owned()),
+            ("a.py", python.trim_end(), python.to_owned()),
+            ("a.py", python, python.replace('\n', "\r\n")),
+            (
+                "a.py",
+                python,
+                python.replace("Cart:\n", "Cart:\n    é = 1\n\n") + "y = 2\n",
+            ),
+            (
+                "a.rs",
+                &rust.repeat(3),
+                "use a::b;\n".repeat(20) + &rust.repeat(3).replacen("b();", "b(1);", 2),
+            ),
         ];
         for (path, old, new) in cases {
             let language = Languages::default().for_path(path).expect("language");
             let old_tree = parse_tree(language, old).expect("old tree");
             let fresh = parse_tree(language, &new).expect("fresh tree");
             let reparsed = reparse_tree(language, &old_tree, old, &new).expect("reparsed tree");
-            assert_eq!(
-                reparsed.root_node().to_sexp(),
-                fresh.root_node().to_sexp(),
-                "{path}: {new:?}"
-            );
+            assert_eq!(nodes(&reparsed), nodes(&fresh), "{path}: {new:?}");
         }
+    }
+
+    /// Every node of `tree` with where it lies, in document order.
+    fn nodes(tree: &Tree) -> Vec<(String, Range<usize>, Point, Point)> {
+        let mut nodes = Vec::new();
+        let mut cursor = tree.walk();
+        'walk: loop {
+            let node = cursor.node();
+            nodes.push((
+                node.kind().to_owned(),
+                node.byte_range(),
+                node.start_position(),
+                node.end_position(),
+            ));
+            if cursor.goto_first_child() {
+                continue;
+            }
+            while !cursor.goto_next_sibling() {
+                if !cursor.goto_parent() {
+                    break 'walk;
+                }
+            }
+        }
+        nodes
     }
 
     #[test]
