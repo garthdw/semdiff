@@ -29,12 +29,6 @@ type OldAndNew = (Range<usize>, Range<usize>);
 /// The identifiers of some text, each with where it first occurs.
 type Names<'p> = HashMap<&'p str, usize>;
 
-#[cfg(test)]
-thread_local! {
-    /// How many times an entity's staged span was read.
-    static SPANS_READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-}
-
 /// One side of a file: its text, entities and syntax tree. A side that does
 /// not exist is empty.
 struct SideTree {
@@ -248,7 +242,7 @@ impl SideTree {
 
     fn staged_span(&self, index: usize) -> Option<Range<usize>> {
         #[cfg(test)]
-        SPANS_READ.set(SPANS_READ.get() + 1);
+        crate::work::did(crate::work::Work::ReadStagedSpan);
         self.staged_spans.get(index).cloned()
     }
 
@@ -367,24 +361,40 @@ impl SideTree {
         // members and tail each have lines of their own and its head and tail
         // are one line each: its children are items between its head and its
         // tail.
+        let statements = &body.statements;
+        // Statements in order of both start and end, as siblings are, can be
+        // searched: those that start by a span's start are a prefix, those
+        // that end by its end a suffix, and only where they meet can one
+        // enclose it.
+        let ordered = statements
+            .windows(2)
+            .all(|pair| matches!(pair, [(a, _), (b, _)] if a.start <= b.start && a.end <= b.end));
         let mut inside: Vec<(usize, Range<usize>, Option<usize>)> = Vec::new();
+        let mut members_of: Vec<Vec<(usize, Range<usize>)>> = vec![Vec::new(); statements.len()];
         for child in children {
             let Some(span) = self.staged_span(child) else {
                 continue;
             };
-            let statement = body
-                .statements
-                .iter()
-                .position(|(range, _)| encloses(range, &span) && *range != span);
+            let candidates = if ordered {
+                statements.partition_point(|(range, _)| range.end < span.end)
+                    ..statements.partition_point(|(range, _)| range.start <= span.start)
+            } else {
+                0..statements.len()
+            };
+            let statement = candidates.into_iter().find(|&index| {
+                #[cfg(test)]
+                crate::work::did(crate::work::Work::ItemCandidate);
+                statements
+                    .get(index)
+                    .is_some_and(|(range, _)| encloses(range, &span) && *range != span)
+            });
+            if let Some(members) = statement.and_then(|index| members_of.get_mut(index)) {
+                members.push((child, span.clone()));
+            }
             inside.push((child, span, statement));
         }
         let mut groups: Vec<(usize, [Range<usize>; 2])> = Vec::new();
-        for (index, (range, _)) in body.statements.iter().enumerate() {
-            let members: Vec<(usize, &Range<usize>)> = inside
-                .iter()
-                .filter(|(_, _, statement)| *statement == Some(index))
-                .map(|(child, span, _)| (*child, span))
-                .collect();
+        for (index, ((range, _), members)) in statements.iter().zip(&members_of).enumerate() {
             if !open
                 || !members
                     .iter()
@@ -439,9 +449,28 @@ impl SideTree {
             .iter()
             .filter_map(|(index, _)| Some(body.statements.get(*index)?.0.clone()))
             .collect();
-        let entity_spans: Vec<Range<usize>> = found.iter().map(|(span, _)| span.clone()).collect();
+        // The items so far by start, each with the furthest end of those up
+        // to it: a statement overlaps one when the furthest end of those
+        // starting before its end lies past its start.
+        let mut entity_spans: Vec<Range<usize>> =
+            found.iter().map(|(span, _)| span.clone()).collect();
+        entity_spans.sort_by_key(|span| span.start);
+        let reach: Vec<usize> = entity_spans
+            .iter()
+            .scan(0, |reach, span| {
+                *reach = span.end.max(*reach);
+                Some(*reach)
+            })
+            .collect();
         for (range, kind) in body.statements {
-            if !entity_spans.iter().any(|span| overlaps(span, &range)) {
+            #[cfg(test)]
+            crate::work::did(crate::work::Work::ItemCandidate);
+            let starting_before = entity_spans.partition_point(|span| span.start < range.end);
+            let overlapped = starting_before
+                .checked_sub(1)
+                .and_then(|last| reach.get(last))
+                .is_some_and(|&reach| reach > range.start);
+            if !overlapped {
                 found.push((range, ItemKind::Statement(kind)));
             }
         }
@@ -910,13 +939,6 @@ impl Bases {
         }
         out
     }
-}
-
-#[cfg(test)]
-thread_local! {
-    /// The parts `compose_container` has placed on this thread, for tests
-    /// that bound how much composing building a plan takes.
-    static PARTS_COMPOSED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// What a range of one side says about `StagePlan::edit_at`.
@@ -1496,7 +1518,7 @@ impl<'p> Composer<'p> {
         mut checkpoints: Option<&mut Checkpoints<'p>>,
     ) {
         #[cfg(test)]
-        PARTS_COMPOSED.set(PARTS_COMPOSED.get() + 1);
+        crate::work::did(crate::work::Work::ComposePart);
         let plan = self.plan;
         match part {
             Part::Statement { old, new, edit } => {
@@ -4417,66 +4439,6 @@ fn quote(path: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Languages;
-
-    /// Checking which units change nothing must not compose the whole file
-    /// once per unit: a list whose line breaks all changed has a unit for
-    /// the layout in front of every entry.
-    #[cfg(feature = "lang-json")]
-    #[test]
-    fn checking_units_composes_each_entry_a_bounded_number_of_times() {
-        const ENTRIES: usize = 300;
-        let entries: Vec<String> = (0..ENTRIES)
-            .map(|index| format!("    {{ \"id\": \"{index}\" }}"))
-            .collect();
-        let text = |line_break: &str| {
-            let entries = entries.join(&format!(",{line_break}"));
-            format!("{{{line_break}  \"data\": [{line_break}{entries}{line_break}  ]{line_break}}}{line_break}")
-                .into_bytes()
-        };
-        let path = "cities.json".to_owned();
-        PARTS_COMPOSED.set(0);
-        let change = crate::diff_contents(
-            &Languages::default(),
-            Some((path.clone(), text("\r\n"))),
-            Some((path, text("\n"))),
-        );
-        let composed = PARTS_COMPOSED.get();
-        assert!(change.plan.is_ok(), "no plan: {:?}", change.plan.err());
-        assert!(
-            composed <= 20 * ENTRIES,
-            "composed {composed} parts for {ENTRIES} entries"
-        );
-    }
-
-    #[test]
-    fn finding_the_entity_at_each_line_reads_each_span_a_bounded_number_of_times() {
-        const ENTRIES: usize = 300;
-        let text = |value: &str| {
-            let entries: Vec<String> = (0..ENTRIES)
-                .map(|index| format!("    {{ \"id\": \"{index}{value}\" }}"))
-                .collect();
-            format!("{{\n  \"data\": [\n{}\n  ]\n}}\n", entries.join(",\n")).into_bytes()
-        };
-        let path = "cities.json".to_owned();
-        let new = text("b");
-        let change = crate::diff_contents(
-            &Languages::default(),
-            Some((path.clone(), text("a"))),
-            Some((path, new.clone())),
-        );
-        let plan = change.plan.expect("a plan");
-        SPANS_READ.set(0);
-        let line_starts = (0..new.len()).filter(|&at| at == 0 || new.get(at - 1) == Some(&b'\n'));
-        for at in line_starts {
-            plan.stages_nothing_at(true, at);
-        }
-        let read = SPANS_READ.get();
-        assert!(
-            read <= 20 * ENTRIES,
-            "read {read} spans for {ENTRIES} entries"
-        );
-    }
 
     fn edits_at(claims: &[(Range<usize>, Claim)], bytes: &[usize]) -> Vec<Option<EditId>> {
         let spans = edit_spans(claims);
