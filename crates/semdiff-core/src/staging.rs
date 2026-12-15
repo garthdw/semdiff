@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
-use std::ops::Range;
+use std::ops::{Range, RangeInclusive};
 
 use anyhow::{Context, Result, anyhow, bail};
 use gix::diff::blob::UnifiedDiff;
@@ -893,6 +893,13 @@ impl Bases {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    /// The parts `compose_container` has placed on this thread, for tests
+    /// that bound how much composing building a plan takes.
+    static PARTS_COMPOSED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 pub(crate) struct StagePlan {
     old: SideTree,
     new: SideTree,
@@ -978,7 +985,7 @@ fn take_embedded(
 /// `ListItem`): an entry's own when another entry follows it, the list's
 /// (`List::joint`) for one that was last on its side, and none after the
 /// last.
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Joiner<'a> {
     /// The joint of the entry being placed, until its text is.
     joint: Option<(bool, Range<usize>)>,
@@ -1010,6 +1017,131 @@ impl<'a> Joiner<'a> {
     fn owe(&mut self, text: &'a str, at: usize) {
         self.owed = Some((text, at));
     }
+}
+
+/// The longest text a checkpoint copies. A joint left pending further back
+/// than this, such as after the last entry of a long list, makes checking
+/// from there compose the whole file instead.
+const MAX_CHECKPOINT_TEXT: usize = 4096;
+
+/// Where composing stood before a part: all that composing on from there
+/// reads of the text before it.
+struct Checkpoint<'p> {
+    /// The text from where the pending joint goes, or from the last
+    /// character when none is pending, with one character more before it:
+    /// composing on reads only whether the text is empty and how it ends,
+    /// and changes it only where the joint goes.
+    text: String,
+    /// Its pending joint's position counted in `text`.
+    joiner: Joiner<'p>,
+}
+
+impl<'p> Checkpoint<'p> {
+    fn of(joiner: &Joiner<'p>, out: &str) -> Option<Self> {
+        let from = joiner.owed.map_or(out.len(), |(_, at)| at);
+        let from = out
+            .get(..from)?
+            .char_indices()
+            .next_back()
+            .map_or(0, |(at, _)| at);
+        let text = out.get(from..)?;
+        (text.len() <= MAX_CHECKPOINT_TEXT).then(|| Self {
+            text: text.to_owned(),
+            joiner: Joiner {
+                joint: joiner.joint.clone(),
+                owed: joiner.owed.map(|(joint, at)| (joint, at - from)),
+            },
+        })
+    }
+
+    /// Whether two runs from one checkpoint stand where each composes the
+    /// rest alike.
+    fn alike((a, a_out): &(Composer<'_>, String), (b, b_out): &(Composer<'_>, String)) -> bool {
+        /// The pending joint, with how far back from the end it goes.
+        fn owed<'a>(composer: &Composer<'a>, out: &str) -> Option<(&'a str, usize)> {
+            composer
+                .joiner
+                .owed
+                .map(|(joint, at)| (joint, out.len() - at))
+        }
+        a.joiner.joint == b.joiner.joint
+            && owed(a, a_out) == owed(b, b_out)
+            && a_out.is_empty() == b_out.is_empty()
+            && a_out.ends_with('\n') == b_out.ends_with('\n')
+    }
+}
+
+/// A container's rebase and its checkpoint before each part.
+struct Visit<'p> {
+    rebase: Option<(&'p Bases, bool)>,
+    parts: Vec<Option<Checkpoint<'p>>>,
+}
+
+/// Where composing with nothing selected stood before each part of each
+/// container it composed once.
+#[derive(Default)]
+struct Checkpoints<'p> {
+    visits: HashMap<usize, Visit<'p>>,
+    /// Containers composed more than once, which have no one place to start.
+    revisited: HashSet<usize>,
+}
+
+impl<'p> Checkpoints<'p> {
+    fn visit(
+        &mut self,
+        index: usize,
+        rebase: Option<(&'p Bases, bool)>,
+        parts: Vec<Option<Checkpoint<'p>>>,
+    ) {
+        if self.revisited.contains(&index)
+            || self.visits.insert(index, Visit { rebase, parts }).is_some()
+        {
+            self.visits.remove(&index);
+            self.revisited.insert(index);
+        }
+    }
+}
+
+/// Which parts read an edit.
+#[derive(Clone, Copy)]
+enum Sites {
+    /// Parts `first..=last` of one container, and nothing else.
+    Parts {
+        container: usize,
+        first: usize,
+        last: usize,
+    },
+    /// A container's header, or parts of more than one container.
+    Elsewhere,
+}
+
+fn sites(containers: &[Container]) -> HashMap<EditId, Sites> {
+    let mut sites = HashMap::new();
+    for (index, container) in containers.iter().enumerate() {
+        if let Some(edit) = container.header {
+            sites.insert(edit, Sites::Elsewhere);
+        }
+        for (at, part) in container.parts.iter().enumerate() {
+            for edit in part.edits() {
+                let site = sites.entry(edit).or_insert(Sites::Parts {
+                    container: index,
+                    first: at,
+                    last: at,
+                });
+                *site = match *site {
+                    Sites::Parts {
+                        container, first, ..
+                    } if container == index => Sites::Parts {
+                        container,
+                        first,
+                        last: at,
+                    },
+                    _ => Sites::Elsewhere,
+                };
+            }
+        }
+    }
+    sites
 }
 
 /// Composes one container of a plan for a selection of edits: its head, its
@@ -1130,7 +1262,14 @@ impl<'p> Composer<'p> {
         }
     }
 
-    fn part(&mut self, out: &mut String, part: &'p Part) {
+    fn part(
+        &mut self,
+        out: &mut String,
+        part: &'p Part,
+        mut checkpoints: Option<&mut Checkpoints<'p>>,
+    ) {
+        #[cfg(test)]
+        PARTS_COMPOSED.set(PARTS_COMPOSED.get() + 1);
         let plan = self.plan;
         match part {
             Part::Statement { old, new, edit } => {
@@ -1167,7 +1306,7 @@ impl<'p> Composer<'p> {
                         .filter(|_| is_new == onto_new);
                     (own.unwrap_or(bases), onto_new)
                 });
-                plan.compose_container(*child, self.selected, out, rebase);
+                plan.compose_container(*child, self.selected, out, rebase, checkpoints);
                 self.place(out, trail_is_new, trail, true);
             }
             Part::Region(pieces) => {
@@ -1200,6 +1339,7 @@ impl<'p> Composer<'p> {
                                     self.selected,
                                     out,
                                     placed.or(self.rebase),
+                                    checkpoints.as_deref_mut(),
                                 );
                             }
                             self.place(out, *is_new, trail, true);
@@ -3200,23 +3340,27 @@ impl StagePlan {
             moved_across,
             carriers,
         };
-        // A move that does not change where the entity sits (a Go method
-        // whose receiver changed) is no unit.
+        let nothing = HashSet::new();
+        let mut checkpoints = Checkpoints::default();
+        let mut unselected = String::new();
+        plan.compose_container(0, &nothing, &mut unselected, None, Some(&mut checkpoints));
+        let sites = sites(&plan.containers);
+        // A unit with no lines that changes nothing on its own, such as a
+        // move that does not change where the entity sits (a Go method whose
+        // receiver changed), is no unit.
         let unmoved: HashSet<EditId> = plan
             .containers
             .iter()
             .flat_map(|container| &container.units)
             .filter(|unit| unit.kind == UnitKind::Header && unit.old.iter().all(Range::is_empty))
             .map(|unit| unit.edit)
-            .filter(|&edit| plan.compose(&HashSet::from([edit])) == plan.old.text())
+            .filter(|&edit| plan.changes_nothing(edit, &unselected, &sites, &checkpoints))
             .collect();
         for container in &mut plan.containers {
             container.units.retain(|unit| !unmoved.contains(&unit.edit));
         }
         let everything: HashSet<EditId> = (0..plan.owners.len()).collect();
-        if plan.compose(&HashSet::new()) != plan.old.text()
-            || plan.compose(&everything) != plan.new.text()
-        {
+        if unselected != plan.old.text() || plan.compose(&everything) != plan.new.text() {
             bail!("semdiff's alignment does not reproduce the file, refusing to stage by entity");
         }
         Ok(plan)
@@ -3228,27 +3372,92 @@ impl StagePlan {
 
     fn compose(&self, selected: &HashSet<EditId>) -> String {
         let mut out = String::new();
-        self.compose_container(0, selected, &mut out, None);
+        self.compose_container(0, selected, &mut out, None, None);
         out
     }
 
-    /// `rebase`: see `Composer::rebase`.
+    /// `rebase`: see `Composer::rebase`. `checkpoints` records where
+    /// composing stood before each part.
     fn compose_container<'p>(
         &'p self,
         index: usize,
         selected: &'p HashSet<EditId>,
         out: &mut String,
         rebase: Option<(&'p Bases, bool)>,
+        mut checkpoints: Option<&mut Checkpoints<'p>>,
     ) {
         let Some(mut composer) = Composer::new(self, index, selected, rebase) else {
             return;
         };
         let container = composer.container;
         composer.head(out);
+        let mut visit = Vec::new();
         for part in &container.parts {
-            composer.part(out, part);
+            if checkpoints.is_some() {
+                visit.push(Checkpoint::of(&composer.joiner, out));
+            }
+            composer.part(out, part, checkpoints.as_deref_mut());
         }
         composer.tail(out);
+        if let Some(checkpoints) = checkpoints {
+            checkpoints.visit(index, rebase, visit);
+        }
+    }
+
+    /// Whether selecting `edit` alone composes the same text as selecting
+    /// nothing, which composed `unselected`.
+    fn changes_nothing(
+        &self,
+        edit: EditId,
+        unselected: &str,
+        sites: &HashMap<EditId, Sites>,
+        checkpoints: &Checkpoints<'_>,
+    ) -> bool {
+        let selected = HashSet::from([edit]);
+        let local = match sites.get(&edit) {
+            Some(&Sites::Parts {
+                container,
+                first,
+                last,
+            }) => self.composes_alike(container, first..=last, &selected, checkpoints),
+            _ => None,
+        };
+        local.unwrap_or_else(|| self.compose(&selected) == unselected)
+    }
+
+    /// Whether `selected`, which only `parts` of container `index` read,
+    /// composes the same text as selecting nothing. Both are composed from
+    /// the first of those parts until they stand alike again, from where on
+    /// they compose alike; `None` when they don't by the container's end.
+    fn composes_alike(
+        &self,
+        index: usize,
+        parts: RangeInclusive<usize>,
+        selected: &HashSet<EditId>,
+        checkpoints: &Checkpoints<'_>,
+    ) -> Option<bool> {
+        let visit = checkpoints.visits.get(&index)?;
+        let start = visit.parts.get(*parts.start())?.as_ref()?;
+        let unselected = HashSet::new();
+        let run = |selected| {
+            let mut composer = Composer::new(self, index, selected, visit.rebase)?;
+            composer.joiner = start.joiner.clone();
+            Some((composer, start.text.clone()))
+        };
+        let (mut a, mut b) = (run(&unselected)?, run(selected)?);
+        let container = a.0.container;
+        for (at, part) in container.parts.iter().enumerate().skip(*parts.start()) {
+            a.0.part(&mut a.1, part, None);
+            b.0.part(&mut b.1, part, None);
+            if at >= *parts.end() && Checkpoint::alike(&a, &b) {
+                return Some(a.1 == b.1);
+            }
+        }
+        a.0.tail(&mut a.1);
+        b.0.tail(&mut b.1);
+        // After the tail, only how the text ends matters to what follows.
+        let ends = |out: &str| (out.is_empty(), out.ends_with('\n'));
+        (ends(&a.1) == ends(&b.1)).then(|| a.1 == b.1)
     }
 
     fn selection(&self, entity: &str, units: &[usize]) -> Result<HashSet<EditId>> {
@@ -4048,4 +4257,40 @@ fn quote(path: &str) -> String {
     }
     out.push('"');
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Languages;
+
+    /// Checking which units change nothing must not compose the whole file
+    /// once per unit: a list whose line breaks all changed has a unit for
+    /// the layout in front of every entry.
+    #[cfg(feature = "lang-json")]
+    #[test]
+    fn checking_units_composes_each_entry_a_bounded_number_of_times() {
+        const ENTRIES: usize = 300;
+        let entries: Vec<String> = (0..ENTRIES)
+            .map(|index| format!("    {{ \"id\": \"{index}\" }}"))
+            .collect();
+        let text = |line_break: &str| {
+            let entries = entries.join(&format!(",{line_break}"));
+            format!("{{{line_break}  \"data\": [{line_break}{entries}{line_break}  ]{line_break}}}{line_break}")
+                .into_bytes()
+        };
+        let path = "cities.json".to_owned();
+        PARTS_COMPOSED.set(0);
+        let change = crate::diff_contents(
+            &Languages::default(),
+            Some((path.clone(), text("\r\n"))),
+            Some((path, text("\n"))),
+        );
+        let composed = PARTS_COMPOSED.get();
+        assert!(change.plan.is_ok(), "no plan: {:?}", change.plan.err());
+        assert!(
+            composed <= 20 * ENTRIES,
+            "composed {composed} parts for {ENTRIES} entries"
+        );
+    }
 }
