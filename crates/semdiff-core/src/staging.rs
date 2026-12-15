@@ -29,6 +29,12 @@ type OldAndNew = (Range<usize>, Range<usize>);
 /// The identifiers of some text, each with where it first occurs.
 type Names<'p> = HashMap<&'p str, usize>;
 
+#[cfg(test)]
+thread_local! {
+    /// How many times an entity's staged span was read.
+    static SPANS_READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// One side of a file: its text, entities and syntax tree. A side that does
 /// not exist is empty.
 struct SideTree {
@@ -37,6 +43,8 @@ struct SideTree {
     /// `Parsed::staged_span` of each entity, kept because `StagePlan::new`
     /// releases the syntax arena that finding one needs.
     staged_spans: Vec<Range<usize>>,
+    /// The innermost entity whose staged span holds each byte.
+    innermost: Spans<Option<usize>>,
     /// Byte ranges of the identifier leaves, in document order.
     identifier_leaves: Vec<Range<usize>>,
     /// `\r\n` when the side has one anywhere, else `\n`.
@@ -111,7 +119,15 @@ impl SideTree {
                     .iter()
                     .map(|entity| parsed.staged_span(entity))
             })
-            .collect();
+            .collect::<Vec<_>>();
+        // The shortest span is the innermost; of equal ones, the first.
+        let innermost = Spans::new(
+            staged_spans
+                .iter()
+                .enumerate()
+                .map(|(index, span)| (span.clone(), (span.len(), index))),
+            |covering| covering.first().map(|&(_, index)| index),
+        );
         let line_break = if parsed
             .as_ref()
             .is_some_and(|parsed| parsed.syntax.source().contains("\r\n"))
@@ -124,6 +140,7 @@ impl SideTree {
             language,
             parsed,
             staged_spans,
+            innermost,
             identifier_leaves,
             line_break,
         }
@@ -230,6 +247,8 @@ impl SideTree {
     }
 
     fn staged_span(&self, index: usize) -> Option<Range<usize>> {
+        #[cfg(test)]
+        SPANS_READ.set(SPANS_READ.get() + 1);
         self.staged_spans.get(index).cloned()
     }
 
@@ -1006,35 +1025,33 @@ fn claims(containers: &[Container], is_new: bool) -> Vec<(Range<usize>, Claim)> 
     claims
 }
 
-/// `edit_at` of one side, answered once for each span between the bytes
-/// where a claim starts or ends: rendering asks it for every changed line,
-/// so one lookup can't afford to try every claim.
-struct EditSpans {
+/// A value for every byte of a side, worked out once for each span between
+/// the bytes where one of a set of ranges starts or ends, since the same
+/// ranges cover every byte of a span. Rendering asks for a value on every
+/// changed line, so one lookup can't afford to try every range.
+struct Spans<T> {
     /// Where each span starts, ascending.
     starts: Vec<usize>,
-    edits: Vec<Option<EditId>>,
+    values: Vec<T>,
 }
 
-impl EditSpans {
-    fn new(claims: &[(Range<usize>, Claim)]) -> Self {
-        fn first_edit(claims: &[(Range<usize>, Claim)], at: usize) -> Option<EditId> {
-            claims
-                .iter()
-                .filter(|(range, _)| range.contains(&at))
-                .find_map(|&(_, claim)| match claim {
-                    Claim::Edit(edit) => Some(edit),
-                    Claim::EditAt(other) => first_edit(claims, other),
-                })
-        }
-        let mut bounds: Vec<usize> = claims
+impl<T: Copy + Default> Spans<T> {
+    /// `value` works out a span's value from the keys of the ranges that
+    /// cover it, ascending. Bytes no range covers get the default.
+    fn new<K: Ord + Copy>(
+        ranges: impl IntoIterator<Item = (Range<usize>, K)>,
+        mut value: impl FnMut(&[K]) -> T,
+    ) -> Self {
+        let ranges: Vec<(Range<usize>, K)> = ranges.into_iter().collect();
+        let mut bounds: Vec<usize> = ranges
             .iter()
             .flat_map(|(range, _)| [range.start, range.end])
             .collect();
         bounds.sort_unstable();
         bounds.dedup();
-        // `(byte, claim)` for where each claim starts, and where it ends.
+        // `(byte, range)` for where each range starts, and where it ends.
         let events = |bound: fn(&Range<usize>) -> usize| {
-            let mut events: Vec<(usize, usize)> = claims
+            let mut events: Vec<(usize, usize)> = ranges
                 .iter()
                 .enumerate()
                 .map(|(index, (range, _))| (bound(range), index))
@@ -1043,47 +1060,78 @@ impl EditSpans {
             events.into_iter().peekable()
         };
         let (mut openings, mut closings) = (events(|range| range.start), events(|range| range.end));
-        // The claims covering the current span, in the order they are tried.
+        let key = |index: usize| ranges.get(index).map(|&(_, key)| key);
+        // The ranges covering the current span, by key; the index tells
+        // apart ranges with the same key.
         let mut active = BTreeSet::new();
-        let mut redirects: HashMap<usize, Option<EditId>> = HashMap::new();
-        let mut edits = Vec::with_capacity(bounds.len());
+        let mut covering = Vec::new();
+        let mut values = Vec::with_capacity(bounds.len());
         for &at in &bounds {
-            while let Some((_, index)) = closings.next_if(|&(end, _)| end == at) {
-                active.remove(&index);
-            }
+            // Open before closing, so an empty range closes where it opens.
             while let Some((_, index)) = openings.next_if(|&(start, _)| start == at) {
-                active.insert(index);
+                active.insert((key(index), index));
             }
-            let edit = active.iter().find_map(|&index| match claims.get(index)?.1 {
-                Claim::Edit(edit) => Some(edit),
-                Claim::EditAt(other) => *redirects
-                    .entry(other)
-                    .or_insert_with(|| first_edit(claims, other)),
-            });
-            edits.push(edit);
+            while let Some((_, index)) = closings.next_if(|&(end, _)| end == at) {
+                active.remove(&(key(index), index));
+            }
+            covering.clear();
+            covering.extend(active.iter().filter_map(|&(key, _)| key));
+            values.push(value(&covering));
         }
         Self {
             starts: bounds,
-            edits,
+            values,
         }
     }
 
-    fn edit_at(&self, at: usize) -> Option<EditId> {
-        let span = self
-            .starts
+    fn at(&self, at: usize) -> T {
+        self.starts
             .partition_point(|&start| start <= at)
-            .checked_sub(1)?;
-        *self.edits.get(span)?
+            .checked_sub(1)
+            .and_then(|span| self.values.get(span).copied())
+            .unwrap_or_default()
     }
+}
+
+/// `StagePlan::edit_at` of one side.
+fn edit_spans(claims: &[(Range<usize>, Claim)]) -> Spans<Option<EditId>> {
+    fn first_edit(claims: &[(Range<usize>, Claim)], at: usize) -> Option<EditId> {
+        claims
+            .iter()
+            .filter(|(range, _)| range.contains(&at))
+            .find_map(|&(_, claim)| match claim {
+                Claim::Edit(edit) => Some(edit),
+                Claim::EditAt(other) => first_edit(claims, other),
+            })
+    }
+    let mut redirects: HashMap<usize, Option<EditId>> = HashMap::new();
+    Spans::new(
+        claims
+            .iter()
+            .enumerate()
+            .map(|(index, (range, _))| (range.clone(), index)),
+        |covering| {
+            covering
+                .iter()
+                .find_map(|&index| match claims.get(index)?.1 {
+                    Claim::Edit(edit) => Some(edit),
+                    Claim::EditAt(other) => *redirects
+                        .entry(other)
+                        .or_insert_with(|| first_edit(claims, other)),
+                })
+        },
+    )
 }
 
 pub(crate) struct StagePlan {
     old: SideTree,
     new: SideTree,
     /// `edit_at` of the old side and the new.
-    edit_spans: [EditSpans; 2],
+    edit_spans: [Spans<Option<EditId>>; 2],
     /// The entity that owns each edit.
     owners: Vec<String>,
+    /// The entities that own an edit, as rendering asks for every entity.
+    owning: HashSet<String>,
     /// Index 0 is the file, `1 + n` the `n`th pair of entities.
     containers: Vec<Container>,
     container_of: HashMap<String, usize>,
@@ -3500,18 +3548,20 @@ impl StagePlan {
             root.units.append(&mut builder.nested_orphans);
         }
         let owners = builder.owners;
+        let owning = owners.iter().cloned().collect();
         let requires = builder.requires;
         for side in [&mut old, &mut new] {
             if let Some(parsed) = &mut side.parsed {
                 parsed.syntax.release();
             }
         }
-        let edit_spans = [false, true].map(|is_new| EditSpans::new(&claims(&containers, is_new)));
+        let edit_spans = [false, true].map(|is_new| edit_spans(&claims(&containers, is_new)));
         let mut plan = Self {
             old,
             new,
             edit_spans,
             owners,
+            owning,
             containers,
             container_of,
             requires,
@@ -3767,7 +3817,7 @@ impl StagePlan {
     }
 
     pub(crate) fn owns_edits(&self, entity: &str) -> bool {
-        self.owners.iter().any(|owner| owner == entity)
+        self.owning.contains(entity)
     }
 
     /// Whether the module entity stages a change of its own: whitespace, the
@@ -3789,13 +3839,10 @@ impl StagePlan {
     pub(crate) fn stages_nothing_at(&self, is_new: bool, at: usize) -> bool {
         let side = self.side(is_new);
         let innermost = side
-            .entities()
-            .iter()
-            .enumerate()
-            .filter_map(|(index, entity)| Some((side.staged_span(index)?, entity)))
-            .filter(|(span, _)| span.contains(&at))
-            .min_by_key(|(span, _)| span.len())
-            .map(|(_, entity)| entity.id.as_str());
+            .innermost
+            .at(at)
+            .and_then(|index| side.entities().get(index))
+            .map(|entity| entity.id.as_str());
         innermost
             .or_else(|| self.containers.first().map(|root| root.owner.as_str()))
             .is_none_or(|entity| !self.owns_edits(entity))
@@ -3899,7 +3946,7 @@ impl StagePlan {
     /// composed text. Leading blank lines and line breaks go with the item
     /// their slot belongs to.
     fn edit_at(&self, is_new: bool, at: usize) -> Option<EditId> {
-        self.edit_spans[usize::from(is_new)].edit_at(at)
+        self.edit_spans[usize::from(is_new)].at(at)
     }
 
     /// The identifiers of every container, computed once for `warnings`.
@@ -4402,9 +4449,38 @@ mod tests {
         );
     }
 
+    #[test]
+    fn finding_the_entity_at_each_line_reads_each_span_a_bounded_number_of_times() {
+        const ENTRIES: usize = 300;
+        let text = |value: &str| {
+            let entries: Vec<String> = (0..ENTRIES)
+                .map(|index| format!("    {{ \"id\": \"{index}{value}\" }}"))
+                .collect();
+            format!("{{\n  \"data\": [\n{}\n  ]\n}}\n", entries.join(",\n")).into_bytes()
+        };
+        let path = "cities.json".to_owned();
+        let new = text("b");
+        let change = crate::diff_contents(
+            &crate::Languages::default(),
+            Some((path.clone(), text("a"))),
+            Some((path, new.clone())),
+        );
+        let plan = change.plan.expect("a plan");
+        SPANS_READ.set(0);
+        let line_starts = (0..new.len()).filter(|&at| at == 0 || new.get(at - 1) == Some(&b'\n'));
+        for at in line_starts {
+            plan.stages_nothing_at(true, at);
+        }
+        let read = SPANS_READ.get();
+        assert!(
+            read <= 20 * ENTRIES,
+            "read {read} spans for {ENTRIES} entries"
+        );
+    }
+
     fn edits_at(claims: &[(Range<usize>, Claim)], bytes: &[usize]) -> Vec<Option<EditId>> {
-        let spans = EditSpans::new(claims);
-        bytes.iter().map(|&at| spans.edit_at(at)).collect()
+        let spans = edit_spans(claims);
+        bytes.iter().map(|&at| spans.at(at)).collect()
     }
 
     #[test]
@@ -4433,5 +4509,11 @@ mod tests {
     fn edit_spans_pass_over_a_head_whose_end_has_no_edit() {
         let claims = [(0..10, Claim::EditAt(50)), (0..10, Claim::Edit(3))];
         assert_eq!(edits_at(&claims, &[4, 10]), [Some(3), None]);
+    }
+
+    #[test]
+    fn edit_spans_give_an_empty_claim_no_bytes() {
+        let claims = [(5..5, Claim::Edit(1)), (10..20, Claim::Edit(2))];
+        assert_eq!(edits_at(&claims, &[5, 7, 12]), [None, None, Some(2)]);
     }
 }
