@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
+use crate::git::ImageSource;
 use crate::staging::StagePlan;
 
 pub const SCHEMA_VERSION: u32 = 1;
@@ -51,12 +52,12 @@ pub struct FileChange {
     pub old_text: Option<Arc<str>>,
     #[serde(skip)]
     pub new_text: Option<Arc<str>>,
-    /// Bytes of each side of an image (`images::previews` it), SVG
-    /// included. Not part of the JSON schema.
+    /// Where each side of an image (`images::previews` it), SVG included,
+    /// is read to render it. Not part of the JSON schema.
     #[serde(skip)]
-    pub old_image: Option<Arc<[u8]>>,
+    pub old_image: Option<ImageSource>,
     #[serde(skip)]
-    pub new_image: Option<Arc<[u8]>>,
+    pub new_image: Option<ImageSource>,
     /// Git file modes of each side, when known. Not part of the JSON schema.
     #[serde(skip)]
     pub old_mode: Option<u32>,

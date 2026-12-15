@@ -9,7 +9,7 @@ use tree_sitter::Tree;
 
 use crate::data_formats::Layout;
 use crate::extract::{Entity, LineIndex, scope, trimmed};
-use crate::git::{FileContent, FileInput};
+use crate::git::{FileContent, FileInput, ImageSource};
 use crate::images;
 use crate::languages::{Language, Languages};
 use crate::model::{
@@ -637,12 +637,20 @@ fn pair_sides(input: FileInput, split_sides: bool) -> (FileChange, Option<Paired
     let split = |path: Option<&str>, content: Option<FileContent>| match content {
         None => (Some(None), None),
         Some(FileContent::Bytes(bytes)) => {
-            let image = path
-                .is_some_and(|path| images::previews(path, &bytes))
-                .then(|| Arc::from(bytes.as_slice()));
-            (String::from_utf8(bytes).ok().map(Some), image)
+            let previews = path.is_some_and(|path| images::previews(path, &bytes));
+            match String::from_utf8(bytes) {
+                Ok(text) => {
+                    let text: Arc<str> = Arc::from(text);
+                    let image = previews.then(|| ImageSource::memory(Arc::from(text.clone())));
+                    (Some(Some(text)), image)
+                }
+                Err(error) => {
+                    let image = previews.then(|| ImageSource::memory(error.into_bytes().into()));
+                    (None, image)
+                }
+            }
         }
-        Some(FileContent::Image(bytes)) => (None, Some(Arc::from(bytes))),
+        Some(FileContent::Image(source)) => (None, Some(source)),
         Some(FileContent::Opaque) => (None, None),
     };
     let (old_text, old_image) = split(old_path.as_deref(), old);
@@ -669,8 +677,8 @@ fn pair_sides(input: FileInput, split_sides: bool) -> (FileChange, Option<Paired
     let (Some(old_text), Some(new_text)) = (old_text, new_text) else {
         return (change, None);
     };
-    change.old_text = old_text.map(Arc::from);
-    change.new_text = new_text.map(Arc::from);
+    change.old_text = old_text;
+    change.new_text = new_text;
     let (old_text, new_text) = (change.old_text.clone(), change.new_text.clone());
     // Both sides parse alike, as the new side (the one the impact graph
     // reads) declares.

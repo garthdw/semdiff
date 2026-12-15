@@ -2784,6 +2784,50 @@ fn pager_previews_an_svg_next_to_its_line_diff() -> Result<()> {
 }
 
 #[test]
+fn a_repository_image_is_read_from_its_blobs_and_the_working_tree() -> Result<()> {
+    let test_repo = TestRepo::new()?;
+    let path = test_repo.path().join("logo.png");
+    fs::write(&path, png(4, 4, [255, 0, 0, 255])?)?;
+    test_repo.commit("red")?;
+    fs::write(&path, png(6, 2, [0, 0, 255, 255])?)?;
+    test_repo.commit("blue")?;
+    fs::write(&path, png(3, 3, [0, 255, 0, 255])?)?;
+
+    let rendered = |revision: &str| -> Result<String> {
+        let source = DiffSource::from_args(false, Some(revision))?;
+        let report = diff(test_repo.path(), &source, &[])?;
+        Ok(render(&report, &image_options(ImageMode::Blocks)))
+    };
+    let committed = rendered("HEAD~1..HEAD")?;
+    assert!(committed.contains("PNG 4×4 → 6×2"), "{committed}");
+    assert!(committed.contains("▀"), "{committed}");
+    let working = rendered("HEAD")?;
+    assert!(working.contains("PNG 6×2 → 3×3"), "{working}");
+    assert!(working.contains("▀"), "{working}");
+    Ok(())
+}
+
+#[test]
+fn an_image_staged_then_undone_in_the_working_tree_is_no_change() -> Result<()> {
+    let test_repo = TestRepo::new()?;
+    let path = test_repo.path().join("logo.png");
+    let red = png(4, 4, [255, 0, 0, 255])?;
+    fs::write(&path, &red)?;
+    test_repo.commit("red")?;
+    fs::write(&path, png(4, 4, [0, 0, 255, 255])?)?;
+    test_repo.stage_all()?;
+    fs::write(&path, red)?;
+
+    let report = diff(
+        test_repo.path(),
+        &DiffSource::from_args(false, Some("HEAD"))?,
+        &[],
+    )?;
+    assert_eq!(name_status(&report), "");
+    Ok(())
+}
+
+#[test]
 fn an_image_that_cannot_be_drawn_says_why_in_its_panel() -> Result<()> {
     // Cut inside the pixel data: the size still reads, the pixels do not.
     let mut truncated = png(64, 64, [255, 0, 0, 255])?;
