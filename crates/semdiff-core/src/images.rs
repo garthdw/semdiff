@@ -9,7 +9,7 @@
 
 use std::io::Cursor;
 use std::path::Path;
-use std::sync::{Arc, OnceLock};
+use std::sync::LazyLock;
 
 use anyhow::{Context, Result, bail, ensure};
 use base64::Engine;
@@ -122,7 +122,12 @@ pub(crate) fn probe(bytes: &[u8], format: Format) -> Result<Picture<'_>> {
         }
     } else {
         // Without fonts text is left out, which does not change the size.
-        let size = usvg::Tree::from_data(bytes, &usvg::Options::default())?.size();
+        let size = usvg::Tree::from_data(
+            bytes,
+            &usvg::Options::default(),
+            &usvg::Resolvers::default(),
+        )?
+        .size();
         let round = |length: f32| (length.round() as u32).clamp(1, MAX_SIDE);
         (round(size.width()), round(size.height()))
     };
@@ -152,17 +157,8 @@ fn oriented_decoder(
 }
 
 /// The system's fonts, for SVG text: loading them takes a while, so once
-/// per process and only for an SVG that has text.
-fn fonts() -> Arc<usvg::fontdb::Database> {
-    static FONTS: OnceLock<Arc<usvg::fontdb::Database>> = OnceLock::new();
-    FONTS
-        .get_or_init(|| {
-            let mut fonts = usvg::fontdb::Database::new();
-            fonts.load_system_fonts();
-            Arc::new(fonts)
-        })
-        .clone()
-}
+/// per process and only when an SVG's text first needs a font.
+static FONTS: LazyLock<usvg::FontdbResolver> = LazyLock::new(usvg::FontdbResolver::system);
 
 /// Commands that send images to the terminal, and the rows that show them.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -226,11 +222,11 @@ impl Picture<'_> {
     }
 
     fn render_svg(&self, width: u32, height: u32) -> Result<RgbaImage> {
-        let mut options = usvg::Options::default();
-        if memchr::memmem::find(self.bytes, b"<text").is_some() {
-            options.fontdb = fonts();
-        }
-        let tree = usvg::Tree::from_data(self.bytes, &options)?;
+        let resolvers = usvg::Resolvers {
+            font: &*FONTS,
+            ..Default::default()
+        };
+        let tree = usvg::Tree::from_data(self.bytes, &usvg::Options::default(), &resolvers)?;
         let mut pixmap = tiny_skia::Pixmap::new(width, height).context("SVG has no area")?;
         let size = tree.size();
         resvg::render(
@@ -872,6 +868,14 @@ mod tests {
             blocks(&picture, 1, 1)?,
             ["\x1b[38;2;0;255;0;48;2;0;255;0m▀\x1b[0m"]
         );
+        Ok(())
+    }
+
+    #[test]
+    fn svg_text_is_drawn_with_the_system_fonts() -> Result<()> {
+        let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><text x="0" y="16" font-size="16">Hi</text></svg>"#;
+        let pixels = probe(svg, Format::Svg)?.render_svg(40, 20)?;
+        assert!(pixels.pixels().any(|pixel| pixel.0[3] > 0));
         Ok(())
     }
 

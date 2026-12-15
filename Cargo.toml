@@ -48,7 +48,7 @@ unreadable_literal = "allow"
 
 [workspace.dependencies]
 anyhow = "1"
-base64 = "0.22"
+base64 = "0.23"
 clap = { version = "4", features = ["derive", "env"] }
 git2 = { version = "0.21", default-features = false, features = [
   "vendored-libgit2",
@@ -76,7 +76,7 @@ postcard = { version = "1.2.0", features = ["use-std"] }
 proptest = { version = "1", default-features = false, features = ["std"] }
 regex = "1"
 # Without `raster-images`, bitmaps embedded in an SVG are not drawn.
-resvg = { version = "0.45", default-features = false, features = [
+resvg = { version = "0.51", default-features = false, features = [
   "text",
   "system-fonts",
   "memmap-fonts",
