@@ -158,7 +158,53 @@ fn oriented_decoder(
 
 /// The system's fonts, for SVG text: loading them takes a while, so once
 /// per process and only when an SVG's text first needs a font.
-static FONTS: LazyLock<usvg::FontdbResolver> = LazyLock::new(usvg::FontdbResolver::system);
+static FONTS: LazyLock<usvg::FontdbResolver> = LazyLock::new(|| {
+    usvg::FontdbResolver::new(|| {
+        let mut fonts = usvg::fontdb::Database::new();
+        fonts.load_system_fonts();
+        install_generic_families(&mut fonts);
+        fonts
+    })
+});
+
+/// fontdb gives the generic families fonts of Windows and macOS. Where
+/// those are missing, as on most Linux systems, each takes the first of its
+/// candidates that is installed: usvg falls back to `serif`, and leaves out
+/// text that no face matches.
+fn install_generic_families(fonts: &mut usvg::fontdb::Database) {
+    use usvg::fontdb::Family;
+    let serif = ["DejaVu Serif", "Liberation Serif", "Noto Serif"];
+    if let Some(family) = replacement(fonts, &Family::Serif, serif) {
+        fonts.set_serif_family(family);
+    }
+    let sans_serif = ["DejaVu Sans", "Liberation Sans", "Noto Sans"];
+    if let Some(family) = replacement(fonts, &Family::SansSerif, sans_serif) {
+        fonts.set_sans_serif_family(family);
+    }
+    let monospace = ["DejaVu Sans Mono", "Liberation Mono", "Noto Sans Mono"];
+    if let Some(family) = replacement(fonts, &Family::Monospace, monospace) {
+        fonts.set_monospace_family(family);
+    }
+}
+
+/// The first installed of `candidates`, if `generic`'s font is missing.
+fn replacement<'a>(
+    fonts: &usvg::fontdb::Database,
+    generic: &usvg::fontdb::Family,
+    candidates: [&'a str; 3],
+) -> Option<&'a str> {
+    let installed = |family: &str| {
+        fonts
+            .faces()
+            .any(|face| face.families.iter().any(|(name, _)| name == family))
+    };
+    if installed(fonts.family_name(generic)) {
+        return None;
+    }
+    candidates
+        .into_iter()
+        .find(|candidate| installed(candidate))
+}
 
 /// Commands that send images to the terminal, and the rows that show them.
 #[derive(Debug, Default, PartialEq, Eq)]
