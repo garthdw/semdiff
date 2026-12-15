@@ -2709,7 +2709,7 @@ dependencies = [
 [[package]]
 name = "tree-sitter-python"
 version = "0.25.0"
-source = "git+https://github.com/garthdw/tree-sitter-python?rev=e69cc8eb79594d5a003fa7f6ab21b97fffc0d9da#e69cc8eb79594d5a003fa7f6ab21b97fffc0d9da"
+source = "git+https://github.com/garthdw/tree-sitter-python?tag=v0.25.0-semdiff.1#b1a5c220f7eaea73388a9817a8a8b82864874ef3"
 dependencies = [
  "cc",
  "tree-sitter-language",
