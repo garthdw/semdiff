@@ -1042,11 +1042,12 @@ impl<T: Copy + Default> Spans<T> {
         let mut covering = Vec::new();
         let mut values = Vec::with_capacity(bounds.len());
         for &at in &bounds {
-            while let Some((_, index)) = closings.next_if(|&(end, _)| end == at) {
-                active.remove(&(key(index), index));
-            }
+            // Open before closing, so an empty range closes where it opens.
             while let Some((_, index)) = openings.next_if(|&(start, _)| start == at) {
                 active.insert((key(index), index));
+            }
+            while let Some((_, index)) = closings.next_if(|&(end, _)| end == at) {
+                active.remove(&(key(index), index));
             }
             covering.clear();
             covering.extend(active.iter().filter_map(|&(key, _)| key));
@@ -4157,5 +4158,11 @@ mod tests {
     fn edit_spans_pass_over_a_head_whose_end_has_no_edit() {
         let claims = [(0..10, Claim::EditAt(50)), (0..10, Claim::Edit(3))];
         assert_eq!(edits_at(&claims, &[4, 10]), [Some(3), None]);
+    }
+
+    #[test]
+    fn edit_spans_give_an_empty_claim_no_bytes() {
+        let claims = [(5..5, Claim::Edit(1)), (10..20, Claim::Edit(2))];
+        assert_eq!(edits_at(&claims, &[5, 7, 12]), [None, None, Some(2)]);
     }
 }
