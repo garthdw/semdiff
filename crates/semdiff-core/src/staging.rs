@@ -1,5 +1,4 @@
 use std::borrow::Cow;
-use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::ops::Range;
@@ -1010,6 +1009,206 @@ impl<'a> Joiner<'a> {
     /// another entry follows.
     fn owe(&mut self, text: &'a str, at: usize) {
         self.owed = Some((text, at));
+    }
+}
+
+/// Composes one container of a plan for a selection of edits: its head, its
+/// parts in turn, then its tail.
+struct Composer<'p> {
+    plan: &'p StagePlan,
+    selected: &'p HashSet<EditId>,
+    container: &'p Container,
+    /// The bases of the moved entity being composed and the side it is
+    /// placed on, whose indentation the other side's text takes.
+    rebase: Option<(&'p Bases, bool)>,
+    /// Whether the container's header edit is selected.
+    header: bool,
+    joiner: Joiner<'p>,
+}
+
+impl<'p> Composer<'p> {
+    fn new(
+        plan: &'p StagePlan,
+        index: usize,
+        selected: &'p HashSet<EditId>,
+        rebase: Option<(&'p Bases, bool)>,
+    ) -> Option<Self> {
+        let container = plan.containers.get(index)?;
+        Some(Self {
+            plan,
+            selected,
+            container,
+            rebase,
+            header: container
+                .header
+                .is_some_and(|edit| selected.contains(&edit)),
+            joiner: Joiner::default(),
+        })
+    }
+
+    fn on(&self, edit: Option<EditId>) -> bool {
+        edit.is_some_and(|edit| self.selected.contains(&edit))
+    }
+
+    fn push(&self, out: &mut String, is_new: bool, text: &str) {
+        match self.rebase {
+            Some((bases, onto_new)) if is_new != onto_new => {
+                let at_line_start = out.is_empty() || out.ends_with('\n');
+                out.push_str(&bases.rebase(text, is_new, at_line_start));
+            }
+            _ => out.push_str(text),
+        }
+    }
+
+    fn head(&self, out: &mut String) {
+        let frame = self.container.frame(self.header);
+        self.push(
+            out,
+            self.header,
+            self.plan.side(self.header).text_of(&frame.head),
+        );
+    }
+
+    fn tail(&self, out: &mut String) {
+        let frame = self.container.frame(self.header);
+        self.push(
+            out,
+            self.header,
+            self.plan.side(self.header).text_of(&frame.tail),
+        );
+    }
+
+    /// Before an item is placed: the separator its list puts after the
+    /// entry before it, and the line break that the last item of a side may
+    /// lack (the end of a file without one, a Python block): an item that
+    /// starts a line on its side, the side's first one too, and is placed
+    /// after it brings the line break. An empty one places nothing to break
+    /// for.
+    fn begin_item(&mut self, out: &mut String, is_new: bool, item: Range<usize>) {
+        let side = self.plan.side(is_new);
+        let start = item.start;
+        let list = &self.container.frame(is_new).list;
+        if let Some(ListItem::Entry(joint)) = list.items.get(&start) {
+            self.joiner.entry(out, is_new, joint, &list.joint);
+        }
+        let starts_line = !item.is_empty()
+            && start
+                .checked_sub(1)
+                .is_none_or(|before| side.text().get(before..start) == Some("\n"));
+        if starts_line && !out.is_empty() && !out.ends_with('\n') {
+            out.push_str(side.line_break);
+        }
+    }
+
+    /// A trail whose line break closes the last line of its side's block
+    /// closes nothing when the item placed last brought its own.
+    fn push_part(&self, out: &mut String, is_new: bool, part: &Range<usize>, is_trail: bool) {
+        let side = self.plan.side(is_new);
+        let closes_line = is_trail
+            && part
+                .start
+                .checked_sub(1)
+                .is_some_and(|before| side.text().get(before..part.start) != Some("\n"));
+        let text = side.text_of(part);
+        let text = match text.strip_prefix(side.line_break) {
+            Some(rest) if closes_line && out.ends_with('\n') => rest,
+            _ => text,
+        };
+        self.push(out, is_new, text);
+    }
+
+    /// Places `range` of a side, without the joint of the entry it holds.
+    fn place(&mut self, out: &mut String, is_new: bool, range: &Range<usize>, is_trail: bool) {
+        match self.joiner.take_joint(is_new, range) {
+            Some(joint) => {
+                self.push_part(out, is_new, &(range.start..joint.start), is_trail);
+                let separator = self.plan.side(is_new).text_of(&joint);
+                self.joiner.owe(separator, out.len());
+                self.push_part(out, is_new, &(joint.end..range.end), is_trail);
+            }
+            None => self.push_part(out, is_new, range, is_trail),
+        }
+    }
+
+    fn part(&mut self, out: &mut String, part: &'p Part) {
+        let plan = self.plan;
+        match part {
+            Part::Statement { old, new, edit } => {
+                let is_new = self.on(*edit);
+                let range = if is_new { new } else { old };
+                self.begin_item(out, is_new, range.clone());
+                self.place(out, is_new, range, false);
+            }
+            Part::Entity {
+                old_lead,
+                new_lead,
+                old_trail,
+                new_trail,
+                edit,
+                trail_edit,
+                child,
+            } => {
+                let is_new = self.on(*edit);
+                let trail_is_new = trail_edit.map_or(is_new, |edit| self.on(Some(edit)));
+                let (lead, trail) = (
+                    if is_new { new_lead } else { old_lead },
+                    if trail_is_new { new_trail } else { old_trail },
+                );
+                let item_end = if is_new { new_trail.end } else { old_trail.end };
+                self.begin_item(out, is_new, lead.start..item_end);
+                self.push(out, is_new, plan.side(is_new).text_of(lead));
+                // A member placed on the side its moved container is
+                // placed on sits at its own indentation there.
+                let rebase = self.rebase.map(|(bases, onto_new)| {
+                    let own = plan
+                        .containers
+                        .get(*child)
+                        .and_then(|child| child.bases.as_ref())
+                        .filter(|_| is_new == onto_new);
+                    (own.unwrap_or(bases), onto_new)
+                });
+                plan.compose_container(*child, self.selected, out, rebase);
+                self.place(out, trail_is_new, trail, true);
+            }
+            Part::Region(pieces) => {
+                for piece in pieces {
+                    match piece {
+                        Piece::Statement { old, new, edit } => {
+                            let is_new = self.selected.contains(edit);
+                            if let Some(range) = if is_new { new } else { old } {
+                                self.begin_item(out, is_new, range.clone());
+                                self.place(out, is_new, range, false);
+                            }
+                        }
+                        Piece::Entity {
+                            text,
+                            trail,
+                            child,
+                            edit,
+                            is_new,
+                        } if self.selected.contains(edit) == *is_new => {
+                            self.begin_item(out, *is_new, text.start..trail.end);
+                            self.push(out, *is_new, plan.side(*is_new).text_of(text));
+                            if let Some(child) = child {
+                                let placed = plan
+                                    .containers
+                                    .get(*child)
+                                    .and_then(|child| child.bases.as_ref())
+                                    .map(|bases| (bases, *is_new));
+                                plan.compose_container(
+                                    *child,
+                                    self.selected,
+                                    out,
+                                    placed.or(self.rebase),
+                                );
+                            }
+                            self.place(out, *is_new, trail, true);
+                        }
+                        Piece::Entity { .. } => {}
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -3033,160 +3232,23 @@ impl StagePlan {
         out
     }
 
-    /// `rebase`: the bases of the moved entity being composed and the side it
-    /// is placed on, whose indentation the other side's text takes.
-    fn compose_container(
-        &self,
+    /// `rebase`: see `Composer::rebase`.
+    fn compose_container<'p>(
+        &'p self,
         index: usize,
-        selected: &HashSet<EditId>,
+        selected: &'p HashSet<EditId>,
         out: &mut String,
-        rebase: Option<(&Bases, bool)>,
+        rebase: Option<(&'p Bases, bool)>,
     ) {
-        let Some(container) = self.containers.get(index) else {
+        let Some(mut composer) = Composer::new(self, index, selected, rebase) else {
             return;
         };
-        let on = |edit: Option<EditId>| edit.is_some_and(|edit| selected.contains(&edit));
-        let push = |out: &mut String, is_new: bool, text: &str| match rebase {
-            Some((bases, onto_new)) if is_new != onto_new => {
-                let at_line_start = out.is_empty() || out.ends_with('\n');
-                out.push_str(&bases.rebase(text, is_new, at_line_start));
-            }
-            _ => out.push_str(text),
-        };
-        let header = on(container.header);
-        let frame = container.frame(header);
-        push(out, header, self.side(header).text_of(&frame.head));
-        let joiner = RefCell::new(Joiner::default());
-        // Before an item is placed: the separator its list puts after the
-        // entry before it, and the line break that the last item of a side
-        // may lack (the end of a file without one, a Python block): an item
-        // that starts a line on its side, the side's first one too, and is
-        // placed after it brings the line break. An empty one places nothing
-        // to break for.
-        let begin_item = |out: &mut String, is_new: bool, item: Range<usize>| {
-            let side = self.side(is_new);
-            let start = item.start;
-            let list = &container.frame(is_new).list;
-            if let Some(ListItem::Entry(joint)) = list.items.get(&start) {
-                joiner.borrow_mut().entry(out, is_new, joint, &list.joint);
-            }
-            let starts_line = !item.is_empty()
-                && start
-                    .checked_sub(1)
-                    .is_none_or(|before| side.text().get(before..start) == Some("\n"));
-            if starts_line && !out.is_empty() && !out.ends_with('\n') {
-                out.push_str(side.line_break);
-            }
-        };
-        // A trail whose line break closes the last line of its side's block
-        // closes nothing when the item placed last brought its own.
-        let push_part = |out: &mut String, is_new: bool, part: &Range<usize>, is_trail: bool| {
-            let side = self.side(is_new);
-            let closes_line = is_trail
-                && part
-                    .start
-                    .checked_sub(1)
-                    .is_some_and(|before| side.text().get(before..part.start) != Some("\n"));
-            let text = side.text_of(part);
-            let text = match text.strip_prefix(side.line_break) {
-                Some(rest) if closes_line && out.ends_with('\n') => rest,
-                _ => text,
-            };
-            push(out, is_new, text);
-        };
-        // Places `range` of a side, without the joint of the entry it holds.
-        let place = |out: &mut String, is_new: bool, range: &Range<usize>, is_trail: bool| {
-            let joint = joiner.borrow_mut().take_joint(is_new, range);
-            match joint {
-                Some(joint) => {
-                    push_part(out, is_new, &(range.start..joint.start), is_trail);
-                    let separator = self.side(is_new).text_of(&joint);
-                    joiner.borrow_mut().owe(separator, out.len());
-                    push_part(out, is_new, &(joint.end..range.end), is_trail);
-                }
-                None => push_part(out, is_new, range, is_trail),
-            }
-        };
+        let container = composer.container;
+        composer.head(out);
         for part in &container.parts {
-            match part {
-                Part::Statement { old, new, edit } => {
-                    let is_new = on(*edit);
-                    let range = if is_new { new } else { old };
-                    begin_item(out, is_new, range.clone());
-                    place(out, is_new, range, false);
-                }
-                Part::Entity {
-                    old_lead,
-                    new_lead,
-                    old_trail,
-                    new_trail,
-                    edit,
-                    trail_edit,
-                    child,
-                } => {
-                    let is_new = on(*edit);
-                    let trail_is_new = trail_edit.map_or(is_new, |edit| on(Some(edit)));
-                    let (lead, trail) = (
-                        if is_new { new_lead } else { old_lead },
-                        if trail_is_new { new_trail } else { old_trail },
-                    );
-                    let item_end = if is_new { new_trail.end } else { old_trail.end };
-                    begin_item(out, is_new, lead.start..item_end);
-                    push(out, is_new, self.side(is_new).text_of(lead));
-                    // A member placed on the side its moved container is
-                    // placed on sits at its own indentation there.
-                    let rebase = rebase.map(|(bases, onto_new)| {
-                        let own = self
-                            .containers
-                            .get(*child)
-                            .and_then(|child| child.bases.as_ref())
-                            .filter(|_| is_new == onto_new);
-                        (own.unwrap_or(bases), onto_new)
-                    });
-                    self.compose_container(*child, selected, out, rebase);
-                    place(out, trail_is_new, trail, true);
-                }
-                Part::Region(pieces) => {
-                    for piece in pieces {
-                        match piece {
-                            Piece::Statement { old, new, edit } => {
-                                let is_new = selected.contains(edit);
-                                if let Some(range) = if is_new { new } else { old } {
-                                    begin_item(out, is_new, range.clone());
-                                    place(out, is_new, range, false);
-                                }
-                            }
-                            Piece::Entity {
-                                text,
-                                trail,
-                                child,
-                                edit,
-                                is_new,
-                            } if selected.contains(edit) == *is_new => {
-                                begin_item(out, *is_new, text.start..trail.end);
-                                push(out, *is_new, self.side(*is_new).text_of(text));
-                                if let Some(child) = child {
-                                    let placed = self
-                                        .containers
-                                        .get(*child)
-                                        .and_then(|child| child.bases.as_ref())
-                                        .map(|bases| (bases, *is_new));
-                                    self.compose_container(
-                                        *child,
-                                        selected,
-                                        out,
-                                        placed.or(rebase),
-                                    );
-                                }
-                                place(out, *is_new, trail, true);
-                            }
-                            Piece::Entity { .. } => {}
-                        }
-                    }
-                }
-            }
+            composer.part(out, part);
         }
-        push(out, header, self.side(header).text_of(&frame.tail));
+        composer.tail(out);
     }
 
     fn selection(&self, entity: &str, units: &[usize]) -> Result<HashSet<EditId>> {
