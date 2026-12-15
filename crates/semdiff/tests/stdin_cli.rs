@@ -21,11 +21,18 @@ fn semdiff_stdin(flags: &[&str], input: &str) -> Result<Output> {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;
-    child
+    let written = child
         .stdin
         .take()
         .context("stdin")?
-        .write_all(input.as_bytes())?;
+        .write_all(input.as_bytes());
+    // A run that refuses its flags exits without reading the input; what it
+    // printed says why.
+    if let Err(error) = written
+        && error.kind() != std::io::ErrorKind::BrokenPipe
+    {
+        return Err(error.into());
+    }
     Ok(child.wait_with_output()?)
 }
 
@@ -126,6 +133,16 @@ fn it_cannot_be_combined_with_another_input() -> Result<()> {
             "{flags:?}: {error}"
         );
     }
+    Ok(())
+}
+
+/// More than a pipe holds, so the write fails whenever semdiff exits
+/// without reading it.
+#[test]
+fn a_refusal_need_not_read_the_input() -> Result<()> {
+    let input = json!({"path": "a.txt", "old": "one\n".repeat(100_000), "new": "two\n"});
+    let error = failure(&["--json"], &input.to_string())?;
+    ensure!(error.contains("--stdin cannot be combined with"), "{error}");
     Ok(())
 }
 
