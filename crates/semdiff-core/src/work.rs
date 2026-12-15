@@ -10,9 +10,11 @@ pub(crate) enum Work {
     ComposePart,
     /// An entity's staged span was read.
     ReadStagedSpan,
+    /// Pairing looked at an old sibling for a new one.
+    PairCandidate,
 }
 
-const KINDS: usize = 2;
+const KINDS: usize = 3;
 
 thread_local! {
     static DONE: Cell<[usize; KINDS]> = const { Cell::new([0; KINDS]) };
@@ -30,7 +32,7 @@ pub(crate) fn did(work: Work) {
 #[cfg(feature = "lang-json")]
 mod tests {
     use super::{DONE, KINDS, Work};
-    use crate::{FileChange, Languages, diff_contents};
+    use crate::{FileChange, Languages, RenderOptions, Report, diff_contents, render};
 
     const ENTRIES: usize = 300;
 
@@ -57,6 +59,18 @@ mod tests {
         DONE.set([0; KINDS]);
         run();
         DONE.get()[work as usize]
+    }
+
+    /// How many steps of `work` diffing and rendering the list took.
+    fn rendering(work: Work) -> usize {
+        steps(work, || {
+            let report = Report {
+                schema_version: 1,
+                files: vec![diffed()],
+                unmerged: Vec::new(),
+            };
+            render(&report, &RenderOptions::default());
+        })
     }
 
     fn assert_bounded(steps: usize) {
@@ -87,6 +101,8 @@ mod tests {
         }));
     }
 
-
-
+    #[test]
+    fn pairing_looks_at_each_entry_a_bounded_number_of_times() {
+        assert_bounded(rendering(Work::PairCandidate));
+    }
 }

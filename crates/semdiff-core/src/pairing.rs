@@ -1046,6 +1046,8 @@ fn pair_siblings(
         });
     };
     let is_free = |side: &[Candidate], index: usize| {
+        #[cfg(test)]
+        crate::work::did(crate::work::Work::PairCandidate);
         side.get(index)
             .is_some_and(|candidate| !candidate.taken.get())
     };
@@ -1135,12 +1137,25 @@ fn pair_siblings(
         ),
     ];
     for (matches, most_alike) in passes {
+        // Siblings mostly pair in order, so the taken ones gather at the
+        // front: skip past them once, not for every new sibling.
+        let mut first_free = 0;
         for new_index in free(new_side, new_ids) {
             let Some(new_candidate) = new_side.get(new_index) else {
                 continue;
             };
-            let found = free(old_side, old_ids)
-                .into_iter()
+            while old_ids
+                .get(first_free)
+                .is_some_and(|&old_index| !is_free(old_side, old_index))
+            {
+                first_free += 1;
+            }
+            let found = old_ids
+                .get(first_free..)
+                .unwrap_or_default()
+                .iter()
+                .copied()
+                .filter(|&old_index| is_free(old_side, old_index))
                 .filter_map(|old_index| Some((old_index, old_side.get(old_index)?)))
                 .filter(|(_, old_candidate)| matches(old_candidate, new_candidate));
             let best = if most_alike {
