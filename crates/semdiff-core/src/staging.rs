@@ -4461,7 +4461,7 @@ mod tests {
         let path = "cities.json".to_owned();
         let new = text("b");
         let change = crate::diff_contents(
-            &crate::Languages::default(),
+            &Languages::default(),
             Some((path.clone(), text("a"))),
             Some((path, new.clone())),
         );
