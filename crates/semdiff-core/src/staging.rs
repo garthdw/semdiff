@@ -1,8 +1,7 @@
 use std::borrow::Cow;
-use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
-use std::ops::Range;
+use std::ops::{Range, RangeInclusive};
 
 use anyhow::{Context, Result, anyhow, bail};
 use gix::diff::blob::UnifiedDiff;
@@ -894,6 +893,13 @@ impl Bases {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    /// The parts `compose_container` has placed on this thread, for tests
+    /// that bound how much composing building a plan takes.
+    static PARTS_COMPOSED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// What a range of one side says about `StagePlan::edit_at`.
 #[derive(Clone, Copy)]
 enum Claim {
@@ -1158,7 +1164,7 @@ fn take_embedded(
 /// `ListItem`): an entry's own when another entry follows it, the list's
 /// (`List::joint`) for one that was last on its side, and none after the
 /// last.
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Joiner<'a> {
     /// The joint of the entry being placed, until its text is.
     joint: Option<(bool, Range<usize>)>,
@@ -1189,6 +1195,339 @@ impl<'a> Joiner<'a> {
     /// another entry follows.
     fn owe(&mut self, text: &'a str, at: usize) {
         self.owed = Some((text, at));
+    }
+}
+
+/// The longest text a checkpoint copies. A joint left pending further back
+/// than this, such as after the last entry of a long list, makes checking
+/// from there compose the whole file instead.
+const MAX_CHECKPOINT_TEXT: usize = 4096;
+
+/// Where composing stood before a part: all that composing on from there
+/// reads of the text before it.
+struct Checkpoint<'p> {
+    /// The text from where the pending joint goes, or from the last
+    /// character when none is pending, with one character more before it:
+    /// composing on reads only whether the text is empty and how it ends,
+    /// and changes it only where the joint goes.
+    text: String,
+    /// Its pending joint's position counted in `text`.
+    joiner: Joiner<'p>,
+}
+
+impl<'p> Checkpoint<'p> {
+    fn of(joiner: &Joiner<'p>, out: &str) -> Option<Self> {
+        let from = joiner.owed.map_or(out.len(), |(_, at)| at);
+        let from = out
+            .get(..from)?
+            .char_indices()
+            .next_back()
+            .map_or(0, |(at, _)| at);
+        let text = out.get(from..)?;
+        (text.len() <= MAX_CHECKPOINT_TEXT).then(|| Self {
+            text: text.to_owned(),
+            joiner: Joiner {
+                joint: joiner.joint.clone(),
+                owed: joiner.owed.map(|(joint, at)| (joint, at - from)),
+            },
+        })
+    }
+
+    /// Whether two runs from one checkpoint stand where each composes the
+    /// rest alike.
+    fn alike((a, a_out): &(Composer<'_>, String), (b, b_out): &(Composer<'_>, String)) -> bool {
+        /// The pending joint, with how far back from the end it goes.
+        fn owed<'a>(composer: &Composer<'a>, out: &str) -> Option<(&'a str, usize)> {
+            composer
+                .joiner
+                .owed
+                .map(|(joint, at)| (joint, out.len() - at))
+        }
+        a.joiner.joint == b.joiner.joint
+            && owed(a, a_out) == owed(b, b_out)
+            && a_out.is_empty() == b_out.is_empty()
+            && a_out.ends_with('\n') == b_out.ends_with('\n')
+    }
+}
+
+/// A container's rebase and its checkpoint before each part.
+struct Visit<'p> {
+    rebase: Option<(&'p Bases, bool)>,
+    parts: Vec<Option<Checkpoint<'p>>>,
+}
+
+/// Where composing with nothing selected stood before each part of each
+/// container it composed once.
+#[derive(Default)]
+struct Checkpoints<'p> {
+    visits: HashMap<usize, Visit<'p>>,
+    /// Containers composed more than once, which have no one place to start.
+    revisited: HashSet<usize>,
+}
+
+impl<'p> Checkpoints<'p> {
+    fn visit(
+        &mut self,
+        index: usize,
+        rebase: Option<(&'p Bases, bool)>,
+        parts: Vec<Option<Checkpoint<'p>>>,
+    ) {
+        if self.revisited.contains(&index)
+            || self.visits.insert(index, Visit { rebase, parts }).is_some()
+        {
+            self.visits.remove(&index);
+            self.revisited.insert(index);
+        }
+    }
+}
+
+/// Which parts read an edit.
+#[derive(Clone, Copy)]
+enum Sites {
+    /// Parts `first..=last` of one container, and nothing else.
+    Parts {
+        container: usize,
+        first: usize,
+        last: usize,
+    },
+    /// A container's header, or parts of more than one container.
+    Elsewhere,
+}
+
+fn sites(containers: &[Container]) -> HashMap<EditId, Sites> {
+    let mut sites = HashMap::new();
+    for (index, container) in containers.iter().enumerate() {
+        if let Some(edit) = container.header {
+            sites.insert(edit, Sites::Elsewhere);
+        }
+        for (at, part) in container.parts.iter().enumerate() {
+            for edit in part.edits() {
+                let site = sites.entry(edit).or_insert(Sites::Parts {
+                    container: index,
+                    first: at,
+                    last: at,
+                });
+                *site = match *site {
+                    Sites::Parts {
+                        container, first, ..
+                    } if container == index => Sites::Parts {
+                        container,
+                        first,
+                        last: at,
+                    },
+                    _ => Sites::Elsewhere,
+                };
+            }
+        }
+    }
+    sites
+}
+
+/// Composes one container of a plan for a selection of edits: its head, its
+/// parts in turn, then its tail.
+struct Composer<'p> {
+    plan: &'p StagePlan,
+    selected: &'p HashSet<EditId>,
+    container: &'p Container,
+    /// The bases of the moved entity being composed and the side it is
+    /// placed on, whose indentation the other side's text takes.
+    rebase: Option<(&'p Bases, bool)>,
+    /// Whether the container's header edit is selected.
+    header: bool,
+    joiner: Joiner<'p>,
+}
+
+impl<'p> Composer<'p> {
+    fn new(
+        plan: &'p StagePlan,
+        index: usize,
+        selected: &'p HashSet<EditId>,
+        rebase: Option<(&'p Bases, bool)>,
+    ) -> Option<Self> {
+        let container = plan.containers.get(index)?;
+        Some(Self {
+            plan,
+            selected,
+            container,
+            rebase,
+            header: container
+                .header
+                .is_some_and(|edit| selected.contains(&edit)),
+            joiner: Joiner::default(),
+        })
+    }
+
+    fn on(&self, edit: Option<EditId>) -> bool {
+        edit.is_some_and(|edit| self.selected.contains(&edit))
+    }
+
+    fn push(&self, out: &mut String, is_new: bool, text: &str) {
+        match self.rebase {
+            Some((bases, onto_new)) if is_new != onto_new => {
+                let at_line_start = out.is_empty() || out.ends_with('\n');
+                out.push_str(&bases.rebase(text, is_new, at_line_start));
+            }
+            _ => out.push_str(text),
+        }
+    }
+
+    fn head(&self, out: &mut String) {
+        let frame = self.container.frame(self.header);
+        self.push(
+            out,
+            self.header,
+            self.plan.side(self.header).text_of(&frame.head),
+        );
+    }
+
+    fn tail(&self, out: &mut String) {
+        let frame = self.container.frame(self.header);
+        self.push(
+            out,
+            self.header,
+            self.plan.side(self.header).text_of(&frame.tail),
+        );
+    }
+
+    /// Before an item is placed: the separator its list puts after the
+    /// entry before it, and the line break that the last item of a side may
+    /// lack (the end of a file without one, a Python block): an item that
+    /// starts a line on its side, the side's first one too, and is placed
+    /// after it brings the line break. An empty one places nothing to break
+    /// for.
+    fn begin_item(&mut self, out: &mut String, is_new: bool, item: Range<usize>) {
+        let side = self.plan.side(is_new);
+        let start = item.start;
+        let list = &self.container.frame(is_new).list;
+        if let Some(ListItem::Entry(joint)) = list.items.get(&start) {
+            self.joiner.entry(out, is_new, joint, &list.joint);
+        }
+        let starts_line = !item.is_empty()
+            && start
+                .checked_sub(1)
+                .is_none_or(|before| side.text().get(before..start) == Some("\n"));
+        if starts_line && !out.is_empty() && !out.ends_with('\n') {
+            out.push_str(side.line_break);
+        }
+    }
+
+    /// A trail whose line break closes the last line of its side's block
+    /// closes nothing when the item placed last brought its own.
+    fn push_part(&self, out: &mut String, is_new: bool, part: &Range<usize>, is_trail: bool) {
+        let side = self.plan.side(is_new);
+        let closes_line = is_trail
+            && part
+                .start
+                .checked_sub(1)
+                .is_some_and(|before| side.text().get(before..part.start) != Some("\n"));
+        let text = side.text_of(part);
+        let text = match text.strip_prefix(side.line_break) {
+            Some(rest) if closes_line && out.ends_with('\n') => rest,
+            _ => text,
+        };
+        self.push(out, is_new, text);
+    }
+
+    /// Places `range` of a side, without the joint of the entry it holds.
+    fn place(&mut self, out: &mut String, is_new: bool, range: &Range<usize>, is_trail: bool) {
+        match self.joiner.take_joint(is_new, range) {
+            Some(joint) => {
+                self.push_part(out, is_new, &(range.start..joint.start), is_trail);
+                let separator = self.plan.side(is_new).text_of(&joint);
+                self.joiner.owe(separator, out.len());
+                self.push_part(out, is_new, &(joint.end..range.end), is_trail);
+            }
+            None => self.push_part(out, is_new, range, is_trail),
+        }
+    }
+
+    fn part(
+        &mut self,
+        out: &mut String,
+        part: &'p Part,
+        mut checkpoints: Option<&mut Checkpoints<'p>>,
+    ) {
+        #[cfg(test)]
+        PARTS_COMPOSED.set(PARTS_COMPOSED.get() + 1);
+        let plan = self.plan;
+        match part {
+            Part::Statement { old, new, edit } => {
+                let is_new = self.on(*edit);
+                let range = if is_new { new } else { old };
+                self.begin_item(out, is_new, range.clone());
+                self.place(out, is_new, range, false);
+            }
+            Part::Entity {
+                old_lead,
+                new_lead,
+                old_trail,
+                new_trail,
+                edit,
+                trail_edit,
+                child,
+            } => {
+                let is_new = self.on(*edit);
+                let trail_is_new = trail_edit.map_or(is_new, |edit| self.on(Some(edit)));
+                let (lead, trail) = (
+                    if is_new { new_lead } else { old_lead },
+                    if trail_is_new { new_trail } else { old_trail },
+                );
+                let item_end = if is_new { new_trail.end } else { old_trail.end };
+                self.begin_item(out, is_new, lead.start..item_end);
+                self.push(out, is_new, plan.side(is_new).text_of(lead));
+                // A member placed on the side its moved container is
+                // placed on sits at its own indentation there.
+                let rebase = self.rebase.map(|(bases, onto_new)| {
+                    let own = plan
+                        .containers
+                        .get(*child)
+                        .and_then(|child| child.bases.as_ref())
+                        .filter(|_| is_new == onto_new);
+                    (own.unwrap_or(bases), onto_new)
+                });
+                plan.compose_container(*child, self.selected, out, rebase, checkpoints);
+                self.place(out, trail_is_new, trail, true);
+            }
+            Part::Region(pieces) => {
+                for piece in pieces {
+                    match piece {
+                        Piece::Statement { old, new, edit } => {
+                            let is_new = self.selected.contains(edit);
+                            if let Some(range) = if is_new { new } else { old } {
+                                self.begin_item(out, is_new, range.clone());
+                                self.place(out, is_new, range, false);
+                            }
+                        }
+                        Piece::Entity {
+                            text,
+                            trail,
+                            child,
+                            edit,
+                            is_new,
+                        } if self.selected.contains(edit) == *is_new => {
+                            self.begin_item(out, *is_new, text.start..trail.end);
+                            self.push(out, *is_new, plan.side(*is_new).text_of(text));
+                            if let Some(child) = child {
+                                let placed = plan
+                                    .containers
+                                    .get(*child)
+                                    .and_then(|child| child.bases.as_ref())
+                                    .map(|bases| (bases, *is_new));
+                                plan.compose_container(
+                                    *child,
+                                    self.selected,
+                                    out,
+                                    placed.or(self.rebase),
+                                    checkpoints.as_deref_mut(),
+                                );
+                            }
+                            self.place(out, *is_new, trail, true);
+                        }
+                        Piece::Entity { .. } => {}
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -3182,23 +3521,27 @@ impl StagePlan {
             moved_across,
             carriers,
         };
-        // A move that does not change where the entity sits (a Go method
-        // whose receiver changed) is no unit.
+        let nothing = HashSet::new();
+        let mut checkpoints = Checkpoints::default();
+        let mut unselected = String::new();
+        plan.compose_container(0, &nothing, &mut unselected, None, Some(&mut checkpoints));
+        let sites = sites(&plan.containers);
+        // A unit with no lines that changes nothing on its own, such as a
+        // move that does not change where the entity sits (a Go method whose
+        // receiver changed), is no unit.
         let unmoved: HashSet<EditId> = plan
             .containers
             .iter()
             .flat_map(|container| &container.units)
             .filter(|unit| unit.kind == UnitKind::Header && unit.old.iter().all(Range::is_empty))
             .map(|unit| unit.edit)
-            .filter(|&edit| plan.compose(&HashSet::from([edit])) == plan.old.text())
+            .filter(|&edit| plan.changes_nothing(edit, &unselected, &sites, &checkpoints))
             .collect();
         for container in &mut plan.containers {
             container.units.retain(|unit| !unmoved.contains(&unit.edit));
         }
         let everything: HashSet<EditId> = (0..plan.owners.len()).collect();
-        if plan.compose(&HashSet::new()) != plan.old.text()
-            || plan.compose(&everything) != plan.new.text()
-        {
+        if unselected != plan.old.text() || plan.compose(&everything) != plan.new.text() {
             bail!("semdiff's alignment does not reproduce the file, refusing to stage by entity");
         }
         Ok(plan)
@@ -3210,164 +3553,92 @@ impl StagePlan {
 
     fn compose(&self, selected: &HashSet<EditId>) -> String {
         let mut out = String::new();
-        self.compose_container(0, selected, &mut out, None);
+        self.compose_container(0, selected, &mut out, None, None);
         out
     }
 
-    /// `rebase`: the bases of the moved entity being composed and the side it
-    /// is placed on, whose indentation the other side's text takes.
-    fn compose_container(
-        &self,
+    /// `rebase`: see `Composer::rebase`. `checkpoints` records where
+    /// composing stood before each part.
+    fn compose_container<'p>(
+        &'p self,
         index: usize,
-        selected: &HashSet<EditId>,
+        selected: &'p HashSet<EditId>,
         out: &mut String,
-        rebase: Option<(&Bases, bool)>,
+        rebase: Option<(&'p Bases, bool)>,
+        mut checkpoints: Option<&mut Checkpoints<'p>>,
     ) {
-        let Some(container) = self.containers.get(index) else {
+        let Some(mut composer) = Composer::new(self, index, selected, rebase) else {
             return;
         };
-        let on = |edit: Option<EditId>| edit.is_some_and(|edit| selected.contains(&edit));
-        let push = |out: &mut String, is_new: bool, text: &str| match rebase {
-            Some((bases, onto_new)) if is_new != onto_new => {
-                let at_line_start = out.is_empty() || out.ends_with('\n');
-                out.push_str(&bases.rebase(text, is_new, at_line_start));
-            }
-            _ => out.push_str(text),
-        };
-        let header = on(container.header);
-        let frame = container.frame(header);
-        push(out, header, self.side(header).text_of(&frame.head));
-        let joiner = RefCell::new(Joiner::default());
-        // Before an item is placed: the separator its list puts after the
-        // entry before it, and the line break that the last item of a side
-        // may lack (the end of a file without one, a Python block): an item
-        // that starts a line on its side, the side's first one too, and is
-        // placed after it brings the line break. An empty one places nothing
-        // to break for.
-        let begin_item = |out: &mut String, is_new: bool, item: Range<usize>| {
-            let side = self.side(is_new);
-            let start = item.start;
-            let list = &container.frame(is_new).list;
-            if let Some(ListItem::Entry(joint)) = list.items.get(&start) {
-                joiner.borrow_mut().entry(out, is_new, joint, &list.joint);
-            }
-            let starts_line = !item.is_empty()
-                && start
-                    .checked_sub(1)
-                    .is_none_or(|before| side.text().get(before..start) == Some("\n"));
-            if starts_line && !out.is_empty() && !out.ends_with('\n') {
-                out.push_str(side.line_break);
-            }
-        };
-        // A trail whose line break closes the last line of its side's block
-        // closes nothing when the item placed last brought its own.
-        let push_part = |out: &mut String, is_new: bool, part: &Range<usize>, is_trail: bool| {
-            let side = self.side(is_new);
-            let closes_line = is_trail
-                && part
-                    .start
-                    .checked_sub(1)
-                    .is_some_and(|before| side.text().get(before..part.start) != Some("\n"));
-            let text = side.text_of(part);
-            let text = match text.strip_prefix(side.line_break) {
-                Some(rest) if closes_line && out.ends_with('\n') => rest,
-                _ => text,
-            };
-            push(out, is_new, text);
-        };
-        // Places `range` of a side, without the joint of the entry it holds.
-        let place = |out: &mut String, is_new: bool, range: &Range<usize>, is_trail: bool| {
-            let joint = joiner.borrow_mut().take_joint(is_new, range);
-            match joint {
-                Some(joint) => {
-                    push_part(out, is_new, &(range.start..joint.start), is_trail);
-                    let separator = self.side(is_new).text_of(&joint);
-                    joiner.borrow_mut().owe(separator, out.len());
-                    push_part(out, is_new, &(joint.end..range.end), is_trail);
-                }
-                None => push_part(out, is_new, range, is_trail),
-            }
-        };
+        let container = composer.container;
+        composer.head(out);
+        let mut visit = Vec::new();
         for part in &container.parts {
-            match part {
-                Part::Statement { old, new, edit } => {
-                    let is_new = on(*edit);
-                    let range = if is_new { new } else { old };
-                    begin_item(out, is_new, range.clone());
-                    place(out, is_new, range, false);
-                }
-                Part::Entity {
-                    old_lead,
-                    new_lead,
-                    old_trail,
-                    new_trail,
-                    edit,
-                    trail_edit,
-                    child,
-                } => {
-                    let is_new = on(*edit);
-                    let trail_is_new = trail_edit.map_or(is_new, |edit| on(Some(edit)));
-                    let (lead, trail) = (
-                        if is_new { new_lead } else { old_lead },
-                        if trail_is_new { new_trail } else { old_trail },
-                    );
-                    let item_end = if is_new { new_trail.end } else { old_trail.end };
-                    begin_item(out, is_new, lead.start..item_end);
-                    push(out, is_new, self.side(is_new).text_of(lead));
-                    // A member placed on the side its moved container is
-                    // placed on sits at its own indentation there.
-                    let rebase = rebase.map(|(bases, onto_new)| {
-                        let own = self
-                            .containers
-                            .get(*child)
-                            .and_then(|child| child.bases.as_ref())
-                            .filter(|_| is_new == onto_new);
-                        (own.unwrap_or(bases), onto_new)
-                    });
-                    self.compose_container(*child, selected, out, rebase);
-                    place(out, trail_is_new, trail, true);
-                }
-                Part::Region(pieces) => {
-                    for piece in pieces {
-                        match piece {
-                            Piece::Statement { old, new, edit } => {
-                                let is_new = selected.contains(edit);
-                                if let Some(range) = if is_new { new } else { old } {
-                                    begin_item(out, is_new, range.clone());
-                                    place(out, is_new, range, false);
-                                }
-                            }
-                            Piece::Entity {
-                                text,
-                                trail,
-                                child,
-                                edit,
-                                is_new,
-                            } if selected.contains(edit) == *is_new => {
-                                begin_item(out, *is_new, text.start..trail.end);
-                                push(out, *is_new, self.side(*is_new).text_of(text));
-                                if let Some(child) = child {
-                                    let placed = self
-                                        .containers
-                                        .get(*child)
-                                        .and_then(|child| child.bases.as_ref())
-                                        .map(|bases| (bases, *is_new));
-                                    self.compose_container(
-                                        *child,
-                                        selected,
-                                        out,
-                                        placed.or(rebase),
-                                    );
-                                }
-                                place(out, *is_new, trail, true);
-                            }
-                            Piece::Entity { .. } => {}
-                        }
-                    }
-                }
+            if checkpoints.is_some() {
+                visit.push(Checkpoint::of(&composer.joiner, out));
+            }
+            composer.part(out, part, checkpoints.as_deref_mut());
+        }
+        composer.tail(out);
+        if let Some(checkpoints) = checkpoints {
+            checkpoints.visit(index, rebase, visit);
+        }
+    }
+
+    /// Whether selecting `edit` alone composes the same text as selecting
+    /// nothing, which composed `unselected`.
+    fn changes_nothing(
+        &self,
+        edit: EditId,
+        unselected: &str,
+        sites: &HashMap<EditId, Sites>,
+        checkpoints: &Checkpoints<'_>,
+    ) -> bool {
+        let selected = HashSet::from([edit]);
+        let local = match sites.get(&edit) {
+            Some(&Sites::Parts {
+                container,
+                first,
+                last,
+            }) => self.composes_alike(container, first..=last, &selected, checkpoints),
+            _ => None,
+        };
+        local.unwrap_or_else(|| self.compose(&selected) == unselected)
+    }
+
+    /// Whether `selected`, which only `parts` of container `index` read,
+    /// composes the same text as selecting nothing. Both are composed from
+    /// the first of those parts until they stand alike again, from where on
+    /// they compose alike; `None` when they don't by the container's end.
+    fn composes_alike(
+        &self,
+        index: usize,
+        parts: RangeInclusive<usize>,
+        selected: &HashSet<EditId>,
+        checkpoints: &Checkpoints<'_>,
+    ) -> Option<bool> {
+        let visit = checkpoints.visits.get(&index)?;
+        let start = visit.parts.get(*parts.start())?.as_ref()?;
+        let unselected = HashSet::new();
+        let run = |selected| {
+            let mut composer = Composer::new(self, index, selected, visit.rebase)?;
+            composer.joiner = start.joiner.clone();
+            Some((composer, start.text.clone()))
+        };
+        let (mut a, mut b) = (run(&unselected)?, run(selected)?);
+        let container = a.0.container;
+        for (at, part) in container.parts.iter().enumerate().skip(*parts.start()) {
+            a.0.part(&mut a.1, part, None);
+            b.0.part(&mut b.1, part, None);
+            if at >= *parts.end() && Checkpoint::alike(&a, &b) {
+                return Some(a.1 == b.1);
             }
         }
-        push(out, header, self.side(header).text_of(&frame.tail));
+        a.0.tail(&mut a.1);
+        b.0.tail(&mut b.1);
+        // After the tail, only how the text ends matters to what follows.
+        let ends = |out: &str| (out.is_empty(), out.ends_with('\n'));
+        (ends(&a.1) == ends(&b.1)).then(|| a.1 == b.1)
     }
 
     fn selection(&self, entity: &str, units: &[usize]) -> Result<HashSet<EditId>> {
@@ -4099,6 +4370,37 @@ fn quote(path: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Languages;
+
+    /// Checking which units change nothing must not compose the whole file
+    /// once per unit: a list whose line breaks all changed has a unit for
+    /// the layout in front of every entry.
+    #[cfg(feature = "lang-json")]
+    #[test]
+    fn checking_units_composes_each_entry_a_bounded_number_of_times() {
+        const ENTRIES: usize = 300;
+        let entries: Vec<String> = (0..ENTRIES)
+            .map(|index| format!("    {{ \"id\": \"{index}\" }}"))
+            .collect();
+        let text = |line_break: &str| {
+            let entries = entries.join(&format!(",{line_break}"));
+            format!("{{{line_break}  \"data\": [{line_break}{entries}{line_break}  ]{line_break}}}{line_break}")
+                .into_bytes()
+        };
+        let path = "cities.json".to_owned();
+        PARTS_COMPOSED.set(0);
+        let change = crate::diff_contents(
+            &Languages::default(),
+            Some((path.clone(), text("\r\n"))),
+            Some((path, text("\n"))),
+        );
+        let composed = PARTS_COMPOSED.get();
+        assert!(change.plan.is_ok(), "no plan: {:?}", change.plan.err());
+        assert!(
+            composed <= 20 * ENTRIES,
+            "composed {composed} parts for {ENTRIES} entries"
+        );
+    }
 
     fn edits_at(claims: &[(Range<usize>, Claim)], bytes: &[usize]) -> Vec<Option<EditId>> {
         let spans = EditSpans::new(claims);
