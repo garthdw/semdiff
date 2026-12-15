@@ -25,6 +25,7 @@ use gix::worktree::stack::state::attributes::Source;
 use serde::{Deserialize, Serialize};
 use tree_sitter::{Language as Grammar, Tree};
 
+use crate::FastMap;
 use crate::data_formats::Layout;
 use xxhash_rust::xxh3::xxh3_64;
 
@@ -582,9 +583,6 @@ impl<N> Reference<N> {
         }
     }
 }
-
-/// Deterministic and quick: the lookups are keyed by short strings.
-pub(crate) type FastMap<K, V> = HashMap<K, V, foldhash::fast::FixedState>;
 
 /// A name of the `Names` of the file it was found in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
