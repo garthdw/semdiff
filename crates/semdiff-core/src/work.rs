@@ -12,9 +12,12 @@ pub(crate) enum Work {
     ReadStagedSpan,
     /// Pairing looked at an old sibling for a new one.
     PairCandidate,
+    /// Finding a container's items looked at a statement for a child, or
+    /// at whether a statement overlaps an item.
+    ItemCandidate,
 }
 
-const KINDS: usize = 3;
+const KINDS: usize = 4;
 
 thread_local! {
     static DONE: Cell<[usize; KINDS]> = const { Cell::new([0; KINDS]) };
@@ -104,5 +107,10 @@ mod tests {
     #[test]
     fn pairing_looks_at_each_entry_a_bounded_number_of_times() {
         assert_bounded(rendering(Work::PairCandidate));
+    }
+
+    #[test]
+    fn finding_items_looks_at_each_entry_a_bounded_number_of_times() {
+        assert_bounded(rendering(Work::ItemCandidate));
     }
 }

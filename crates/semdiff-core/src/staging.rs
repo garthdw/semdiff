@@ -361,24 +361,40 @@ impl SideTree {
         // members and tail each have lines of their own and its head and tail
         // are one line each: its children are items between its head and its
         // tail.
+        let statements = &body.statements;
+        // Statements in order of both start and end, as siblings are, can be
+        // searched: those that start by a span's start are a prefix, those
+        // that end by its end a suffix, and only where they meet can one
+        // enclose it.
+        let ordered = statements
+            .windows(2)
+            .all(|pair| matches!(pair, [(a, _), (b, _)] if a.start <= b.start && a.end <= b.end));
         let mut inside: Vec<(usize, Range<usize>, Option<usize>)> = Vec::new();
+        let mut members_of: Vec<Vec<(usize, Range<usize>)>> = vec![Vec::new(); statements.len()];
         for child in children {
             let Some(span) = self.staged_span(child) else {
                 continue;
             };
-            let statement = body
-                .statements
-                .iter()
-                .position(|(range, _)| encloses(range, &span) && *range != span);
+            let candidates = if ordered {
+                statements.partition_point(|(range, _)| range.end < span.end)
+                    ..statements.partition_point(|(range, _)| range.start <= span.start)
+            } else {
+                0..statements.len()
+            };
+            let statement = candidates.into_iter().find(|&index| {
+                #[cfg(test)]
+                crate::work::did(crate::work::Work::ItemCandidate);
+                statements
+                    .get(index)
+                    .is_some_and(|(range, _)| encloses(range, &span) && *range != span)
+            });
+            if let Some(members) = statement.and_then(|index| members_of.get_mut(index)) {
+                members.push((child, span.clone()));
+            }
             inside.push((child, span, statement));
         }
         let mut groups: Vec<(usize, [Range<usize>; 2])> = Vec::new();
-        for (index, (range, _)) in body.statements.iter().enumerate() {
-            let members: Vec<(usize, &Range<usize>)> = inside
-                .iter()
-                .filter(|(_, _, statement)| *statement == Some(index))
-                .map(|(child, span, _)| (*child, span))
-                .collect();
+        for (index, ((range, _), members)) in statements.iter().zip(&members_of).enumerate() {
             if !open
                 || !members
                     .iter()
@@ -433,9 +449,28 @@ impl SideTree {
             .iter()
             .filter_map(|(index, _)| Some(body.statements.get(*index)?.0.clone()))
             .collect();
-        let entity_spans: Vec<Range<usize>> = found.iter().map(|(span, _)| span.clone()).collect();
+        // The items so far by start, each with the furthest end of those up
+        // to it: a statement overlaps one when the furthest end of those
+        // starting before its end lies past its start.
+        let mut entity_spans: Vec<Range<usize>> =
+            found.iter().map(|(span, _)| span.clone()).collect();
+        entity_spans.sort_by_key(|span| span.start);
+        let reach: Vec<usize> = entity_spans
+            .iter()
+            .scan(0, |reach, span| {
+                *reach = span.end.max(*reach);
+                Some(*reach)
+            })
+            .collect();
         for (range, kind) in body.statements {
-            if !entity_spans.iter().any(|span| overlaps(span, &range)) {
+            #[cfg(test)]
+            crate::work::did(crate::work::Work::ItemCandidate);
+            let starting_before = entity_spans.partition_point(|span| span.start < range.end);
+            let overlapped = starting_before
+                .checked_sub(1)
+                .and_then(|last| reach.get(last))
+                .is_some_and(|&reach| reach > range.start);
+            if !overlapped {
                 found.push((range, ItemKind::Statement(kind)));
             }
         }
