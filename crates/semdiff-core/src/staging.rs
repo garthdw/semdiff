@@ -1105,6 +1105,8 @@ pub(crate) struct StagePlan {
     edit_spans: [Spans<Option<EditId>>; 2],
     /// The entity that owns each edit.
     owners: Vec<String>,
+    /// The entities that own an edit, as rendering asks for every entity.
+    owning: HashSet<String>,
     /// Index 0 is the file, `1 + n` the `n`th pair of entities.
     containers: Vec<Container>,
     container_of: HashMap<String, usize>,
@@ -3188,6 +3190,7 @@ impl StagePlan {
             root.units.append(&mut builder.nested_orphans);
         }
         let owners = builder.owners;
+        let owning = owners.iter().cloned().collect();
         let requires = builder.requires;
         for side in [&mut old, &mut new] {
             if let Some(parsed) = &mut side.parsed {
@@ -3200,6 +3203,7 @@ impl StagePlan {
             new,
             edit_spans,
             owners,
+            owning,
             containers,
             container_of,
             requires,
@@ -3523,7 +3527,7 @@ impl StagePlan {
     }
 
     pub(crate) fn owns_edits(&self, entity: &str) -> bool {
-        self.owners.iter().any(|owner| owner == entity)
+        self.owning.contains(entity)
     }
 
     /// Whether the module entity stages a change of its own: whitespace, the
