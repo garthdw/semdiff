@@ -15,9 +15,11 @@ pub(crate) enum Work {
     /// Finding a container's items looked at a statement for a child, or
     /// at whether a statement overlaps an item.
     ItemCandidate,
+    /// Rendering asked whether an entity holds another changed one.
+    HoldsChanges,
 }
 
-const KINDS: usize = 4;
+const KINDS: usize = 5;
 
 thread_local! {
     static DONE: Cell<[usize; KINDS]> = const { Cell::new([0; KINDS]) };
@@ -112,5 +114,10 @@ mod tests {
     #[test]
     fn finding_items_looks_at_each_entry_a_bounded_number_of_times() {
         assert_bounded(rendering(Work::ItemCandidate));
+    }
+
+    #[test]
+    fn finding_held_changes_looks_at_each_entry_a_bounded_number_of_times() {
+        assert_bounded(rendering(Work::HoldsChanges));
     }
 }

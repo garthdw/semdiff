@@ -464,6 +464,8 @@ struct FileView<'a> {
     old_lines: &'a [&'a str],
     new_lines: &'a [&'a str],
     language: Option<Language>,
+    /// The spans of the changed entities other than the module, old and new.
+    holders: &'a [Holders; 2],
 }
 
 /// An entity's block as the file shows it.
@@ -2232,6 +2234,7 @@ impl<'a> Renderer<'a> {
             old_lines,
             new_lines,
             language,
+            holders,
         } = *view;
         // The module's rows are its units in both views.
         let units = plan
@@ -2350,10 +2353,9 @@ impl<'a> Renderer<'a> {
             self.stage_record(&tags, None),
             self.breadcrumb_record(&tags, entity),
         );
-        let holds_changes = file
-            .entities
-            .iter()
-            .any(|other| other.id != module && is_inside(other, entity));
+        let [old_holders, new_holders] = holders;
+        let holds_changes = old_holders.holds(entity.old_span.as_ref())
+            || new_holders.holds(entity.new_span.as_ref());
         let header = |has_whitespace: bool, shown: Option<&RangeInclusive<usize>>| {
             self.entity_header(
                 &file.path,
@@ -2552,6 +2554,21 @@ impl<'a> Renderer<'a> {
             is_field_kind(entity, language) && !moved_in_list(entity, language)
         };
         let groups = field_groups(&file.entities, &module, is_field, start);
+        let holders = [false, true].map(|is_new| {
+            Holders::new(
+                file.entities
+                    .iter()
+                    .filter(|entity| entity.id != module)
+                    .filter_map(|entity| {
+                        if is_new {
+                            &entity.new_span
+                        } else {
+                            &entity.old_span
+                        }
+                        .as_ref()
+                    }),
+            )
+        });
         let view = FileView {
             file,
             tags,
@@ -2562,6 +2579,7 @@ impl<'a> Renderer<'a> {
             old_lines: &old_lines,
             new_lines: &new_lines,
             language,
+            holders: &holders,
         };
         let mut blocks: Vec<ShownBlock> = Vec::new();
         for entity in &file.entities {
@@ -6657,18 +6675,56 @@ fn change_word(change: ChangeKind) -> &'static str {
     }
 }
 
-/// Whether `entity` is part of `outer` on either side.
-fn is_inside(entity: &EntityChange, outer: &EntityChange) -> bool {
-    let within = |span: &Option<Span>, outer: &Option<Span>| {
-        span.as_ref()
-            .zip(outer.as_ref())
-            .is_some_and(|(span, outer)| {
-                outer.start_byte <= span.start_byte
-                    && span.end_byte <= outer.end_byte
-                    && (outer.start_byte, outer.end_byte) != (span.start_byte, span.end_byte)
+/// The spans of a file's changed entities on one side, to tell which span
+/// holds another: encloses it without being the same span.
+struct Holders {
+    /// `(start, end)` of each span, ascending.
+    spans: Vec<(usize, usize)>,
+    /// The soonest end of the spans from each one on.
+    soonest_end: Vec<usize>,
+}
+
+impl Holders {
+    fn new<'a>(spans: impl Iterator<Item = &'a Span>) -> Self {
+        let mut spans: Vec<(usize, usize)> =
+            spans.map(|span| (span.start_byte, span.end_byte)).collect();
+        spans.sort_unstable();
+        let mut soonest_end: Vec<usize> = spans
+            .iter()
+            .rev()
+            .scan(usize::MAX, |soonest, &(_, end)| {
+                *soonest = end.min(*soonest);
+                Some(*soonest)
             })
-    };
-    within(&entity.old_span, &outer.old_span) || within(&entity.new_span, &outer.new_span)
+            .collect();
+        soonest_end.reverse();
+        Self { spans, soonest_end }
+    }
+
+    /// Whether another span lies within `outer`: one that starts with it and
+    /// ends sooner (the first such span ends soonest), or one that starts
+    /// after it and ends by its end.
+    fn holds(&self, outer: Option<&Span>) -> bool {
+        #[cfg(test)]
+        crate::work::did(crate::work::Work::HoldsChanges);
+        let Some(&Span {
+            start_byte: start,
+            end_byte: end,
+            ..
+        }) = outer
+        else {
+            return false;
+        };
+        let starting_with = self.spans.partition_point(|&(other, _)| other < start);
+        let starting_after = self.spans.partition_point(|&(other, _)| other <= start);
+        self.spans
+            .get(starting_with)
+            .is_some_and(|&(other, other_end)| other == start && other_end < end)
+            || self
+                .soonest_end
+                .get(starting_after)
+                .is_some_and(|&soonest| soonest <= end)
+    }
 }
 
 /// Whether the entity's kind is one of `LanguagePlugin::field_kinds`.
