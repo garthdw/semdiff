@@ -6,13 +6,14 @@
 #![cfg_attr(not(feature = "any-language"), allow(dead_code))]
 
 use std::borrow::Cow;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::ops::Range;
 
 use serde::{Deserialize, Serialize};
 use tree_sitter::Point;
 
+use crate::FastMap;
 use crate::syntax::{DeferredHash, Syntax, SyntaxNode};
 
 use crate::languages::Comments;
@@ -339,13 +340,13 @@ impl<'s> Extractor<'s> {
     /// first can go while a later one stays; an id is built on its base's
     /// final id, ordinal included.
     pub(crate) fn finish(mut self) -> Vec<Entity> {
-        let mut roots: HashMap<(&str, &str), usize> = HashMap::new();
+        let mut roots: FastMap<(&str, &str), usize> = FastMap::default();
         for (index, part) in self.id_parts.iter().enumerate() {
             if let IdBase::Root(kind) = &part.base {
                 roots.entry((kind, &part.tail)).or_insert(index);
             }
         }
-        let mut built_on: HashMap<usize, Vec<usize>> = HashMap::new();
+        let mut built_on: FastMap<usize, Vec<usize>> = FastMap::default();
         // Bases by length: one is longer than the id it is built on, so the
         // shortest left have every base that reads the same as theirs.
         let mut pending: BTreeMap<usize, Vec<(usize, String)>> = BTreeMap::new();
@@ -369,11 +370,11 @@ impl<'s> Extractor<'s> {
         let mut ids = vec![String::new(); self.id_parts.len()];
         while let Some((_, mut bases)) = pending.pop_first() {
             bases.sort_unstable_by_key(|&(index, _)| index);
-            let mut sizes: HashMap<&str, usize> = HashMap::new();
+            let mut sizes: FastMap<&str, usize> = FastMap::default();
             for (_, base) in &bases {
                 *sizes.entry(base.as_str()).or_default() += 1;
             }
-            let mut ranks: HashMap<&str, usize> = HashMap::new();
+            let mut ranks: FastMap<&str, usize> = FastMap::default();
             for (index, base) in &bases {
                 let id = if sizes.get(base.as_str()).is_some_and(|&size| size > 1) {
                     let rank = ranks.entry(base.as_str()).or_default();
