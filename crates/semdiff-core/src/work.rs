@@ -17,9 +17,12 @@ pub(crate) enum Work {
     ItemCandidate,
     /// Rendering asked whether an entity holds another changed one.
     HoldsChanges,
+    /// Building a plan looked at an entity for whether it lies within one
+    /// changed whole.
+    WholeMember,
 }
 
-const KINDS: usize = 5;
+const KINDS: usize = 6;
 
 thread_local! {
     static DONE: Cell<[usize; KINDS]> = const { Cell::new([0; KINDS]) };
@@ -41,10 +44,11 @@ mod tests {
 
     const ENTRIES: usize = 300;
 
-    /// A JSON list of `ENTRIES` objects, with `line_break` between lines.
-    fn list(line_break: &str) -> String {
+    /// A JSON list of `ENTRIES` objects, with `line_break` between lines
+    /// and `suffix` after each value.
+    fn list(line_break: &str, suffix: &str) -> String {
         let entries: Vec<String> = (0..ENTRIES)
-            .map(|index| format!("    {{ \"id\": \"{index}\" }}"))
+            .map(|index| format!("    {{ \"id\": \"{index}{suffix}\" }}"))
             .collect();
         let entries = entries.join(&format!(",{line_break}"));
         format!(
@@ -55,8 +59,14 @@ mod tests {
     /// The list with its line breaks changed from `\r\n` to `\n`, so that
     /// every entry changes.
     fn diffed() -> FileChange {
-        let side = |line_break| Some(("cities.json".to_owned(), list(line_break).into_bytes()));
+        let side = |line_break| Some(("cities.json".to_owned(), list(line_break, "").into_bytes()));
         diff_contents(&Languages::default(), side("\r\n"), side("\n"))
+    }
+
+    /// The list with every entry's value changed.
+    fn edited() -> FileChange {
+        let side = |suffix| Some(("cities.json".to_owned(), list("\n", suffix).into_bytes()));
+        diff_contents(&Languages::default(), side("a"), side("b"))
     }
 
     /// How many steps of `work` `run` did.
@@ -97,7 +107,7 @@ mod tests {
     #[test]
     fn finding_the_entity_at_each_line_reads_each_span_a_bounded_number_of_times() {
         let plan = diffed().plan.expect("a plan");
-        let new = list("\n");
+        let new = list("\n", "");
         let line_starts = (0..new.len()).filter(|&at| at == 0 || new.get(at - 1..at) == Some("\n"));
         assert_bounded(steps(Work::ReadStagedSpan, || {
             for at in line_starts {
@@ -114,6 +124,11 @@ mod tests {
     #[test]
     fn finding_items_looks_at_each_entry_a_bounded_number_of_times() {
         assert_bounded(rendering(Work::ItemCandidate));
+    }
+
+    #[test]
+    fn finding_members_of_whole_changes_looks_at_each_entry_a_bounded_number_of_times() {
+        assert_bounded(steps(Work::WholeMember, || drop(edited())));
     }
 
     #[test]
