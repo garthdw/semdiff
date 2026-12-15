@@ -2784,6 +2784,50 @@ fn pager_previews_an_svg_next_to_its_line_diff() -> Result<()> {
 }
 
 #[test]
+fn a_repository_image_is_read_from_its_blobs_and_the_working_tree() -> Result<()> {
+    let test_repo = TestRepo::new()?;
+    let path = test_repo.path().join("logo.png");
+    fs::write(&path, png(4, 4, [255, 0, 0, 255])?)?;
+    test_repo.commit("red")?;
+    fs::write(&path, png(6, 2, [0, 0, 255, 255])?)?;
+    test_repo.commit("blue")?;
+    fs::write(&path, png(3, 3, [0, 255, 0, 255])?)?;
+
+    let rendered = |revision: &str| -> Result<String> {
+        let source = DiffSource::from_args(false, Some(revision))?;
+        let report = diff(test_repo.path(), &source, &[])?;
+        Ok(render(&report, &image_options(ImageMode::Blocks)))
+    };
+    let committed = rendered("HEAD~1..HEAD")?;
+    assert!(committed.contains("PNG 4×4 → 6×2"), "{committed}");
+    assert!(committed.contains("▀"), "{committed}");
+    let working = rendered("HEAD")?;
+    assert!(working.contains("PNG 6×2 → 3×3"), "{working}");
+    assert!(working.contains("▀"), "{working}");
+    Ok(())
+}
+
+#[test]
+fn an_image_staged_then_undone_in_the_working_tree_is_no_change() -> Result<()> {
+    let test_repo = TestRepo::new()?;
+    let path = test_repo.path().join("logo.png");
+    let red = png(4, 4, [255, 0, 0, 255])?;
+    fs::write(&path, &red)?;
+    test_repo.commit("red")?;
+    fs::write(&path, png(4, 4, [0, 0, 255, 255])?)?;
+    test_repo.stage_all()?;
+    fs::write(&path, red)?;
+
+    let report = diff(
+        test_repo.path(),
+        &DiffSource::from_args(false, Some("HEAD"))?,
+        &[],
+    )?;
+    assert_eq!(name_status(&report), "");
+    Ok(())
+}
+
+#[test]
 fn an_image_that_cannot_be_drawn_says_why_in_its_panel() -> Result<()> {
     // Cut inside the pixel data: the size still reads, the pixels do not.
     let mut truncated = png(64, 64, [255, 0, 0, 255])?;
@@ -2802,17 +2846,29 @@ fn an_image_that_cannot_be_drawn_says_why_in_its_panel() -> Result<()> {
     Ok(())
 }
 
-#[test]
-fn an_image_too_large_to_hold_is_a_plain_binary_file() -> Result<()> {
+/// An added 2×2 PNG of `size` bytes, rendered without previews.
+fn padded_image(size: usize) -> Result<String> {
     // Decoders ignore what follows the image's end.
     let mut bytes = png(2, 2, [0, 0, 0, 255])?;
-    bytes.resize(16 * 1024 * 1024 + 1, 0);
-    let text = semdiff_core::render_contents(
+    bytes.resize(size, 0);
+    Ok(semdiff_core::render_contents(
         &Languages::default(),
         None,
         Some(("logo.png".to_owned(), bytes)),
         &plain(),
-    );
+    ))
+}
+
+#[test]
+fn an_image_of_tens_of_megabytes_shows_its_stats() -> Result<()> {
+    let text = padded_image(16 * 1024 * 1024 + 1)?;
+    assert_eq!(text, "logo.png · PNG 2×2 · 16.0 MiB · new file\n");
+    Ok(())
+}
+
+#[test]
+fn an_image_too_large_to_read_is_a_plain_binary_file() -> Result<()> {
+    let text = padded_image(64 * 1024 * 1024 + 1)?;
     assert_eq!(text, "logo.png · binary file changed\n");
     Ok(())
 }

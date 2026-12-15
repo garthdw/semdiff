@@ -78,9 +78,9 @@ pub(crate) fn format_of(path: &str) -> Option<Format> {
     }
 }
 
-/// Larger images show as a plain binary file: a diff holds every image's
-/// bytes until it is rendered.
-const MAX_BYTES: usize = 16 * 1024 * 1024;
+/// Larger images show as a plain binary file: each side is read whole to
+/// find what it is, and again to render it.
+const MAX_BYTES: usize = 64 * 1024 * 1024;
 const MAX_SIDE: u32 = 16_384;
 
 /// Whether a side of `path` keeps its bytes for a preview.

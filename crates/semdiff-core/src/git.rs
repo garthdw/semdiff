@@ -1,9 +1,11 @@
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 use std::convert::Infallible;
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Arc;
 
 use anyhow::{Context, Result, bail, ensure};
 use gix::bstr::{BStr, BString};
@@ -111,7 +113,9 @@ impl FileInput {
         };
         let side = |side: Option<(String, Vec<u8>)>| {
             side.map(|(path, bytes)| {
-                let content = content_of(bytes, Path::new(&path));
+                let Ok(content) = content_of(bytes, Path::new(&path), |bytes| {
+                    Ok::<_, Infallible>(ImageSource::memory(bytes.into()))
+                });
                 (path, content)
             })
             .unzip()
@@ -142,10 +146,68 @@ impl FileInput {
 #[derive(Debug)]
 pub enum FileContent {
     Bytes(Vec<u8>),
-    /// A binary image (`images::previews` it), kept for its preview.
-    Image(Vec<u8>),
+    /// A binary image (`images::previews` it), read again for its preview.
+    Image(ImageSource),
     /// A symlink, submodule or other binary file: nothing to diff.
     Opaque,
+}
+
+/// Where a side of an image is read when it is rendered: a diff holds every
+/// changed file until then, and `--json` never renders one.
+#[derive(Clone)]
+pub struct ImageSource(Origin);
+
+#[derive(Clone)]
+enum Origin {
+    Blob {
+        repository: Arc<gix::ThreadSafeRepository>,
+        id: ObjectId,
+    },
+    /// A file of the working tree, and git's id of its bytes when read.
+    File { path: PathBuf, id: ObjectId },
+    /// Bytes held anyway: an SVG's text, or the one file of an input that
+    /// renders it as soon as it is read.
+    Memory(Arc<[u8]>),
+}
+
+impl ImageSource {
+    pub(crate) fn memory(bytes: Arc<[u8]>) -> Self {
+        Self(Origin::Memory(bytes))
+    }
+
+    pub(crate) fn read(&self) -> Result<Cow<'_, [u8]>> {
+        Ok(match &self.0 {
+            Origin::Blob { repository, id } => Cow::Owned(
+                repository
+                    .to_thread_local()
+                    .find_blob(*id)
+                    .with_context(|| format!("reading blob {id}"))?
+                    .take_data(),
+            ),
+            Origin::File { path, .. } => Cow::Owned(
+                std::fs::read(path).with_context(|| format!("reading {}", path.display()))?,
+            ),
+            Origin::Memory(bytes) => Cow::Borrowed(bytes),
+        })
+    }
+
+    /// git's id of the bytes, when they came from a repository.
+    fn id(&self) -> Option<ObjectId> {
+        match &self.0 {
+            Origin::Blob { id, .. } | Origin::File { id, .. } => Some(*id),
+            Origin::Memory(_) => None,
+        }
+    }
+}
+
+impl std::fmt::Debug for ImageSource {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match &self.0 {
+            Origin::Blob { id, .. } => write!(formatter, "Blob({id})"),
+            Origin::File { path, .. } => write!(formatter, "File({})", path.display()),
+            Origin::Memory(bytes) => write!(formatter, "Memory({} bytes)", bytes.len()),
+        }
+    }
 }
 
 /// The repository containing `directory` and its working directory, both by
@@ -679,6 +741,7 @@ pub fn read_changes(
         Some(languages) => languages.clone(),
         None => Languages::of_repository(&repo, workdir.clone()),
     };
+    let shared = Arc::new(repo.clone().into_sync());
     let mut inputs: Vec<FileInput> = with_renames(&repo, worktree, changes)?
         .into_iter()
         .map(|Delta { old, new }| {
@@ -698,12 +761,12 @@ pub fn read_changes(
                 old_mode: mode_of(&old),
                 new_mode: mode_of(&new),
                 old: old
-                    .map(|(path, side)| read_blob(&repo, path.as_ref(), &side))
+                    .map(|(path, side)| read_blob(&repo, &shared, path.as_ref(), &side))
                     .transpose()?,
                 new: new
                     .map(|(path, side)| match worktree {
-                        Some(root) => read_disk(&root.join(gix::path::from_bstr(path)?)),
-                        None => read_blob(&repo, path.as_ref(), &side),
+                        Some(root) => read_disk(&repo, &root.join(gix::path::from_bstr(path)?)),
+                        None => read_blob(&repo, &shared, path.as_ref(), &side),
                     })
                     .transpose()?,
                 languages: languages.clone(),
@@ -714,10 +777,11 @@ pub fn read_changes(
     inputs.retain(|input| {
         use FileContent::{Bytes, Image};
 
-        let same_content = matches!(
-            (&input.old, &input.new),
-            (Some(Bytes(old) | Image(old)), Some(Bytes(new) | Image(new))) if old == new
-        );
+        let same_content = match (&input.old, &input.new) {
+            (Some(Bytes(old)), Some(Bytes(new))) => old == new,
+            (Some(Image(old)), Some(Image(new))) => old.id().is_some() && old.id() == new.id(),
+            _ => false,
+        };
         !same_content || input.old_path != input.new_path || input.old_mode != input.new_mode
     });
     Ok((inputs, unmerged))
@@ -779,7 +843,12 @@ pub(crate) fn git_display(
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-fn read_blob(repo: &Repository, path: &BStr, side: &Side) -> Result<FileContent> {
+fn read_blob(
+    repo: &Repository,
+    shared: &Arc<gix::ThreadSafeRepository>,
+    path: &BStr,
+    side: &Side,
+) -> Result<FileContent> {
     if !side.mode.is_blob() {
         return Ok(FileContent::Opaque);
     }
@@ -788,27 +857,43 @@ fn read_blob(repo: &Repository, path: &BStr, side: &Side) -> Result<FileContent>
         .find_blob(id)
         .with_context(|| format!("reading blob {id}"))?
         .take_data();
-    Ok(content_of(blob, &gix::path::from_bstr(path)?))
+    content_of(blob, &gix::path::from_bstr(path)?, |_| {
+        Ok(ImageSource(Origin::Blob {
+            repository: Arc::clone(shared),
+            id,
+        }))
+    })
 }
 
-fn read_disk(path: &Path) -> Result<FileContent> {
+fn read_disk(repo: &Repository, path: &Path) -> Result<FileContent> {
     if !std::fs::symlink_metadata(path)?.is_file() {
         return Ok(FileContent::Opaque);
     }
     let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
-    Ok(content_of(bytes, path))
+    content_of(bytes, path, |bytes| {
+        let id = gix::objs::compute_hash(repo.object_hash(), gix::objs::Kind::Blob, &bytes)?;
+        Ok(ImageSource(Origin::File {
+            path: path.to_owned(),
+            id,
+        }))
+    })
 }
 
-// Same heuristic as git's diff: a NUL in the first 8000 bytes.
-fn content_of(bytes: Vec<u8>, path: &Path) -> FileContent {
-    if !bytes.iter().take(8000).any(|&byte| byte == 0) {
+/// Text unless a NUL is in the first 8000 bytes, as git's diff decides. An
+/// image keeps only the `image` its bytes are read from again.
+fn content_of<E>(
+    bytes: Vec<u8>,
+    path: &Path,
+    image: impl FnOnce(Vec<u8>) -> Result<ImageSource, E>,
+) -> Result<FileContent, E> {
+    Ok(if !bytes.iter().take(8000).any(|&byte| byte == 0) {
         FileContent::Bytes(bytes)
     } else if path
         .to_str()
         .is_some_and(|path| images::previews(path, &bytes))
     {
-        FileContent::Image(bytes)
+        FileContent::Image(image(bytes)?)
     } else {
         FileContent::Opaque
-    }
+    })
 }

@@ -2086,18 +2086,25 @@ impl<'a> Renderer<'a> {
     /// An image file's stats for its header and its preview rows (none
     /// without colour or with `ImageMode::Off`). `None` when the file is no
     /// image or neither side reads as one.
-    fn image_view<'file>(&self, file: &'file FileChange) -> Option<ImageView> {
-        let side = |path: &str, bytes: Option<&'file [u8]>| {
+    fn image_view(&self, file: &FileChange) -> Option<ImageView> {
+        fn side<'bytes>(
+            path: &str,
+            bytes: Option<&'bytes [u8]>,
+        ) -> Option<(usize, Option<Picture<'bytes>>)> {
             let bytes = bytes?;
             let picture =
                 images::format_of(path).and_then(|format| images::probe(bytes, format).ok());
             Some((bytes.len(), picture))
-        };
+        }
+        // A side that no longer reads, such as a working-tree file deleted
+        // since the diff, has no image to show, as a side without one.
+        let old_bytes = file.old_image.as_ref().and_then(|image| image.read().ok());
+        let new_bytes = file.new_image.as_ref().and_then(|image| image.read().ok());
         let old = side(
             file.old_path.as_deref().unwrap_or(&file.path),
-            file.old_image.as_deref(),
+            old_bytes.as_deref(),
         );
-        let new = side(&file.path, file.new_image.as_deref());
+        let new = side(&file.path, new_bytes.as_deref());
         let describe = |picture: &Option<Picture>| {
             picture
                 .as_ref()

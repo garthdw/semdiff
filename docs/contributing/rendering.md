@@ -167,3 +167,4 @@ assets/shapes.png · PNG 160×120 → 160×120 · 1.7 KiB → 1.6 KiB
 - semdiff draws with kitty graphics in kitty, in Ghostty, or when `SEMDIFF_GRAPHICS=kitty`. Elsewhere it draws with half blocks, and shows transparency as a checkerboard.
 - Without colour, only the header appears.
 - An SVG also shows its line diff.
+- A version over 64 MiB is a plain binary file.
