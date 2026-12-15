@@ -39,6 +39,8 @@ struct SideTree {
     staged_spans: Vec<Range<usize>>,
     /// The innermost entity whose staged span holds each byte.
     innermost: Spans<Option<usize>>,
+    /// `(start, entity)` of each staged span, ascending.
+    starts: Vec<(usize, usize)>,
     /// Byte ranges of the identifier leaves, in document order.
     identifier_leaves: Vec<Range<usize>>,
     /// `\r\n` when the side has one anywhere, else `\n`.
@@ -122,6 +124,12 @@ impl SideTree {
                 .map(|(index, span)| (span.clone(), (span.len(), index))),
             |covering| covering.first().map(|&(_, index)| index),
         );
+        let mut starts: Vec<(usize, usize)> = staged_spans
+            .iter()
+            .enumerate()
+            .map(|(index, span)| (span.start, index))
+            .collect();
+        starts.sort_unstable();
         let line_break = if parsed
             .as_ref()
             .is_some_and(|parsed| parsed.syntax.source().contains("\r\n"))
@@ -135,9 +143,28 @@ impl SideTree {
             parsed,
             staged_spans,
             innermost,
+            starts,
             identifier_leaves,
             line_break,
         }
+    }
+
+    /// The entities whose staged span starts within `span`, ascending: all
+    /// those that may lie within it.
+    fn starting_within(&self, span: &Range<usize>) -> Vec<usize> {
+        let first = self
+            .starts
+            .partition_point(|&(start, _)| start < span.start);
+        let mut entities: Vec<usize> = self
+            .starts
+            .get(first..)
+            .unwrap_or_default()
+            .iter()
+            .take_while(|&&(start, _)| start <= span.end)
+            .map(|&(_, entity)| entity)
+            .collect();
+        entities.sort_unstable();
+        entities
     }
 
     fn text(&self) -> &str {
@@ -3400,7 +3427,26 @@ impl StagePlan {
                             outer.start <= inner.start && inner.end <= outer.end
                         })
                 };
-                for (other, member) in pairs.iter().enumerate() {
+                let mut others: Vec<usize> = [
+                    (&old, &old_span, &builder.pair_of_old),
+                    (&new, &new_span, &builder.pair_of_new),
+                ]
+                .into_iter()
+                .flat_map(|(side, span, pair_of)| {
+                    span.as_ref()
+                        .map_or_default(|span| side.starting_within(span))
+                        .into_iter()
+                        .filter_map(|member| pair_of.get(&member).copied())
+                })
+                .collect();
+                others.sort_unstable();
+                others.dedup();
+                for (other, member) in others
+                    .into_iter()
+                    .filter_map(|other| Some((other, pairs.get(other)?)))
+                {
+                    #[cfg(test)]
+                    crate::work::did(crate::work::Work::WholeMember);
                     let inside = (
                         within(&old, member.old, &old_span),
                         within(&new, member.new, &new_span),
@@ -3424,7 +3470,15 @@ impl StagePlan {
                     (&old, &old_span, &builder.pair_of_old),
                     (&new, &new_span, &builder.pair_of_new),
                 ] {
-                    for (member, entity) in side.entities().iter().enumerate() {
+                    let members = span
+                        .as_ref()
+                        .map_or_default(|span| side.starting_within(span));
+                    for (member, entity) in members
+                        .into_iter()
+                        .filter_map(|member| Some((member, side.entities().get(member)?)))
+                    {
+                        #[cfg(test)]
+                        crate::work::did(crate::work::Work::WholeMember);
                         if !pair_of.contains_key(&member)
                             && entity.id != new_entity.id
                             && within(side, member, span)
