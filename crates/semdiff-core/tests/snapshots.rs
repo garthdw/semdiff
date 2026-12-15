@@ -2846,17 +2846,29 @@ fn an_image_that_cannot_be_drawn_says_why_in_its_panel() -> Result<()> {
     Ok(())
 }
 
-#[test]
-fn an_image_too_large_to_hold_is_a_plain_binary_file() -> Result<()> {
+/// An added 2×2 PNG of `size` bytes, rendered without previews.
+fn padded_image(size: usize) -> Result<String> {
     // Decoders ignore what follows the image's end.
     let mut bytes = png(2, 2, [0, 0, 0, 255])?;
-    bytes.resize(16 * 1024 * 1024 + 1, 0);
-    let text = semdiff_core::render_contents(
+    bytes.resize(size, 0);
+    Ok(semdiff_core::render_contents(
         &Languages::default(),
         None,
         Some(("logo.png".to_owned(), bytes)),
         &plain(),
-    );
+    ))
+}
+
+#[test]
+fn an_image_of_tens_of_megabytes_shows_its_stats() -> Result<()> {
+    let text = padded_image(16 * 1024 * 1024 + 1)?;
+    assert_eq!(text, "logo.png · PNG 2×2 · 16.0 MiB · new file\n");
+    Ok(())
+}
+
+#[test]
+fn an_image_too_large_to_read_is_a_plain_binary_file() -> Result<()> {
+    let text = padded_image(64 * 1024 * 1024 + 1)?;
     assert_eq!(text, "logo.png · binary file changed\n");
     Ok(())
 }
