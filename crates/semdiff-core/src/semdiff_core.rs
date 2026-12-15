@@ -22,6 +22,8 @@ pub mod repository;
 mod staging;
 mod syntax;
 mod tokens;
+#[cfg(test)]
+mod work;
 
 use std::path::Path;
 use std::sync::{Mutex, PoisonError};

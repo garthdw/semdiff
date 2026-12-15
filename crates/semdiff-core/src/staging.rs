@@ -29,12 +29,6 @@ type OldAndNew = (Range<usize>, Range<usize>);
 /// The identifiers of some text, each with where it first occurs.
 type Names<'p> = HashMap<&'p str, usize>;
 
-#[cfg(test)]
-thread_local! {
-    /// How many times an entity's staged span was read.
-    static SPANS_READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-}
-
 /// One side of a file: its text, entities and syntax tree. A side that does
 /// not exist is empty.
 struct SideTree {
@@ -248,7 +242,7 @@ impl SideTree {
 
     fn staged_span(&self, index: usize) -> Option<Range<usize>> {
         #[cfg(test)]
-        SPANS_READ.set(SPANS_READ.get() + 1);
+        crate::work::did(crate::work::Work::ReadStagedSpan);
         self.staged_spans.get(index).cloned()
     }
 
@@ -912,13 +906,6 @@ impl Bases {
     }
 }
 
-#[cfg(test)]
-thread_local! {
-    /// The parts `compose_container` has placed on this thread, for tests
-    /// that bound how much composing building a plan takes.
-    static PARTS_COMPOSED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-}
-
 /// What a range of one side says about `StagePlan::edit_at`.
 #[derive(Clone, Copy)]
 enum Claim {
@@ -1496,7 +1483,7 @@ impl<'p> Composer<'p> {
         mut checkpoints: Option<&mut Checkpoints<'p>>,
     ) {
         #[cfg(test)]
-        PARTS_COMPOSED.set(PARTS_COMPOSED.get() + 1);
+        crate::work::did(crate::work::Work::ComposePart);
         let plan = self.plan;
         match part {
             Part::Statement { old, new, edit } => {
@@ -4417,66 +4404,6 @@ fn quote(path: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Languages;
-
-    /// Checking which units change nothing must not compose the whole file
-    /// once per unit: a list whose line breaks all changed has a unit for
-    /// the layout in front of every entry.
-    #[cfg(feature = "lang-json")]
-    #[test]
-    fn checking_units_composes_each_entry_a_bounded_number_of_times() {
-        const ENTRIES: usize = 300;
-        let entries: Vec<String> = (0..ENTRIES)
-            .map(|index| format!("    {{ \"id\": \"{index}\" }}"))
-            .collect();
-        let text = |line_break: &str| {
-            let entries = entries.join(&format!(",{line_break}"));
-            format!("{{{line_break}  \"data\": [{line_break}{entries}{line_break}  ]{line_break}}}{line_break}")
-                .into_bytes()
-        };
-        let path = "cities.json".to_owned();
-        PARTS_COMPOSED.set(0);
-        let change = crate::diff_contents(
-            &Languages::default(),
-            Some((path.clone(), text("\r\n"))),
-            Some((path, text("\n"))),
-        );
-        let composed = PARTS_COMPOSED.get();
-        assert!(change.plan.is_ok(), "no plan: {:?}", change.plan.err());
-        assert!(
-            composed <= 20 * ENTRIES,
-            "composed {composed} parts for {ENTRIES} entries"
-        );
-    }
-
-    #[test]
-    fn finding_the_entity_at_each_line_reads_each_span_a_bounded_number_of_times() {
-        const ENTRIES: usize = 300;
-        let text = |value: &str| {
-            let entries: Vec<String> = (0..ENTRIES)
-                .map(|index| format!("    {{ \"id\": \"{index}{value}\" }}"))
-                .collect();
-            format!("{{\n  \"data\": [\n{}\n  ]\n}}\n", entries.join(",\n")).into_bytes()
-        };
-        let path = "cities.json".to_owned();
-        let new = text("b");
-        let change = crate::diff_contents(
-            &Languages::default(),
-            Some((path.clone(), text("a"))),
-            Some((path, new.clone())),
-        );
-        let plan = change.plan.expect("a plan");
-        SPANS_READ.set(0);
-        let line_starts = (0..new.len()).filter(|&at| at == 0 || new.get(at - 1) == Some(&b'\n'));
-        for at in line_starts {
-            plan.stages_nothing_at(true, at);
-        }
-        let read = SPANS_READ.get();
-        assert!(
-            read <= 20 * ENTRIES,
-            "read {read} spans for {ENTRIES} entries"
-        );
-    }
 
     fn edits_at(claims: &[(Range<usize>, Claim)], bytes: &[usize]) -> Vec<Option<EditId>> {
         let spans = edit_spans(claims);
