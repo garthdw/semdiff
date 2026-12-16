@@ -381,6 +381,34 @@ impl<'s> SyntaxNode<'s> {
         self.children().filter(|child| child.is_named())
     }
 
+    /// The node, then its named descendants in document order, but for those
+    /// `skips` and theirs. A loop over the arena, as a chain of operators
+    /// nests deeper than a thread's stack has room to recurse.
+    pub(crate) fn named_descendants_without<Skips: Fn(Self) -> bool>(
+        self,
+        skips: Skips,
+    ) -> impl Iterator<Item = Self> + use<'s, Skips> {
+        let syntax = self.syntax;
+        let end = self.entry.end;
+        let root = self.index;
+        let mut next = Some(root);
+        std::iter::from_fn(move || {
+            loop {
+                let node = syntax.node(next?)?;
+                let skipped = node.index != root && (!node.is_named() || skips(node));
+                let after = if skipped {
+                    node.entry.end
+                } else {
+                    node.index + 1
+                };
+                next = (after < end).then_some(after);
+                if !skipped {
+                    return Some(node);
+                }
+            }
+        })
+    }
+
     pub(crate) fn byte_range(self) -> Range<usize> {
         self.start_byte()..self.end_byte()
     }

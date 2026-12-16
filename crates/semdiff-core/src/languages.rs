@@ -1319,88 +1319,104 @@ pub(crate) struct ChainSyntax {
     pub loads: Option<for<'s> fn(SyntaxNode<'s>) -> Option<&'s str>>,
 }
 
-/// The value `node` stands for as a chain of members and calls.
+/// The value `node` stands for as a chain of members and calls. A loop down
+/// to the start of the chain, not recursion: calls can be chained deeper than
+/// a worker thread's stack has room for.
 pub(crate) fn chain(node: SyntaxNode<'_>, syntax: &ChainSyntax) -> Option<Chain> {
-    let kind = node.kind();
-    if syntax.own.contains(&kind) {
-        return Some(Chain::from(Start::Own));
-    }
-    if syntax.supers.contains(&kind) {
-        return Some(Chain::from(Start::Super(None)));
-    }
-    if syntax.names.contains(&kind) {
-        let name = node.text();
-        return Some(Chain::from(if syntax.own_names.contains(&name) {
-            Start::Own
-        } else {
-            Start::Named(name.to_owned())
-        }));
-    }
-    if syntax.through.contains(&kind) {
-        return chain(node.named_child(0)?, syntax);
-    }
-    if syntax.elements.contains(&kind) {
-        return Some(chain(node.named_child(0)?, syntax)?.then(Step::Element));
-    }
-    if syntax.awaits.contains(&kind) {
-        return Some(chain(node.named_child(0)?, syntax)?.then(Step::Awaited));
-    }
-    if syntax.constructions.contains(&kind) {
-        let built = node.child_by_field_name("constructor")?;
-        return Some(Chain::typed(built.text()));
-    }
-    if let Some((_, object, property)) =
-        syntax.members.iter().find(|(member, _, _)| *member == kind)
-    {
-        let property = node.child_by_field_name(property)?.text();
-        let base = chain(node.child_by_field_name(object)?, syntax)?;
-        return Some(base.then(Step::Field(property.to_owned())));
-    }
-    if !syntax.calls.contains(&kind) {
-        return None;
-    }
-    if let Some(module) = syntax.loads.and_then(|loads| loads(node)) {
-        return Some(Chain::from(Start::Module(module.to_owned())));
-    }
-    let function = node.child_by_field_name("function")?;
-    let function_kind = function.kind();
-    let spelled = function.text();
-    // A local named like a super call shadows it, but that is rare and names
-    // are not looked up in their scopes here: the call is taken as `super`.
-    if syntax.names.contains(&function_kind) && syntax.super_calls.contains(&spelled) {
-        let after = match node
-            .child_by_field_name("arguments")
-            .and_then(|arguments| arguments.named_child(0))
+    // What each link of the chain adds, the last link first.
+    let mut steps = Vec::new();
+    let mut node = node;
+    let start = loop {
+        let kind = node.kind();
+        if syntax.own.contains(&kind) {
+            break Start::Own;
+        }
+        if syntax.supers.contains(&kind) {
+            break Start::Super(None);
+        }
+        if syntax.names.contains(&kind) {
+            let name = node.text();
+            break if syntax.own_names.contains(&name) {
+                Start::Own
+            } else {
+                Start::Named(name.to_owned())
+            };
+        }
+        if syntax.through.contains(&kind) {
+            node = node.named_child(0)?;
+            continue;
+        }
+        if syntax.elements.contains(&kind) {
+            steps.push(Step::Element);
+            node = node.named_child(0)?;
+            continue;
+        }
+        if syntax.awaits.contains(&kind) {
+            steps.push(Step::Awaited);
+            node = node.named_child(0)?;
+            continue;
+        }
+        if syntax.constructions.contains(&kind) {
+            let built = node.child_by_field_name("constructor")?;
+            break Start::Type(built.text().to_owned());
+        }
+        if let Some((_, object, property)) =
+            syntax.members.iter().find(|(member, _, _)| *member == kind)
         {
-            // A type that is no path (`type(self)`) cannot be followed.
-            Some(after) => Some(
-                syntax
-                    .members
-                    .iter()
-                    .find_map(|&(kind, _, property)| dotted_path(after, &[kind], property))?,
-            ),
-            None => None,
-        };
-        return Some(Chain::from(Start::Super(after)));
-    }
-    if syntax.names.contains(&function_kind) {
-        return Some(Chain::from(Start::Returned(spelled.to_owned())));
-    }
-    if syntax.paths.contains(&function_kind) && !spelled.contains(['<', ' ']) {
-        let path = spelled.replace(syntax.separator, ".");
-        return Some(Chain::from(Start::Returned(path)));
-    }
-    let (_, object, property) = syntax
-        .members
-        .iter()
-        .find(|(member, _, _)| *member == function_kind)?;
-    let method = function.child_by_field_name(property)?.text();
-    let base = chain(function.child_by_field_name(object)?, syntax)?;
-    Some(if syntax.passing.contains(&method) {
-        base
-    } else {
-        base.then(Step::Call(method.to_owned()))
-    })
+            let property = node.child_by_field_name(property)?.text();
+            steps.push(Step::Field(property.to_owned()));
+            node = node.child_by_field_name(object)?;
+            continue;
+        }
+        if !syntax.calls.contains(&kind) {
+            return None;
+        }
+        if let Some(module) = syntax.loads.and_then(|loads| loads(node)) {
+            break Start::Module(module.to_owned());
+        }
+        let function = node.child_by_field_name("function")?;
+        let function_kind = function.kind();
+        let spelled = function.text();
+        // A local named like a super call shadows it, but that is rare and names
+        // are not looked up in their scopes here: the call is taken as `super`.
+        if syntax.names.contains(&function_kind) && syntax.super_calls.contains(&spelled) {
+            let after = match node
+                .child_by_field_name("arguments")
+                .and_then(|arguments| arguments.named_child(0))
+            {
+                // A type that is no path (`type(self)`) cannot be followed.
+                Some(after) => Some(
+                    syntax
+                        .members
+                        .iter()
+                        .find_map(|&(kind, _, property)| dotted_path(after, &[kind], property))?,
+                ),
+                None => None,
+            };
+            break Start::Super(after);
+        }
+        if syntax.names.contains(&function_kind) {
+            break Start::Returned(spelled.to_owned());
+        }
+        if syntax.paths.contains(&function_kind) && !spelled.contains(['<', ' ']) {
+            break Start::Returned(spelled.replace(syntax.separator, "."));
+        }
+        let (_, object, property) = syntax
+            .members
+            .iter()
+            .find(|(member, _, _)| *member == function_kind)?;
+        let method = function.child_by_field_name(property)?.text();
+        if !syntax.passing.contains(&method) {
+            steps.push(Step::Call(method.to_owned()));
+        }
+        node = function.child_by_field_name(object)?;
+    };
+    Some(
+        steps
+            .into_iter()
+            .rev()
+            .fold(Chain::from(start), Chain::then),
+    )
 }
 
 /// The type argument of `node` when it is a generic of one of `wrappers`
@@ -1466,39 +1482,27 @@ pub(crate) fn relative(directory: &str, spec: &str) -> Option<String> {
 }
 
 /// `a.b.c` of an expression that is a path of names: identifiers joined by
-/// nodes of `member_kinds`, whose last name has the field `name_field`.
+/// nodes of `member_kinds`, whose last name has the field `name_field`. A loop
+/// down the path, as a path can be longer than a thread's stack has room to
+/// recurse.
 pub(crate) fn dotted_path(
     node: SyntaxNode<'_>,
     member_kinds: &[&str],
     name_field: &str,
 ) -> Option<String> {
-    let mut path = String::new();
-    push_path(node, member_kinds, name_field, &mut path)?;
-    Some(path)
-}
-
-fn push_path(
-    node: SyntaxNode<'_>,
-    member_kinds: &[&str],
-    name_field: &str,
-    path: &mut String,
-) -> Option<()> {
-    if node.kind() == "identifier" {
-        path.push_str(node.text());
-        return Some(());
+    // The names of the path, the last first.
+    let mut names = Vec::new();
+    let mut node = node;
+    while node.kind() != "identifier" {
+        if !member_kinds.contains(&node.kind()) {
+            return None;
+        }
+        names.push(node.child_by_field_name(name_field)?.text());
+        node = node.child_by_field_name("object")?;
     }
-    if !member_kinds.contains(&node.kind()) {
-        return None;
-    }
-    push_path(
-        node.child_by_field_name("object")?,
-        member_kinds,
-        name_field,
-        path,
-    )?;
-    path.push('.');
-    path.push_str(node.child_by_field_name(name_field)?.text());
-    Some(())
+    names.push(node.text());
+    names.reverse();
+    Some(names.join("."))
 }
 
 pub(crate) fn file_name(path: &str) -> &str {
@@ -1536,42 +1540,58 @@ pub(crate) struct Slot<'tree> {
     pub field: Option<&'tree str>,
 }
 
-/// Walks a node of `kind` with `walk`, then, if that is one of `functions`, resolves
-/// the uses found against the names `bind` collects for it.
-pub(crate) fn collect_scoped<'s>(
-    kind: &str,
-    found: &mut References,
-    functions: &[&str],
-    walk: impl FnOnce(&mut References),
-    bind: impl FnOnce(&mut Locals<'s>),
-) {
-    collect_scoped_returning(kind, found, functions, walk, bind, |_| None);
-}
+/// What a node of a walk of the tree holds: the node and what the walk knows
+/// of where it is.
+pub(crate) type Visit<'s, Context> = (SyntaxNode<'s>, Context);
 
-/// `collect_scoped`, which also resolves what `returned` lists for the
-/// function against its names.
-pub(crate) fn collect_scoped_returning<'s>(
-    kind: &str,
+/// Walks the tree below `root` in document order: `walk` takes in one node and
+/// pushes the children to walk next, with where each is. Once all below a node
+/// of `functions` is walked, the uses found there are resolved against the
+/// names `bind` collects for it, and so is what `returned` lists for it.
+///
+/// A loop with a stack of its own, not recursion: a chain of operators nests
+/// deeper than a worker thread's stack has room for.
+pub(crate) fn walk_scoped<'s, Context: Clone>(
+    root: Visit<'s, Context>,
     found: &mut References,
     functions: &[&str],
-    walk: impl FnOnce(&mut References),
-    bind: impl FnOnce(&mut Locals<'s>),
-    returned: impl FnOnce(&Locals<'s>) -> Option<(usize, Vec<(usize, Chain)>)>,
+    mut walk: impl FnMut(Visit<'s, Context>, &mut References, &mut Vec<Visit<'s, Context>>),
+    mut bind: impl FnMut(Visit<'s, Context>, &mut Locals<'s>),
+    mut returned: impl FnMut(SyntaxNode<'s>, &Locals<'s>) -> Option<(usize, Vec<(usize, Chain)>)>,
 ) {
-    let start = found.references.len();
-    walk(found);
-    if functions.contains(&kind) {
-        let mut locals = Locals::new();
-        bind(&mut locals);
-        resolve_locals(found, start, &locals);
-        let resolved = returned(&locals).and_then(|(name, values)| {
-            let values = values
-                .into_iter()
-                .map(|(offset, value)| Some((offset, resolve_chain(value, &locals, offset)?)))
-                .collect::<Option<_>>()?;
-            Some((name, values))
-        });
-        found.returned.extend(resolved);
+    enum Step<'s, Context> {
+        Enter(Visit<'s, Context>),
+        /// The function's subtree is walked; its uses start at the index.
+        Leave(Visit<'s, Context>, usize),
+    }
+    let mut pending = vec![Step::Enter(root)];
+    let mut children = Vec::new();
+    while let Some(step) = pending.pop() {
+        match step {
+            Step::Enter(visit) => {
+                if functions.contains(&visit.0.kind()) {
+                    pending.push(Step::Leave(visit.clone(), found.references.len()));
+                }
+                walk(visit, found, &mut children);
+                pending.extend(children.drain(..).rev().map(Step::Enter));
+            }
+            Step::Leave(visit, start) => {
+                let function = visit.0;
+                let mut locals = Locals::new();
+                bind(visit, &mut locals);
+                resolve_locals(found, start, &locals);
+                let resolved = returned(function, &locals).and_then(|(name, values)| {
+                    let values = values
+                        .into_iter()
+                        .map(|(offset, value)| {
+                            Some((offset, resolve_chain(value, &locals, offset)?))
+                        })
+                        .collect::<Option<_>>()?;
+                    Some((name, values))
+                });
+                found.returned.extend(resolved);
+            }
+        }
     }
 }
 

@@ -5,8 +5,8 @@ use tree_sitter::Language as Grammar;
 
 use super::{
     Chain, ChainSyntax, Field, FileIndex, Import, LanguagePlugin, Locals, Manifest, ModuleRules,
-    Qualifier, References, Slot, Spec, Step, TestCandidate, TypeElement, bind_local, chain,
-    collect_scoped, directory_of, is_braced, join, statements,
+    Qualifier, References, Slot, Spec, Step, TestCandidate, TypeElement, Visit, bind_local, chain,
+    directory_of, is_braced, join, statements, walk_scoped,
 };
 use crate::extract::{Entity, Extractor, Found, Owner, Scope};
 use crate::syntax::{Syntax, SyntaxNode as Node};
@@ -106,7 +106,14 @@ impl LanguagePlugin for Go {
     fn references(&self, syntax: &Syntax) -> References {
         let mut found = References::default();
         if let Some(root) = syntax.root() {
-            collect(root, Slot::default(), Role::default(), &mut found);
+            walk_scoped(
+                (root, (Slot::default(), Role::default())),
+                &mut found,
+                &["function_declaration", "method_declaration", "func_literal"],
+                walk,
+                |(function, _), bound| bind_locals(function, bound),
+                |_, _| None,
+            );
         }
         found
     }
@@ -225,7 +232,14 @@ fn value_of(value: Node) -> Option<Chain> {
 
 /// The names parameters, `:=`, `var`, `const` and `range` bind in `node`,
 /// not those of the function literals in it.
-fn bind_locals<'s>(node: Node<'s>, bound: &mut Locals<'s>) {
+fn bind_locals<'s>(function: Node<'s>, bound: &mut Locals<'s>) {
+    for node in function.named_descendants_without(|node| node.kind() == "func_literal") {
+        bind_names(node, bound);
+    }
+}
+
+/// The names `node` itself binds, of those `bind_locals` lists.
+fn bind_names<'s>(node: Node<'s>, bound: &mut Locals<'s>) {
     let value_at = |values: Option<Node>, index: usize| {
         value_of(values?.named_child(u32::try_from(index).ok()?)?)
     };
@@ -266,11 +280,6 @@ fn bind_locals<'s>(node: Node<'s>, bound: &mut Locals<'s>) {
         }
         _ => {}
     }
-    for child in node.named_children() {
-        if child.kind() != "func_literal" {
-            bind_locals(child, bound);
-        }
-    }
 }
 
 /// What a node is in a struct literal, beyond the slot it fills.
@@ -293,24 +302,12 @@ fn binds(slot: Slot, role: Role) -> bool {
     }
 }
 
-fn collect<'tree>(node: Node<'tree>, slot: Slot<'tree>, role: Role, found: &mut References) {
-    let kind = node.kind();
-    collect_scoped(
-        kind,
-        found,
-        &["function_declaration", "method_declaration", "func_literal"],
-        |found| walk(node, kind, slot, role, found),
-        |bound| bind_locals(node, bound),
-    );
-}
-
 fn walk<'tree>(
-    node: Node<'tree>,
-    kind: &'tree str,
-    slot: Slot<'tree>,
-    role: Role,
+    (node, (slot, role)): Visit<'tree, (Slot<'tree>, Role)>,
     found: &mut References,
+    children: &mut Vec<Visit<'tree, (Slot<'tree>, Role)>>,
 ) {
+    let kind = node.kind();
     match kind {
         "import_declaration" => {
             found.imports.extend(imports(node));
@@ -370,17 +367,21 @@ fn walk<'tree>(
         }
         _ => {}
     }
-    for (named_index, child) in node.named_children().enumerate() {
-        let child_slot = Slot {
-            parent: kind,
-            field: child.field_name(),
-        };
-        let child_role = Role {
-            key: kind == "keyed_element" && named_index == 0,
-            parent_is_key: kind == "literal_element" && role.key,
-        };
-        collect(child, child_slot, child_role, found);
-    }
+    children.extend(
+        node.named_children()
+            .enumerate()
+            .map(|(named_index, child)| {
+                let child_slot = Slot {
+                    parent: kind,
+                    field: child.field_name(),
+                };
+                let child_role = Role {
+                    key: kind == "keyed_element" && named_index == 0,
+                    parent_is_key: kind == "literal_element" && role.key,
+                };
+                (child, (child_slot, child_role))
+            }),
+    );
 }
 
 /// The fields of a struct type, and the types it embeds.
