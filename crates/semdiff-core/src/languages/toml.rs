@@ -6,8 +6,8 @@ use tree_sitter::{Language as Grammar, Query};
 
 use super::{Body, Comments, LanguagePlugin};
 use crate::data_formats::{
-    DataRules, Layout, entity_node, layout, leaves_of, named_children, statement, statements,
-    unquoted,
+    DataRules, Entry, Layout, entity_node, layout, leaves_of, named_children, push_entries,
+    statement, statements, unquoted,
 };
 use crate::extract::{Entity, Extractor, trimmed, without_comments_below, words_hash};
 use crate::syntax::{Syntax, SyntaxNode as Node};
@@ -50,7 +50,12 @@ impl LanguagePlugin for Toml {
         let mut elements: HashMap<String, usize> = HashMap::new();
         for node in named_children(syntax.root()?) {
             match node.kind() {
-                "pair" => pair_entity(&mut extractor, node, None),
+                "pair" => push_entries(
+                    &mut extractor,
+                    None,
+                    pair_entry(node).into_iter().collect(),
+                    value_entries,
+                ),
                 "table" | "table_array_element" => {
                     table_entity(&mut extractor, node, &mut elements);
                 }
@@ -219,15 +224,19 @@ fn value_child(pair: Node<'_>) -> Option<Node<'_>> {
 }
 
 /// A key as its parts without quotes, joined by dots (`a . "b"` is `a.b`).
+/// A loop with a stack of its own: tree-sitter nests a dotted key one node
+/// per dot, deeper than a thread's stack holds frames.
 fn key_name(key: Node) -> String {
-    if key.kind() == "dotted_key" {
-        return named_children(key)
-            .into_iter()
-            .map(key_name)
-            .collect::<Vec<_>>()
-            .join(".");
+    let mut parts = Vec::new();
+    let mut pending = vec![key];
+    while let Some(key) = pending.pop() {
+        if key.kind() == "dotted_key" {
+            pending.extend(named_children(key).into_iter().rev());
+        } else {
+            parts.push(unquoted(key.text()));
+        }
     }
-    unquoted(key.text()).to_owned()
+    parts.join(".")
 }
 
 /// A table or the element of an array of tables, with its pairs.
@@ -252,43 +261,39 @@ fn table_entity(extractor: &mut Extractor, node: Node, elements: &mut HashMap<St
         ("item", name, words_hash(text))
     };
     let index = extractor.push(kind, name, None, None, node.byte_range(), Some(hash));
-    for pair in named_children(node)
+    let pairs = named_children(node)
         .into_iter()
         .filter(|child| child.kind() == "pair")
-    {
-        pair_entity(extractor, pair, Some(index));
-    }
+        .filter_map(pair_entry)
+        .collect();
+    push_entries(extractor, Some(index), pairs, value_entries);
 }
 
-fn pair_entity(extractor: &mut Extractor, pair: Node, parent: Option<usize>) {
-    let (Some(key), Some(value)) = (key_child(pair), value_child(pair)) else {
-        return;
-    };
-    let name = key_name(key);
-    let hash = Some(words_hash(value.text()));
-    let index = extractor.push("property", name, None, parent, pair.byte_range(), hash);
-    value_entities(extractor, value, Some(index));
+fn pair_entry(pair: Node<'_>) -> Option<Entry<'_>> {
+    Some(Entry {
+        kind: "property",
+        name: key_name(key_child(pair)?),
+        range: pair.byte_range(),
+        value: Some(value_child(pair)?),
+    })
 }
 
-fn value_entities(extractor: &mut Extractor, value: Node, parent: Option<usize>) {
+/// The items of a multi-line array.
+fn value_entries(value: Node<'_>) -> Vec<Entry<'_>> {
     if value.kind() != "array" || is_inline_value_node(value) {
-        return;
+        return Vec::new();
     }
-    let items = named_children(value)
+    named_children(value)
         .into_iter()
-        .filter(|child| child.kind() != "comment");
-    for (position, item) in items.enumerate() {
-        let hash = Some(words_hash(item.text()));
-        let index = extractor.push(
-            "item",
-            position.to_string(),
-            None,
-            parent,
-            item.byte_range(),
-            hash,
-        );
-        value_entities(extractor, item, Some(index));
-    }
+        .filter(|child| child.kind() != "comment")
+        .enumerate()
+        .map(|(position, item)| Entry {
+            kind: "item",
+            name: position.to_string(),
+            range: item.byte_range(),
+            value: Some(item),
+        })
+        .collect()
 }
 
 #[cfg(test)]
