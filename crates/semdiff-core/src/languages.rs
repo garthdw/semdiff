@@ -1681,29 +1681,42 @@ pub(crate) fn is_braced(body: SyntaxNode) -> bool {
     text.starts_with('{') && text.ends_with('}')
 }
 
+/// The first delimited body within `span`, in document order, of `root` and
+/// the nodes below it, but for those inside a node with a body of its own. A
+/// loop with a stack of its own, not recursion: a chain of operators nests
+/// deeper than a worker thread's stack has room for.
 fn body_within<'t, L: LanguagePlugin + ?Sized>(
     language: &L,
-    node: SyntaxNode<'t>,
+    root: SyntaxNode<'t>,
     span: &Range<usize>,
 ) -> Option<SyntaxNode<'t>> {
-    // A node that starts above the span encloses the entity (comments
-    // above a first Python method sit in the class, outside its block),
-    // so its body is not the entity's.
-    let body = if node.start_byte() < span.start {
-        None
-    } else {
-        language.own_body(node)
-    };
-    if let Some(body) = body {
-        let range = body.byte_range();
-        return (language.is_delimited(body) && span.start <= range.start && range.end <= span.end)
-            .then_some(body);
+    let mut pending = vec![root];
+    while let Some(node) = pending.pop() {
+        // A node that starts above the span encloses the entity (comments
+        // above a first Python method sit in the class, outside its block),
+        // so its body is not the entity's.
+        let body = if node.start_byte() < span.start {
+            None
+        } else {
+            language.own_body(node)
+        };
+        if let Some(body) = body {
+            let range = body.byte_range();
+            if language.is_delimited(body) && span.start <= range.start && range.end <= span.end {
+                return Some(body);
+            }
+            continue;
+        }
+        // A body inside the span can only sit in a child overlapping it; the
+        // node enclosing a doc-comment-widened span may be the whole file.
+        let before = pending.len();
+        pending.extend(
+            node.named_children()
+                .filter(|child| child.start_byte() < span.end && span.start < child.end_byte()),
+        );
+        pending[before..].reverse();
     }
-    // A body inside the span can only sit in a child overlapping it; the
-    // node enclosing a doc-comment-widened span may be the whole file.
-    node.named_children()
-        .filter(|child| child.start_byte() < span.end && span.start < child.end_byte())
-        .find_map(|child| body_within(language, child, span))
+    None
 }
 
 fn find(mut matches: impl FnMut(&'static dyn LanguagePlugin) -> bool) -> Option<Language> {

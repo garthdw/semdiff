@@ -228,13 +228,22 @@ pub(crate) fn code_leaves<L: LanguagePlugin + ?Sized>(
         errors: Vec::new(),
     };
     if let Some(root) = syntax.root() {
-        collector.collect(root, (false, None), Nesting::default());
+        collector.collect(root);
     }
     (collector.leaves, collector.errors)
 }
 
 /// `is_name` and the order-insensitive member that `node` sits in.
 type Context = (bool, Option<Member>);
+
+/// What `Collector::collect` does next.
+enum Step<'s> {
+    Collect(Node<'s>, Context, Nesting),
+    /// The words of a stretch of string text.
+    Words(Range<usize>, Option<Member>),
+    /// Text of a node that lies in none of its children.
+    TextGap(Node<'s>, Range<usize>),
+}
 
 struct Collector<'a, L: ?Sized> {
     language: &'a L,
@@ -261,7 +270,33 @@ impl<L: LanguagePlugin + ?Sized> Collector<'_, L> {
         }
     }
 
-    fn collect(&mut self, node: Node, (is_name, member): Context, nesting: Nesting) {
+    /// The leaves of the tree below `root`, in document order. A loop with a
+    /// stack of its own, not recursion: a chain of operators nests deeper
+    /// than a worker thread's stack has room for.
+    fn collect(&mut self, root: Node) {
+        let mut pending = vec![Step::Collect(root, (false, None), Nesting::default())];
+        let mut steps = Vec::new();
+        while let Some(step) = pending.pop() {
+            match step {
+                Step::Collect(node, context, nesting) => {
+                    self.collect_node(node, context, nesting, &mut steps);
+                }
+                Step::Words(range, member) => self.push_words(range, member, true),
+                Step::TextGap(node, range) => self.push_text_gap(node, range),
+            }
+            pending.extend(steps.drain(..).rev());
+        }
+    }
+
+    /// Pushes the leaves of `node` itself, and to `steps` what comes after
+    /// them, in order.
+    fn collect_node<'s>(
+        &mut self,
+        node: Node<'s>,
+        (is_name, member): Context,
+        nesting: Nesting,
+        steps: &mut Vec<Step<'s>>,
+    ) {
         let language = self.language;
         if node.is_error() || node.is_missing() {
             self.errors.push(node.byte_range());
@@ -275,11 +310,11 @@ impl<L: LanguagePlugin + ?Sized> Collector<'_, L> {
             // own, not the start of the word after it.
             let mut start = node.start_byte();
             for child in node.children() {
-                self.push_words(start..child.start_byte(), member, true);
-                self.collect(child, (is_name, member), nesting);
+                steps.push(Step::Words(start..child.start_byte(), member));
+                steps.push(Step::Collect(child, (is_name, member), nesting));
                 start = child.end_byte();
             }
-            self.push_words(start..node.end_byte(), member, true);
+            steps.push(Step::Words(start..node.end_byte(), member));
             return;
         }
         // tree-sitter-rust gives a comment's text no node of its own, only its
@@ -336,7 +371,7 @@ impl<L: LanguagePlugin + ?Sized> Collector<'_, L> {
         };
         for (index, child) in node.children().enumerate() {
             if has_text_gaps && covered < child.start_byte() {
-                self.push_text_gap(node, covered..child.start_byte());
+                steps.push(Step::TextGap(node, covered..child.start_byte()));
             }
             covered = child.end_byte();
             // In a qualified name only its last part names the entity.
@@ -358,10 +393,10 @@ impl<L: LanguagePlugin + ?Sized> Collector<'_, L> {
                     index,
                 })
             });
-            self.collect(child, (is_name, member), nesting);
+            steps.push(Step::Collect(child, (is_name, member), nesting));
         }
         if has_text_gaps && covered < node.end_byte() {
-            self.push_text_gap(node, covered..node.end_byte());
+            steps.push(Step::TextGap(node, covered..node.end_byte()));
         }
     }
 
