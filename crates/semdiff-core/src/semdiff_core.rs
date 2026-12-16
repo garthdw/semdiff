@@ -9,6 +9,7 @@ mod extract;
 mod git;
 #[doc(hidden)]
 pub mod graph;
+mod highlight;
 mod images;
 mod impact;
 mod impact_cache;
@@ -48,7 +49,7 @@ pub use model::{
     WarningKind,
 };
 use render::Item;
-pub use render::{Collapse, Colors, Icons, RenderOptions, Rgb, Theme, render};
+pub use render::{Collapse, Colors, Icons, RenderOptions, Rgb, SyntaxMode, Theme, render};
 pub use staging::{PatchRequest, StagedPatch};
 
 // Fixed-seed foldhash: quick on the short keys of source text, with the same

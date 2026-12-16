@@ -7,7 +7,7 @@ expression: "render(&report, &options).replace('\\x1b', \"␛\")"
   ␛[38;2;229;192;123m↕ Cart › clear␛[0m   ␛[38;2;86;182;194m→ Cart › removeItem⇢deleteItem␛[0m   ␛[2m≡ Cart › total␛[0m
 
 ␛[2m── ␛[0m␛[1mmodule␛[0m␛[2m L1–2␛[0m
-␛[2m  import { Item } from "./item";␛[0m
+␛[2m  ␛[38;2;198;120;221mimport␛[39m { ␛[38;2;229;192;123mItem␛[39m } ␛[38;2;198;120;221mfrom␛[39m ␛[38;2;152;195;121m"./item"␛[39m;␛[0m
 ␛[38;2;152;224;152m~ import { log␛[48;2;46;139;74m, warn␛[49m } from "./log";␛[0m
 
 ␛[2m──␛[0m␛[2m L4–6␛[0m
@@ -37,16 +37,16 @@ expression: "render(&report, &options).replace('\\x1b', \"␛\")"
 ␛[2m── ␛[0m␛[1mCart › total␛[0m␛[2m L28–32 formatting only␛[0m
 
 ␛[2m── ␛[0m␛[1mCart␛[0m␛[2m L34–40␛[0m
-␛[2m    summary(): string {␛[0m
+␛[2m    ␛[38;2;97;175;239msummary␛[39m(): ␛[38;2;229;192;123mstring␛[39m {␛[0m
 ␛[2;38;2;229;192;123m‹     const names = this.items.map((item) => item.name);␛[0m
-␛[2m      if (this.items.length === 0) {␛[0m
-␛[2m        return "empty";␛[0m
+␛[2m      ␛[38;2;198;120;221mif␛[39m (␛[38;2;86;182;194mthis␛[39m.␛[38;2;86;182;194mitems␛[39m.␛[38;2;86;182;194mlength␛[39m === ␛[38;2;209;154;102m0␛[39m) {␛[0m
+␛[2m        ␛[38;2;198;120;221mreturn␛[39m ␛[38;2;152;195;121m"empty"␛[39m;␛[0m
 ␛[2m      }␛[0m
 ␛[38;2;229;192;123m›     const names = this.items.map((item) => item.name);␛[0m
-␛[2m      return names.join(", ");␛[0m
+␛[2m      ␛[38;2;198;120;221mreturn␛[39m names.␛[38;2;97;175;239mjoin␛[39m(␛[38;2;152;195;121m", "␛[39m);␛[0m
 ␛[2m    }␛[0m
 
 ␛[2m── ␛[0m␛[1mCart␛[0m␛[2m L42–44 added␛[0m
-␛[38;2;152;224;152m+   isEmpty(): boolean {␛[0m
-␛[38;2;152;224;152m+     return this.items.length === 0;␛[0m
-␛[38;2;152;224;152m+   }␛[0m
+␛[38;2;152;224;152m+␛[39m   ␛[38;2;97;175;239misEmpty␛[39m(): ␛[38;2;229;192;123mboolean␛[39m {␛[0m
+␛[38;2;152;224;152m+␛[39m     ␛[38;2;198;120;221mreturn␛[39m ␛[38;2;86;182;194mthis␛[39m.␛[38;2;86;182;194mitems␛[39m.␛[38;2;86;182;194mlength␛[39m === ␛[38;2;209;154;102m0␛[39m;␛[0m
+␛[38;2;152;224;152m+␛[39m   }␛[0m

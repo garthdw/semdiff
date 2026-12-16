@@ -1,7 +1,7 @@
 use std::ops::Range;
 use std::sync::LazyLock;
 
-use tree_sitter::Language as Grammar;
+use tree_sitter::{Language as Grammar, Query};
 
 use super::{Body, Comments, LanguagePlugin, same_line};
 use crate::data_formats::{
@@ -18,6 +18,9 @@ pub(super) static PLUGINS: &[&dyn LanguagePlugin] = &[&FerricContent];
 struct FerricContent;
 
 static GRAMMAR: LazyLock<Grammar> = LazyLock::new(|| tree_sitter_ferric_content::LANGUAGE.into());
+static HIGHLIGHTS: LazyLock<Option<Query>> = LazyLock::new(|| {
+    crate::highlight::compile_query(&GRAMMAR, tree_sitter_ferric_content::HIGHLIGHTS_QUERY)
+});
 
 /// The kinds of node with a body of statements.
 const DECLARATIONS: &[&str] = &["kind_block", "definition", "block"];
@@ -37,6 +40,10 @@ impl LanguagePlugin for FerricContent {
 
     fn grammar(&self) -> &'static Grammar {
         &GRAMMAR
+    }
+
+    fn highlights_query(&self) -> Option<&'static Query> {
+        HIGHLIGHTS.as_ref()
     }
 
     fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {

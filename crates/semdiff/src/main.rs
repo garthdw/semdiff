@@ -13,7 +13,7 @@ use clap::{CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 use semdiff_core::repository::Repository;
 use semdiff_core::{
     Config, ContentsDiff, DiffSource, ExternalDiff, Icons, ImageMode, PatchRequest, RenderOptions,
-    Theme,
+    SyntaxMode, Theme,
 };
 use serde::Serialize;
 
@@ -92,6 +92,14 @@ struct Args {
     /// (changed whitespace keeps one)
     #[arg(long, overrides_with = "emphasis")]
     no_emphasis: bool,
+
+    /// Syntax highlighting: off, added (new files, added entities, context) or all (also changed lines with red/green backgrounds) [default: added]
+    #[arg(long, overrides_with = "no_syntax")]
+    syntax: Option<SyntaxMode>,
+
+    /// Disable syntax highlighting (same as --syntax=off)
+    #[arg(long, overrides_with = "syntax")]
+    no_syntax: bool,
 
     /// Leave out each file's header line and entity list, for a viewer that shows the path itself
     #[arg(long)]
@@ -410,6 +418,12 @@ fn render_options(args: &Args, config: Config) -> RenderOptions {
             config.emphasis
         }
         .unwrap_or(defaults.emphasis),
+        syntax: if args.no_syntax {
+            Some(SyntaxMode::Off)
+        } else {
+            args.syntax.or(config.syntax)
+        }
+        .unwrap_or(defaults.syntax),
         width: args
             .width
             .or_else(|| std::env::var("COLUMNS").ok()?.parse().ok())

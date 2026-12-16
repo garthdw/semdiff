@@ -6,7 +6,7 @@ expression: "text.replace('\\x1b', \"␛\")"
 
 ␛[2m── broken.ts␛[0m␛[2m L1–3 syntax error, line diff␛[0m
 ␛[39m~ export function ok(␛[48;2;163;48;60;9m)␛[49;29m {␛[0m
-␛[2m    return 1;␛[0m
+␛[2m    return ␛[38;2;209;154;102m1␛[39m;␛[0m
 ␛[2m  }␛[0m
 
 ␛[1mlogo.bin␛[0m␛[2m · binary file changed␛[0m

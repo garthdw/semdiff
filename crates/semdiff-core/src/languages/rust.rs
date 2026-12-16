@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::LazyLock;
 
-use tree_sitter::Language as Grammar;
+use tree_sitter::{Language as Grammar, Query};
 
 use serde::Deserialize;
 
@@ -19,6 +19,8 @@ pub(super) static PLUGINS: &[&dyn LanguagePlugin] = &[&Rust];
 struct Rust;
 
 static GRAMMAR: LazyLock<Grammar> = LazyLock::new(|| tree_sitter_rust::LANGUAGE.into());
+static HIGHLIGHTS: LazyLock<Option<Query>> =
+    LazyLock::new(|| crate::highlight::compile_query(&GRAMMAR, tree_sitter_rust::HIGHLIGHTS_QUERY));
 
 impl LanguagePlugin for Rust {
     fn name(&self) -> &'static str {
@@ -40,6 +42,10 @@ impl LanguagePlugin for Rust {
 
     fn grammar(&self) -> &'static Grammar {
         &GRAMMAR
+    }
+
+    fn highlights_query(&self) -> Option<&'static Query> {
+        HIGHLIGHTS.as_ref()
     }
 
     fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {
