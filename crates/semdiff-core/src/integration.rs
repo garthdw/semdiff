@@ -2,18 +2,22 @@
 //! (`GIT_EXTERNAL_DIFF` calls, unified diffs piped to a pager) and a file's
 //! two versions given as JSON.
 
+use std::collections::VecDeque;
 use std::iter::Peekable;
 use std::path::Path;
+use std::sync::Mutex;
+use std::sync::mpsc::{self, Receiver, SyncSender};
+use std::thread;
 
 use anyhow::{Context, Result, ensure};
-use gix::Repository;
+use gix::{Repository, ThreadSafeRepository};
 use serde::Deserialize;
 
 use crate::diff;
 use crate::git::open_repository;
-use crate::languages::Languages;
+use crate::languages::{Languages, worker_limit};
 use crate::model::{FileChange, FileStatus};
-use crate::render::{Hunk, HunkFile, HunkLine, Item, ItemWriter, Origin, RenderOptions};
+use crate::render::{Hunk, HunkFile, HunkLine, ItemWriter, Origin, RenderOptions, Renderer};
 use crate::{diff_contents, render_contents};
 
 /// One call of `GIT_EXTERNAL_DIFF`: `path old-file old-hex old-mode new-file
@@ -143,7 +147,7 @@ pub fn render_patch_stream(directory: &Path, input: &str, options: &RenderOption
     let (repository, languages) = open_repository(directory)
         .map(|(repository, root)| {
             let languages = Languages::of_repository(&repository, root);
-            (repository, languages)
+            (repository.into_sync(), languages)
         })
         .ok()
         .unzip();
@@ -154,7 +158,14 @@ pub fn render_patch_stream(directory: &Path, input: &str, options: &RenderOption
         .nth(1)
         .is_some();
     let mut writer = ItemWriter::new(options, paths);
-    split_stream(repository.as_ref(), &languages, input, &mut writer);
+    let renderer = Renderer::new(options, paths);
+    split_stream(
+        repository.as_ref(),
+        &languages,
+        &renderer,
+        input,
+        &mut writer,
+    );
     writer.finish()
 }
 
@@ -163,29 +174,105 @@ enum Piece {
     Hunks(HunkFile),
 }
 
-/// Each file is rendered and dropped once read: a long `git log -p` has
-/// thousands, and each holds both texts, its entities and a stage plan.
+/// A file diff in the hands of a worker, and the text that follows it.
+struct Queued<'a> {
+    /// `None` leaves the file diff as it is.
+    lines: Receiver<Option<Vec<String>>>,
+    body: &'a str,
+    after: Vec<&'a str>,
+}
+
+/// Files are rendered on a few threads, a few at a time, and each is written
+/// and dropped once its turn comes: a long `git log -p` has thousands, and
+/// each holds both texts, its entities and a stage plan while it renders.
 fn split_stream(
-    repository: Option<&Repository>,
+    repository: Option<&ThreadSafeRepository>,
     languages: &Languages,
+    renderer: &Renderer,
     input: &str,
     writer: &mut ItemWriter,
 ) {
-    for segment in segments(input) {
-        match segment {
-            Segment::Text(text) => writer.push(Item::Text(text)),
-            Segment::File { body, blank } => {
-                match render_section(repository, languages, body) {
-                    Some(Piece::File(file)) => writer.push(Item::File(&file)),
-                    Some(Piece::Hunks(file)) => writer.push(Item::Hunks(&file)),
-                    None => writer.push(Item::Text(body)),
+    let workers = worker_limit();
+    // Enough waiting that a slow file at the front keeps no worker idle.
+    let window = 2 * workers;
+    let (jobs, job_queue) = mpsc::channel::<(&str, SyncSender<Option<Vec<String>>>)>();
+    let job_queue = Mutex::new(job_queue);
+    let work = || {
+        let repository = repository.map(ThreadSafeRepository::to_thread_local);
+        // The lock is poisoned only by a worker's panic, which `join` passes on.
+        while let Ok(Ok((body, reply))) = job_queue.lock().map(|queue| queue.recv()) {
+            let lines =
+                render_section(repository.as_ref(), languages, body).map(|piece| match piece {
+                    Piece::File(file) => renderer.file(&file),
+                    Piece::Hunks(file) => renderer.hunk_file(&file),
+                });
+            if reply.send(lines).is_err() {
+                break;
+            }
+        }
+    };
+    thread::scope(|scope| {
+        let mut handles = Vec::new();
+        let mut queue = VecDeque::new();
+        // Left early when a worker panics.
+        'write: {
+            for segment in segments(input) {
+                let (body, blank) = match segment {
+                    Segment::Text(text) => {
+                        match queue.back_mut() {
+                            Some(Queued { after, .. }) => after.push(text),
+                            None => writer.push_text(text),
+                        }
+                        continue;
+                    }
+                    Segment::File { body, blank } => (body, blank),
+                };
+                let (reply, lines) = mpsc::sync_channel(1);
+                // Fails only once `job_queue` is dropped, after this scope.
+                if jobs.send((body, reply)).is_err() {
+                    break 'write;
                 }
-                if !blank.is_empty() {
-                    writer.push(Item::Text(blank));
+                if handles.len() < workers {
+                    handles.push(scope.spawn(work));
+                }
+                let after = Some(blank).filter(|blank| !blank.is_empty());
+                let after = after.into_iter().collect();
+                queue.push_back(Queued { lines, body, after });
+                if queue.len() > window
+                    && let Some(queued) = queue.pop_front()
+                    && !write_queued(writer, queued)
+                {
+                    break 'write;
+                }
+            }
+            while let Some(queued) = queue.pop_front() {
+                if !write_queued(writer, queued) {
+                    break 'write;
                 }
             }
         }
+        // Workers stop once no job is left, or no one waits for their lines.
+        drop(jobs);
+        drop(queue);
+        for handle in handles {
+            handle
+                .join()
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+        }
+    });
+}
+
+/// False when the worker panicked rather than send the file's lines.
+fn write_queued(writer: &mut ItemWriter, queued: Queued) -> bool {
+    match queued.lines.recv() {
+        Ok(Some(lines)) => writer.push_file(lines),
+        Ok(None) => writer.push_text(queued.body),
+        Err(_) => return false,
     }
+    for text in queued.after {
+        writer.push_text(text);
+    }
+    true
 }
 
 enum Segment<'a> {

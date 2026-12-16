@@ -1391,7 +1391,6 @@ pub(crate) enum Origin {
 /// What a mode of input has to show, in order.
 pub(crate) enum Item<'a> {
     File(&'a FileChange),
-    Hunks(&'a HunkFile),
     /// Passed through as it is.
     Text(&'a str),
 }
@@ -1447,20 +1446,18 @@ impl<'a> ItemWriter<'a> {
                 let lines = self.renderer.file(file);
                 self.push_file(lines);
             }
-            Item::Hunks(file) => {
-                let lines = self.renderer.hunk_file(file);
-                self.push_file(lines);
-            }
             Item::Text(text) => self.push_text(text),
         }
     }
 
-    fn push_text(&mut self, text: &str) {
+    pub(crate) fn push_text(&mut self, text: &str) {
         self.output.push_str(text);
         self.after_file = false;
     }
 
-    fn push_file(&mut self, mut lines: Vec<String>) {
+    /// A file's lines from a `Renderer` with the writer's options, which a
+    /// caller can run on other threads.
+    pub(crate) fn push_file(&mut self, mut lines: Vec<String>) {
         lines.push(String::new());
         if self.after_file {
             self.output.push('\n');
@@ -1484,7 +1481,7 @@ struct ImageView {
     preview: Vec<String>,
 }
 
-struct Renderer<'a> {
+pub(crate) struct Renderer<'a> {
     options: &'a RenderOptions,
     palette: Palette,
     /// Whether block headers name their file: only where there are others.
@@ -1492,7 +1489,7 @@ struct Renderer<'a> {
 }
 
 impl<'a> Renderer<'a> {
-    fn new(options: &'a RenderOptions, paths: bool) -> Self {
+    pub(crate) fn new(options: &'a RenderOptions, paths: bool) -> Self {
         Self {
             options,
             palette: Palette::new(options.theme, &options.colors, options.emphasis),
@@ -2213,7 +2210,7 @@ impl<'a> Renderer<'a> {
         lines
     }
 
-    fn hunk_file(&self, file: &HunkFile) -> Vec<String> {
+    pub(crate) fn hunk_file(&self, file: &HunkFile) -> Vec<String> {
         let old_lines: Vec<&str> = text_lines(&file.old_text).collect();
         let new_lines: Vec<&str> = text_lines(&file.new_text).collect();
         let rows = hunk_rows(&file.hunks, old_lines.len());
@@ -2443,7 +2440,7 @@ impl<'a> Renderer<'a> {
         parts
     }
 
-    fn file(&self, file: &FileChange) -> Vec<String> {
+    pub(crate) fn file(&self, file: &FileChange) -> Vec<String> {
         let old_path = file.old_path.as_deref();
         let image = self.image_view(file);
         if file.binary {
