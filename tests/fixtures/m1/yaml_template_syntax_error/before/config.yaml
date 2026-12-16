@@ -1,0 +1,9 @@
+{{- $name := include "app.name" . -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-config
+data:
+  PORT: {{ .Values.port | quote }}
+  HOST: {{ .Values.host | quote }}
+  WORKERS: {{ .Values.workers | quote }}

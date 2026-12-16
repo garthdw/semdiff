@@ -116,6 +116,14 @@ snapshot_case!(broken_member);
 #[cfg(feature = "lang-typescript")]
 snapshot_case!(broken_elsewhere);
 #[cfg(feature = "lang-typescript")]
+snapshot_case!(syntax_error_elsewhere);
+#[cfg(feature = "lang-typescript")]
+snapshot_case!(syntax_error_in_entity);
+#[cfg(feature = "lang-typescript")]
+snapshot_case!(syntax_error_in_container);
+#[cfg(feature = "lang-typescript")]
+snapshot_case!(syntax_error_at_root);
+#[cfg(feature = "lang-typescript")]
 snapshot_case!(pure_deletion);
 #[cfg(feature = "lang-typescript")]
 snapshot_case!(shared_hunk);
@@ -436,6 +444,8 @@ snapshot_case!(json_reindent);
 snapshot_case!(json_syntax_error);
 #[cfg(feature = "lang-json")]
 snapshot_case!(json_comments);
+#[cfg(feature = "lang-yaml")]
+snapshot_case!(yaml_template_syntax_error);
 #[cfg(feature = "lang-yaml")]
 snapshot_case!(yaml_workflow);
 #[cfg(feature = "lang-yaml")]
@@ -2982,6 +2992,16 @@ fn a_json_syntax_error_does_not_move_or_remove_unchanged_keys() -> Result<()> {
     let text = rendered("json_syntax_error")?;
     assert_no_rows(&text, &["- }", "+ }", "-   \"include\": [\"src\"]"]);
     assert_rows(&text, &["~     \"strict\": true{+,+}"]);
+    Ok(())
+}
+
+/// A template line that the grammar can't read makes the whole tree an
+/// error: the file shows as a line diff, every change in it.
+#[cfg(feature = "lang-yaml")]
+#[test]
+fn a_yaml_file_whose_tree_is_an_error_shows_every_change() -> Result<()> {
+    let text = rendered("yaml_template_syntax_error")?;
+    assert_rows(&text, &["-   HOST: {{ .Values.host | quote }}"]);
     Ok(())
 }
 

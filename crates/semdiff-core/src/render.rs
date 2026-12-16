@@ -532,6 +532,9 @@ pub(crate) struct FileLines {
     /// The lines that end in a carriage return, (old, new): `lines()` drops
     /// it from their text.
     carriage_returns: (FastSet<usize>, FastSet<usize>),
+    /// The changed entities that a syntax error keeps from being staged: no
+    /// row stages them.
+    refused: FastSet<String>,
 }
 
 /// A line that is the same text on both sides but gained (or lost) the line
@@ -822,9 +825,20 @@ impl FileLines {
             stray_lines,
             slid_owners: None,
             relined_end,
+            refused: plan.map_or_default(|plan| {
+                entities
+                    .iter()
+                    .filter(|entity| plan.refusal(&entity.id).is_some())
+                    .map(|entity| entity.id.clone())
+                    .collect()
+            }),
         };
         lines.slid_owners = lines.line_owners.is_some().then(|| lines.slid_owners());
         lines
+    }
+
+    fn refuses(&self, entity: &str) -> bool {
+        self.refused.contains(entity)
     }
 
     /// The entity that stages a row's line, its new one first.
@@ -1590,7 +1604,10 @@ impl<'a> Renderer<'a> {
     /// Which entity (and change unit) a row belongs to, for staging it with
     /// `semdiff patch`.
     fn stage_record(&self, tags: &Tags, unit: Option<usize>) -> String {
-        let Some(entity) = tags.entity else {
+        let Some(entity) = tags
+            .entity
+            .filter(|entity| tags.lines.is_none_or(|lines| !lines.refuses(entity.id)))
+        else {
             return String::new();
         };
         self.stage_record_of(entity.id, unit, tags.path)
@@ -1671,7 +1688,9 @@ impl<'a> Renderer<'a> {
             .entity
             .filter(|entity| entity.whole || entity.inside_statement)?;
         let lines = tags.lines?;
-        let (owner, unit) = lines.row_owner(old, new)?;
+        let (owner, unit) = lines
+            .row_owner(old, new)
+            .filter(|(owner, _)| !lines.refuses(owner))?;
         let unit = unit.filter(|_| entity.inside_statement);
         (owner != entity.id).then(|| self.stage_record_of(owner, unit, tags.path))
     }
@@ -1685,10 +1704,10 @@ impl<'a> Renderer<'a> {
         new: Option<usize>,
     ) -> Option<String> {
         let entity = tags.entity?;
-        let (owner, breadcrumb) = tags
-            .lines?
+        let lines = tags.lines?;
+        let (owner, breadcrumb) = lines
             .blank_row_owner(old, new)
-            .filter(|(owner, _)| *owner != entity.id)?;
+            .filter(|(owner, _)| *owner != entity.id && !lines.refuses(owner))?;
         Some(
             self.stage_record_of(owner, None, tags.path)
                 + &self.breadcrumb_record_of(owner, breadcrumb, tags.path),
@@ -2243,9 +2262,13 @@ impl<'a> Renderer<'a> {
             language,
             holders,
         } = *view;
-        // The module's rows are its units in both views.
+        // The module's rows are its units in both views. Another entity that
+        // a syntax error keeps from being staged shows none.
         let units = plan
             .filter(|_| self.options.osc1717 || entity.id == module)
+            .filter(|_| {
+                entity.id == module || tags.lines.is_none_or(|lines| !lines.refuses(&entity.id))
+            })
             .map(|plan| plan.change_units(&entity.id));
         let tags = Tags {
             entity: units.as_deref().map(|units| EntityTag {

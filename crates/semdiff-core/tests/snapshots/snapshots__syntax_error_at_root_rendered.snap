@@ -1,0 +1,11 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+assertion_line: 125
+expression: "render(& report, & plain())"
+---
+src/shapes.ts · TypeScript · 1 entity
+
+── L9–11
+  export function total(a: number): number {
+~   return a + {+2+}[-1-];
+  }

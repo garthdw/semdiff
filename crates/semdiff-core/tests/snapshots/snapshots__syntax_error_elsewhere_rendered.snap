@@ -1,0 +1,12 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+assertion_line: 119
+expression: "render(& report, & plain())"
+---
+src/shapes.ts · TypeScript · 1 entity
+
+── L10–13
+~ export function total(a: number{+, b: number+}): number {
++   const sum = a + b;
+~   return {+sum+}[-a-] + 1;
+  }
