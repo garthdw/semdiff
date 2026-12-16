@@ -2,10 +2,13 @@
 //! every directory one after the other, which is most of a small render.
 //!
 //! The list holds as long as nothing it was made from changed: HEAD, the
-//! index, the ignore files, the tracked files, and the directories, whose
-//! modification time changes when a file appears in them. Checking their
-//! stat data needs no listing and runs in parallel. Anything else (the first
-//! run, an edit, a commit) asks git again.
+//! paths the index tracks, the ignore files, the tracked files, and the
+//! directories, whose modification time changes when a file appears in them.
+//! Checking their stat data needs no listing and runs in parallel. Anything
+//! else (the first run, an edit, a commit) asks git again. Staging or
+//! unstaging does not: poorgit renders after each one, and it cannot change
+//! what differs between HEAD and the working tree, which is all the impact
+//! key needs.
 
 use std::fs::{self, Metadata};
 use std::path::{Path, PathBuf};
@@ -14,11 +17,12 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::Result;
 use gix::Repository;
-use gix::index::entry::Mode;
+use gix::index::entry::{Flags, Mode};
 use gix::status::tree_index::TrackRenames;
 use gix::status::{Submodule, UntrackedFiles};
 use ignore::{WalkBuilder, WalkState};
 use serde::{Deserialize, Serialize};
+use xxhash_rust::xxh3::Xxh3;
 
 use crate::config::config_home;
 use crate::git;
@@ -27,7 +31,7 @@ use crate::impact_cache::write_atomically;
 use crate::languages::map_in_parallel;
 
 /// Named by its format: bump it when the shape of `Remembered` changes.
-const FILE: &str = "changed-files-1.bin";
+const FILE: &str = "changed-files-2.bin";
 
 /// Longer than a tick of the clock that file systems stamp files with. Two
 /// changes within a tick leave the same stamp, so a list made this soon after
@@ -35,7 +39,7 @@ const FILE: &str = "changed-files-1.bin";
 const CLOCK_TICK: Duration = Duration::from_millis(100);
 
 /// Times are since the epoch.
-#[derive(Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
 struct Stamp {
     size: u64,
     modified: Duration,
@@ -81,23 +85,84 @@ struct Remembered {
     git_files: Vec<String>,
     /// Everything the list was made from, `git_files` included.
     watched: Stamps,
+    /// `tracked_paths` of the index the list was made from.
+    tracked_paths: u64,
     changed: Vec<String>,
 }
 
 impl Remembered {
-    fn holds(&self, head: &str, git_files: &[String], workdir: &Path) -> bool {
-        self.head == head
-            && self.git_files == git_files
-            && map_in_parallel(&self.watched, |(path, stamp)| {
-                Stamp::of(&workdir.join(path)) == *stamp
-            })
-            .into_iter()
-            .all(|same| same)
+    /// The remembered list, unless something it was made from changed. A new
+    /// index breaks it only when it tracks other paths: with the working tree
+    /// and HEAD as they were, every path that differs between them is still
+    /// on the list. Such an index is stamped into the file, so that later
+    /// runs need not read it.
+    fn read(repo: &Repository, head: &str, git_files: &[String], workdir: &Path) -> Option<Self> {
+        let mut remembered: Self = postcard::from_bytes(&fs::read(file(repo)).ok()?).ok()?;
+        if remembered.head != head || remembered.git_files != git_files {
+            return None;
+        }
+        let index_file = git_files.first()?;
+        let tracked = remembered.tracked_paths;
+        let checked = SystemTime::now().duration_since(UNIX_EPOCH).ok()?;
+        let stamps = map_in_parallel(&remembered.watched, |(path, _)| {
+            Stamp::of(&workdir.join(path))
+        });
+        let mut new_index = None;
+        for ((path, old), new) in remembered.watched.iter_mut().zip(stamps) {
+            if *old == new {
+                continue;
+            }
+            if path != index_file {
+                return None;
+            }
+            new_index = Some((old, new));
+        }
+        let Some((old, new)) = new_index else {
+            return Some(remembered);
+        };
+        let index = repo.index_or_empty().ok()?;
+        if tracked_paths(&index) != tracked {
+            return None;
+        }
+        // An index written within a tick of the clock can change again
+        // under the same stamp.
+        if new
+            .as_ref()
+            .is_some_and(|stamp| stamp.changed + CLOCK_TICK < checked)
+        {
+            *old = new;
+            let written = postcard::to_stdvec(&remembered)
+                .map_err(anyhow::Error::from)
+                .and_then(|bytes| write_atomically(&file(repo), &bytes));
+            if let Err(error) = written {
+                eprintln!("semdiff: cannot remember the changed files: {error}");
+            }
+        }
+        Some(remembered)
     }
 }
 
+/// What of the index decides which paths `git status` can list, as a hash:
+/// the paths, their modes and stages, and the flags that make git skip a
+/// path or treat it as new. Not object ids or stat data, which staging and
+/// refreshing change.
+fn tracked_paths(index: &gix::index::State) -> u64 {
+    let flags =
+        Flags::STAGE_MASK | Flags::ASSUME_VALID | Flags::INTENT_TO_ADD | Flags::SKIP_WORKTREE;
+    let mut hasher = Xxh3::new();
+    for entry in index.entries() {
+        hasher.update(entry.path(index));
+        hasher.update(&[0]);
+        hasher.update(&entry.mode.bits().to_le_bytes());
+        hasher.update(&(entry.flags & flags).bits().to_le_bytes());
+    }
+    hasher.digest()
+}
+
 /// The paths `git status` lists: those that differ between HEAD, the index
-/// and the working tree, and the untracked ones. A path that is not UTF-8 is
+/// and the working tree, and the untracked ones. A remembered list may be
+/// from an earlier index, so it can hold more, but never misses a path that
+/// differs between HEAD and the working tree. A path that is not UTF-8 is
 /// left out: the graph cannot read it either.
 pub(crate) struct ChangedFiles {
     /// The commit, empty before the first one.
@@ -112,10 +177,7 @@ impl ChangedFiles {
     pub(crate) fn of(repo: &Repository, workdir: &Path) -> Result<Self> {
         let head = git::head(repo)?.map_or_default(|id| id.to_string());
         let git_files = git_files(repo);
-        if let Ok(bytes) = fs::read(file(repo))
-            && let Ok(remembered) = postcard::from_bytes::<Remembered>(&bytes)
-            && remembered.holds(&head, &git_files, workdir)
-        {
+        if let Some(remembered) = Remembered::read(repo, &head, &git_files, workdir) {
             return Ok(Self {
                 head,
                 paths: remembered.changed,
@@ -138,7 +200,8 @@ impl ChangedFiles {
         let Some(listed) = self.listed else {
             return Ok(());
         };
-        let Some(watched) = watched(repo, workdir, &self.git_files)? else {
+        let index = repo.index_or_empty()?;
+        let Some(watched) = watched(&index, workdir, &self.git_files) else {
             return Ok(());
         };
         // The stamps are newer than the list, so they must show no change
@@ -154,6 +217,7 @@ impl ChangedFiles {
             head: self.head,
             git_files: self.git_files,
             watched,
+            tracked_paths: tracked_paths(&index),
             changed: self.paths,
         };
         write_atomically(&file(repo), &postcard::to_stdvec(&remembered)?)
@@ -205,8 +269,8 @@ fn file(repo: &Repository) -> PathBuf {
     repo.path().join("semdiff").join(FILE)
 }
 
-/// The index and the ignore files outside the working tree, symlinks (as
-/// dotfiles often are) resolved.
+/// The index, first, and the ignore files outside the working tree, symlinks
+/// (as dotfiles often are) resolved.
 fn git_files(repo: &Repository) -> Vec<String> {
     [
         repo.index_path(),
@@ -241,18 +305,15 @@ fn user_ignore_file(repo: &Repository) -> Option<PathBuf> {
 
 /// The stamps of what the list is made from. `None` when a directory cannot
 /// be read, or with a submodule: its state is in its own git dir.
-fn watched(repo: &Repository, workdir: &Path, git_files: &[String]) -> Result<Option<Stamps>> {
-    let index = repo.index_or_empty()?;
+fn watched(index: &gix::index::State, workdir: &Path, git_files: &[String]) -> Option<Stamps> {
     if index
         .entries()
         .iter()
         .any(|entry| entry.mode == Mode::COMMIT)
     {
-        return Ok(None);
+        return None;
     }
-    let Some(listed) = directories_and_ignore_files(workdir) else {
-        return Ok(None);
-    };
+    let listed = directories_and_ignore_files(workdir)?;
     let paths: Vec<String> = listed
         .iter()
         .map(|path| relative_path(workdir, path))
@@ -260,12 +321,12 @@ fn watched(repo: &Repository, workdir: &Path, git_files: &[String]) -> Result<Op
             index
                 .entries()
                 .iter()
-                .filter_map(|entry| String::from_utf8(entry.path(&index).to_vec()).ok()),
+                .filter_map(|entry| String::from_utf8(entry.path(index).to_vec()).ok()),
         )
         .chain(git_files.iter().cloned())
         .collect();
     let stamps = map_in_parallel(&paths, |path| Stamp::of(&workdir.join(path)));
-    Ok(Some(paths.into_iter().zip(stamps).collect()))
+    Some(paths.into_iter().zip(stamps).collect())
 }
 
 /// Every directory git does not ignore, and its `.gitignore`, which can be
@@ -388,6 +449,25 @@ mod tests {
             assert!(self.remembered_file().is_file());
             Ok(changed)
         }
+
+        /// Replaces the remembered list with one git would never list, so a
+        /// test can tell whether the next run asked git again.
+        fn mark_remembered_list(&self) -> Result<()> {
+            let mut remembered: Remembered =
+                postcard::from_bytes(&fs::read(self.remembered_file())?)?;
+            remembered.changed = vec!["from the file".to_owned()];
+            Ok(fs::write(
+                self.remembered_file(),
+                postcard::to_stdvec(&remembered)?,
+            )?)
+        }
+
+        fn git(&self, arguments: &[&str]) -> Result<()> {
+            let mut command = std::process::Command::new("git");
+            command.args(arguments).current_dir(self.directory.path());
+            git::output_of(command)?;
+            Ok(())
+        }
     }
 
     #[test]
@@ -395,10 +475,69 @@ mod tests {
         let tree = Tree::new()?;
         tree.write("new.txt", "")?;
         assert_eq!(tree.remember()?, ["new.txt"]);
-        let mut remembered: Remembered = postcard::from_bytes(&fs::read(tree.remembered_file())?)?;
-        remembered.changed = vec!["from the file".to_owned()];
-        fs::write(tree.remembered_file(), postcard::to_stdvec(&remembered)?)?;
+        tree.mark_remembered_list()?;
         assert_eq!(tree.changed()?, ["from the file"]);
+        Ok(())
+    }
+
+    #[test]
+    fn staging_or_unstaging_is_not_listed_again() -> Result<()> {
+        let tree = Tree::new()?;
+        tree.write("src/a.txt", "b\n")?;
+        assert_eq!(tree.remember()?, ["src/a.txt"]);
+        tree.mark_remembered_list()?;
+        tree.git(&["add", "src/a.txt"])?;
+        assert_eq!(tree.changed()?, ["from the file"], "staged");
+        tree.git(&["reset", "--quiet", "--", "src/a.txt"])?;
+        assert_eq!(tree.changed()?, ["from the file"], "unstaged");
+        Ok(())
+    }
+
+    #[test]
+    fn a_settled_new_index_is_remembered() -> Result<()> {
+        let tree = Tree::new()?;
+        tree.write("src/a.txt", "b\n")?;
+        tree.remember()?;
+        let index = fs::canonicalize(tree.repo.path().join("index"))?;
+        let index_stamp = || -> Result<Option<Option<Stamp>>> {
+            let remembered: Remembered = postcard::from_bytes(&fs::read(tree.remembered_file())?)?;
+            Ok(remembered
+                .watched
+                .into_iter()
+                .find(|(path, _)| Path::new(path) == index)
+                .map(|(_, stamp)| stamp))
+        };
+        tree.git(&["add", "src/a.txt"])?;
+        thread::sleep(CLOCK_TICK * 2);
+        assert_ne!(index_stamp()?, Some(Stamp::of(&index)));
+        tree.changed()?;
+        assert_eq!(index_stamp()?, Some(Stamp::of(&index)));
+        Ok(())
+    }
+
+    #[test]
+    fn a_change_to_what_the_index_tracks_is_listed_again() -> Result<()> {
+        let changes: &[(&str, &[&str])] = &[
+            ("addition", &["add", "new.txt"]),
+            ("intent to add", &["add", "--intent-to-add", "new.txt"]),
+            ("removal", &["rm", "--cached", "--quiet", "src/a.txt"]),
+            (
+                "skip-worktree",
+                &["update-index", "--skip-worktree", "src/a.txt"],
+            ),
+            (
+                "assume-unchanged",
+                &["update-index", "--assume-unchanged", "src/a.txt"],
+            ),
+        ];
+        for (name, arguments) in changes {
+            let tree = Tree::new()?;
+            tree.write("new.txt", "")?;
+            tree.remember()?;
+            tree.mark_remembered_list()?;
+            tree.git(arguments)?;
+            assert_ne!(tree.changed()?, ["from the file"], "{name}");
+        }
         Ok(())
     }
 

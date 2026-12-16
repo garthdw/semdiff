@@ -4,7 +4,7 @@
 //! --warm`; the next render finds the badges.
 //!
 //! The key is HEAD, the disabled languages, and the path, size and mtime of
-//! every file `git status` lists (modified, staged or untracked) and of
+//! every file `ChangedFiles` lists (modified, staged or untracked) and of
 //! `.semrc` and `.semignore` (ignored or not): the graph is
 //! the working tree's, so any edit to a source file changes what impact says,
 //! as does turning a language off. A file git ignores that the graph read
@@ -318,6 +318,7 @@ mod tests {
     fn commit_all(repo: &git2::Repository) -> Result<()> {
         let mut index = repo.index()?;
         index.add_all(["*"], git2::IndexAddOption::DEFAULT, None)?;
+        index.write()?;
         let tree = repo.find_tree(index.write_tree()?)?;
         let author = git2::Signature::now("test", "test@example.com")?;
         repo.commit(Some("HEAD"), &author, &author, "base", &tree, &[])?;
@@ -456,16 +457,17 @@ mod tests {
         Ok(())
     }
 
+    /// Two crates, where `app` calls `helper` in `core`, which is edited
+    /// after the commit.
     #[cfg(feature = "lang-rust")]
-    #[test]
-    fn an_edit_to_a_cargo_manifest_is_no_cache_hit() -> Result<()> {
-        let directory = tempfile::tempdir()?;
-        let root = directory.path();
+    fn edited_helper_with_one_consumer(root: &Path) -> Result<git2::Repository> {
         let repo = git2::Repository::init(root)?;
         fs::create_dir_all(root.join("core/src"))?;
         fs::create_dir_all(root.join("app/src"))?;
-        let manifest = root.join("core/Cargo.toml");
-        fs::write(&manifest, "[package]\nname = \"core-lib\"\n")?;
+        fs::write(
+            root.join("core/Cargo.toml"),
+            "[package]\nname = \"core-lib\"\n",
+        )?;
         fs::write(root.join("core/src/lib.rs"), "pub fn helper() {}\n")?;
         fs::write(root.join("app/Cargo.toml"), "[package]\nname = \"app\"\n")?;
         fs::write(
@@ -477,17 +479,57 @@ mod tests {
             root.join("core/src/lib.rs"),
             "pub fn helper() -> u8 { 1 }\n",
         )?;
-        let consumers = || {
-            cached_summaries(root, None, None)
-                .get("core/src/lib.rs::function::helper")
-                .map(|summary| summary.consumers)
-        };
+        Ok(repo)
+    }
+
+    #[cfg(feature = "lang-rust")]
+    fn helper_consumers(root: &Path) -> Option<usize> {
+        cached_summaries(root, None, None)
+            .get("core/src/lib.rs::function::helper")
+            .map(|summary| summary.consumers)
+    }
+
+    #[cfg(feature = "lang-rust")]
+    #[test]
+    fn an_edit_to_a_cargo_manifest_is_no_cache_hit() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let root = directory.path();
+        edited_helper_with_one_consumer(root)?;
         warm(root)?;
-        assert_eq!(consumers(), Some(1));
-        fs::write(&manifest, "[package]\nname = \"core-renamed\"\n")?;
-        assert_eq!(consumers(), None);
+        assert_eq!(helper_consumers(root), Some(1));
+        fs::write(
+            root.join("core/Cargo.toml"),
+            "[package]\nname = \"core-renamed\"\n",
+        )?;
+        assert_eq!(helper_consumers(root), None);
         warm(root)?;
-        assert_eq!(consumers(), Some(0));
+        assert_eq!(helper_consumers(root), Some(0));
+        Ok(())
+    }
+
+    /// Staging keeps the remembered list of changed files, which must still
+    /// notice an edit to a file that was not on it.
+    #[cfg(feature = "lang-rust")]
+    #[test]
+    fn staging_keeps_the_badges_and_a_later_edit_drops_them() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let root = directory.path();
+        let repo = edited_helper_with_one_consumer(root)?;
+        warm(root)?;
+        // Old enough for the hit to remember the list.
+        std::thread::sleep(Duration::from_millis(250));
+        assert_eq!(helper_consumers(root), Some(1));
+        let mut index = repo.index()?;
+        index.add_path(Path::new("core/src/lib.rs"))?;
+        index.write()?;
+        assert_eq!(helper_consumers(root), Some(1), "staged");
+        fs::write(
+            root.join("app/src/lib.rs"),
+            "use core_lib::helper;\npub fn f() { helper(); }\npub fn g() { helper(); }\n",
+        )?;
+        assert_eq!(helper_consumers(root), None, "edited");
+        warm(root)?;
+        assert_eq!(helper_consumers(root), Some(2));
         Ok(())
     }
 
