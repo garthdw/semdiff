@@ -473,14 +473,16 @@ fn comparable(
         }
         lines.sort();
     }
-    let common: Vec<String> = removed
-        .iter()
-        .filter(|text| added.contains(text))
-        .cloned()
-        .collect();
-    removed.retain(|text| !common.contains(text));
-    added.retain(|text| !common.contains(text));
-    (removed, added)
+    let mut remaining_added = added;
+    let mut kept_removed = Vec::with_capacity(removed.len());
+    for text in removed {
+        if let Some(position) = remaining_added.iter().position(|other| *other == text) {
+            remaining_added.remove(position);
+        } else {
+            kept_removed.push(text);
+        }
+    }
+    (kept_removed, remaining_added)
 }
 
 /// The rows poorgit shows for a selection change the same lines as the patch
@@ -1784,17 +1786,35 @@ fn without_sequence_marker(line: &str) -> &str {
 }
 
 /// Every rendered row says which lines it shows: the text of a `c`/`d`/`a`
-/// row is that line's, its change records are change lines of git's diff, and
-/// every change line of git's diff is on some row (or a span).
+/// row is that line's, its change records are change lines of git's diff (or
+/// lines of a whole-added/deleted entity), and every change line of git's diff
+/// is on some row (or a span).
 fn check_records<'a>(
     path: &str,
     old: &'a str,
     new: &'a str,
     rendered: &str,
+    file: &FileChange,
 ) -> Result<Vec<String>> {
     let (old_lines, new_lines): (Vec<&str>, Vec<&str>) =
         (old.lines().collect(), new.lines().collect());
     let (removed, added) = git_changes(old, new)?;
+    let (mut whole_deleted, mut whole_added) = (BTreeSet::new(), BTreeSet::new());
+    for entity in &file.entities {
+        match entity.change {
+            semdiff_core::ChangeKind::Deleted => {
+                if let Some(span) = &entity.old_span {
+                    whole_deleted.extend(span.start_line..=span.end_line);
+                }
+            }
+            semdiff_core::ChangeKind::Added => {
+                if let Some(span) = &entity.new_span {
+                    whole_added.extend(span.start_line..=span.end_line);
+                }
+            }
+            _ => {}
+        }
+    }
     let (mut covered_old, mut covered_new) = (BTreeSet::new(), BTreeSet::new());
     let mut problems = Vec::new();
     for row in rendered.lines() {
@@ -1816,13 +1836,16 @@ fn check_records<'a>(
                     .then(|| format!("{side}{number} is `{line}` but the row shows `{text}`"))
             }
         };
+        let has_unit = records
+            .iter()
+            .any(|record| matches!(record.as_slice(), ["s", unit, _, _] if !unit.is_empty()));
         for record in &records {
             match record.as_slice() {
                 ["d", _, line, _] => {
                     let number = line.parse().unwrap_or(0);
                     problems.extend(expect("-", &old_lines, number, &text));
                     covered_old.insert(number);
-                    if !removed.contains(&number) {
+                    if !removed.contains(&number) && !whole_deleted.contains(&number) && !has_unit {
                         problems.push(format!("-{number} is no deletion of git's diff: {text}"));
                     }
                 }
@@ -1830,7 +1853,7 @@ fn check_records<'a>(
                     let number = line.parse().unwrap_or(0);
                     problems.extend(expect("+", &new_lines, number, &text));
                     covered_new.insert(number);
-                    if !added.contains(&number) {
+                    if !added.contains(&number) && !whole_added.contains(&number) && !has_unit {
                         problems.push(format!("+{number} is no addition of git's diff: {text}"));
                     }
                 }
@@ -1880,18 +1903,52 @@ fn check_records<'a>(
                 .chars()
                 .all(|character| character.is_whitespace() || "})],;".contains(character))
     };
-    let explained = |lines: &[&'a str], number: &usize, other: &BTreeSet<&str>| {
-        line(lines, number)
-            .is_some_and(|text| closers(text) || is_end_tag(text) || comma_moved(text, other))
+    let explained = |lines: &[&'a str],
+                     number: &usize,
+                     other: &BTreeSet<&str>,
+                     whole: &BTreeSet<usize>,
+                     changed: &BTreeSet<usize>| {
+        line(lines, number).is_some_and(|text| {
+            closers(text)
+                || is_end_tag(text)
+                || comma_moved(text, other)
+                || whole
+                    .difference(changed)
+                    .any(|twin| line(lines, twin) == Some(text))
+        })
+    };
+    // Whole-added/deleted entities emit only their own line range, not
+    // adjacent blank separator lines.
+    let beside_whole = |lines: &[&'a str], number: usize, whole: &BTreeSet<usize>| {
+        let mut cursor = number;
+        while cursor > 1 && blank(lines, &(cursor - 1)) {
+            cursor -= 1;
+        }
+        if whole.contains(&(cursor.wrapping_sub(1))) {
+            return true;
+        }
+        let mut cursor = number;
+        while blank(lines, &(cursor + 1)) {
+            cursor += 1;
+        }
+        whole.contains(&(cursor + 1))
     };
     let (blank_old, code_old): (Vec<usize>, Vec<usize>) = removed
         .difference(&covered_old)
-        .filter(|number| !explained(&old_lines, number, &uncovered_new))
+        .filter(|number| !explained(&old_lines, number, &uncovered_new, &whole_deleted, &removed))
         .partition(|number| blank(&old_lines, number));
     let (blank_new, code_new): (Vec<usize>, Vec<usize>) = added
         .difference(&covered_new)
-        .filter(|number| !explained(&new_lines, number, &uncovered_old))
+        .filter(|number| !explained(&new_lines, number, &uncovered_old, &whole_added, &added))
         .partition(|number| blank(&new_lines, number));
+    let blank_old: Vec<usize> = blank_old
+        .into_iter()
+        .filter(|&number| !beside_whole(&old_lines, number, &whole_deleted))
+        .collect();
+    let blank_new: Vec<usize> = blank_new
+        .into_iter()
+        .filter(|&number| !beside_whole(&new_lines, number, &whole_added))
+        .collect();
     if !code_old.is_empty() || !code_new.is_empty() {
         problems.push(format!(
             "git's change lines on no row: -{code_old:?} +{code_new:?}"
@@ -1925,7 +1982,7 @@ fn replay_checks(path: &str, old: &str, new: &str) -> Vec<(&'static str, Result<
         },
     );
     let mut verdicts: Vec<(&'static str, Result<()>)> =
-        match check_records(path, old, new, &colored) {
+        match check_records(path, old, new, &colored, file) {
             Ok(problems) => problems
                 .into_iter()
                 .map(|problem| ("records", Err(anyhow::anyhow!(problem))))

@@ -65,7 +65,7 @@ expression: report
           "lines": [
             {
               "new": {
-                "startLine": 2,
+                "startLine": 3,
                 "endLine": 7
               }
             }

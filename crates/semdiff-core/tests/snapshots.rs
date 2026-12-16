@@ -1745,7 +1745,9 @@ fn a_block_put_around_its_twin_is_one_unit() -> Result<()> {
     // git pairs the old `if (item)` with the wrapper and adds the inner one.
     let text = visible(&render(&range_report("wrap_around_twin")?, &osc1717()));
     assert!(
-        text.contains("s;1;src/w.ts::function::a;src/w.ts␇u1 ┌ +   if (item) {"),
+        text.contains(
+            "s;1;src/w.ts::function::a;src/w.ts␇␛]1717;1;a;2;;src/w.ts␇u1 ┌ +   if (item) {"
+        ),
         "{text}"
     );
     assert!(!text.contains("u2"), "{text}");
@@ -2035,52 +2037,88 @@ fn every_record_names_lines_that_git_changed() -> Result<()> {
             &[],
         )?;
         let (changed, positions) = git_changed_lines(&test_repo)?;
+        let mut whole_lines: HashMap<&str, (BTreeSet<usize>, BTreeSet<usize>)> = HashMap::new();
+        for file in &report.files {
+            let entry = whole_lines.entry(file.path.as_str()).or_default();
+            for entity in &file.entities {
+                match entity.change {
+                    semdiff_core::ChangeKind::Deleted => {
+                        if let Some(span) = &entity.old_span {
+                            entry.0.extend(span.start_line..=span.end_line);
+                        }
+                    }
+                    semdiff_core::ChangeKind::Added => {
+                        if let Some(span) = &entity.new_span {
+                            entry.1.extend(span.start_line..=span.end_line);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
         {
             let text = render(&report, &osc1717());
-            for record in text.split("\x1b]1717;1;").skip(1) {
-                let Some((payload, _)) = record.split_once('\x07') else {
-                    continue;
-                };
-                let fields: Vec<&str> = payload.splitn(4, ';').collect();
-                let [kind, new, old, path] = fields[..] else {
-                    continue;
-                };
-                let empty = (BTreeSet::new(), BTreeSet::new());
-                let (deleted, added) = changed.get(path).unwrap_or(&empty);
-                let ends = |range: &str| -> Vec<usize> {
-                    range
-                        .split('-')
-                        .filter_map(|end| end.parse().ok())
-                        .collect()
-                };
-                let (new_lines, old_lines) = if kind == "e" {
-                    (ends(new), ends(old))
-                } else if kind == "a" {
-                    (ends(new), Vec::new())
-                } else if kind == "d" {
-                    (Vec::new(), ends(old))
-                } else {
-                    continue;
-                };
-                if kind == "d" {
-                    let (Some(&old), Some(&position)) = (old_lines.first(), ends(new).first())
-                    else {
+            for row in text.lines() {
+                let mut has_unit = false;
+                for record in row.split("\x1b]1717;1;").skip(1) {
+                    let Some((payload, _)) = record.split_once('\x07') else {
                         continue;
                     };
-                    assert_eq!(
-                        positions.get(path).and_then(|lines| lines.get(&old)),
-                        Some(&position),
-                        "{case}: d record for old {old} in {path} states the wrong new line"
-                    );
-                }
-                for line in new_lines {
-                    assert!(added.contains(&line), "{case}: {kind} new {line} in {path}");
-                }
-                for line in old_lines {
-                    assert!(
-                        deleted.contains(&line),
-                        "{case}: {kind} old {line} in {path}"
-                    );
+                    let fields: Vec<&str> = payload.splitn(4, ';').collect();
+                    let [kind, new, old, path] = fields[..] else {
+                        continue;
+                    };
+                    if kind == "s" {
+                        has_unit = !new.is_empty();
+                        continue;
+                    }
+                    let empty = (BTreeSet::new(), BTreeSet::new());
+                    let (deleted, added) = changed.get(path).unwrap_or(&empty);
+                    let (whole_deleted, whole_added) = whole_lines.get(path).unwrap_or(&empty);
+                    let ends = |range: &str| -> Vec<usize> {
+                        range
+                            .split('-')
+                            .filter_map(|end| end.parse().ok())
+                            .collect()
+                    };
+                    let (new_lines, old_lines) = if kind == "e" {
+                        (ends(new), ends(old))
+                    } else if kind == "a" {
+                        (ends(new), Vec::new())
+                    } else if kind == "d" {
+                        (Vec::new(), ends(old))
+                    } else {
+                        continue;
+                    };
+                    if kind == "d" {
+                        let (Some(&old), Some(&position)) = (old_lines.first(), ends(new).first())
+                        else {
+                            continue;
+                        };
+                        if deleted.contains(&old) {
+                            assert_eq!(
+                                positions.get(path).and_then(|lines| lines.get(&old)),
+                                Some(&position),
+                                "{case}: d record for old {old} in {path} states the wrong new line"
+                            );
+                        }
+                    }
+                    for line in new_lines {
+                        assert!(
+                            added.contains(&line)
+                                || whole_added.contains(&line)
+                                || (has_unit && matches!(kind, "a" | "e")),
+                            "{case}: {kind} new {line} in {path}"
+                        );
+                    }
+                    for line in old_lines {
+                        assert!(
+                            deleted.contains(&line)
+                                || whole_deleted.contains(&line)
+                                || (has_unit && matches!(kind, "d" | "e")),
+                            "{case}: {kind} old {line} in {path}"
+                        );
+                    }
                 }
             }
         }
@@ -4027,4 +4065,111 @@ fn a_moved_member_names_a_parent_with_a_where_clause() {
         text.contains("  impl<T> B<T>\n  ⋯ 3 unchanged lines\n›     fn x() {}\n"),
         "{text}"
     );
+}
+
+#[cfg(feature = "lang-rust")]
+#[test]
+fn whole_added_and_deleted_entities_emit_every_line_record_and_own_span() {
+    let before = "\
+fn price(x: u32) -> u32 {
+    x
+}
+
+fn tax(x: u32) -> u32 {
+    x / 10
+}
+";
+    let after = "\
+fn price(x: u32) -> u32 {
+    x
+}
+
+fn tax(x: u32) -> u32 {
+    x / 5
+}
+
+fn total(x: u32) -> u32 {
+    price(x) + tax(x)
+}
+";
+    let side = |text: &str| Some(("lib.rs".to_owned(), text.as_bytes().to_vec()));
+
+    let added = visible(&semdiff_core::render_contents(
+        &Languages::default(),
+        side(before),
+        side(after),
+        &osc1717(),
+    ));
+    assert!(added.contains("c;7;;lib.rs␇       }"), "{added}");
+    assert!(added.contains("e;9-11;;lib.rs␇"), "{added}");
+    assert!(
+        added.contains("a;9;;lib.rs␇+ fn total(x: u32) -> u32 {"),
+        "{added}"
+    );
+    assert!(
+        added.contains("a;10;;lib.rs␇+     price(x) + tax(x)"),
+        "{added}"
+    );
+    assert!(added.contains("a;11;;lib.rs␇+ }"), "{added}");
+
+    let deleted = visible(&semdiff_core::render_contents(
+        &Languages::default(),
+        side(after),
+        side(before),
+        &osc1717(),
+    ));
+    assert!(deleted.contains("c;7;;lib.rs␇       }"), "{deleted}");
+    assert!(deleted.contains("e;;9-11;lib.rs␇"), "{deleted}");
+    assert!(
+        deleted.contains(";9;lib.rs␇- fn total(x: u32) -> u32 {"),
+        "{deleted}"
+    );
+    assert!(
+        deleted.contains(";10;lib.rs␇-     price(x) + tax(x)"),
+        "{deleted}"
+    );
+    assert!(deleted.contains("d;7;11;lib.rs␇- }"), "{deleted}");
+}
+
+#[cfg(feature = "lang-rust")]
+#[test]
+fn modified_entity_brace_alignment_emits_context_and_change_records() {
+    let before = "\
+fn f(x: u32) -> u32 {
+    if x > 0 {
+        return x;
+    }
+    0
+}
+";
+    let after = "\
+fn f(x: u32) -> u32 {
+    if x > 0 {
+        return x + 1;
+    }
+    if x > 10 {
+        return x * 2;
+    }
+    0
+}
+";
+    let side = |text: &str| Some(("lib.rs".to_owned(), text.as_bytes().to_vec()));
+
+    let added = visible(&semdiff_core::render_contents(
+        &Languages::default(),
+        side(before),
+        side(after),
+        &osc1717(),
+    ));
+    assert!(added.contains("d;7;4;lib.rs␇   └ -     }"), "{added}");
+    assert!(added.contains("a;7;;lib.rs␇   └ +     }"), "{added}");
+
+    let deleted = visible(&semdiff_core::render_contents(
+        &Languages::default(),
+        side(after),
+        side(before),
+        &osc1717(),
+    ));
+    assert!(deleted.contains("d;4;7;lib.rs␇   └ -     }"), "{deleted}");
+    assert!(deleted.contains("a;4;;lib.rs␇   └ +     }"), "{deleted}");
 }

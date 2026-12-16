@@ -972,17 +972,57 @@ impl FileLines {
     }
 
     /// The runs of git's changed lines that belong to the entity, clipped to
-    /// them (1-based, half-open); hidden lines included. An entity with change
+    /// them (1-based, half-open); hidden lines included. An entity added or
+    /// deleted whole uses its own span (minus separately shown members), since
+    /// git can pair its closing line with a neighbour's. An entity with change
     /// units owns only their lines, as `semdiff patch --entity` changes only
     /// those (not its children's or other entities'). Blank lines go with
-    /// the entity that stages them (see `slid_owners`); without a stage plan,
-    /// an entity added or deleted whole takes the changed blank lines right
-    /// above it, which its slot holds.
+    /// the entity that stages them (see `slid_owners`).
     pub(crate) fn runs_of(
         &self,
         entity: &EntityChange,
         units: &[LinePair],
     ) -> Vec<(Range<usize>, Range<usize>)> {
+        if matches!(entity.change, ChangeKind::Added | ChangeKind::Deleted) {
+            let own_runs = |span: &Option<Span>, nested: &[RangeInclusive<usize>], is_new: bool| {
+                let Some(span) = span else {
+                    return Vec::new();
+                };
+                let mut runs: Vec<Range<usize>> = Vec::new();
+                for line in (span.start_line..=span.end_line).filter(|&line| {
+                    !contains_line(nested, line)
+                        || self.owner(is_new, line) == Some(entity.id.as_str())
+                }) {
+                    match runs.last_mut() {
+                        Some(last) if last.end == line => last.end += 1,
+                        _ => runs.push(line..line + 1),
+                    }
+                }
+                runs
+            };
+            let runs = match entity.change {
+                ChangeKind::Added => {
+                    let mut runs = self.runs_in(self.owned_lines(false, entity), None);
+                    runs.extend(
+                        own_runs(&entity.new_span, &entity.nested_lines, true)
+                            .into_iter()
+                            .map(|new| (0..0, new)),
+                    );
+                    runs
+                }
+                ChangeKind::Deleted => {
+                    let mut runs = self.runs_in(None, self.owned_lines(true, entity));
+                    runs.extend(
+                        own_runs(&entity.old_span, &entity.old_nested_lines, false)
+                            .into_iter()
+                            .map(|old| (old, 0..0)),
+                    );
+                    runs
+                }
+                _ => Vec::new(),
+            };
+            return self.without_members(runs, entity);
+        }
         let mut runs: Vec<(Range<usize>, Range<usize>)> = Vec::new();
         if !units.is_empty() && !entity.moved {
             for (old, new) in units
@@ -1001,23 +1041,13 @@ impl FileLines {
             }
             runs = self.without_members(runs, entity);
         } else {
-            let whole = self.slid_owners.is_none()
-                && matches!(entity.change, ChangeKind::Added | ChangeKind::Deleted);
-            let lines = |span: &Option<Span>, blank_changes: &FastSet<usize>| {
-                span.as_ref().map(|span| {
-                    let mut start = span.start_line;
-                    while whole && blank_changes.contains(&start.wrapping_sub(1)) {
-                        start -= 1;
-                    }
-                    start..=span.end_line
-                })
-            };
-            let (old_blanks, new_blanks) = &self.blank_changes;
+            let lines =
+                |span: &Option<Span>| span.as_ref().map(|span| span.start_line..=span.end_line);
             runs = self.runs_in(
-                lines(&entity.old_span, old_blanks).or_else(|| self.owned_lines(false, entity)),
-                lines(&entity.new_span, new_blanks).or_else(|| self.owned_lines(true, entity)),
+                lines(&entity.old_span).or_else(|| self.owned_lines(false, entity)),
+                lines(&entity.new_span).or_else(|| self.owned_lines(true, entity)),
             );
-            if entity.moved || matches!(entity.change, ChangeKind::Added | ChangeKind::Deleted) {
+            if entity.moved {
                 runs = self.without_members(runs, entity);
             }
         }
@@ -1224,6 +1254,11 @@ impl FileLines {
         in_old && in_new
     }
 
+    fn is_stray(&self, old: Option<usize>, new: Option<usize>) -> bool {
+        old.is_some_and(|line| self.stray_lines.0.contains_key(&line))
+            || new.is_some_and(|line| self.stray_lines.1.contains_key(&line))
+    }
+
     /// The old line of an unchanged new line; `None` for a changed one.
     fn old_of(&self, new: usize) -> Option<usize> {
         let mut shift: isize = 0;
@@ -1262,13 +1297,16 @@ impl FileLines {
         self.changes
             .iter()
             .find(|(range, _)| range.contains(&old))
-            .map_or(old, |(_, new)| {
-                if new.is_empty() {
-                    new.start.saturating_sub(1)
-                } else {
-                    new.start
-                }
-            })
+            .map_or_else(
+                || self.new_of(old),
+                |(_, new)| {
+                    if new.is_empty() {
+                        new.start.saturating_sub(1)
+                    } else {
+                        new.start
+                    }
+                },
+            )
     }
 }
 
@@ -1277,6 +1315,8 @@ struct Tags<'a> {
     path: &'a str,
     lines: Option<&'a FileLines>,
     entity: Option<EntityTag<'a>>,
+    /// Added or deleted whole.
+    whole: bool,
     /// Bytes of indentation to strip from the rows in place of their own
     /// deep-block rule: their block is composed with others that strip it.
     dedent: Option<usize>,
@@ -1313,8 +1353,6 @@ impl Tags<'_> {
 struct EntityTag<'a> {
     id: &'a str,
     units: &'a [ChangeUnit],
-    /// Added or deleted, so staged whole.
-    whole: bool,
     /// A declaration inside a statement, staged with that statement.
     inside_statement: bool,
 }
@@ -1678,7 +1716,7 @@ impl<'a> Renderer<'a> {
                 })
             })
             .unwrap_or_else(|| self.stage_record(tags, unit));
-        stage + &self.line_record(tags, row) + &shown
+        stage + &self.line_record(tags, row, unit) + &shown
     }
 
     /// The `s` record of a line that another entity stages: a member that
@@ -1693,7 +1731,7 @@ impl<'a> Renderer<'a> {
     ) -> Option<String> {
         let entity = tags
             .entity
-            .filter(|entity| entity.whole || entity.inside_statement)?;
+            .filter(|entity| tags.whole || entity.inside_statement)?;
         let lines = tags.lines?;
         let (owner, unit) = lines
             .row_owner(old, new)
@@ -1741,13 +1779,13 @@ impl<'a> Renderer<'a> {
     }
 
     /// The record naming the line of git's diff that the row stands for.
-    fn line_record(&self, tags: &Tags, row: &Row) -> String {
+    fn line_record(&self, tags: &Tags, row: &Row, unit: Option<usize>) -> String {
         let path = tags.path;
         let (change, old, new) = match *row {
             // A line drawn as context because only its layout changed (code
             // re-indented inside a new block, a list reflowed onto several
-            // lines), or that git aligns elsewhere, is still a change to git:
-            // on both sides, or only added or only removed.
+            // lines) is still a change to git; a stray line that git aligned
+            // with a neighbour's brace stays context.
             Row::Context {
                 old,
                 new,
@@ -1762,11 +1800,21 @@ impl<'a> Renderer<'a> {
                         .and_then(|(owner, _)| owner.strip_prefix(entity.id))
                         .is_some_and(|rest| rest.starts_with("::"))
                 });
+                let outside_units = tags
+                    .entity
+                    .is_some_and(|entity| !entity.units.is_empty() && unit.is_none());
                 let changed = |old, new| {
-                    !childs && tags.lines.is_some_and(|lines| lines.is_changed(old, new))
+                    !childs
+                        && !outside_units
+                        && tags.lines.is_some_and(|lines| {
+                            lines.is_changed(old, new) && !lines.is_stray(old, new)
+                        })
                 };
                 match (changed(Some(old), None), changed(None, Some(new))) {
                     (true, true) => {
+                        return self.joined_span(old, hidden, new, path);
+                    }
+                    (false, true) if unit.is_some() => {
                         return self.joined_span(old, hidden, new, path);
                     }
                     (false, true) => (Change::Added, None, Some(new)),
@@ -1790,8 +1838,12 @@ impl<'a> Renderer<'a> {
             } => (change, old, new),
         };
         // A row that semdiff's own line diff makes a change but git's does not
-        // (the line-diff fallback of a broken entity) has no identity to state.
-        if !tags.lines.is_none_or(|lines| lines.is_changed(old, new)) {
+        // (the line-diff fallback of a broken entity) has no identity to state;
+        // a whole-added/deleted entity or a change unit states every one of its lines.
+        if !tags.whole
+            && unit.is_none()
+            && !tags.lines.is_none_or(|lines| lines.is_changed(old, new))
+        {
             return String::new();
         }
         match (change, old, new) {
@@ -2239,6 +2291,7 @@ impl<'a> Renderer<'a> {
                 path: &file.path,
                 lines: None,
                 entity: None,
+                whole: false,
                 dedent: None,
                 margin: 0,
             },
@@ -2281,9 +2334,9 @@ impl<'a> Renderer<'a> {
             entity: units.as_deref().map(|units| EntityTag {
                 id: &entity.id,
                 units,
-                whole: matches!(entity.change, ChangeKind::Added | ChangeKind::Deleted),
                 inside_statement: plan.is_some_and(|plan| plan.is_inside_statement(&entity.id)),
             }),
+            whole: matches!(entity.change, ChangeKind::Added | ChangeKind::Deleted),
             ..tags
         };
         // A module entity whose own tokens did not change shows git's
@@ -2491,6 +2544,7 @@ impl<'a> Renderer<'a> {
             path: &file.path,
             lines: Some(&source),
             entity: None,
+            whole: false,
             dedent: None,
             margin: 0,
         };
@@ -2683,9 +2737,9 @@ impl<'a> Renderer<'a> {
                 entity: Some(EntityTag {
                     id: &group.id,
                     units: &[],
-                    whole: false,
                     inside_statement: false,
                 }),
+                whole: false,
                 ..view.tags
             };
             let breadcrumb = self.breadcrumb_record(&group_tags, group);
