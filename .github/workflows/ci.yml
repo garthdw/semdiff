@@ -30,7 +30,7 @@ jobs:
         run: |
           changed() { ! git diff --quiet "$BASE" HEAD -- "$@"; }
           {
-            if changed . ':!docs' ':!docs-site' ':!.vale' ':!.vale.ini' ':!.claude' ':!.claude-plugin' ':!plugins' ':(exclude,glob)*.md' ||
+            if changed . ':!docs' ':!docs-site' ':!.vale' ':!.vale.ini' ':!.agents' ':!.claude' ':!.claude-plugin' ':!plugins' ':(exclude,glob)*.md' ||
               changed docs/configuration.md; then
               echo code=true
             fi
