@@ -44,7 +44,8 @@ struct SideTree {
     /// `(start, entity)` of each staged span, ascending.
     starts: Vec<(usize, usize)>,
     /// Byte ranges of the identifier leaves, in document order. Only warnings
-    /// read them, so they are collected when those first ask.
+    /// read them, so they are collected when those first ask, and from the
+    /// whole side: `Parsed::leaves` has only those of changed entities.
     identifier_leaves: OnceLock<Vec<Range<usize>>>,
     /// `\r\n` when the side has one anywhere, else `\n`.
     line_break: &'static str,
@@ -322,11 +323,11 @@ impl SideTree {
             let identifier_ids = identifier_kind_ids(self.language);
             self.parsed
                 .iter()
-                .flat_map(|parsed| &parsed.leaves)
+                .flat_map(|parsed| parsed.language.leaves(&parsed.syntax, &[]).leaves)
                 .filter(|leaf| {
                     matches!(leaf.kind, LeafKind::Grammar(id) if identifier_ids.contains(&id))
                 })
-                .map(|leaf| leaf.bytes.clone())
+                .map(|leaf| leaf.bytes)
                 .collect()
         });
         let mut found = FastMap::default();
@@ -4275,7 +4276,9 @@ impl StagePlan {
         if self.side_errors.is_empty() {
             return true;
         }
-        let (_, errors) = language.leaves(&Syntax::of_errors(tree, text, language.grammar()));
+        let errors = language
+            .leaves(&Syntax::of_errors(tree, text, language.grammar()), &[])
+            .errors;
         // An error that the grammar does not report as a node is the
         // language's own (uneven Python indentation).
         errors.is_empty()

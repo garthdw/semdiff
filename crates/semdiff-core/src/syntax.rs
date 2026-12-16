@@ -193,6 +193,11 @@ impl Syntax {
         (0..self.entries().len()).filter_map(|index| self.node(u32::try_from(index).ok()?))
     }
 
+    /// The node whose `SyntaxNode::id` is `id`.
+    pub(crate) fn node_by_id(&self, id: usize) -> Option<SyntaxNode<'_>> {
+        self.node(u32::try_from(id).ok()?)
+    }
+
     fn node(&self, index: u32) -> Option<SyntaxNode<'_>> {
         let entry = self.entries().get(index as usize)?;
         Some(SyntaxNode {
@@ -292,6 +297,44 @@ impl<'s> SyntaxNode<'s> {
 
     pub(crate) fn has_children(self) -> bool {
         self.entry.end > self.index + 1
+    }
+
+    /// The node and its descendants, in document order.
+    fn subtree(self) -> &'s [Entry] {
+        self.syntax
+            .entries()
+            .get(self.index as usize..self.entry.end as usize)
+            .unwrap_or_default()
+    }
+
+    /// Whether the node or a descendant is an ERROR or MISSING node.
+    pub(crate) fn has_error(self) -> bool {
+        self.subtree()
+            .iter()
+            .any(|entry| entry.kind == u16::MAX || entry.is_missing)
+    }
+
+    /// Whether `other` has the same nodes as this one, each with the same
+    /// kind, field and offsets from the root: of the same text, the same
+    /// subtree wherever it sits.
+    pub(crate) fn same_shape(self, other: Self) -> bool {
+        let (subtree, other_subtree) = (self.subtree(), other.subtree());
+        // Offsets from the root; the root's parent lies outside.
+        let offset = |value: u32, root: u32| value.wrapping_sub(root);
+        let (start, other_start) = (self.entry.start_byte, other.entry.start_byte);
+        let (index, other_index) = (self.index, other.index);
+        subtree.len() == other_subtree.len()
+            && (subtree.iter().zip(other_subtree).enumerate()).all(|(position, (entry, other))| {
+                offset(entry.start_byte, start) == offset(other.start_byte, other_start)
+                    && offset(entry.end_byte, start) == offset(other.end_byte, other_start)
+                    && offset(entry.end, index) == offset(other.end, other_index)
+                    && (position == 0
+                        || offset(entry.parent, index) == offset(other.parent, other_index))
+                    && entry.kind == other.kind
+                    && entry.field == other.field
+                    && entry.is_named == other.is_named
+                    && entry.is_missing == other.is_missing
+            })
     }
 
     pub(crate) fn children_by_field_name(
@@ -490,7 +533,7 @@ impl PartialEq for SyntaxNode<'_> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::path::{Path, PathBuf};
 
     use super::*;
@@ -547,7 +590,7 @@ mod tests {
     }
 
     /// (path, source) of every fixture file of a known language.
-    fn fixture_sources() -> Vec<(String, String)> {
+    pub(crate) fn fixture_sources() -> Vec<(String, String)> {
         let mut paths = Vec::new();
         sources(
             &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures"),

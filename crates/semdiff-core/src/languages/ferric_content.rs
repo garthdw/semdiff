@@ -9,7 +9,7 @@ use crate::data_formats::{
 };
 use crate::extract::{Entity, Extractor, trimmed, words_hash};
 use crate::syntax::{Syntax, SyntaxNode as Node};
-use crate::tokens::Leaf;
+use crate::tokens::Tokens;
 
 pub(super) static PLUGINS: &[&dyn LanguagePlugin] = &[&FerricContent];
 
@@ -76,7 +76,7 @@ impl LanguagePlugin for FerricContent {
         Some(layout(syntax.source(), span, true, true))
     }
 
-    fn leaves(&self, syntax: &Syntax) -> (Vec<Leaf>, Vec<Range<usize>>) {
+    fn leaves(&self, syntax: &Syntax, _deferrable: &[Range<usize>]) -> Tokens {
         leaves_of(self, syntax)
     }
 

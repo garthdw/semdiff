@@ -13,7 +13,8 @@ use crate::git::{FileContent, FileInput, ImageSource};
 use crate::images;
 use crate::languages::{Language, Languages};
 use crate::model::{
-    ChangeKind, ChangedTokens, EntityChange, FileChange, FileStatus, NestedMember, Span, module_id,
+    ChangeKind, ChangedTokens, EntityChange, FileChange, FileStatus, NestedMember, Span,
+    TokenRange, module_id,
 };
 use crate::pairing::{
     Pair, SIMILARITY_THRESHOLD, kept_lines, pair_file, rename_deleted_twins, words,
@@ -21,7 +22,8 @@ use crate::pairing::{
 use crate::staging::StagePlan;
 use crate::syntax::Syntax;
 use crate::tokens::{
-    Leaf, Side, TokenDiff, diff_tokens, leaf_range, merge_ranges, parse_tree, reparse_tree,
+    Deferred, Leaf, Side, TokenDiff, Tokens, diff_tokens, leaf_range, merge_ranges, parse_tree,
+    reparse_tree, with_deferred,
 };
 use crate::{FastMap, FastSet};
 
@@ -33,7 +35,15 @@ pub(crate) struct Parsed {
     pub(crate) syntax: Syntax,
     lines: LineIndex,
     pub(crate) entities: Vec<Entity>,
-    pub(crate) leaves: Vec<Leaf>,
+    /// Only what lies outside every entity until `collect_changed_leaves`,
+    /// then also what changed entities hold.
+    leaves: Vec<Leaf>,
+    /// The subtrees of entities whose leaves `leaves` lacks until
+    /// `collect_changed_leaves`.
+    deferred: Vec<Deferred>,
+    /// Positions in `leaves` before which lie leaves never collected (of an
+    /// unchanged entity): the leaves around them are not adjacent.
+    gaps: Vec<usize>,
     /// Byte ranges of syntax errors.
     pub(crate) errors: Vec<Range<usize>>,
     /// Entity indices by parent index, in document order.
@@ -52,6 +62,47 @@ impl Parsed {
 
     fn leaf_range(&self, entity: &Entity) -> Range<usize> {
         leaf_range(&self.leaves, &self.staged_span(entity))
+    }
+
+    /// The deferred subtrees that overlap `span`.
+    fn deferred_within(&self, span: &Range<usize>) -> &[Deferred] {
+        let first = self
+            .deferred
+            .partition_point(|deferred| deferred.bytes.end <= span.start);
+        let end = self
+            .deferred
+            .partition_point(|deferred| deferred.bytes.start < span.end);
+        self.deferred.get(first..end.max(first)).unwrap_or_default()
+    }
+
+    /// Collects the deferred leaves that lie in `needed`, the spans of the
+    /// entities whose leaves are compared.
+    fn collect_leaves_in(&mut self, needed: Vec<Range<usize>>) {
+        let needed = disjoint(needed);
+        let overlaps = |deferred: &Deferred| {
+            let at = needed.partition_point(|range| range.end <= deferred.bytes.start);
+            needed
+                .get(at)
+                .is_some_and(|range| range.start < deferred.bytes.end)
+        };
+        (self.leaves, self.gaps) = with_deferred(
+            self.language,
+            &self.syntax,
+            std::mem::take(&mut self.leaves),
+            std::mem::take(&mut self.deferred),
+            overlaps,
+        );
+    }
+
+    /// The `changed` leaves as ranges, a run of adjacent ones as one.
+    fn token_ranges(&self, changed: &[usize]) -> Vec<TokenRange> {
+        changed
+            .chunk_by(|&previous, &next| {
+                let gap = self.gaps.partition_point(|&gap| gap <= previous);
+                self.gaps.get(gap).is_none_or(|&gap| gap > next)
+            })
+            .flat_map(|run| merge_ranges(&self.leaves, run))
+            .collect()
     }
 
     /// An entity's span with the anonymous tokens behind it, whitespace
@@ -441,20 +492,50 @@ pub(crate) fn parse(
     tree: Tree,
 ) -> Option<Parsed> {
     let syntax = Syntax::new(tree, source, language.grammar());
-    let (leaves, errors) = language.leaves(&syntax);
     let entities = language.extract_entities(&path, &syntax)?;
     let lines = LineIndex::new(syntax.source());
     let children = child_indices(&entities);
-    Some(Parsed {
+    let mut parsed = Parsed {
         path,
         language,
         syntax,
         lines,
         entities,
+        leaves: Vec::new(),
+        deferred: Vec::new(),
+        gaps: Vec::new(),
+        errors: Vec::new(),
+        children,
+    };
+    // Which entities changed is known once they are paired.
+    let roots = disjoint(
+        parsed
+            .roots()
+            .map(|entity| parsed.staged_span(entity))
+            .collect(),
+    );
+    let Tokens {
         leaves,
         errors,
-        children,
-    })
+        deferred,
+    } = language.leaves(&parsed.syntax, &roots);
+    parsed.leaves = leaves;
+    parsed.errors = errors;
+    parsed.deferred = deferred;
+    Some(parsed)
+}
+
+/// `ranges`, sorted, with those that overlap joined.
+fn disjoint(mut ranges: Vec<Range<usize>>) -> Vec<Range<usize>> {
+    ranges.sort_unstable_by_key(|range| range.start);
+    let mut joined: Vec<Range<usize>> = Vec::with_capacity(ranges.len());
+    for range in ranges {
+        match joined.last_mut() {
+            Some(last) if range.start < last.end => last.end = last.end.max(range.end),
+            _ => joined.push(range),
+        }
+    }
+    joined
 }
 
 /// The entities that `keep` marks, each with the nearest of its ancestors that
@@ -501,6 +582,8 @@ struct PairedFile {
     old: Option<Parsed>,
     new: Option<Parsed>,
     pairs: Vec<Pair>,
+    /// Of each pair, whether it is unchanged, its leaves then left uncollected.
+    unchanged: Vec<bool>,
 }
 
 /// Whether diffing `path` takes both sides' contents (its language's
@@ -518,11 +601,19 @@ pub fn diff_file(input: FileInput, split_sides: bool) -> FileChange {
         old,
         new,
         pairs,
+        unchanged,
     }) = paired
     else {
         return change;
     };
-    change.entities = diff_entities(&change.path, language, old.as_ref(), new.as_ref(), &pairs);
+    change.entities = diff_entities(
+        &change.path,
+        language,
+        old.as_ref(),
+        new.as_ref(),
+        &pairs,
+        &unchanged,
+    );
     let kept = match (&old, &new) {
         (Some(old), Some(new)) if change.parse_errors => {
             Some(kept_lines(old.syntax.source(), new.syntax.source()))
@@ -718,13 +809,17 @@ pub(crate) fn changed_entity_ids(input: FileInput, split_sides: bool) -> Vec<Str
     let (
         _,
         Some(PairedFile {
-            old, new, pairs, ..
+            old,
+            new,
+            pairs,
+            unchanged,
+            ..
         }),
     ) = pair_sides(input, split_sides)
     else {
         return Vec::new();
     };
-    changed_entities(old.as_ref(), new.as_ref(), &pairs)
+    changed_entities(old.as_ref(), new.as_ref(), &pairs, &unchanged)
         .changed
         .iter()
         .map(Changed::entity)
@@ -894,6 +989,7 @@ fn pair_sides(input: FileInput, split_sides: bool) -> (FileChange, Option<Paired
         detach_regrouped_comments(old, new, &pairs);
         rename_deleted_twins(&mut old.entities, &new.entities, &pairs);
     }
+    let unchanged = collect_changed_leaves(old.as_mut(), new.as_mut(), &pairs);
     (
         change,
         Some(PairedFile {
@@ -901,8 +997,126 @@ fn pair_sides(input: FileInput, split_sides: bool) -> (FileChange, Option<Paired
             old,
             new,
             pairs,
+            unchanged,
         }),
     )
+}
+
+/// Which pairs are unchanged (`is_unchanged`), once the leaves of the
+/// entities of the others are collected: no other entity's are compared.
+fn collect_changed_leaves(
+    old: Option<&mut Parsed>,
+    new: Option<&mut Parsed>,
+    pairs: &[Pair],
+) -> Vec<bool> {
+    let unchanged: Vec<bool> = match (old.as_deref(), new.as_deref()) {
+        (Some(old), Some(new)) => {
+            let mut shapes = FastMap::default();
+            pairs
+                .iter()
+                .map(|pair| is_unchanged(old, new, pair, &mut shapes))
+                .collect()
+        }
+        _ => Vec::new(),
+    };
+    let needed = |side: Option<&Parsed>, index: fn(&Pair) -> usize| -> Vec<Range<usize>> {
+        let Some(side) = side else {
+            return Vec::new();
+        };
+        pairs
+            .iter()
+            .zip(&unchanged)
+            .filter(|&(_, &unchanged)| !unchanged)
+            .filter_map(|(pair, _)| side.entities.get(index(pair)))
+            .map(|entity| side.staged_span(entity))
+            .collect()
+    };
+    let old_needed = needed(old.as_deref(), |pair| pair.old);
+    let new_needed = needed(new.as_deref(), |pair| pair.new);
+    for (side, needed) in [(old, old_needed), (new, new_needed)] {
+        if let Some(side) = side {
+            side.collect_leaves_in(needed);
+        }
+    }
+    unchanged
+}
+
+/// Whether `diff_pair` finds `pair` unchanged, told without the leaves that
+/// `parse` deferred: it is neither renamed nor moved, and its text, tokens,
+/// children and layout are the same on both sides. `shapes` caches the
+/// comparisons of deferred subtrees, which a parent and its children share.
+fn is_unchanged(
+    old: &Parsed,
+    new: &Parsed,
+    pair: &Pair,
+    shapes: &mut FastMap<(usize, usize), bool>,
+) -> bool {
+    let (Some(old_entity), Some(new_entity)) =
+        (old.entities.get(pair.old), new.entities.get(pair.new))
+    else {
+        return false;
+    };
+    if pair.renamed || pair.moved || pair.rewrapped.is_some() {
+        return false;
+    }
+    let (old_span, new_span) = (old.staged_span(old_entity), new.staged_span(new_entity));
+    // The same place relative to each side's span.
+    let aligned = |old_range: &Range<usize>, new_range: &Range<usize>| {
+        old_range.start + new_span.start == new_range.start + old_span.start
+            && old_range.end + new_span.start == new_range.end + old_span.start
+    };
+    let old_text = old.syntax.source().get(old_span.clone());
+    if old_text.is_none_or(|old_text| new.syntax.source().get(new_span.clone()) != Some(old_text))
+        || indentation(old.syntax.source(), old_entity.span.start_byte)
+            != indentation(new.syntax.source(), new_entity.span.start_byte)
+        || old.layout_of(old_entity) != new.layout_of(new_entity)
+    {
+        return false;
+    }
+    let children = |side: &Parsed, index: usize| -> Vec<Range<usize>> {
+        side.children_of(index)
+            .map(|child| side.staged_span(child))
+            .collect()
+    };
+    let (old_children, new_children) = (children(old, pair.old), children(new, pair.new));
+    let (old_leaves, new_leaves) = (
+        old.leaves
+            .get(leaf_range(&old.leaves, &old_span))
+            .unwrap_or_default(),
+        new.leaves
+            .get(leaf_range(&new.leaves, &new_span))
+            .unwrap_or_default(),
+    );
+    let (old_deferred, new_deferred) = (
+        old.deferred_within(&old_span),
+        new.deferred_within(&new_span),
+    );
+    old_children.len() == new_children.len()
+        && old_children
+            .iter()
+            .zip(&new_children)
+            .all(|(old_child, new_child)| aligned(old_child, new_child))
+        && old_leaves.len() == new_leaves.len()
+        && old_leaves
+            .iter()
+            .zip(new_leaves)
+            .all(|(old_leaf, new_leaf)| {
+                old_leaf.kind == new_leaf.kind
+                    && old_leaf.indent == new_leaf.indent
+                    && aligned(&old_leaf.bytes, &new_leaf.bytes)
+            })
+        && old_deferred.len() == new_deferred.len()
+        && old_deferred
+            .iter()
+            .zip(new_deferred)
+            .all(|(old_subtree, new_subtree)| {
+                aligned(&old_subtree.bytes, &new_subtree.bytes)
+                    && *shapes
+                        .entry((old_subtree.bytes.start, new_subtree.bytes.start))
+                        .or_insert_with(|| {
+                            old_subtree.same_tokens(&old.syntax, new_subtree, &new.syntax)
+                        })
+            })
 }
 
 /// Leaves out the entities on one side only that were put around text of their
@@ -1177,12 +1391,13 @@ fn diff_entities(
     old: Option<&Parsed>,
     new: Option<&Parsed>,
     pairs: &[Pair],
+    unchanged: &[bool],
 ) -> Vec<EntityChange> {
     let ChangedEntities {
         changed,
         claimed_old,
         claimed_new,
-    } = changed_entities(old, new, pairs);
+    } = changed_entities(old, new, pairs, unchanged);
     let mut changes: Vec<EntityChange> =
         module_change(path, language, old, new, &claimed_old, &claimed_new)
             .into_iter()
@@ -1226,6 +1441,7 @@ fn changed_entities<'a>(
     old: Option<&'a Parsed>,
     new: Option<&'a Parsed>,
     pairs: &'a [Pair],
+    unchanged: &[bool],
 ) -> ChangedEntities<'a> {
     let both = old.zip(new);
     let kept = OnceCell::new();
@@ -1234,7 +1450,11 @@ fn changed_entities<'a>(
     let mut claimed_new = Vec::new();
 
     if let Some((old, new)) = both {
-        for pair in pairs {
+        for (pair, _) in pairs
+            .iter()
+            .zip(unchanged)
+            .filter(|&(_, &unchanged)| !unchanged)
+        {
             if let (Some(old_entity), Some(new_entity)) =
                 (old.entities.get(pair.old), new.entities.get(pair.new))
                 && let Some(diff) = diff_pair(old, old_entity, new, new_entity, pair)
@@ -1728,8 +1948,8 @@ impl PairedChange<'_> {
                 ChangedTokens::default()
             } else {
                 ChangedTokens {
-                    old: merge_ranges(&old.leaves, &old_changed),
-                    new: merge_ranges(&new.leaves, &new_changed),
+                    old: old.token_ranges(&old_changed),
+                    new: new.token_ranges(&new_changed),
                 }
             },
             nested_lines: new.nested_lines(&new_own, new.children_of(pair.new)),
@@ -1830,8 +2050,8 @@ fn module_change(
             ChangedTokens::default()
         } else {
             ChangedTokens {
-                old: merge_ranges(old_side.leaves, &old_changed),
-                new: merge_ranges(new_side.leaves, &new_changed),
+                old: old.map_or_default(|old| old.token_ranges(&old_changed)),
+                new: new.map_or_default(|new| new.token_ranges(&new_changed)),
             }
         },
         nested_lines: new.map_or_default(|side| side.nested_lines(&new_leaves, side.roots())),
@@ -1995,5 +2215,120 @@ mod tests {
             rendered.contains("~     b({+4+}[-1-], 2, 3);\n"),
             "{rendered}"
         );
+    }
+}
+
+#[cfg(test)]
+mod deferred_tests {
+    use super::*;
+    use crate::syntax::tests::fixture_sources;
+
+    /// Each fixture file as `parse` leaves it, with the leaves of a walk of
+    /// its whole tree.
+    fn parsed_fixtures() -> Vec<(String, Parsed, Vec<Leaf>)> {
+        fixture_sources()
+            .into_iter()
+            .filter_map(|(path, source)| {
+                let language = Languages::default().for_path(&path)?;
+                let tree = parse_tree(language, &source)?;
+                let parsed = parse(path.clone(), Arc::from(source), language, tree)?;
+                let whole = language.leaves(&parsed.syntax, &[]).leaves;
+                Some((path, parsed, whole))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn deferred_leaves_collected_later_are_those_of_a_whole_walk() {
+        let mut deferred = 0;
+        for (path, mut parsed, whole) in parsed_fixtures() {
+            deferred += parsed.deferred.len();
+            let everything = 0..parsed.syntax.source().len();
+            parsed.collect_leaves_in(vec![everything]);
+            assert_eq!(
+                format!("{:?}", parsed.leaves),
+                format!("{whole:?}"),
+                "{path}"
+            );
+            assert!(parsed.gaps.is_empty(), "{path}");
+        }
+        assert!(deferred > 0);
+    }
+
+    #[test]
+    fn a_pair_told_unchanged_changes_no_token_of_a_whole_walk() {
+        let mut unchanged_pairs = 0;
+        for (path, old_source) in fixture_sources() {
+            let new_path = path
+                .replace("/before/", "/after/")
+                .replace("/old.", "/new.");
+            let Ok(new_source) = std::fs::read_to_string(&new_path) else {
+                continue;
+            };
+            if new_path == path {
+                continue;
+            }
+            let side = |source: String| Some((path.clone(), source.into_bytes()));
+            let input =
+                FileInput::from_contents(Languages::default(), side(old_source), side(new_source));
+            let (
+                _,
+                Some(PairedFile {
+                    old: Some(mut old),
+                    new: Some(mut new),
+                    pairs,
+                    unchanged,
+                    ..
+                }),
+            ) = pair_sides(input, false)
+            else {
+                continue;
+            };
+            for side in [&mut old, &mut new] {
+                side.leaves = side.language.leaves(&side.syntax, &[]).leaves;
+                side.gaps.clear();
+            }
+            for (pair, _) in pairs
+                .iter()
+                .zip(&unchanged)
+                .filter(|&(_, &unchanged)| unchanged)
+            {
+                unchanged_pairs += 1;
+                let (Some(old_entity), Some(new_entity)) =
+                    (old.entities.get(pair.old), new.entities.get(pair.new))
+                else {
+                    panic!("{path}: a pair of unknown entities");
+                };
+                assert!(
+                    diff_pair(&old, old_entity, &new, new_entity, pair).is_none(),
+                    "{path}: {}",
+                    new_entity.id
+                );
+            }
+        }
+        assert!(unchanged_pairs > 0);
+    }
+
+    #[test]
+    fn leaves_on_either_side_of_a_gap_are_apart_in_a_whole_walk() {
+        for (path, mut parsed, whole) in parsed_fixtures() {
+            let deferred = parsed.deferred.len();
+            parsed.collect_leaves_in(Vec::new());
+            assert_eq!(parsed.gaps.len(), deferred, "{path}");
+            let in_whole = |leaf: &Leaf| whole.iter().position(|other| other.bytes == leaf.bytes);
+            for &gap in &parsed.gaps {
+                let before = gap
+                    .checked_sub(1)
+                    .and_then(|before| parsed.leaves.get(before))
+                    .and_then(in_whole);
+                let after = parsed.leaves.get(gap).and_then(in_whole);
+                match (before, after) {
+                    (Some(before), Some(after)) => assert!(before + 1 < after, "{path} at {gap}"),
+                    (None, Some(after)) => assert!(after > 0, "{path} at {gap}"),
+                    (Some(before), None) => assert!(before + 1 < whole.len(), "{path} at {gap}"),
+                    (None, None) => assert!(!whole.is_empty(), "{path} at {gap}"),
+                }
+            }
+        }
     }
 }
