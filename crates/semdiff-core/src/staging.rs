@@ -1556,12 +1556,24 @@ impl<'p> Composer<'p> {
         }
     }
 
+    /// Composes `part`, and the containers of the entities in it.
     fn part(
         &mut self,
         out: &mut String,
         part: &'p Part,
-        mut checkpoints: Option<&mut Checkpoints<'p>>,
+        checkpoints: Option<&mut Checkpoints<'p>>,
     ) {
+        let (plan, selected) = (self.plan, self.selected);
+        let steps = vec![Step::Part {
+            part,
+            checkpoint: false,
+        }];
+        plan.compose_steps(selected, out, Some(self), steps, checkpoints);
+    }
+
+    /// Composes `part` up to the first container in it, and pushes what is
+    /// left of it onto `steps`, which compose the container first.
+    fn begin_part(&mut self, out: &mut String, part: &'p Part, steps: &mut Vec<Step<'p>>) {
         #[cfg(test)]
         crate::work::did(crate::work::Work::ComposePart);
         let plan = self.plan;
@@ -1600,49 +1612,100 @@ impl<'p> Composer<'p> {
                         .filter(|_| is_new == onto_new);
                     (own.unwrap_or(bases), onto_new)
                 });
-                plan.compose_container(*child, self.selected, out, rebase, checkpoints);
-                self.place(out, trail_is_new, trail, true);
+                steps.push(Step::Trail {
+                    is_new: trail_is_new,
+                    range: trail,
+                });
+                steps.push(Step::Container {
+                    index: *child,
+                    rebase,
+                });
             }
-            Part::Region(pieces) => {
-                for piece in pieces {
-                    match piece {
-                        Piece::Statement { old, new, edit } => {
-                            let is_new = self.selected.contains(edit);
-                            if let Some(range) = if is_new { new } else { old } {
-                                self.begin_item(out, is_new, range.clone());
-                                self.place(out, is_new, range, false);
-                            }
-                        }
-                        Piece::Entity {
-                            text,
-                            trail,
-                            child,
-                            edit,
-                            is_new,
-                        } if self.selected.contains(edit) == *is_new => {
-                            self.begin_item(out, *is_new, text.start..trail.end);
-                            self.push(out, *is_new, plan.side(*is_new).text_of(text));
-                            if let Some(child) = child {
-                                let placed = plan
-                                    .containers
-                                    .get(*child)
-                                    .and_then(|child| child.bases.as_ref())
-                                    .map(|bases| (bases, *is_new));
-                                plan.compose_container(
-                                    *child,
-                                    self.selected,
-                                    out,
-                                    placed.or(self.rebase),
-                                    checkpoints.as_deref_mut(),
-                                );
-                            }
-                            self.place(out, *is_new, trail, true);
-                        }
-                        Piece::Entity { .. } => {}
-                    }
+            Part::Region(pieces) => steps.extend(pieces.iter().rev().map(Step::Piece)),
+        }
+    }
+
+    /// Composes `piece` of a region up to its container, as `begin_part`.
+    fn begin_piece(&mut self, out: &mut String, piece: &'p Piece, steps: &mut Vec<Step<'p>>) {
+        let plan = self.plan;
+        match piece {
+            Piece::Statement { old, new, edit } => {
+                let is_new = self.selected.contains(edit);
+                if let Some(range) = if is_new { new } else { old } {
+                    self.begin_item(out, is_new, range.clone());
+                    self.place(out, is_new, range, false);
                 }
             }
+            Piece::Entity {
+                text,
+                trail,
+                child,
+                edit,
+                is_new,
+            } if self.selected.contains(edit) == *is_new => {
+                self.begin_item(out, *is_new, text.start..trail.end);
+                self.push(out, *is_new, plan.side(*is_new).text_of(text));
+                steps.push(Step::Trail {
+                    is_new: *is_new,
+                    range: trail,
+                });
+                if let Some(child) = child {
+                    let placed = plan
+                        .containers
+                        .get(*child)
+                        .and_then(|child| child.bases.as_ref())
+                        .map(|bases| (bases, *is_new));
+                    steps.push(Step::Container {
+                        index: *child,
+                        rebase: placed.or(self.rebase),
+                    });
+                }
+            }
+            Piece::Entity { .. } => {}
         }
+    }
+}
+
+/// A step left to compose. Containers nest as deeply as the entities of a
+/// file, deeper than a thread's stack holds the frames of a recursive walk,
+/// so composing keeps its steps on a stack of its own.
+enum Step<'p> {
+    /// A part of the innermost container; `checkpoint` records where
+    /// composing stood before it.
+    Part {
+        part: &'p Part,
+        checkpoint: bool,
+    },
+    Piece(&'p Piece),
+    /// The trail of an entity, after its container.
+    Trail {
+        is_new: bool,
+        range: &'p Range<usize>,
+    },
+    /// A container opened inside the innermost one.
+    Container {
+        index: usize,
+        rebase: Option<(&'p Bases, bool)>,
+    },
+    /// The tail of the innermost container, which closes it.
+    Close,
+}
+
+/// A container being composed, and the checkpoints before its parts.
+struct Open<'p> {
+    index: usize,
+    composer: Composer<'p>,
+    visit: Vec<Option<Checkpoint<'p>>>,
+}
+
+/// The composer of the innermost `open` container, or `outer` outside them.
+fn innermost<'a, 'p>(
+    open: &'a mut [Open<'p>],
+    outer: &'a mut Option<&mut Composer<'p>>,
+) -> Option<&'a mut Composer<'p>> {
+    match open.last_mut() {
+        Some(container) => Some(&mut container.composer),
+        None => outer.as_deref_mut(),
     }
 }
 
@@ -2718,8 +2781,7 @@ impl Builder<'_> {
             .id
             .clone();
         let edit = self.edit(&id);
-        let mut members = Vec::new();
-        self.moved_members(index, is_new, &mut members)?;
+        let members = self.moved_members(index, is_new)?;
         // The members that moved out of (or into) an entity found on one side
         // only go where their own move puts them; the entity keeps the rest.
         let mut pieces = Vec::new();
@@ -2776,25 +2838,29 @@ impl Builder<'_> {
 
     /// The members of an entity found on one side only that have a pair
     /// elsewhere, in order, looking into members that are on one side too.
-    fn moved_members(
-        &self,
-        index: usize,
-        is_new: bool,
-        members: &mut Vec<(Item, usize)>,
-    ) -> Result<()> {
-        let Some(shape) = self.side(is_new).shape(Some(index), false)? else {
-            return Ok(());
+    /// A loop with a stack of its own, not recursion: entities can nest
+    /// deeper than a thread's stack holds frames.
+    fn moved_members(&self, index: usize, is_new: bool) -> Result<Vec<(Item, usize)>> {
+        let items_of = |index| -> Result<Option<_>> {
+            let shape = self.side(is_new).shape(Some(index), false)?;
+            Ok(shape.map(|shape| shape.items.into_iter()))
         };
-        for item in shape.items {
+        let mut members = Vec::new();
+        let mut open: Vec<_> = items_of(index)?.into_iter().collect();
+        while let Some(items) = open.last_mut() {
+            let Some(item) = items.next() else {
+                open.pop();
+                continue;
+            };
             let ItemKind::Entity(child) = item.kind else {
                 continue;
             };
             match self.pair_of(is_new, child) {
                 Some(pair) => members.push((item, pair)),
-                None => self.moved_members(child, is_new, members)?,
+                None => open.extend(items_of(child)?),
             }
         }
-        Ok(())
+        Ok(members)
     }
 
     /// A whitespace change around an entity that nothing else explains
@@ -3718,23 +3784,80 @@ impl StagePlan {
         selected: &'p FastSet<EditId>,
         out: &mut String,
         rebase: Option<(&'p Bases, bool)>,
+        checkpoints: Option<&mut Checkpoints<'p>>,
+    ) {
+        let steps = vec![Step::Container { index, rebase }];
+        self.compose_steps(selected, out, None, steps, checkpoints);
+    }
+
+    /// Composes `steps`, the last first, with `outer` for those outside the
+    /// containers they open.
+    fn compose_steps<'p>(
+        &'p self,
+        selected: &'p FastSet<EditId>,
+        out: &mut String,
+        mut outer: Option<&mut Composer<'p>>,
+        mut steps: Vec<Step<'p>>,
         mut checkpoints: Option<&mut Checkpoints<'p>>,
     ) {
-        let Some(mut composer) = Composer::new(self, index, selected, rebase) else {
-            return;
-        };
-        let container = composer.container;
-        composer.head(out);
-        let mut visit = Vec::new();
-        for part in &container.parts {
-            if checkpoints.is_some() {
-                visit.push(Checkpoint::of(&composer.joiner, out));
+        let mut open: Vec<Open<'p>> = Vec::new();
+        while let Some(step) = steps.pop() {
+            match step {
+                Step::Part { part, checkpoint } => {
+                    if let Some(container) = open.last_mut().filter(|_| checkpoint)
+                        && checkpoints.is_some()
+                    {
+                        let before = Checkpoint::of(&container.composer.joiner, out);
+                        container.visit.push(before);
+                    }
+                    if let Some(composer) = innermost(&mut open, &mut outer) {
+                        composer.begin_part(out, part, &mut steps);
+                    }
+                }
+                Step::Piece(piece) => {
+                    if let Some(composer) = innermost(&mut open, &mut outer) {
+                        composer.begin_piece(out, piece, &mut steps);
+                    }
+                }
+                Step::Trail { is_new, range } => {
+                    if let Some(composer) = innermost(&mut open, &mut outer) {
+                        composer.place(out, is_new, range, true);
+                    }
+                }
+                Step::Container { index, rebase } => {
+                    let Some(composer) = Composer::new(self, index, selected, rebase) else {
+                        continue;
+                    };
+                    composer.head(out);
+                    steps.push(Step::Close);
+                    steps.extend(
+                        composer
+                            .container
+                            .parts
+                            .iter()
+                            .rev()
+                            .map(|part| Step::Part {
+                                part,
+                                checkpoint: true,
+                            }),
+                    );
+                    open.push(Open {
+                        index,
+                        composer,
+                        visit: Vec::new(),
+                    });
+                }
+                Step::Close => {
+                    let Some(container) = open.pop() else {
+                        continue;
+                    };
+                    container.composer.tail(out);
+                    if let Some(checkpoints) = checkpoints.as_deref_mut() {
+                        let rebase = container.composer.rebase;
+                        checkpoints.visit(container.index, rebase, container.visit);
+                    }
+                }
             }
-            composer.part(out, part, checkpoints.as_deref_mut());
-        }
-        composer.tail(out);
-        if let Some(checkpoints) = checkpoints {
-            checkpoints.visit(index, rebase, visit);
         }
     }
 

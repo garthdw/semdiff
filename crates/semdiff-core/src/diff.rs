@@ -183,22 +183,18 @@ impl Parsed {
     /// entity covers its other descendants, but these have blocks of their
     /// own (a member moved out of a deleted class).
     fn paired_descendants(&self, index: usize, is_paired: &dyn Fn(usize) -> bool) -> Vec<usize> {
-        fn collect(
-            parsed: &Parsed,
-            index: usize,
-            is_paired: &dyn Fn(usize) -> bool,
-            paired: &mut Vec<usize>,
-        ) {
-            for &child in parsed.children.get(index).into_iter().flatten() {
-                if is_paired(child) {
-                    paired.push(child);
-                } else {
-                    collect(parsed, child, is_paired, paired);
-                }
+        // A loop with a stack of its own, not recursion: entities can nest
+        // deeper than a thread's stack holds frames.
+        let children = |index: usize| self.children.get(index).into_iter().flatten().rev();
+        let mut paired = Vec::new();
+        let mut pending: Vec<usize> = children(index).copied().collect();
+        while let Some(child) = pending.pop() {
+            if is_paired(child) {
+                paired.push(child);
+            } else {
+                pending.extend(children(child));
             }
         }
-        let mut paired = Vec::new();
-        collect(self, index, is_paired, &mut paired);
         paired
     }
 
