@@ -35,7 +35,7 @@ pub(crate) struct Parsed {
     pub(crate) entities: Vec<Entity>,
     pub(crate) leaves: Vec<Leaf>,
     /// Byte ranges of syntax errors.
-    errors: Vec<Range<usize>>,
+    pub(crate) errors: Vec<Range<usize>>,
     /// Entity indices by parent index, in document order.
     pub(crate) children: Vec<Vec<usize>>,
 }
@@ -368,6 +368,69 @@ impl Parsed {
         };
         self.has_error_outside(&whole_file, self.roots())
     }
+
+    /// Whether every syntax error here is on lines that `other_line` (this
+    /// side's line to the other's) keeps in a row, and the other side has the
+    /// same error at the same place on its lines.
+    fn errors_kept_in(&self, other: &Parsed, other_line: &FastMap<usize, usize>) -> bool {
+        let other_errors: FastSet<&Range<usize>> = other.errors.iter().collect();
+        self.errors
+            .iter()
+            .zip(self.error_lines())
+            .all(|(error, lines)| {
+                let first = *lines.start();
+                let Some(&other_first) = other_line.get(&first) else {
+                    return false;
+                };
+                let start =
+                    other.lines.start_of(other_first) + error.start - self.lines.start_of(first);
+                lines
+                    .clone()
+                    .all(|line| other_line.get(&line) == Some(&(other_first + line - first)))
+                    && other_errors.contains(&(start..start + error.len()))
+            })
+    }
+
+    /// Whether a syntax error outside every entity spans lines, or is the
+    /// root of the tree: error recovery may have swallowed entities in it,
+    /// and moved the boundaries of those around it.
+    fn has_wide_module_error(&self) -> bool {
+        self.syntax.tree().root_node().is_error()
+            || self
+                .errors
+                .iter()
+                .zip(self.error_lines())
+                .any(|(error, lines)| {
+                    lines.start() != lines.end()
+                        && !self.roots().any(|root| {
+                            root.span.start_byte <= error.start && error.end <= root.span.end_byte
+                        })
+                })
+    }
+
+    /// Why the syntax errors of this side keep each entity from being
+    /// staged, if they do: one inside it, or one in the own text of an entity
+    /// around it, which bounds it.
+    fn refusals(&self) -> Vec<Option<String>> {
+        self.entities
+            .iter()
+            .map(|entity| {
+                if self.has_error(entity) {
+                    return Some("a syntax error inside it makes its boundaries unreliable".to_owned());
+                }
+                std::iter::successors(entity.parent, |&parent| self.entities.get(parent)?.parent)
+                    .find_map(|ancestor| {
+                        let around = self.entities.get(ancestor)?;
+                        self.has_own_error(around, ancestor).then(|| {
+                            format!(
+                                "a syntax error in `{}`, around it, makes its boundaries unreliable",
+                                around.name
+                            )
+                        })
+                    })
+            })
+            .collect()
+    }
 }
 
 /// `None` when the side cannot be diffed at all (no parse tree).
@@ -460,21 +523,32 @@ pub fn diff_file(input: FileInput, split_sides: bool) -> FileChange {
         return change;
     };
     change.entities = diff_entities(&change.path, language, old.as_ref(), new.as_ref(), &pairs);
-    if change.entities.iter().any(|entity| entity.parse_error)
-        && let (Some(old), Some(new)) = (&old, &new)
-        && recovery_stretched(
-            &change.entities,
-            &kept_lines(old.syntax.source(), new.syntax.source()),
-        )
-    {
+    let kept = match (&old, &new) {
+        (Some(old), Some(new)) if change.parse_errors => {
+            Some(kept_lines(old.syntax.source(), new.syntax.source()))
+        }
+        _ => None,
+    };
+    let stretched = change.entities.iter().any(|entity| entity.parse_error)
+        && kept
+            .as_ref()
+            .is_some_and(|kept| recovery_stretched(&change.entities, kept));
+    if stretched {
         // The file shows as a line diff instead.
         change.entities.clear();
     }
-    change.plan = if change.parse_errors {
-        Err("a side has syntax errors, so entity boundaries are unreliable".to_owned())
-    } else {
-        StagePlan::new(language, module_id(&change.path), old, new, &pairs)
-            .map_err(|error| error.to_string())
+    let module = module_id(&change.path);
+    let refused = match (&old, &new, &kept) {
+        _ if !change.parse_errors => Some(FastMap::default()),
+        (Some(old), Some(new), Some(kept)) if !stretched => {
+            refusals(old, new, &pairs, kept, &module)
+        }
+        _ => None,
+    };
+    change.plan = match refused {
+        Some(refused) => StagePlan::new(language, module, old, new, &pairs, refused)
+            .map_err(|error| error.to_string()),
+        None => Err("a side has syntax errors, so entity boundaries are unreliable".to_owned()),
     };
     // A declaration that only moved to another statement of its parent
     // changes no tokens, of its own or its parent's: the parent shows as
@@ -575,6 +649,60 @@ fn recovery_stretched(entities: &[EntityChange], kept: &[(usize, usize)]) -> boo
                 (None, None) => false,
             }
         })
+}
+
+/// The entities that the syntax errors of a file keep from being staged, by
+/// their ids on both sides, each with the reason; `module` is the id of the
+/// module entity. `None` when the errors leave no entity boundary reliable:
+/// a side has an error that the other lacks on the lines the line diff keeps
+/// (`kept`), as there error recovery can have drawn the boundaries of either
+/// side differently, or an error outside every entity spans lines, where it
+/// can have swallowed entities and moved the boundaries around it.
+fn refusals(
+    old: &Parsed,
+    new: &Parsed,
+    pairs: &[Pair],
+    kept: &[(usize, usize)],
+    module: &str,
+) -> Option<FastMap<String, String>> {
+    let new_of: FastMap<usize, usize> = kept.iter().copied().collect();
+    let old_of: FastMap<usize, usize> = kept.iter().map(|&(old, new)| (new, old)).collect();
+    if !old.errors_kept_in(new, &new_of)
+        || !new.errors_kept_in(old, &old_of)
+        || old.has_wide_module_error()
+        || new.has_wide_module_error()
+    {
+        return None;
+    }
+    let (old_reasons, new_reasons) = (old.refusals(), new.refusals());
+    let mut refused = FastMap::default();
+    for pair in pairs {
+        let reason = old_reasons
+            .get(pair.old)
+            .cloned()
+            .flatten()
+            .or_else(|| new_reasons.get(pair.new).cloned().flatten());
+        if let Some(reason) = reason {
+            let ids = [old.entities.get(pair.old), new.entities.get(pair.new)];
+            for entity in ids.into_iter().flatten() {
+                refused.insert(entity.id.clone(), reason.clone());
+            }
+        }
+    }
+    for (side, reasons) in [(old, old_reasons), (new, new_reasons)] {
+        for (entity, reason) in side.entities.iter().zip(reasons) {
+            if let Some(reason) = reason {
+                refused.entry(entity.id.clone()).or_insert(reason);
+            }
+        }
+    }
+    if old.has_module_error() || new.has_module_error() {
+        refused.insert(
+            module.to_owned(),
+            "a syntax error outside every entity makes its boundaries unreliable".to_owned(),
+        );
+    }
+    Some(refused)
 }
 
 /// The ids of what impact runs on: the entities `diff_file` reports changed,

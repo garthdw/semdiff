@@ -203,8 +203,11 @@ pub struct StagingFile {
     pub old_path: Option<String>,
     pub status: FileStatus,
     /// False when entities of this file cannot be staged through
-    /// `semdiff patch` (unsupported language, binary, syntax errors, or an
-    /// alignment semdiff could not prove coherent); `warnings` says why.
+    /// `semdiff patch` (unsupported language, binary, syntax errors whose
+    /// effect on the entity boundaries is unclear, or an alignment semdiff
+    /// could not prove coherent); `warnings` says why. When it is true,
+    /// `warnings` says whether syntax errors keep some entities from being
+    /// staged.
     pub stageable: bool,
     pub warnings: Vec<StagingWarning>,
     pub entities: Vec<StagingEntity>,
@@ -294,9 +297,10 @@ pub enum WarningKind {
     /// `unit` removes an identifier that `related_unit` still uses.
     RemovesStillUsed,
     /// Staging `unit` alone (the whole entity when absent) leaves a syntax
-    /// error in the index.
+    /// error in the index that neither side has.
     SyntaxError,
-    /// The file cannot be staged entity by entity.
+    /// The file cannot be staged entity by entity, or, of an entity, a
+    /// syntax error keeps it from being staged.
     Unstageable,
 }
 

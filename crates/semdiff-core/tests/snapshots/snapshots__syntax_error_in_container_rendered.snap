@@ -1,0 +1,16 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+assertion_line: 123
+expression: "render(& report, & plain())"
+---
+src/cart.ts · TypeScript · 2 entities
+
+── Cart L4–6
+    addItem(item: string) {
+~     this.items.push(item{+.trim()+});
+    }
+
+── L9–11
+  export function total(a: number): number {
+~   return a + {+2+}[-1-];
+  }

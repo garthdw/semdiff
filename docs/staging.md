@@ -73,13 +73,30 @@ warning: usesIntroduced: u2 uses `quantity`, introduced in u1
 |---------|---------|
 | `usesIntroduced` | The piece uses a name that another unstaged piece adds. |
 | `removesStillUsed` | The piece removes a name that code outside it still uses. |
-| `syntaxError` | The staged version doesn't parse. |
+| `syntaxError` | The staged version has a syntax error that neither version has. |
 
 A warning never blocks staging. It compares names inside the file only, so it can't catch every problem.
 
 ## Files without entities
 
-semdiff can't stage by entity in a file with a syntax error, a minified file, a binary file or a language without a parser. `semdiff patch` then fails and says why. Stage such a file by line or by hunk instead.
+semdiff can't stage by entity in a minified file, a binary file or a language without a parser. `semdiff patch` then fails and says why. Stage such a file by line or by hunk instead.
+
+## Syntax errors
+
+A syntax error can make the edges of entities unreliable, so semdiff refuses to stage the entities it touches:
+
+- An entity with a syntax error inside it.
+- An entity inside another entity whose own text, outside its children, has a syntax error.
+- The module entity, when a syntax error is outside every entity.
+- An entity whose staging takes along the changes of a refused one.
+
+`semdiff patch` fails on a refused entity and says why. Its `unstageable` warning in `semdiff entities --json` says the same. You can still stage the other entities of the file.
+
+semdiff refuses the whole file when it can't tell where the error leaves the edges:
+
+- An error is on one side only, or on lines that changed.
+- An error outside every entity spans more than one line, or the parser made the whole file an error.
+- Error recovery stretched an entity over lines of another.
 
 ## How a patch stays exact
 

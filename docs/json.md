@@ -59,7 +59,7 @@ Each file in `files` has `path`, `oldPath?` and `status` as before, and:
 | Field | Description |
 |-------|-------------|
 | `stageable` | Whether `semdiff patch` works on this file. |
-| `warnings` | Why the file isn't stageable. |
+| `warnings` | Why the file isn't stageable, or that `semdiff patch` refuses the entities that syntax errors touch. |
 | `entities` | The changed entities. |
 
 Each entity has `id`, `kind`, `change`, `breadcrumb`, `oldSpan?` and `newSpan?` as before, and:

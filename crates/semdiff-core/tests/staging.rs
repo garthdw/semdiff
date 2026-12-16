@@ -9,8 +9,8 @@ use std::path::Path;
 
 use anyhow::{Context, Result, bail, ensure};
 use semdiff_core::{
-    DiffSource, Languages, PatchRequest, RenderOptions, WarningKind, diff, diff_contents, entities,
-    patch, render,
+    DiffSource, Languages, PatchRequest, RenderOptions, StagingWarning, WarningKind, diff,
+    diff_contents, entities, patch, render,
 };
 use tempfile::TempDir;
 
@@ -52,6 +52,14 @@ fn index_has_syntax_errors(repo: &Path, path: &str) -> Result<bool> {
         .with_context(|| format!("{path} is not in the index"))?;
     let bytes = repository.find_blob(entry.id)?.content().to_vec();
     Ok(diff_contents(&Languages::default(), None, Some((path.to_owned(), bytes))).parse_errors)
+}
+
+/// An entity's `warnings` say that `semdiff patch` refuses it (a syntax
+/// error touches it).
+fn is_refused(warnings: &[StagingWarning]) -> bool {
+    warnings
+        .iter()
+        .any(|warning| warning.kind == WarningKind::Unstageable)
 }
 
 /// The path and id of the first changed entity of the diff of `repo`.
@@ -99,7 +107,11 @@ fn check_patches(case: &str) -> Result<usize> {
         let has_lf_line = |text: &str| text.replace("\r\n", "").contains('\n');
         let crlf_only = !sides.iter().any(|side| has_lf_line(side));
         for file in entities(repo, false, &paths)?.files {
-            for entity in file.entities.iter().filter(|_| file.stageable) {
+            for entity in file
+                .entities
+                .iter()
+                .filter(|entity| file.stageable && !is_refused(&entity.warnings))
+            {
                 // The end of the file goes with the module entity as a
                 // whole, never as a unit.
                 if !entity.units.is_empty() && entity.kind != "module" {
@@ -114,6 +126,7 @@ fn check_patches(case: &str) -> Result<usize> {
                 }
             }
             for entity in &file.entities {
+                let refused = !file.stageable || is_refused(&entity.warnings);
                 let mut selections: Vec<Vec<usize>> = vec![Vec::new()];
                 selections.extend(entity.units.iter().map(|unit| vec![unit.index]));
                 for units in selections {
@@ -121,10 +134,10 @@ fn check_patches(case: &str) -> Result<usize> {
                     let text = match patch(repo, false, &request(&entity.id, &units, false), &paths)
                     {
                         Ok(staged) => staged.text,
-                        Err(_) if !file.stageable => continue,
+                        Err(_) if refused => continue,
                         Err(error) => bail!("{label}: {error:#}"),
                     };
-                    ensure!(file.stageable, "{label}: unstageable file gave a patch");
+                    ensure!(!refused, "{label}: a refused entity gave a patch");
                     git_with_input(repo, &["apply", "--cached", "--check"], &text)
                         .with_context(|| label.clone())?;
 
@@ -187,34 +200,47 @@ fn check_patches(case: &str) -> Result<usize> {
     Ok(checked)
 }
 
-/// Staging the entities one at a time ends where `git add` of the file does.
+/// Staging the entities one at a time ends where `git add` of the file does,
+/// unless a syntax error refuses some of them.
 fn check_one_by_one(case: &str) -> Result<()> {
     let test_repo = TestRepo::unstaged(case)?;
     for path in changed_paths(test_repo.path())? {
         let paths = [path.clone()];
         let one_by_one = copy_repo(test_repo.path())?;
         let mut rounds = 0;
-        while let Some(id) =
-            first_entity(one_by_one.path(), &DiffSource::WorkingTreeVsIndex, &paths)?
-        {
-            let text = match patch(one_by_one.path(), false, &request(&id, &[], false), &paths) {
-                Ok(staged) => staged.text,
-                // Staging part of a file can leave one that cannot be staged
-                // by entity any more.
-                Err(_)
-                    if entities(one_by_one.path(), false, &paths)?
-                        .files
-                        .first()
-                        .is_some_and(|file| !file.stageable) =>
-                {
-                    break;
-                }
-                Err(error) => bail!("{case}: {id}: {error:#}"),
+        let mut refused = false;
+        loop {
+            let report = entities(one_by_one.path(), false, &paths)?;
+            let Some(file) = report.files.first() else {
+                break;
             };
+            // Staging part of a file can leave one that cannot be staged by
+            // entity any more.
+            if !file.stageable {
+                break;
+            }
+            refused = file
+                .entities
+                .iter()
+                .any(|entity| is_refused(&entity.warnings));
+            let Some(id) = file
+                .entities
+                .iter()
+                .find(|entity| !is_refused(&entity.warnings))
+                .map(|entity| entity.id.clone())
+            else {
+                break;
+            };
+            let text = patch(one_by_one.path(), false, &request(&id, &[], false), &paths)
+                .with_context(|| format!("{case}: {id}"))?
+                .text;
             git_with_input(one_by_one.path(), &["apply", "--cached"], &text)
                 .with_context(|| format!("{case}: {id}"))?;
             rounds += 1;
             ensure!(rounds < 30, "{case}: {path} does not converge");
+        }
+        if refused {
+            continue;
         }
         if rounds == 0 {
             ensure!(
@@ -548,7 +574,11 @@ fn check_stated_lines(case: &str) -> Result<usize> {
         let (old_lines, new_lines): (Vec<_>, Vec<_>) =
             (old_text.lines().collect(), new_text.lines().collect());
         for file in entities(repo, false, &paths)?.files {
-            for entity in file.entities.iter().filter(|_| file.stageable) {
+            for entity in file
+                .entities
+                .iter()
+                .filter(|entity| file.stageable && !is_refused(&entity.warnings))
+            {
                 let staged = patch(repo, false, &request(&entity.id, &[], false), &paths)?;
                 let text = staged.text;
                 // The entities staged along state their own lines.
@@ -687,6 +717,181 @@ snapshot_entities!(new_file, "src/greeter.ts");
 snapshot_entities!(syntax_errors, "src/draft.ts");
 #[cfg(feature = "lang-typescript")]
 snapshot_entities!(orphan_whitespace, "src/shapes.ts");
+#[cfg(feature = "lang-typescript")]
+snapshot_entities!(syntax_error_in_container, "src/cart.ts");
+
+/// A syntax error that both sides have where neither changed refuses the
+/// entities it is in or whose parent it is in, each with a warning that says
+/// why, and leaves the others stageable. The file's warnings still say it has
+/// syntax errors.
+#[cfg(feature = "lang-typescript")]
+#[test]
+fn a_syntax_error_refuses_only_the_entities_it_touches() -> Result<()> {
+    let cases: &[(&str, &str, &[&str], &[&str])] = &[
+        (
+            "syntax_error_elsewhere",
+            "src/shapes.ts",
+            &[],
+            &["src/shapes.ts::function::total"],
+        ),
+        (
+            "syntax_error_in_entity",
+            "src/shapes.ts",
+            &["src/shapes.ts::function::legacy"],
+            &["src/shapes.ts::function::total"],
+        ),
+        (
+            "syntax_error_in_container",
+            "src/cart.ts",
+            &["src/cart.ts::class::Cart::addItem"],
+            &["src/cart.ts::function::total"],
+        ),
+    ];
+    for &(case, path, refused, allowed) in cases {
+        let test_repo = TestRepo::unstaged(case)?;
+        let repo = test_repo.path();
+        let paths = [path.to_owned()];
+        let report = entities(repo, false, &paths)?;
+        let file = report.files.first().context("no file")?;
+        ensure!(file.stageable, "{case}: {:?}", file.warnings);
+        ensure!(
+            is_refused(&file.warnings),
+            "{case}: no warning says the file has syntax errors"
+        );
+        let entity = |id: &str| {
+            file.entities
+                .iter()
+                .find(|entity| entity.id == id)
+                .with_context(|| format!("{case}: no {id} in {:?}", file.entities))
+        };
+        for &id in refused {
+            ensure!(
+                is_refused(&entity(id)?.warnings),
+                "{case}: {id} not refused"
+            );
+            ensure!(
+                patch(repo, false, &request(id, &[], false), &paths).is_err(),
+                "{case}: {id} gave a patch"
+            );
+        }
+        for &id in allowed {
+            ensure!(!is_refused(&entity(id)?.warnings), "{case}: {id} refused");
+            let text = patch(repo, false, &request(id, &[], false), &paths)
+                .with_context(|| format!("{case}: {id}"))?
+                .text;
+            git_with_input(repo, &["apply", "--cached", "--check"], &text)
+                .with_context(|| format!("{case}: {id}"))?;
+        }
+    }
+    Ok(())
+}
+
+/// A syntax error that only one side has, or one outside every entity that
+/// spans lines, leaves no entity boundary reliable: the whole file is refused.
+#[cfg(feature = "lang-typescript")]
+#[test]
+fn some_syntax_errors_refuse_the_whole_file() -> Result<()> {
+    for (case, path) in [
+        // Only the new side has it, far from the change.
+        ("broken_elsewhere", "src/shapes.ts"),
+        // Only the new side has it, in a changed entity.
+        ("syntax_errors", "src/draft.ts"),
+        ("syntax_error_at_root", "src/shapes.ts"),
+    ] {
+        let test_repo = TestRepo::unstaged(case)?;
+        let repo = test_repo.path();
+        let paths = [path.to_owned()];
+        let report = entities(repo, false, &paths)?;
+        let file = report.files.first().context("no file")?;
+        ensure!(!file.stageable, "{case}: stageable");
+        ensure!(is_refused(&file.warnings), "{case}: {:?}", file.warnings);
+        ensure!(!file.entities.is_empty(), "{case}: no entities");
+        for entity in &file.entities {
+            ensure!(
+                patch(repo, false, &request(&entity.id, &[], false), &paths).is_err(),
+                "{case}: {} gave a patch",
+                entity.id
+            );
+        }
+    }
+    Ok(())
+}
+
+/// A syntax error that the grammar makes the root of the tree leaves no
+/// entity boundary reliable, however short it is.
+#[cfg(feature = "lang-yaml")]
+#[test]
+fn a_tree_whose_root_is_an_error_refuses_the_whole_file() -> Result<()> {
+    let test_repo = TestRepo::unstaged("yaml_template_syntax_error")?;
+    let paths = ["config.yaml".to_owned()];
+    let report = entities(test_repo.path(), false, &paths)?;
+    let file = report.files.first().context("no file")?;
+    ensure!(!file.stageable, "stageable");
+    ensure!(is_refused(&file.warnings), "{:?}", file.warnings);
+    Ok(())
+}
+
+/// Staging an entity beside a syntax error gives the patch that staging it
+/// gives when valid code stands in for the error.
+#[cfg(feature = "lang-typescript")]
+#[test]
+fn staging_beside_a_syntax_error_ignores_the_error() -> Result<()> {
+    for (case, path, id, broken, valid) in [
+        (
+            "syntax_error_elsewhere",
+            "src/shapes.ts",
+            "src/shapes.ts::function::total",
+            "create<import(\"./shapes\").Shape>()",
+            "create<Shape>()",
+        ),
+        (
+            "syntax_error_in_entity",
+            "src/shapes.ts",
+            "src/shapes.ts::function::total",
+            "create<import(\"./shapes\").Shape>()",
+            "create<Shape>()",
+        ),
+        (
+            "syntax_error_in_container",
+            "src/cart.ts",
+            "src/cart.ts::function::total",
+            "#! stray",
+            "count = 0;",
+        ),
+    ] {
+        let hunks = |replace: bool| -> Result<String> {
+            let test_repo = TestRepo::new()?;
+            let repo = test_repo.path();
+            fs::create_dir_all(repo.join("src"))?;
+            let side = |side: &str| -> Result<String> {
+                let text = fs::read_to_string(fixture(case, side).join(path))?;
+                ensure!(text.contains(broken), "{case}: no {broken} in {side}");
+                Ok(if replace {
+                    text.replace(broken, valid)
+                } else {
+                    text
+                })
+            };
+            fs::write(repo.join(path), side("before")?)?;
+            test_repo.commit("before")?;
+            fs::write(repo.join(path), side("after")?)?;
+            let text = patch(repo, false, &request(id, &[], false), &[path.to_owned()])
+                .with_context(|| format!("{case}: {id}, replaced: {replace}"))?
+                .text;
+            Ok(text
+                .lines()
+                .skip_while(|line| !line.starts_with("@@"))
+                .collect::<Vec<_>>()
+                .join("\n"))
+        };
+        let (with_error, without) = (hunks(false)?, hunks(true)?);
+        ensure!(
+            with_error == without,
+            "{case}: {id}\n{with_error}\nwithout the error:\n{without}"
+        );
+    }
+    Ok(())
+}
 
 per_fixture! {
     // Binary and SVG images: nothing to stage by entity.
@@ -954,6 +1159,14 @@ per_fixture! {
     #[cfg(feature = "lang-typescript")]
     syntax_errors: 0, 0;
     #[cfg(feature = "lang-typescript")]
+    syntax_error_elsewhere: 3, 1;
+    #[cfg(feature = "lang-typescript")]
+    syntax_error_in_entity: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    syntax_error_in_container: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    syntax_error_at_root: 0, 0;
+    #[cfg(feature = "lang-typescript")]
     added_above_syntax_error: 0, 0;
     #[cfg(feature = "lang-typescript")]
     salvaged_below_insert: 0, 0;
@@ -1103,6 +1316,8 @@ per_fixture! {
     yaml_keys_rows: 10, 6;
     #[cfg(feature = "lang-yaml")]
     yaml_comment_rows: 2, 2;
+    #[cfg(feature = "lang-yaml")]
+    yaml_template_syntax_error: 0, 0;
     #[cfg(feature = "lang-toml")]
     toml_dependency_bump: 1, 1;
     #[cfg(feature = "lang-toml")]

@@ -18,7 +18,7 @@ use crate::model::{
 };
 use crate::pairing::Pair;
 use crate::render::FileLines;
-use crate::syntax::{SyntaxNode, is_comment};
+use crate::syntax::{Syntax, SyntaxNode, is_comment};
 use crate::tokens::{LeafKind, like_pairs, parse_tree, reparse_tree};
 use crate::{FastMap, FastSet};
 
@@ -1201,6 +1201,23 @@ pub(crate) struct StagePlan {
     /// The module's edits of statements whose only change is the
     /// declarations in them.
     carriers: FastSet<EditId>,
+    /// Why a syntax error keeps each entity it touches from being staged, by
+    /// its id on either side.
+    refused: FastMap<String, String>,
+    /// The text of each syntax error of the sides, with the most times a side
+    /// has it.
+    side_errors: FastMap<String, usize>,
+}
+
+/// How often each text in `errors`, ranges of `source`, occurs.
+fn error_counts<'a>(source: &'a str, errors: &[Range<usize>]) -> FastMap<&'a str, usize> {
+    let mut counts = FastMap::default();
+    for error in errors {
+        *counts
+            .entry(source.get(error.clone()).unwrap_or_default())
+            .or_default() += 1;
+    }
+    counts
 }
 
 /// A child that sits inside a statement of `container` on one side.
@@ -3241,13 +3258,15 @@ fn dependencies<'p>(
 
 impl StagePlan {
     /// `Err` when the file cannot be staged entity by entity; the message is
-    /// the reason. `module` is the id of the module entity.
+    /// the reason. `module` is the id of the module entity, and `refused` the
+    /// entities that syntax errors keep from being staged, with the reason.
     pub(crate) fn new(
         language: Language,
         module: String,
         old: Option<Parsed>,
         new: Option<Parsed>,
         pairs: &[Pair],
+        refused: FastMap<String, String>,
     ) -> Result<Self> {
         let (mut old, mut new) = (SideTree::new(language, old), SideTree::new(language, new));
         let mut builder = Builder {
@@ -3627,9 +3646,14 @@ impl StagePlan {
         let owners = builder.owners;
         let owning = owners.iter().cloned().collect();
         let requires = builder.requires;
+        let mut side_errors: FastMap<String, usize> = FastMap::default();
         for side in [&mut old, &mut new] {
             if let Some(parsed) = &mut side.parsed {
                 parsed.syntax.release();
+                for (text, count) in error_counts(parsed.syntax.source(), &parsed.errors) {
+                    let most = side_errors.entry(text.to_owned()).or_default();
+                    *most = (*most).max(count);
+                }
             }
         }
         let edit_spans = [false, true].map(|is_new| edit_spans(&claims(&containers, is_new)));
@@ -3647,6 +3671,8 @@ impl StagePlan {
             inside_statement,
             moved_across,
             carriers,
+            refused,
+            side_errors,
         };
         let nothing = FastSet::default();
         let mut checkpoints = Checkpoints::default();
@@ -3895,6 +3921,33 @@ impl StagePlan {
 
     pub(crate) fn owns_edits(&self, entity: &str) -> bool {
         self.owning.contains(entity)
+    }
+
+    /// Why `entity` can't be staged as a whole: a syntax error touches it, or
+    /// an entity whose edits it takes along.
+    pub(crate) fn refusal(&self, entity: &str) -> Option<String> {
+        if self.refused.is_empty() {
+            return None;
+        }
+        let selected = self
+            .selection(entity, &[])
+            .map_or_default(|edits| self.with_required(edits, false));
+        self.refusal_of(entity, &selected)
+    }
+
+    /// Why `entity` can't be staged with the `selected` edits.
+    fn refusal_of(&self, entity: &str, selected: &FastSet<EditId>) -> Option<String> {
+        if let Some(reason) = self.refused.get(entity) {
+            return Some(reason.clone());
+        }
+        let (owner, reason) = selected
+            .iter()
+            .filter_map(|&edit| self.owners.get(edit))
+            .filter_map(|owner| Some((owner, self.refused.get(owner)?)))
+            .min()?;
+        Some(format!(
+            "staging it takes along {owner}, which can't be staged: {reason}"
+        ))
     }
 
     /// Whether the module entity stages a change of its own: whitespace, the
@@ -4201,15 +4254,30 @@ impl StagePlan {
         self.has_error(&self.compose(&selected))
     }
 
+    /// Whether `text` has a syntax error that neither side has as often.
     /// Composed texts differ from the old side in few places, so they are
     /// parsed incrementally from its tree: one parse per change unit adds up.
     fn has_error(&self, text: &str) -> bool {
         let language = self.old.language;
-        match &self.old.parsed {
+        let Some(tree) = (match &self.old.parsed {
             Some(old) => reparse_tree(language, old.syntax.tree(), old.syntax.source(), text),
             None => parse_tree(language, text),
+        }) else {
+            return true;
+        };
+        if !language.has_syntax_error(&tree, text) {
+            return false;
         }
-        .is_none_or(|tree| language.has_syntax_error(&tree, text))
+        if self.side_errors.is_empty() {
+            return true;
+        }
+        let (_, errors) = language.leaves(&Syntax::of_errors(tree, text, language.grammar()));
+        // An error that the grammar does not report as a node is the
+        // language's own (uneven Python indentation).
+        errors.is_empty()
+            || error_counts(text, &errors)
+                .into_iter()
+                .any(|(error, count)| self.side_errors.get(error).is_none_or(|&most| count > most))
     }
 }
 
@@ -4245,20 +4313,27 @@ pub(crate) fn staging_file(file: &FileChange) -> StagingFile {
                     })
                     .collect(),
                 units,
-                warnings: plan.map_or_default(|plan| plan.warnings(&entity.id, &names)),
+                warnings: plan.map_or_default(|plan| match plan.refusal(&entity.id) {
+                    Some(reason) => vec![StagingWarning::unstageable(reason)],
+                    None => plan.warnings(&entity.id, &names),
+                }),
             }
         })
         .collect();
+    let warning = match &file.plan {
+        Err(reason) => Some(reason.clone()),
+        Ok(_) if file.parse_errors => {
+            Some("a side has syntax errors, so the entities they touch can't be staged".to_owned())
+        }
+        Ok(_) => None,
+    };
     StagingFile {
         path: file.path.clone(),
         old_path: file.old_path.clone(),
         status: file.status,
         stageable: plan.is_some(),
-        warnings: file
-            .plan
-            .as_ref()
-            .err()
-            .map(|reason| StagingWarning::unstageable(reason.clone()))
+        warnings: warning
+            .map(StagingWarning::unstageable)
             .into_iter()
             .collect(),
         entities,
@@ -4303,6 +4378,9 @@ pub(crate) fn patch(file: &FileChange, request: &PatchRequest) -> Result<StagedP
         plan.selection(&request.entity, &request.units)?,
         request.reverse,
     );
+    if let Some(reason) = plan.refusal_of(&request.entity, &selected) {
+        bail!("{}: {reason}", request.entity);
+    }
     let mut also: Vec<String> = selected
         .iter()
         .filter_map(|&edit| plan.owners.get(edit))

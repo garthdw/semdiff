@@ -1,0 +1,7 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+assertion_line: 75
+---
+{
+  "config.yaml": []
+}

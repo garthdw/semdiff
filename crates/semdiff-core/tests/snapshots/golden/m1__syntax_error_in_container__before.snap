@@ -1,0 +1,56 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+assertion_line: 75
+---
+{
+  "src/cart.ts": [
+    {
+      "id": "src/cart.ts::class::Cart",
+      "kind": "class",
+      "name": "Cart",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 7,
+      "startByte": 0,
+      "endByte": 113,
+      "structuralHash": "63296c30e20efb8e"
+    },
+    {
+      "id": "src/cart.ts::class::Cart::items",
+      "kind": "field",
+      "name": "items",
+      "parent": "src/cart.ts::class::Cart",
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 2,
+      "startByte": 22,
+      "endByte": 42,
+      "structuralHash": "ea858565b3aca9d3"
+    },
+    {
+      "id": "src/cart.ts::class::Cart::addItem",
+      "kind": "method",
+      "name": "addItem",
+      "parent": "src/cart.ts::class::Cart",
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 6,
+      "startByte": 57,
+      "endByte": 111,
+      "structuralHash": "ad66c32f98b8bd25"
+    },
+    {
+      "id": "src/cart.ts::function::total",
+      "kind": "function",
+      "name": "total",
+      "parent": null,
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 11,
+      "startByte": 115,
+      "endByte": 175,
+      "structuralHash": "d1e3261ca1b3b20f"
+    }
+  ]
+}

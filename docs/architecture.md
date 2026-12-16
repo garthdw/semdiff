@@ -110,4 +110,4 @@ Each language is one file in `languages/`, which implements the `LanguagePlugin`
 - Moves between files appear as a deletion and an addition.
 - The graph infers no types. It follows declared types, and the return types of functions and methods.
 - The graph doesn't read dependencies outside the repository.
-- A syntax error in either version of a file rules out staging by entity.
+- A syntax error rules out staging the entities it touches by entity. One that changed, or that only one version has, rules out the whole file. See [Syntax errors](staging.md#syntax-errors).

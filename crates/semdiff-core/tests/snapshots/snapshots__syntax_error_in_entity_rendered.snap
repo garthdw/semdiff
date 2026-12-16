@@ -1,0 +1,17 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+assertion_line: 121
+expression: "render(& report, & plain())"
+---
+src/shapes.ts · TypeScript · 2 entities
+
+── L1–4 syntax error, line diff
+  export function legacy(): number {
+    const make = create<import("./shapes").Shape>();
+~   return make.size{+ * 2+};
+  }
+
+── L6–8
+  export function total(a: number): number {
+~   return a + {+2+}[-1-];
+  }
