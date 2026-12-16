@@ -50,7 +50,7 @@ The new line of a `d` record is the place in the new file where the line would b
 An `e` record stands for changes that the row covers together, such as `24-26`. Ranges count from 1 and include their last line. Either range can be empty.
 
 - A `~` row covers its old and its new line.
-- A heading covers every changed line of its entity: an entity's own line range (minus separately shown members) when added or deleted whole, and one record for each run of changes in git's diff otherwise.
+- A heading covers every changed line of its entity. Whole-added and whole-deleted entities use their own line range (minus separately shown members); other entities use one record per run of changes in git's diff.
 
 For modified entities, the line numbers are git's. Git can match the closing brace of one function with that of another, so staging the lines of an `e` record can leave a stray brace. To stage an entity or a unit, use the `s` record and `semdiff patch` instead.
 
