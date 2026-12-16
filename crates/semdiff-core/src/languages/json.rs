@@ -236,4 +236,12 @@ mod tests {
             ]
         );
     }
+
+    /// Nested deeper than a thread's stack holds the frames of a recursive walk.
+    #[test]
+    fn deeply_nested_arrays_are_tokens() {
+        let depth = 50_000;
+        let source = format!("{}1{}", "[".repeat(depth), "]".repeat(depth));
+        assert_eq!(tokens(&Json, &source).len(), 2 * depth + 1);
+    }
 }

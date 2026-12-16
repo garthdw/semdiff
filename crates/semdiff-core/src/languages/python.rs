@@ -5,8 +5,9 @@ use tree_sitter::{Language as Grammar, Tree};
 
 use super::{
     Body, Chain, ChainSyntax, Comments, Export, FileIndex, Implements, Import, LanguagePlugin,
-    Locals, Qualifier, References, bind_local, chain, collect_scoped_returning, directory_of,
+    Locals, Qualifier, References, Visit, bind_local, chain, directory_of,
     dotted_path as shared_path, is_async, relative, returned_values, same_line, statements,
+    walk_scoped,
 };
 use crate::extract::{Entity, Extractor, Found};
 use crate::syntax::{Syntax, SyntaxNode as Node};
@@ -129,7 +130,19 @@ impl LanguagePlugin for Python {
     fn references(&self, syntax: &Syntax) -> References {
         let mut found = References::default();
         if let Some(root) = syntax.root() {
-            collect(root, None, &mut found);
+            walk_scoped(
+                (root, None),
+                &mut found,
+                FUNCTIONS,
+                walk,
+                |(function, _), locals| bound_names(function, locals),
+                |function, _| {
+                    let name = function
+                        .child_by_field_name("name")
+                        .filter(|_| function.child_by_field_name("return_type").is_none())?;
+                    returned_values(function, name, FUNCTIONS, |value| chain(value, &CHAIN))
+                },
+            );
         }
         found
     }
@@ -228,7 +241,14 @@ fn target_names<'s>(target: Node<'s>, names: &mut Locals<'s>) {
 /// Names a function binds, not those of the functions in it: parameters,
 /// assignment targets, loop and comprehension variables, `with` and `except`
 /// aliases, walrus targets.
-fn bound_names<'s>(node: Node<'s>, names: &mut Locals<'s>) {
+fn bound_names<'s>(function: Node<'s>, names: &mut Locals<'s>) {
+    for node in function.named_descendants_without(|node| FUNCTIONS.contains(&node.kind())) {
+        bind_names(node, names);
+    }
+}
+
+/// The names `node` itself binds, of those `bound_names` lists.
+fn bind_names<'s>(node: Node<'s>, names: &mut Locals<'s>) {
     let targets: Vec<Node> = match node.kind() {
         "parameters" | "lambda_parameters" => node.named_children().collect(),
         "default_parameter" | "typed_default_parameter" | "named_expression" => {
@@ -244,60 +264,6 @@ fn bound_names<'s>(node: Node<'s>, names: &mut Locals<'s>) {
         target_names(target, names);
     }
     bind_class(node, names);
-    for child in node.named_children() {
-        if !FUNCTIONS.contains(&child.kind()) {
-            bound_names(child, names);
-        }
-    }
-}
-
-fn collect(node: Node, parent: Option<Node>, found: &mut References) {
-    if node.kind() == "function_definition"
-        && let Some(name) = node.child_by_field_name("name")
-    {
-        if is_async(node) {
-            found.promised.push(name.start_byte());
-        }
-        if let Some(returned) = node
-            .child_by_field_name("return_type")
-            .and_then(annotation_path)
-        {
-            found.returns.push((name.start_byte(), returned));
-        }
-    }
-    // Keyword arguments (`metaclass=`) are no bases; a generic base
-    // (`Base[int]`) is its class.
-    if node.kind() == "class_definition"
-        && let Some(bases) = node.child_by_field_name("superclasses")
-    {
-        found.implements.extend(
-            bases
-                .named_children()
-                .filter_map(|base| match base.kind() {
-                    "subscript" => base.child_by_field_name("value"),
-                    _ => Some(base),
-                })
-                .filter_map(dotted_path)
-                .map(|supertype| Implements {
-                    offset: node.start_byte(),
-                    supertype,
-                    inherits: true,
-                }),
-        );
-    }
-    collect_scoped_returning(
-        node.kind(),
-        found,
-        FUNCTIONS,
-        |found| walk(node, parent, found),
-        |locals| bound_names(node, locals),
-        |_| {
-            let name = node
-                .child_by_field_name("name")
-                .filter(|_| node.child_by_field_name("return_type").is_none())?;
-            returned_values(node, name, FUNCTIONS, |value| chain(value, &CHAIN))
-        },
-    );
 }
 
 /// The class a name is annotated with (`x: C`, `x: "C"`, `x: C | None`,
@@ -377,7 +343,44 @@ const CHAIN: ChainSyntax = ChainSyntax {
     loads: None,
 };
 
-fn walk(node: Node, parent: Option<Node>, found: &mut References) {
+fn walk<'s>(
+    (node, parent): Visit<'s, Option<Node<'s>>>,
+    found: &mut References,
+    children: &mut Vec<Visit<'s, Option<Node<'s>>>>,
+) {
+    if node.kind() == "function_definition"
+        && let Some(name) = node.child_by_field_name("name")
+    {
+        if is_async(node) {
+            found.promised.push(name.start_byte());
+        }
+        if let Some(returned) = node
+            .child_by_field_name("return_type")
+            .and_then(annotation_path)
+        {
+            found.returns.push((name.start_byte(), returned));
+        }
+    }
+    // Keyword arguments (`metaclass=`) are no bases; a generic base
+    // (`Base[int]`) is its class.
+    if node.kind() == "class_definition"
+        && let Some(bases) = node.child_by_field_name("superclasses")
+    {
+        found.implements.extend(
+            bases
+                .named_children()
+                .filter_map(|base| match base.kind() {
+                    "subscript" => base.child_by_field_name("value"),
+                    _ => Some(base),
+                })
+                .filter_map(dotted_path)
+                .map(|supertype| Implements {
+                    offset: node.start_byte(),
+                    supertype,
+                    inherits: true,
+                }),
+        );
+    }
     match node.kind() {
         "import_statement" | "import_from_statement" => {
             let mut brought = imports(node);
@@ -433,9 +436,7 @@ fn walk(node: Node, parent: Option<Node>, found: &mut References) {
         }
         _ => {}
     }
-    for child in node.named_children() {
-        collect(child, Some(node), found);
-    }
+    children.extend(node.named_children().map(|child| (child, Some(node))));
 }
 
 /// Whether a `def` or `class` after `statement` in its scope binds `name`:

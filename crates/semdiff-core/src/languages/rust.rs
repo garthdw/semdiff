@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::ops::Range;
+use std::rc::Rc;
 use std::sync::LazyLock;
 
 use tree_sitter::Language as Grammar;
@@ -8,8 +9,8 @@ use serde::Deserialize;
 
 use super::{
     Body, Chain, ChainSyntax, Export, Field, FileIndex, Implements, Import, LanguagePlugin, Locals,
-    Manifest, ModuleRules, Qualifier, References, Slot, TestCandidate, ancestors, bind_local,
-    chain, collect_scoped, directory_of, is_async, join, statements, unwrap_generic,
+    Manifest, ModuleRules, Qualifier, References, Slot, TestCandidate, Visit, ancestors,
+    bind_local, chain, directory_of, is_async, join, statements, unwrap_generic, walk_scoped,
 };
 use crate::extract::{Entity, Extractor, Found, Name};
 use crate::syntax::{Syntax, SyntaxNode as Node, is_comment};
@@ -74,12 +75,19 @@ impl LanguagePlugin for Rust {
 
     fn references(&self, syntax: &Syntax) -> References {
         let mut found = References::default();
-        let context = Context {
-            slot: Slot::default(),
-            items: None,
-        };
         if let Some(root) = syntax.root() {
-            collect(root, context, &mut found);
+            walk_scoped(
+                (root, Context::default()),
+                &mut found,
+                &["function_item"],
+                walk,
+                |(function, context), bound| {
+                    let context = context.inside(function);
+                    let bounds = generic_bounds(&context);
+                    bind_locals(function, &bounds, inline_depth(&context), bound);
+                },
+                |_, _| None,
+            );
         }
         found
     }
@@ -553,6 +561,18 @@ fn bind_pattern<'s>(
 /// The names parameters, `let`, `for`, closures and patterns bind in `node`,
 /// not those of the functions in it.
 fn bind_locals<'s>(
+    function: Node<'s>,
+    bounds: &HashMap<String, String>,
+    inline: usize,
+    bound: &mut Locals<'s>,
+) {
+    for node in function.named_descendants_without(|node| node.kind() == "function_item") {
+        bind_names(node, bounds, inline, bound);
+    }
+}
+
+/// The names `node` itself binds, of those `bind_locals` lists.
+fn bind_names<'s>(
     node: Node<'s>,
     bounds: &HashMap<String, String>,
     inline: usize,
@@ -591,59 +611,44 @@ fn bind_locals<'s>(
         "closure_parameters" | "match_pattern" => bind_identifiers(node, 0, bound),
         _ => {}
     }
-    for child in node.named_children() {
-        if child.kind() != "function_item" {
-            bind_locals(child, bounds, inline, bound);
-        }
-    }
 }
 
 /// An item that encloses the code being walked.
-struct Item<'tree, 'items> {
+struct Item<'tree> {
     node: Node<'tree>,
-    outer: Option<&'items Item<'tree, 'items>>,
+    outer: Option<Rc<Item<'tree>>>,
 }
 
 /// Where a node sits: the slot it fills and the items around it.
-#[derive(Clone, Copy)]
-struct Context<'tree, 'items> {
+#[derive(Clone, Default)]
+struct Context<'tree> {
     slot: Slot<'tree>,
-    items: Option<&'items Item<'tree, 'items>>,
+    items: Option<Rc<Item<'tree>>>,
 }
 
-impl Context<'_, '_> {
-    fn enclosing(&self) -> impl Iterator<Item = Node<'_>> {
-        std::iter::successors(self.items, |item| item.outer).map(|item| item.node)
+impl<'tree> Context<'tree> {
+    fn enclosing(&self) -> impl Iterator<Item = Node<'tree>> {
+        std::iter::successors(self.items.as_deref(), |item| item.outer.as_deref())
+            .map(|item| item.node)
     }
-}
 
-fn collect<'tree>(node: Node<'tree>, context: Context<'tree, '_>, found: &mut References) {
-    let kind = node.kind();
-    let item = Item {
-        node,
-        outer: context.items,
-    };
-    let context = if matches!(
-        kind,
-        "function_item" | "impl_item" | "trait_item" | "mod_item"
-    ) {
-        Context {
-            items: Some(&item),
-            ..context
+    /// The context inside `node`, which encloses what is in it when it is an
+    /// item.
+    fn inside(self, node: Node<'tree>) -> Self {
+        if !matches!(
+            node.kind(),
+            "function_item" | "impl_item" | "trait_item" | "mod_item"
+        ) {
+            return self;
         }
-    } else {
-        context
-    };
-    collect_scoped(
-        kind,
-        found,
-        &["function_item"],
-        |found| walk(node, kind, context, found),
-        |bound| {
-            let bounds = generic_bounds(&context);
-            bind_locals(node, &bounds, inline_depth(&context), bound);
-        },
-    );
+        Self {
+            items: Some(Rc::new(Item {
+                node,
+                outer: self.items,
+            })),
+            ..self
+        }
+    }
 }
 
 /// Whether a node in `slot` is a name a declaration introduces.
@@ -687,11 +692,12 @@ fn impl_type(context: &Context) -> Option<String> {
 }
 
 fn walk<'tree>(
-    node: Node<'tree>,
-    kind: &'tree str,
-    context: Context<'tree, '_>,
+    (node, context): Visit<'tree, Context<'tree>>,
     found: &mut References,
+    children: &mut Vec<Visit<'tree, Context<'tree>>>,
 ) {
+    let kind = node.kind();
+    let context = context.inside(node);
     match kind {
         "use_declaration" => {
             let inline = inline_depth(&context);
@@ -798,6 +804,7 @@ fn walk<'tree>(
                 || context.slot.parent == "declaration_list"
                     && context
                         .items
+                        .as_ref()
                         .is_some_and(|item| item.node.kind() == "mod_item") =>
         {
             if let (Some(name), Some(target)) = (
@@ -871,17 +878,17 @@ fn walk<'tree>(
         }
         _ => {}
     }
-    for child in node.named_children() {
+    children.extend(node.named_children().map(|child| {
         let slot = Slot {
             parent: kind,
             field: child.field_name(),
         };
         let context = Context {
             slot,
-            items: context.items,
+            items: context.items.clone(),
         };
-        collect(child, context, found);
-    }
+        (child, context)
+    }));
 }
 
 /// Calls inside the tokens of a macro, which tree-sitter does not parse:

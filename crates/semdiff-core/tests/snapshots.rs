@@ -2938,6 +2938,75 @@ fn rendered_edit(path: &str, before: &str, after: &str) -> String {
     semdiff_core::render_contents(&Languages::default(), side(before), side(after), &plain())
 }
 
+/// `f` edited in the file at `path`, whose `source` stands for a chain of
+/// operators by `{chain}`. Operators chained this long nest one node per
+/// operator, deeper than a thread's stack holds the frames of a recursive
+/// walk.
+fn rendered_past_a_long_chain(path: &str, source: &str) -> String {
+    let source = source.replace("{chain}", &vec!["1"; 50_000].join(" +\n    "));
+    rendered_edit(path, &source, &source.replacen("return 1", "return 2", 1))
+}
+
+#[cfg(feature = "lang-typescript")]
+#[test]
+fn an_edit_beside_a_long_typescript_chain_is_rendered() {
+    let text = rendered_past_a_long_chain(
+        "a.ts",
+        "export function f() { return 1 }\nexport function g() { return {chain} + f() }\n",
+    );
+    assert_rows(&text, &["~ export function f() { return {+2+}[-1-] }"]);
+}
+
+#[cfg(feature = "lang-python")]
+#[test]
+fn an_edit_beside_a_long_python_chain_is_rendered() {
+    let text = rendered_past_a_long_chain(
+        "a.py",
+        "def f():\n    return 1\n\ndef g():\n    return ({chain} + f())\n",
+    );
+    assert_rows(&text, &["~     return {+2+}[-1-]"]);
+}
+
+#[cfg(feature = "lang-go")]
+#[test]
+fn an_edit_beside_a_long_go_chain_is_rendered() {
+    let text = rendered_past_a_long_chain(
+        "a.go",
+        "package a\n\nfunc f() int { return 1 }\n\nfunc g() int { return {chain} + f() }\n",
+    );
+    assert_rows(&text, &["~ func f() int { return {+2+}[-1-] }"]);
+}
+
+#[cfg(feature = "lang-rust")]
+#[test]
+fn an_edit_beside_a_long_rust_chain_is_rendered() {
+    let text = rendered_past_a_long_chain(
+        "a.rs",
+        "fn f() -> i32 { return 1 }\n\nfn g() -> i32 { {chain} + f() }\n",
+    );
+    assert_rows(&text, &["~ fn f() -> i32 { return {+2+}[-1-] }"]);
+}
+
+#[cfg(feature = "lang-typescript")]
+#[test]
+fn an_edit_beside_a_long_chain_in_a_constant_is_rendered() {
+    let text = rendered_past_a_long_chain(
+        "a.ts",
+        "export function f() { return 1 }\nexport const total = {chain}\n",
+    );
+    assert_rows(&text, &["~ export function f() { return {+2+}[-1-] }"]);
+}
+
+#[cfg(feature = "lang-lua")]
+#[test]
+fn an_edit_beside_a_long_lua_chain_is_rendered() {
+    let text = rendered_past_a_long_chain(
+        "a.lua",
+        "local function f() return 1 end\nlocal function g() return {chain} + f() end\n",
+    );
+    assert_rows(&text, &["~ local function f() return {+2+}[-1-] end"]);
+}
+
 fn assert_rows(text: &str, rows: &[&str]) {
     for row in rows {
         assert!(

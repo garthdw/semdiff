@@ -106,27 +106,49 @@ pub(crate) fn leaves_of<R: DataRules + ?Sized>(
         inline: false,
     };
     if let Some(root) = syntax.root() {
-        collector.walk(root, false);
+        collector.walk(root);
     }
     (collector.leaves, collector.errors)
 }
 
+/// What `Collector::walk` does next.
+enum Step<'s> {
+    /// Walk the node, which is (part of) a name or not.
+    Walk(SyntaxNode<'s>, bool),
+    /// Leave a node: whether what is around it is inline.
+    Leave(bool),
+}
+
 impl<R: DataRules + ?Sized> Collector<'_, R> {
-    fn walk(&mut self, node: SyntaxNode, is_name: bool) {
-        if node.is_missing() || node.is_error() && !self.rules.is_opaque(node) {
-            self.errors.push(node.byte_range());
+    /// A loop with a stack of its own, not recursion: nested data can nest
+    /// deeper than a worker thread's stack has room for.
+    fn walk(&mut self, root: SyntaxNode) {
+        let mut pending = vec![Step::Walk(root, false)];
+        while let Some(step) = pending.pop() {
+            let (node, is_name) = match step {
+                Step::Walk(node, is_name) => (node, is_name),
+                Step::Leave(outer) => {
+                    self.inline = outer;
+                    continue;
+                }
+            };
+            if node.is_missing() || node.is_error() && !self.rules.is_opaque(node) {
+                self.errors.push(node.byte_range());
+            }
+            if !node.has_children() || self.rules.is_opaque(node) {
+                self.emit(node, is_name);
+                continue;
+            }
+            let name = self.rules.name_child(node).map(SyntaxNode::id);
+            pending.push(Step::Leave(self.inline));
+            self.inline |= self.rules.is_inline_value(node);
+            let before = pending.len();
+            pending.extend(
+                node.children()
+                    .map(|child| Step::Walk(child, is_name || Some(child.id()) == name)),
+            );
+            pending[before..].reverse();
         }
-        if !node.has_children() || self.rules.is_opaque(node) {
-            self.emit(node, is_name);
-            return;
-        }
-        let name = self.rules.name_child(node).map(SyntaxNode::id);
-        let outer = self.inline;
-        self.inline |= self.rules.is_inline_value(node);
-        for child in node.children() {
-            self.walk(child, is_name || Some(child.id()) == name);
-        }
-        self.inline = outer;
     }
 
     fn emit(&mut self, node: SyntaxNode, is_name: bool) {

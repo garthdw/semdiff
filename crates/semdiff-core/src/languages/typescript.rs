@@ -11,9 +11,9 @@ use tree_sitter::Language as Grammar;
 
 use super::{
     Body, Chain, ChainSyntax, Export, Field, FileIndex, Implements, Import, LanguagePlugin, Locals,
-    Manifest, ModuleRules, Package, PathMap, Qualifier, References, Slot, Start, Step, ancestors,
-    bind_local, chain, collect_scoped_returning, directory_of, dotted_path, is_async, is_braced,
-    join, relative, returned_values, statements, unwrap_generic,
+    Manifest, ModuleRules, Package, PathMap, Qualifier, References, Slot, Start, Step, Visit,
+    ancestors, bind_local, chain, directory_of, dotted_path, is_async, is_braced, join, relative,
+    returned_values, statements, unwrap_generic, walk_scoped,
 };
 use crate::extract::{Entity, Extractor, Found, Name};
 use crate::syntax::{Syntax, SyntaxNode as Node};
@@ -166,7 +166,14 @@ impl LanguagePlugin for Script {
     fn references(&self, syntax: &Syntax) -> References {
         let mut found = References::default();
         if let Some(root) = syntax.root() {
-            collect(root, Slot::default(), &mut found);
+            walk_scoped(
+                (root, Slot::default()),
+                &mut found,
+                FUNCTIONS,
+                walk,
+                |(function, _), locals| bound_names(function, locals),
+                |function, _| returned_in(function),
+            );
         }
         default_uses(syntax, &mut found);
         found
@@ -1412,18 +1419,11 @@ fn default_uses(syntax: &Syntax, found: &mut References) {
     }
 }
 
-fn collect(node: Node, slot: Slot, found: &mut References) {
-    collect_scoped_returning(
-        node.kind(),
-        found,
-        FUNCTIONS,
-        |found| walk(node, slot, found),
-        |locals| bound_names(node, locals),
-        |_| returned_in(node),
-    );
-}
-
-fn walk(node: Node, slot: Slot, found: &mut References) {
+fn walk<'s>(
+    (node, slot): Visit<'s, Slot<'s>>,
+    found: &mut References,
+    children: &mut Vec<Visit<'s, Slot<'s>>>,
+) {
     match node.kind() {
         "import_statement" => {
             imports(node, found);
@@ -1482,7 +1482,7 @@ fn walk(node: Node, slot: Slot, found: &mut References) {
                     parent: "nested_type_identifier",
                     field: Some("module"),
                 };
-                collect(module, slot, found);
+                children.push((module, slot));
             }
             return;
         }
@@ -1526,13 +1526,13 @@ fn walk(node: Node, slot: Slot, found: &mut References) {
     } else {
         node.kind()
     };
-    for child in node.named_children() {
+    children.extend(node.named_children().map(|child| {
         let slot = Slot {
             parent,
             field: child.field_name(),
         };
-        collect(child, slot, found);
-    }
+        (child, slot)
+    }));
 }
 
 /// `require("m").a` as the value of a declarator that imports it: the
@@ -1702,27 +1702,30 @@ fn type_path(node: Node) -> Option<String> {
         "type_identifier" | "nested_type_identifier" => Some(node.text().to_owned()),
         "generic_type" => type_path(node.child_by_field_name("name")?),
         "array_type" => Some(format!("{}[]", type_path(node.named_child(0)?)?)),
-        "union_type" => {
-            let mut members = Vec::new();
-            union_members(node, &mut members);
-            match members.as_slice() {
-                [only] => type_path(*only),
-                _ => None,
-            }
-        }
+        "union_type" => match union_members(node).as_slice() {
+            [only] => type_path(*only),
+            _ => None,
+        },
         _ => None,
     }
 }
 
 /// The members of a union, nested unions flattened, but for the absent ones.
-fn union_members<'t>(union: Node<'t>, members: &mut Vec<Node<'t>>) {
-    for member in union.named_children() {
-        if member.kind() == "union_type" {
-            union_members(member, members);
-        } else if !matches!(member.text(), "null" | "undefined") {
-            members.push(member);
+/// A loop over the nested unions, as a union of many members nests one union
+/// per member, deeper than a thread's stack has room to recurse.
+fn union_members(union: Node) -> Vec<Node> {
+    let mut members = Vec::new();
+    let mut pending = vec![union];
+    while let Some(node) = pending.pop() {
+        if node.kind() == "union_type" {
+            let start = pending.len();
+            pending.extend(node.named_children());
+            pending[start..].reverse();
+        } else if !matches!(node.text(), "null" | "undefined") {
+            members.push(node);
         }
     }
+    members
 }
 
 /// The type of a name that a declaration annotates or builds with `new C()`.
@@ -1853,7 +1856,14 @@ fn bind_field<'s>(node: Node<'s>, field: &str, locals: &mut Locals<'s>, declared
 /// Names a function binds, not those of the functions in it: parameters,
 /// variables, catch parameters and loop variables. A name that `require` or
 /// `import()` brings in is an import, not a local.
-fn bound_names<'s>(node: Node<'s>, locals: &mut Locals<'s>) {
+fn bound_names<'s>(function: Node<'s>, locals: &mut Locals<'s>) {
+    for node in function.named_descendants_without(|node| FUNCTIONS.contains(&node.kind())) {
+        bind_names(node, locals);
+    }
+}
+
+/// The names `node` itself binds, of those `bound_names` lists.
+fn bind_names<'s>(node: Node<'s>, locals: &mut Locals<'s>) {
     match node.kind() {
         "required_parameter" | "optional_parameter" => {
             bind_field(node, "pattern", locals, local_type(node));
@@ -1898,11 +1908,6 @@ fn bound_names<'s>(node: Node<'s>, locals: &mut Locals<'s>) {
             }
         }
         _ => {}
-    }
-    for child in node.named_children() {
-        if !FUNCTIONS.contains(&child.kind()) {
-            bound_names(child, locals);
-        }
     }
 }
 

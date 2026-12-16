@@ -3153,6 +3153,118 @@ mod tests {
         );
     }
 
+    /// The dependents of `f` in the file at `path`, whose `source` stands for
+    /// `chain` by `{chain}`.
+    fn dependents_beside(path: &str, source: &str, chain: &str) -> Vec<String> {
+        let source = source.replace("{chain}", chain);
+        dependents(
+            &graph_of(&[(path, &source)]),
+            &format!("{path}::function::f"),
+        )
+    }
+
+    /// Operators chained this long nest one node per operator, deeper than a
+    /// worker thread's stack holds the frames of a recursive walk.
+    fn operators() -> String {
+        chained_operators("+")
+    }
+
+    fn chained_operators(operator: &str) -> String {
+        vec!["1"; 50_000].join(&format!(" {operator} "))
+    }
+
+    /// Calls chained deeper than a worker thread's stack holds the frames of
+    /// a recursive walk, each `link`. Fewer than `operators`: each call in
+    /// the chain reads the rest of it.
+    fn chained_calls(link: &str) -> String {
+        link.repeat(3_000)
+    }
+
+    #[cfg(feature = "lang-typescript")]
+    #[test]
+    fn a_use_past_a_long_typescript_chain_is_found() {
+        let source =
+            "export function f() { return 1 }\nexport function g() { return {chain} + f() }\n";
+        assert_eq!(
+            dependents_beside("a.ts", source, &operators()),
+            ["a.ts::function::g"]
+        );
+        let source =
+            "export function f() { return 1 }\nexport function g() { return f(){chain} }\n";
+        assert_eq!(
+            dependents_beside("a.ts", source, &chained_calls(".y()")),
+            ["a.ts::function::g"]
+        );
+        let source = "export function f() { return 1 }\nexport function g() { const y: {chain} = f(); return y }\n";
+        assert_eq!(
+            dependents_beside("a.ts", source, &chained_operators("|")),
+            ["a.ts::function::g"]
+        );
+    }
+
+    #[cfg(feature = "lang-python")]
+    #[test]
+    fn a_use_past_a_long_python_chain_is_found() {
+        let source = "def f():\n    return 1\n\ndef g():\n    return {chain} + f()\n";
+        assert_eq!(
+            dependents_beside("a.py", source, &operators()),
+            ["a.py::function::g"]
+        );
+        let source = "def f():\n    return 1\n\ndef g():\n    return f(){chain}\n";
+        assert_eq!(
+            dependents_beside("a.py", source, &chained_calls(".y()")),
+            ["a.py::function::g"]
+        );
+    }
+
+    #[cfg(feature = "lang-go")]
+    #[test]
+    fn a_use_past_a_long_go_chain_is_found() {
+        let source =
+            "package a\n\nfunc f() int { return 1 }\n\nfunc g() int { return {chain} + f() }\n";
+        assert_eq!(
+            dependents_beside("a.go", source, &operators()),
+            ["a.go::function::g"]
+        );
+        let source =
+            "package a\n\nfunc f() int { return 1 }\n\nfunc g() int { return f(){chain} }\n";
+        assert_eq!(
+            dependents_beside("a.go", source, &chained_calls(".y()")),
+            ["a.go::function::g"]
+        );
+    }
+
+    #[cfg(feature = "lang-rust")]
+    #[test]
+    fn a_use_past_a_long_rust_chain_is_found() {
+        let source = "fn f() -> i32 { 1 }\n\nfn g() -> i32 { {chain} + f() }\n";
+        assert_eq!(
+            dependents_beside("a.rs", source, &operators()),
+            ["a.rs::function::g"]
+        );
+        let source = "fn f() -> i32 { 1 }\n\nfn g() -> i32 { f(){chain} }\n";
+        assert_eq!(
+            dependents_beside("a.rs", source, &chained_calls(".y()")),
+            ["a.rs::function::g"]
+        );
+    }
+
+    #[cfg(feature = "lang-lua")]
+    #[test]
+    fn a_use_past_a_long_lua_chain_is_found() {
+        let source =
+            "local function f() return 1 end\nlocal function g() return {chain} + f() end\n";
+        assert_eq!(
+            dependents_beside("a.lua", source, &operators()),
+            ["a.lua::function::g"]
+        );
+        let source = "local function f() return 1 end\nlocal function g() return f(){chain} end\n";
+        assert_eq!(
+            dependents_beside("a.lua", source, &chained_calls(":y()")),
+            ["a.lua::function::g"]
+        );
+    }
+
     #[cfg(feature = "lang-typescript")]
     #[test]
     fn an_owner_and_its_members_are_not_dependents_of_each_other() {

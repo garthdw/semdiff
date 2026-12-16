@@ -4,8 +4,8 @@ use tree_sitter::Language as Grammar;
 
 use super::{
     Body, Chain, Comments, FileIndex, Import, LanguagePlugin, Locals, ModuleRules, Qualifier,
-    References, Start, Step, TestCandidate, bind_local, collect_scoped_returning, returned_values,
-    same_line, statements,
+    References, Start, Step, TestCandidate, Visit, bind_local, returned_values, same_line,
+    statements, walk_scoped,
 };
 use crate::extract::{Entity, Extractor, Found, Name, Scope};
 use crate::syntax::{Syntax, SyntaxNode as Node};
@@ -126,7 +126,33 @@ impl LanguagePlugin for Lua {
     fn references(&self, syntax: &Syntax) -> References {
         let mut found = References::default();
         if let Some(root) = syntax.root() {
-            collect(root, None, &mut found);
+            walk_scoped(
+                (root, None),
+                &mut found,
+                FUNCTIONS,
+                walk,
+                |(function, _), locals| {
+                    bound_names(function, locals);
+                    // `function T:m` declares `self`, unless a local of its own does.
+                    if is_method(function) {
+                        locals
+                            .entry("self")
+                            .or_insert((Some(Chain::from(Start::Own)), 0));
+                    }
+                },
+                |function, _| {
+                    let name = function.child_by_field_name("name")?;
+                    returned_values(function, name, FUNCTIONS, |returned| {
+                        let value = match returned.kind() {
+                            "expression_list" => returned
+                                .named_child(0)
+                                .filter(|_| returned.named_children().count() == 1)?,
+                            _ => returned,
+                        };
+                        value_chain(value)
+                    })
+                },
+            );
         }
         found
     }
@@ -197,17 +223,23 @@ fn lua_function(node: Node<'_>) -> Option<Found<'_>> {
     })
 }
 
-/// `a.b.c` of a table expression; `None` when it is not a path of names.
+/// `a.b.c` of a table expression; `None` when it is not a path of names. A
+/// loop down the path, as a path can be longer than a thread's stack has room
+/// to recurse.
 fn table_path(node: Node) -> Option<String> {
-    match node.kind() {
-        "identifier" => Some(node.text().to_owned()),
-        "dot_index_expression" => Some(format!(
-            "{}.{}",
-            table_path(node.child_by_field_name("table")?)?,
-            node.child_by_field_name("field")?.text()
-        )),
-        _ => None,
+    // The names of the path, the last first.
+    let mut names = Vec::new();
+    let mut node = node;
+    while node.kind() == "dot_index_expression" {
+        names.push(node.child_by_field_name("field")?.text());
+        node = node.child_by_field_name("table")?;
     }
+    if node.kind() != "identifier" {
+        return None;
+    }
+    names.push(node.text());
+    names.reverse();
+    Some(names.join("."))
 }
 
 const FUNCTIONS: &[&str] = &["function_declaration", "function_definition"];
@@ -215,20 +247,17 @@ const FUNCTIONS: &[&str] = &["function_declaration", "function_definition"];
 /// Names a function declares as parameters, loop variables or locals, not
 /// those of the functions in it. A name `require` binds is an import.
 fn bound_names<'s>(function: Node<'s>, names: &mut Locals<'s>) {
-    for child in function.named_children() {
-        if FUNCTIONS.contains(&child.kind()) {
-            continue;
-        }
-        let (variables, imports, values) = match child.kind() {
-            "parameters" => (Some(child), 0, None),
+    for node in function.named_descendants_without(|node| FUNCTIONS.contains(&node.kind())) {
+        let (variables, imports, values) = match node.kind() {
+            "parameters" => (Some(node), 0, None),
             "for_numeric_clause" => {
-                if let Some(name) = child.child_by_field_name("name") {
+                if let Some(name) = node.child_by_field_name("name") {
                     bind_local(names, name.text(), None, 0);
                 }
                 (None, 0, None)
             }
-            "for_generic_clause" => (child.named_child(0), 0, None),
-            "variable_declaration" => match child.named_child(0) {
+            "for_generic_clause" => (node.named_child(0), 0, None),
+            "variable_declaration" => match node.named_child(0) {
                 Some(inner) if inner.kind() == "assignment_statement" => (
                     inner.named_child(0),
                     usize::from(required_module(inner).is_some()),
@@ -251,76 +280,59 @@ fn bound_names<'s>(function: Node<'s>, names: &mut Locals<'s>) {
                 bind_local(names, name.text(), value, 0);
             }
         }
-        bound_names(child, names);
     }
 }
 
 /// The value of an expression: a name, a member of one, the result of a call,
 /// or the table `setmetatable` gives the metatable `T` (an instance of `T`).
+/// A loop down to the start of the chain, not recursion: calls can be chained
+/// deeper than a worker thread's stack has room for.
 fn value_chain(node: Node) -> Option<Chain> {
-    match node.kind() {
-        "identifier" => Some(Chain::from(Start::Named(node.text().to_owned()))),
-        "dot_index_expression" => Some(value_chain(node.child_by_field_name("table")?)?.then(
-            Step::Field(node.child_by_field_name("field")?.text().to_owned()),
-        )),
-        "parenthesized_expression" => value_chain(node.named_child(0)?),
-        "function_call" => {
-            if let Some(module) = required(node) {
-                return Some(Chain::from(Start::Module(module.to_owned())));
+    // What each link of the chain adds, the last link first.
+    let mut steps = Vec::new();
+    let mut node = node;
+    let start = loop {
+        match node.kind() {
+            "identifier" => break Start::Named(node.text().to_owned()),
+            "dot_index_expression" => {
+                let field = node.child_by_field_name("field")?.text();
+                steps.push(Step::Field(field.to_owned()));
+                node = node.child_by_field_name("table")?;
             }
-            let callee = node.child_by_field_name("name")?;
-            if callee.kind() == "method_index_expression" {
-                let method = callee.child_by_field_name("method")?.text();
-                return Some(
-                    value_chain(callee.child_by_field_name("table")?)?
-                        .then(Step::Call(method.to_owned())),
-                );
-            }
-            match table_path(callee)?.as_str() {
-                "setmetatable" => {
-                    let metatable = node.child_by_field_name("arguments")?.named_child(1)?;
-                    match table_path(metatable)? {
-                        path if path == "self" => value_chain(metatable),
-                        path => Some(Chain::typed(path)),
-                    }
+            "parenthesized_expression" => node = node.named_child(0)?,
+            "function_call" => {
+                if let Some(module) = required(node) {
+                    break Start::Module(module.to_owned());
                 }
-                // A module whose name is computed is unknown.
-                "require" => None,
-                path => Some(Chain::from(Start::Returned(path.to_owned()))),
+                let callee = node.child_by_field_name("name")?;
+                if callee.kind() == "method_index_expression" {
+                    let method = callee.child_by_field_name("method")?.text();
+                    steps.push(Step::Call(method.to_owned()));
+                    node = callee.child_by_field_name("table")?;
+                    continue;
+                }
+                match table_path(callee)?.as_str() {
+                    "setmetatable" => {
+                        let metatable = node.child_by_field_name("arguments")?.named_child(1)?;
+                        match table_path(metatable)? {
+                            path if path == "self" => node = metatable,
+                            path => break Start::Type(path),
+                        }
+                    }
+                    // A module whose name is computed is unknown.
+                    "require" => return None,
+                    path => break Start::Returned(path.to_owned()),
+                }
             }
+            _ => return None,
         }
-        _ => None,
-    }
-}
-
-fn collect(node: Node, parent: Option<Node>, found: &mut References) {
-    collect_scoped_returning(
-        node.kind(),
-        found,
-        FUNCTIONS,
-        |found| walk(node, parent, found),
-        |locals| {
-            bound_names(node, locals);
-            // `function T:m` declares `self`, unless a local of its own does.
-            if is_method(node) {
-                locals
-                    .entry("self")
-                    .or_insert((Some(Chain::from(Start::Own)), 0));
-            }
-        },
-        |_| {
-            let name = node.child_by_field_name("name")?;
-            returned_values(node, name, FUNCTIONS, |returned| {
-                let value = match returned.kind() {
-                    "expression_list" => returned
-                        .named_child(0)
-                        .filter(|_| returned.named_children().count() == 1)?,
-                    _ => returned,
-                };
-                value_chain(value)
-            })
-        },
-    );
+    };
+    Some(
+        steps
+            .into_iter()
+            .rev()
+            .fold(Chain::from(start), Chain::then),
+    )
 }
 
 /// `function T:m`.
@@ -330,12 +342,16 @@ fn is_method(function: Node) -> bool {
         .is_some_and(|name| name.kind() == "method_index_expression")
 }
 
-fn walk(node: Node, parent: Option<Node>, found: &mut References) {
+fn walk<'s>(
+    (node, parent): Visit<'s, Option<Node<'s>>>,
+    found: &mut References,
+    children: &mut Vec<Visit<'s, Option<Node<'s>>>>,
+) {
     let member = match node.kind() {
         // The declaration's own name and parameters bind, they do not use.
         "function_declaration" => {
             if let Some(body) = node.child_by_field_name("body") {
-                collect(body, Some(node), found);
+                children.push((body, Some(node)));
             }
             return;
         }
@@ -368,9 +384,7 @@ fn walk(node: Node, parent: Option<Node>, found: &mut References) {
             found.push(node.start_byte(), member.text(), qualifier);
         }
     }
-    for child in node.named_children() {
-        collect(child, Some(node), found);
-    }
+    children.extend(node.named_children().map(|child| (child, Some(node))));
 }
 
 /// The module `require("a.b")` loads in the first value of an assignment.
