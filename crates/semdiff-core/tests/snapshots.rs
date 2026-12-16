@@ -1339,6 +1339,41 @@ fn pager_leaves_a_binary_patch_without_its_blobs_unchanged() -> Result<()> {
 }
 
 #[test]
+fn pager_keeps_the_order_of_many_files_and_the_text_between() -> Result<()> {
+    let mut patch = String::new();
+    let mut expected = Vec::new();
+    for number in 0..100 {
+        if number % 7 == 0 {
+            let commit = format!("commit {number:07x}abcdef");
+            patch.push_str(&format!("{commit}\n\n    message\n\n"));
+            expected.push(commit);
+        }
+        if number % 5 == 0 {
+            // No `index` line, so left as it is.
+            let header = format!("diff --git a/{number}.txt b/{number}.txt");
+            patch.push_str(&format!("{header}\nold mode 100644\nnew mode 100755\n"));
+            expected.push(header);
+        } else {
+            patch.push_str(&format!(
+                "diff --git a/{number}.txt b/{number}.txt\nindex deadbee..cafe123 100644\n\
+                 @@ -1 +1 @@\n-a\n+b\n"
+            ));
+            expected.push(format!("{number}.txt · line diff"));
+        }
+    }
+    let outside_any_repository = TempDir::new()?;
+    let output = render_patch_stream(outside_any_repository.path(), &patch, &plain());
+    let markers: Vec<&str> = output
+        .lines()
+        .filter(|line| {
+            line.contains(" · ") || line.starts_with("commit ") || line.starts_with("diff --git ")
+        })
+        .collect();
+    assert_eq!(markers, expected);
+    Ok(())
+}
+
+#[test]
 fn pager_leaves_text_without_diffs_unchanged() {
     let input = "commit abc\n\n    message\n\n src/a.ts | 2 +-\n";
     assert_eq!(render_patch_stream(Path::new("."), input, &plain()), input);
