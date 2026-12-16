@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::LazyLock;
 
-use tree_sitter::Language as Grammar;
+use tree_sitter::{Language as Grammar, Query};
 
 use super::{Body, Comments, LanguagePlugin};
 use crate::data_formats::{
@@ -18,6 +18,9 @@ pub(super) static PLUGINS: &[&dyn LanguagePlugin] = &[&Toml];
 struct Toml;
 
 static GRAMMAR: LazyLock<Grammar> = LazyLock::new(|| tree_sitter_toml_ng::LANGUAGE.into());
+static HIGHLIGHTS: LazyLock<Option<Query>> = LazyLock::new(|| {
+    crate::highlight::compile_query(&GRAMMAR, tree_sitter_toml_ng::HIGHLIGHTS_QUERY)
+});
 
 impl LanguagePlugin for Toml {
     fn name(&self) -> &'static str {
@@ -34,6 +37,10 @@ impl LanguagePlugin for Toml {
 
     fn grammar(&self) -> &'static Grammar {
         &GRAMMAR
+    }
+
+    fn highlights_query(&self) -> Option<&'static Query> {
+        HIGHLIGHTS.as_ref()
     }
 
     /// Every table header is one top-level entity, as the tables of a file

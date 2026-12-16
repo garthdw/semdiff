@@ -134,6 +134,40 @@ fn emphasis_turns_off_from_the_file_or_a_flag() -> Result<()> {
 }
 
 #[test]
+fn syntax_turns_off_from_the_file_or_a_flag() -> Result<()> {
+    // Dark theme keyword colour (`return` in `isEmpty` and context lines).
+    let has_syntax = |text: &str| text.contains("\x1b[38;2;198;120;221m");
+    // Dark theme subtle green token background used only by `syntax = "all"`.
+    let has_syntax_diff_bg = |text: &str| text.contains("48;2;36;82;52");
+    let setup = Setup::new(None)?;
+    let default = setup.stdout(&["--color=always"])?;
+    assert!(has_syntax(&default) && !has_syntax_diff_bg(&default));
+    assert!(!has_syntax(
+        &setup.stdout(&["--color=always", "--no-syntax"])?
+    ));
+    assert!(!has_syntax(
+        &setup.stdout(&["--color=always", "--syntax=off"])?
+    ));
+    assert!(has_syntax_diff_bg(
+        &setup.stdout(&["--color=always", "--syntax=all"])?
+    ));
+
+    let setup = Setup::new(Some("syntax = \"off\"\n"))?;
+    assert!(!has_syntax(&setup.stdout(&["--color=always"])?));
+    assert!(has_syntax(
+        &setup.stdout(&["--color=always", "--syntax=added"])?
+    ));
+
+    let setup = Setup::new(Some(
+        "syntax = \"all\"\n[colors]\nadded_background = \"#112233\"\nremoved_background = \"#332211\"\n",
+    ))?;
+    let all = setup.stdout(&["--color=always"])?;
+    assert!(has_syntax_diff_bg(&all));
+    assert!(all.contains("48;2;17;34;51") || all.contains("48;2;51;34;17"));
+    Ok(())
+}
+
+#[test]
 fn collapse_toggles_apply() -> Result<()> {
     let setup = Setup::new(Some("[collapse]\nrenamed = false\n"))?;
     let text = setup.stdout(&[])?;

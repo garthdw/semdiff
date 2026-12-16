@@ -23,7 +23,7 @@ use std::{fs, io};
 use gix::attrs::StateRef;
 use gix::worktree::stack::state::attributes::Source;
 use serde::{Deserialize, Serialize};
-use tree_sitter::{Language as Grammar, Tree};
+use tree_sitter::{Language as Grammar, Query, Tree};
 
 use crate::FastMap;
 use crate::data_formats::Layout;
@@ -146,6 +146,17 @@ pub(crate) trait LanguagePlugin: Sync {
     fn extensions(&self) -> &'static [&'static str];
 
     fn grammar(&self) -> &'static Grammar;
+
+    /// Tree-sitter highlight query for syntax highlighting entire new files.
+    fn highlights_query(&self) -> Option<&'static Query> {
+        None
+    }
+
+    /// Optional secondary grammar and highlight query injected into nodes of
+    /// the returned kind (Markdown's `inline` nodes).
+    fn inline_highlights(&self) -> Option<(&'static str, &'static Grammar, &'static Query)> {
+        None
+    }
 
     /// The language a file of this one's extensions is written in when its
     /// text says so (Flow in a JavaScript file); `None` keeps this one.

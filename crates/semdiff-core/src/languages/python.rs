@@ -1,7 +1,7 @@
 use std::ops::Range;
 use std::sync::LazyLock;
 
-use tree_sitter::{Language as Grammar, Tree};
+use tree_sitter::{Language as Grammar, Query, Tree};
 
 use super::{
     Body, Chain, ChainSyntax, Comments, Export, FileIndex, Implements, Import, LanguagePlugin,
@@ -18,6 +18,9 @@ pub(super) static PLUGINS: &[&dyn LanguagePlugin] = &[&Python];
 struct Python;
 
 static GRAMMAR: LazyLock<Grammar> = LazyLock::new(|| tree_sitter_python::LANGUAGE.into());
+static HIGHLIGHTS: LazyLock<Option<Query>> = LazyLock::new(|| {
+    crate::highlight::compile_query(&GRAMMAR, tree_sitter_python::HIGHLIGHTS_QUERY)
+});
 
 impl LanguagePlugin for Python {
     fn name(&self) -> &'static str {
@@ -34,6 +37,10 @@ impl LanguagePlugin for Python {
 
     fn grammar(&self) -> &'static Grammar {
         &GRAMMAR
+    }
+
+    fn highlights_query(&self) -> Option<&'static Query> {
+        HIGHLIGHTS.as_ref()
     }
 
     fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {

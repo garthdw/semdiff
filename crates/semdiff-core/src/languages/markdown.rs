@@ -1,7 +1,7 @@
 use std::ops::Range;
 use std::sync::LazyLock;
 
-use tree_sitter::Language as Grammar;
+use tree_sitter::{Language as Grammar, Query};
 
 use super::{Body, LanguagePlugin};
 use crate::data_formats::{DataRules, Layout, entity_node, layout, leaves_of, named_children};
@@ -14,6 +14,13 @@ pub(super) static PLUGINS: &[&dyn LanguagePlugin] = &[&Markdown];
 struct Markdown;
 
 static GRAMMAR: LazyLock<Grammar> = LazyLock::new(|| tree_sitter_md::LANGUAGE.into());
+static HIGHLIGHTS: LazyLock<Option<Query>> = LazyLock::new(|| {
+    crate::highlight::compile_query(&GRAMMAR, tree_sitter_md::HIGHLIGHT_QUERY_BLOCK)
+});
+static INLINE_GRAMMAR: LazyLock<Grammar> = LazyLock::new(|| tree_sitter_md::INLINE_LANGUAGE.into());
+static INLINE_HIGHLIGHTS: LazyLock<Option<Query>> = LazyLock::new(|| {
+    crate::highlight::compile_query(&INLINE_GRAMMAR, tree_sitter_md::HIGHLIGHT_QUERY_INLINE)
+});
 
 impl LanguagePlugin for Markdown {
     fn name(&self) -> &'static str {
@@ -30,6 +37,14 @@ impl LanguagePlugin for Markdown {
 
     fn grammar(&self) -> &'static Grammar {
         &GRAMMAR
+    }
+
+    fn highlights_query(&self) -> Option<&'static Query> {
+        HIGHLIGHTS.as_ref()
+    }
+
+    fn inline_highlights(&self) -> Option<(&'static str, &'static Grammar, &'static Query)> {
+        Some(("inline", &INLINE_GRAMMAR, INLINE_HIGHLIGHTS.as_ref()?))
     }
 
     fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {

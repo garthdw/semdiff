@@ -12,6 +12,7 @@ use serde::Deserialize;
 use similar::DiffTag;
 
 use crate::git::line_diff;
+use crate::highlight::{self, FileHighlights};
 use crate::images::{self, Drawing, ImageMode, Picture};
 use crate::impact::ImpactSummary;
 use crate::languages::{self, Language, LanguagePlugin};
@@ -64,6 +65,32 @@ impl FromStr for Icons {
     }
 }
 
+/// Which lines get syntax highlighting when colour is on.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SyntaxMode {
+    Off,
+    /// Entire new files, entire added entities and dimmed context lines.
+    #[default]
+    Added,
+    /// Everything in `Added`, plus changed lines on subtle red/green
+    /// backgrounds.
+    All,
+}
+
+impl FromStr for SyntaxMode {
+    type Err = anyhow::Error;
+
+    fn from_str(name: &str) -> anyhow::Result<Self> {
+        match name {
+            "off" => Ok(Self::Off),
+            "added" => Ok(Self::Added),
+            "all" => Ok(Self::All),
+            _ => bail!("unknown syntax {name}, expected off, added or all"),
+        }
+    }
+}
+
 /// A colour written `#rrggbb`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(try_from = "String")]
@@ -107,8 +134,10 @@ fn overridden(default: Cow<'static, str>, color: Option<Rgb>, selector: u8) -> C
 #[serde(deny_unknown_fields)]
 pub struct Colors {
     pub removed_foreground: Option<Rgb>,
+    pub removed_background: Option<Rgb>,
     pub removed_emphasis: Option<Rgb>,
     pub added_foreground: Option<Rgb>,
+    pub added_background: Option<Rgb>,
     pub added_emphasis: Option<Rgb>,
     pub moved_foreground: Option<Rgb>,
     pub renamed_foreground: Option<Rgb>,
@@ -159,6 +188,9 @@ pub struct RenderOptions {
     /// Changed tokens get a background; without it they get the line's colour
     /// and the rest of a line with changed tokens keeps the terminal's.
     pub emphasis: bool,
+    /// Syntax-highlight entire new files, entire added entities and context
+    /// lines (or all lines with red/green backgrounds) when colour is on.
+    pub syntax: SyntaxMode,
     /// Columns available for the file header's entity list.
     pub width: usize,
     /// Unchanged lines kept around each change; the rest are elided.
@@ -183,6 +215,7 @@ impl Default for RenderOptions {
             icons: Icons::Plain,
             collapse: Collapse::default(),
             emphasis: true,
+            syntax: SyntaxMode::Added,
             width: 120,
             context: 3,
             osc1717: false,
@@ -224,6 +257,13 @@ struct Tints {
     renamed: Cow<'static, str>,
 }
 
+struct SyntaxBackgrounds {
+    removed_line: Cow<'static, str>,
+    removed_token: Cow<'static, str>,
+    added_line: Cow<'static, str>,
+    added_token: Cow<'static, str>,
+}
+
 struct Palette {
     removed: Tint,
     added: Tint,
@@ -233,6 +273,8 @@ struct Palette {
     moved_to: Tint,
     moved: Cow<'static, str>,
     renamed: Cow<'static, str>,
+    /// Subtle red/green backgrounds for `SyntaxMode::All`.
+    syntax_bg: SyntaxBackgrounds,
     /// Changed spans get their tint's emphasis background; otherwise they take
     /// its foreground and the rest of their line the terminal's.
     span_background: bool,
@@ -243,6 +285,36 @@ impl Palette {
         let base = match theme {
             Theme::Dark => DARK,
             Theme::Light => LIGHT,
+        };
+        let (removed_line, removed_token, added_line, added_token) = match theme {
+            Theme::Dark => (
+                "48;2;139;28;28",
+                "48;2;96;34;42",
+                "48;2;43;86;55",
+                "48;2;36;82;52",
+            ),
+            Theme::Light => (
+                "48;2;255;235;233",
+                "48;2;255;206;203",
+                "48;2;230;255;236",
+                "48;2;172;238;187",
+            ),
+        };
+        let removed_line = overridden(Cow::Borrowed(removed_line), colors.removed_background, 4);
+        let added_line = overridden(Cow::Borrowed(added_line), colors.added_background, 4);
+        let syntax_bg = SyntaxBackgrounds {
+            removed_token: if emphasis {
+                overridden(Cow::Borrowed(removed_token), colors.removed_emphasis, 4)
+            } else {
+                removed_line.clone()
+            },
+            added_token: if emphasis {
+                overridden(Cow::Borrowed(added_token), colors.added_emphasis, 4)
+            } else {
+                added_line.clone()
+            },
+            removed_line,
+            added_line,
         };
         let removed = base
             .removed
@@ -264,6 +336,7 @@ impl Palette {
             added,
             moved,
             renamed: overridden(base.renamed, colors.renamed_foreground, 3),
+            syntax_bg,
             span_background: emphasis,
         }
     }
@@ -452,6 +525,33 @@ struct Block {
 /// row's place, or `None` to keep the row.
 type Nesting = FastMap<usize, Vec<(usize, Option<Vec<usize>>)>>;
 
+/// New-side syntax highlights for a file (kept as a wrapper so `SyntaxMode::All`
+/// can still tint deleted files without a new side).
+struct FileSyntax {
+    new: Option<FileHighlights>,
+}
+
+/// Syntax highlighting applied to a block's rows: dimmed on context lines,
+/// default-background on entire new files / added entities (`whole_added`),
+/// and subtle red/green backgrounds on changed lines (`changes`, with syntax
+/// foregrounds on added lines and monochrome text on removed lines).
+#[derive(Clone, Copy)]
+struct RowHighlights<'a> {
+    new: Option<&'a FileHighlights>,
+    whole_added: bool,
+    changes: bool,
+}
+
+impl<'a> RowHighlights<'a> {
+    fn of(syntax: &'a FileSyntax, whole_added: bool, changes: bool) -> Self {
+        Self {
+            new: syntax.new.as_ref(),
+            whole_added,
+            changes,
+        }
+    }
+}
+
 /// What every entity block of a file is built from.
 #[derive(Clone, Copy)]
 struct FileView<'a> {
@@ -466,6 +566,8 @@ struct FileView<'a> {
     language: Option<Language>,
     /// The spans of the changed entities other than the module, old and new.
     holders: &'a [Holders; 2],
+    /// Syntax highlights for the file's sides.
+    highlights: Option<&'a FileSyntax>,
 }
 
 /// An entity's block as the file shows it.
@@ -1698,8 +1800,72 @@ impl<'a> Renderer<'a> {
         margin: &str,
         unit: Option<usize>,
         moved: bool,
+        highlights: Option<RowHighlights<'_>>,
     ) -> String {
-        let shown = format!("{margin}{}", self.row(row, moved));
+        let rendered = match (highlights, row) {
+            (
+                Some(RowHighlights {
+                    new: Some(file),
+                    whole_added: true,
+                    ..
+                }),
+                Row::Changed {
+                    change: Change::Added,
+                    text,
+                    spans,
+                    new: Some(line_number),
+                    ..
+                },
+            ) if spans.is_empty() && !moved => {
+                let marker_fg = &self.palette.added.foreground;
+                let prefix = format!("\x1b[{marker_fg}m+\x1b[{DEFAULT_FOREGROUND}m ");
+                self.highlighted_line(&prefix, text, *line_number, file, false)
+            }
+            (
+                Some(RowHighlights {
+                    new, changes: true, ..
+                }),
+                Row::Changed {
+                    change,
+                    text,
+                    spans,
+                    new: new_line,
+                    ..
+                },
+            ) if !moved => {
+                let syntax = match change.side() {
+                    Side::Removed => None,
+                    Side::Added => new.zip(*new_line),
+                };
+                self.highlighted_changed(*change, text, spans, syntax)
+            }
+            (
+                Some(RowHighlights {
+                    new: Some(file),
+                    changes: true,
+                    ..
+                }),
+                Row::Replaced {
+                    before,
+                    pieces,
+                    new,
+                    ..
+                },
+            ) => self.highlighted_replaced(before, pieces, *new, file),
+            (
+                Some(RowHighlights {
+                    new: Some(file), ..
+                }),
+                Row::Context {
+                    text,
+                    new,
+                    moved: false,
+                    ..
+                },
+            ) => self.highlighted_line(&format!("\x1b[{DIM}m  "), text, *new, file, true),
+            _ => self.row(row, moved),
+        };
+        let shown = format!("{margin}{rendered}");
         match row {
             Row::Elided(_) => return shown,
             // Keeps the entity's selection in a viewer unbroken across the row.
@@ -2007,10 +2173,368 @@ impl<'a> Renderer<'a> {
         }
     }
 
+    fn highlighted_line(
+        &self,
+        prefix: &str,
+        text: &str,
+        line_number: usize,
+        highlights: &FileHighlights,
+        dim: bool,
+    ) -> String {
+        if text.is_empty() {
+            if dim {
+                return format!("\x1b[{DIM}m  \x1b[0m");
+            }
+            return format!("\x1b[{}m+ \x1b[0m", self.palette.added.foreground);
+        }
+        let Some((original_len, spans)) = highlights.line(line_number) else {
+            return format!("{prefix}{text}\x1b[0m");
+        };
+        let reset = |previous: highlight::Highlight| {
+            if dim && previous == highlight::Highlight::Strong {
+                // `22` clears both bold and dim, so re-enable dim right after.
+                "22;2"
+            } else {
+                previous.reset_sgr()
+            }
+        };
+        let removed = original_len.saturating_sub(text.len());
+        let mut line = prefix.to_owned();
+        let mut cursor = 0;
+        let mut active: Option<highlight::Highlight> = None;
+        for (span, style) in spans {
+            let start = span
+                .start
+                .saturating_sub(removed)
+                .max(cursor)
+                .min(text.len());
+            let end = span.end.saturating_sub(removed).min(text.len());
+            if start >= end {
+                continue;
+            }
+            if cursor < start {
+                if let Some(previous) = active.take() {
+                    line.push_str(&format!("\x1b[{}m", reset(previous)));
+                }
+                line.push_str(text.get(cursor..start).unwrap_or_default());
+            }
+            if active != Some(*style) {
+                match active {
+                    Some(previous) if previous.is_attribute() || style.is_attribute() => {
+                        line.push_str(&format!(
+                            "\x1b[{};{}m",
+                            reset(previous),
+                            style.sgr(self.options.theme)
+                        ));
+                    }
+                    _ => line.push_str(&format!("\x1b[{}m", style.sgr(self.options.theme))),
+                }
+                active = Some(*style);
+            }
+            line.push_str(text.get(start..end).unwrap_or_default());
+            cursor = end;
+        }
+        if cursor < text.len() {
+            if let Some(previous) = active {
+                line.push_str(&format!("\x1b[{}m", reset(previous)));
+            }
+            line.push_str(text.get(cursor..).unwrap_or_default());
+        }
+        line.push_str("\x1b[0m");
+        line
+    }
+
+    /// Renders a changed line (`-`, `+`, or `~` gain/loss) with red/green
+    /// backgrounds (`SyntaxMode::All`), applying syntax foregrounds on added
+    /// lines and monochrome text on removed lines.
+    fn highlighted_changed(
+        &self,
+        change: Change,
+        text: &str,
+        spans: &[Range<usize>],
+        highlights: Option<(&FileHighlights, usize)>,
+    ) -> String {
+        let marker = change.marker();
+        let (marker_fg, line_bg, token_bg) = match change {
+            Change::Removed => (
+                &*self.palette.removed.foreground,
+                Some(&*self.palette.syntax_bg.removed_line),
+                &*self.palette.syntax_bg.removed_token,
+            ),
+            Change::Added => (
+                &*self.palette.added.foreground,
+                Some(&*self.palette.syntax_bg.added_line),
+                &*self.palette.syntax_bg.added_token,
+            ),
+            Change::Gained => (
+                &*self.palette.added.foreground,
+                None,
+                &*self.palette.syntax_bg.added_token,
+            ),
+            Change::Lost => (
+                LOST_FOREGROUND,
+                None,
+                &*self.palette.syntax_bg.removed_token,
+            ),
+        };
+        let mut line = match line_bg {
+            Some(bg) => format!("\x1b[{bg};{marker_fg}m{marker}\x1b[{DEFAULT_FOREGROUND}m "),
+            None => format!("\x1b[{marker_fg}m{marker}\x1b[{DEFAULT_FOREGROUND}m "),
+        };
+        if text.is_empty() {
+            line.push_str("\x1b[0m");
+            return line;
+        }
+        let (removed, syntax_spans) = highlights
+            .and_then(|(file, line_number)| file.line(line_number))
+            .map_or((0, &[][..]), |(original_len, spans)| {
+                (original_len.saturating_sub(text.len()), spans)
+            });
+
+        // Adjust changed spans the same way `marked` does.
+        let mut change_spans: Vec<Range<usize>> = Vec::with_capacity(spans.len());
+        let mut cursor = 0;
+        for span in spans {
+            let start = span.start.max(cursor).min(text.len());
+            let end = span.end.min(text.len());
+            if start < end {
+                let start = start_after_operator_gap(text, cursor, start);
+                change_spans.push(start..end);
+                cursor = end;
+            }
+        }
+
+        let mut adjusted_syntax: Vec<(Range<usize>, highlight::Highlight)> =
+            Vec::with_capacity(syntax_spans.len());
+        for (span, style) in syntax_spans {
+            let start = span.start.saturating_sub(removed).min(text.len());
+            let end = span.end.saturating_sub(removed).min(text.len());
+            if start < end {
+                adjusted_syntax.push((start..end, *style));
+            }
+        }
+
+        let mut boundaries =
+            Vec::with_capacity(2 + (adjusted_syntax.len() + change_spans.len()) * 2);
+        boundaries.push(0);
+        boundaries.push(text.len());
+        for (range, _) in &adjusted_syntax {
+            boundaries.push(range.start);
+            boundaries.push(range.end);
+        }
+        for range in &change_spans {
+            boundaries.push(range.start);
+            boundaries.push(range.end);
+        }
+        boundaries.sort_unstable();
+        boundaries.dedup();
+
+        let strike_changed = change == Change::Lost;
+        let base_bg = line_bg.unwrap_or("49");
+        let mut active_fg: Option<highlight::Highlight> = None;
+        let mut in_change = false;
+        let mut syntax_index = 0;
+        let mut change_index = 0;
+
+        for window in boundaries.windows(2) {
+            let [start, end] = *window else { continue };
+            if start >= end {
+                continue;
+            }
+            while adjusted_syntax
+                .get(syntax_index)
+                .is_some_and(|(range, _)| range.end <= start)
+            {
+                syntax_index += 1;
+            }
+            while change_spans
+                .get(change_index)
+                .is_some_and(|range| range.end <= start)
+            {
+                change_index += 1;
+            }
+            let next_fg = adjusted_syntax
+                .get(syntax_index)
+                .filter(|(range, _)| range.start <= start && start < range.end)
+                .map(|(_, style)| *style);
+            let next_change = change_spans
+                .get(change_index)
+                .is_some_and(|range| range.start <= start && start < range.end);
+
+            let mut codes: Vec<&str> = Vec::new();
+            if next_change != in_change {
+                codes.push(if next_change { token_bg } else { base_bg });
+                if strike_changed {
+                    codes.push(if next_change { "9" } else { "29" });
+                }
+                in_change = next_change;
+            }
+            if next_fg != active_fg {
+                match (active_fg, next_fg) {
+                    (Some(previous), None) => codes.push(previous.reset_sgr()),
+                    (Some(previous), Some(style))
+                        if previous.is_attribute() || style.is_attribute() =>
+                    {
+                        codes.push(previous.reset_sgr());
+                        codes.push(style.sgr(self.options.theme));
+                    }
+                    (_, Some(style)) => codes.push(style.sgr(self.options.theme)),
+                    (None, None) => {}
+                }
+                active_fg = next_fg;
+            }
+            if !codes.is_empty() {
+                line.push_str(&format!("\x1b[{}m", codes.join(";")));
+            }
+            line.push_str(text.get(start..end).unwrap_or_default());
+        }
+        line.push_str("\x1b[0m");
+        line
+    }
+
+    /// Renders an inline-replaced (`~`) line with syntax foregrounds for new-side
+    /// text and subtle red/green backgrounds for removed and added pieces.
+    fn highlighted_replaced(
+        &self,
+        before: &str,
+        pieces: &[Piece],
+        new_line: usize,
+        highlights: &FileHighlights,
+    ) -> String {
+        let new_len: usize = before.len()
+            + pieces
+                .iter()
+                .map(|piece| match piece {
+                    Piece::Unchanged(text) | Piece::Added(text) => text.len(),
+                    Piece::Removed(_) => 0,
+                })
+                .sum::<usize>();
+        let (removed, syntax_spans) = highlights
+            .line(new_line)
+            .map_or((0, &[][..]), |(original_len, spans)| {
+                (original_len.saturating_sub(new_len), spans)
+            });
+
+        let mut line = format!("\x1b[{DEFAULT_FOREGROUND}m~ ");
+        let mut active_fg: Option<highlight::Highlight> = None;
+        let theme = self.options.theme;
+
+        let push_highlighted = |line: &mut String,
+                                active_fg: &mut Option<highlight::Highlight>,
+                                slice: &str,
+                                offset: usize| {
+            let slice_start = removed + offset;
+            let slice_end = slice_start + slice.len();
+            let mut cursor = slice_start;
+            for (span, style) in syntax_spans {
+                if span.end <= slice_start {
+                    continue;
+                }
+                if span.start >= slice_end {
+                    break;
+                }
+                let start = span.start.max(cursor);
+                let end = span.end.min(slice_end);
+                if start >= end {
+                    continue;
+                }
+                if cursor < start {
+                    if let Some(previous) = active_fg.take() {
+                        line.push_str(&format!("\x1b[{}m", previous.reset_sgr()));
+                    }
+                    line.push_str(
+                        slice
+                            .get(cursor - slice_start..start - slice_start)
+                            .unwrap_or_default(),
+                    );
+                }
+                if *active_fg != Some(*style) {
+                    match *active_fg {
+                        Some(previous) if previous.is_attribute() || style.is_attribute() => {
+                            line.push_str(&format!(
+                                "\x1b[{};{}m",
+                                previous.reset_sgr(),
+                                style.sgr(theme)
+                            ));
+                        }
+                        _ => line.push_str(&format!("\x1b[{}m", style.sgr(theme))),
+                    }
+                    *active_fg = Some(*style);
+                }
+                line.push_str(
+                    slice
+                        .get(start - slice_start..end - slice_start)
+                        .unwrap_or_default(),
+                );
+                cursor = end;
+            }
+            if cursor < slice_end {
+                if let Some(previous) = active_fg.take() {
+                    line.push_str(&format!("\x1b[{}m", previous.reset_sgr()));
+                }
+                line.push_str(slice.get(cursor - slice_start..).unwrap_or_default());
+            }
+        };
+
+        let mut new_offset = 0;
+        push_highlighted(&mut line, &mut active_fg, before, new_offset);
+        new_offset += before.len();
+
+        let added_bg = &*self.palette.syntax_bg.added_token;
+        let removed_bg = &*self.palette.syntax_bg.removed_token;
+        let removed_fg = &*self.palette.removed.foreground;
+
+        for piece in added_first(pieces) {
+            match piece {
+                Piece::Unchanged(text) => {
+                    push_highlighted(&mut line, &mut active_fg, text, new_offset);
+                    new_offset += text.len();
+                }
+                Piece::Added(text) => {
+                    line.push_str(&format!("\x1b[{added_bg}m"));
+                    push_highlighted(&mut line, &mut active_fg, text, new_offset);
+                    line.push_str("\x1b[49m");
+                    new_offset += text.len();
+                }
+                Piece::Removed(text) => {
+                    if let Some(previous) = active_fg.take() {
+                        line.push_str(&format!("\x1b[{}m", previous.reset_sgr()));
+                    }
+                    line.push_str(&format!(
+                        "\x1b[{removed_bg};{removed_fg};9m{text}\x1b[49;{DEFAULT_FOREGROUND};29m"
+                    ));
+                }
+            }
+        }
+        line.push_str("\x1b[0m");
+        line
+    }
+
+    fn file_syntax(
+        &self,
+        language: Option<Language>,
+        new_text: &str,
+        status: FileStatus,
+    ) -> Option<FileSyntax> {
+        if !self.options.color || self.options.syntax == SyntaxMode::Off {
+            return None;
+        }
+        let new = (status != FileStatus::Deleted && !new_text.is_empty())
+            .then(|| language.and_then(|language| highlight::highlight_file(language, new_text)))
+            .flatten();
+        (new.is_some() || self.options.syntax == SyntaxMode::All).then_some(FileSyntax { new })
+    }
+
     /// `one_block`: the rows are one entity's, so moved blocks are marked
     /// (`moved_rows`) and the block dedents as a whole; a file's line diff
     /// spans unrelated hunks, and each dedents on its own.
-    fn rows(&self, tags: &Tags, mut rows: Vec<Row>, one_block: bool) -> Block {
+    fn rows(
+        &self,
+        tags: &Tags,
+        mut rows: Vec<Row>,
+        one_block: bool,
+        highlights: Option<RowHighlights<'_>>,
+    ) -> Block {
         let indentation = if one_block {
             dedent_deep_rows(&mut rows, tags.dedent)
         } else {
@@ -2049,7 +2573,7 @@ impl<'a> Renderer<'a> {
                 .zip(&unit_of)
                 .zip(&moved)
                 .map(|(((row, margin), unit), moved)| {
-                    self.tagged_row(tags, row, margin, *unit, *moved)
+                    self.tagged_row(tags, row, margin, *unit, *moved, highlights)
                 })
                 .collect(),
             runs,
@@ -2139,6 +2663,7 @@ impl<'a> Renderer<'a> {
         details: &str,
         preview: Vec<String>,
         (rows, scopes): (Vec<Row>, HunkBlocks),
+        highlights: Option<RowHighlights<'_>>,
     ) -> Vec<String> {
         let mut lines = if self.options.file_header {
             vec![self.header(tags.path, old_path, details), String::new()]
@@ -2149,7 +2674,12 @@ impl<'a> Renderer<'a> {
             lines.extend(preview);
             lines.push(String::new());
         }
-        for (index, row) in self.rows(tags, rows, false).lines.into_iter().enumerate() {
+        for (index, row) in self
+            .rows(tags, rows, false, highlights)
+            .lines
+            .into_iter()
+            .enumerate()
+        {
             if let Some((scope, shown)) = scopes.get(&index) {
                 let span = shown
                     .as_ref()
@@ -2299,6 +2829,7 @@ impl<'a> Renderer<'a> {
             &format!("line diff{}", state(file.status)),
             Vec::new(),
             (rows, scopes),
+            None,
         )
     }
 
@@ -2321,6 +2852,7 @@ impl<'a> Renderer<'a> {
             new_lines,
             language,
             holders,
+            highlights,
         } = *view;
         // The module's rows are its units in both views. Another entity that
         // a syntax error keeps from being staged shows none.
@@ -2392,11 +2924,21 @@ impl<'a> Renderer<'a> {
             Vec::new()
         };
         let unit_rows = (entity.id == module)
-            .then(|| self.module_rows(&tags, entity, &file.entities, old_lines, new_lines))
+            .then(|| {
+                self.module_rows(
+                    &tags,
+                    entity,
+                    &file.entities,
+                    old_lines,
+                    new_lines,
+                    highlights,
+                )
+            })
             .flatten()
             .or_else(|| {
-                moved_in_list(entity, language)
-                    .then(|| self.moved_into_rows(&tags, entity, &file.entities, new_lines, true))
+                moved_in_list(entity, language).then(|| {
+                    self.moved_into_rows(&tags, entity, &file.entities, new_lines, true, highlights)
+                })
             });
         let Block {
             lines: mut body,
@@ -2414,6 +2956,7 @@ impl<'a> Renderer<'a> {
                 old_lines,
                 new_lines,
                 is_field_kind(entity, language),
+                highlights,
             )
         });
         // Its changes are its children's blocks.
@@ -2614,7 +3157,31 @@ impl<'a> Renderer<'a> {
                 let scopes = hunk_scopes(&rows, &old_lines, &new_lines);
                 (rows, scopes)
             };
-            return self.line_diff_file(&tags, old_path, &details, preview, scoped_rows);
+            let highlights = file
+                .supported
+                .then(|| {
+                    self.file_syntax(
+                        file.language.and_then(languages::by_name),
+                        new_text,
+                        file.status,
+                    )
+                })
+                .flatten();
+            let row_highlights = highlights.as_ref().map(|syntax| {
+                RowHighlights::of(
+                    syntax,
+                    file.status == FileStatus::Added,
+                    self.options.syntax == SyntaxMode::All,
+                )
+            });
+            return self.line_diff_file(
+                &tags,
+                old_path,
+                &details,
+                preview,
+                scoped_rows,
+                row_highlights,
+            );
         }
 
         let mut lines: Vec<String> = self
@@ -2660,6 +3227,7 @@ impl<'a> Renderer<'a> {
                     }),
             )
         });
+        let highlights = self.file_syntax(language, new_text, file.status);
         let view = FileView {
             file,
             tags,
@@ -2671,6 +3239,7 @@ impl<'a> Renderer<'a> {
             new_lines: &new_lines,
             language,
             holders: &holders,
+            highlights: highlights.as_ref(),
         };
         let mut blocks: Vec<ShownBlock> = Vec::new();
         for entity in &file.entities {
@@ -3136,6 +3705,7 @@ impl<'a> Renderer<'a> {
     /// the units rather than the token diff, so that what a unit shows is
     /// what it stages even where equal lines (two identical comments) let the
     /// token diff and staging pair them differently.
+    #[allow(clippy::too_many_arguments)]
     fn module_rows(
         &self,
         tags: &Tags,
@@ -3143,6 +3713,7 @@ impl<'a> Renderer<'a> {
         entities: &[EntityChange],
         old_text: &[&str],
         new_text: &[&str],
+        highlights: Option<&FileSyntax>,
     ) -> Option<Block> {
         let entity_tag = tags.entity?;
         let lines = tags.lines?;
@@ -3478,7 +4049,14 @@ impl<'a> Renderer<'a> {
             &children,
             tags.lines.filter(|_| self.options.osc1717),
         );
-        Some(self.rows(tags, rows, true))
+        Some(self.rows(
+            tags,
+            rows,
+            true,
+            highlights.map(|syntax| {
+                RowHighlights::of(syntax, false, self.options.syntax == SyntaxMode::All)
+            }),
+        ))
     }
 
     /// Where a member moved into another parent, or within a list
@@ -3493,6 +4071,7 @@ impl<'a> Renderer<'a> {
         entities: &[EntityChange],
         new_text: &[&str],
         in_list: bool,
+        highlights: Option<&FileSyntax>,
     ) -> Block {
         let (Some(old_span), Some(new_span)) = (&entity.old_span, &entity.new_span) else {
             return Block::default();
@@ -3514,13 +4093,21 @@ impl<'a> Renderer<'a> {
             rows.push(Row::Elided(rest));
         }
         rows.extend(line_after(tags, new_span, new_text));
-        self.rows(tags, rows, true)
+        self.rows(
+            tags,
+            rows,
+            true,
+            highlights.map(|syntax| {
+                RowHighlights::of(syntax, false, self.options.syntax == SyntaxMode::All)
+            }),
+        )
     }
 
     /// The lines of an entity added or deleted whole, `first` the number of
     /// the first, as added or removed rows, between `before` and `after`;
     /// the lines of each of its `members`, shown as entities of their own, as
     /// one `Row::Member` in their place.
+    #[allow(clippy::too_many_arguments)]
     fn whole_rows<'text>(
         &self,
         tags: &Tags,
@@ -3529,6 +4116,7 @@ impl<'a> Renderer<'a> {
         entity: &EntityChange,
         entities: &[EntityChange],
         (before, after): (Vec<Row<'text>>, Option<Row<'text>>),
+        highlights: Option<RowHighlights<'_>>,
     ) -> Block {
         let change = match entity.change {
             ChangeKind::Deleted => Change::Removed,
@@ -3567,7 +4155,7 @@ impl<'a> Renderer<'a> {
         rows.extend(after);
         Block {
             placed,
-            ..self.rows(tags, rows, true)
+            ..self.rows(tags, rows, true, highlights)
         }
     }
 
@@ -3582,6 +4170,7 @@ impl<'a> Renderer<'a> {
         old_text: &[&str],
         new_text: &[&str],
         is_field: bool,
+        highlights: Option<&FileSyntax>,
     ) -> Block {
         // A renamed field is a row of its parent's block: its key's change
         // shows there.
@@ -3601,6 +4190,9 @@ impl<'a> Renderer<'a> {
                 entity,
                 entities,
                 Default::default(),
+                highlights.map(|syntax| {
+                    RowHighlights::of(syntax, false, self.options.syntax == SyntaxMode::All)
+                }),
             ),
             ChangeKind::Deleted => {
                 let Some(first) = old_lines.first() else {
@@ -3655,10 +4247,20 @@ impl<'a> Renderer<'a> {
                     .filter(|_| !before.is_empty())
                     .and_then(|span| line_after(tags, span, new_text));
                 let around = (before, after);
-                self.whole_rows(tags, new_lines, new_first, entity, entities, around)
+                self.whole_rows(
+                    tags,
+                    new_lines,
+                    new_first,
+                    entity,
+                    entities,
+                    around,
+                    highlights.map(|syntax| {
+                        RowHighlights::of(syntax, true, self.options.syntax == SyntaxMode::All)
+                    }),
+                )
             }
             ChangeKind::Moved if entity.reparented => {
-                self.moved_into_rows(tags, entity, entities, new_text, false)
+                self.moved_into_rows(tags, entity, entities, new_text, false, highlights)
             }
             change if collapse.collapses(change) => Block::default(),
             ChangeKind::Modified
@@ -3841,7 +4443,14 @@ impl<'a> Renderer<'a> {
                 if !changed_inside.is_empty() && !rows.iter().any(Row::is_change) {
                     return Block::default();
                 }
-                self.rows(tags, rows, true)
+                self.rows(
+                    tags,
+                    rows,
+                    true,
+                    highlights.map(|syntax| {
+                        RowHighlights::of(syntax, false, self.options.syntax == SyntaxMode::All)
+                    }),
+                )
             }
         }
     }

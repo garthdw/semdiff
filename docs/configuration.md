@@ -36,6 +36,7 @@ These settings go at the top of the file, before any `[table]`:
 | `context` | `3` | `--context` | Unchanged lines to keep around each change. |
 | `icons` | `"plain"` | `--icons` | Symbols in a file's list of entities. `"nerd"` needs a [Nerd Font](https://www.nerdfonts.com). |
 | `emphasis` | `true` | `--emphasis`, `--no-emphasis` | Gives changed words a coloured background. With `false`, only their text has a colour. |
+| `syntax` | `"added"` | `--syntax`, `--no-syntax` | `"off"`, `"added"` (new files, added entities and context lines), or `"all"` (also changed lines with red/green backgrounds). |
 
 ## Languages
 
@@ -55,8 +56,10 @@ Each setting in the `[colors]` table replaces one of the theme's colours, writte
 | Setting | Dark theme | Applies to |
 |---------|------------|------------|
 | `removed_foreground` | `#ff9999` | Text of removed lines. |
+| `removed_background` | `#8b1c1c` | Background of removed lines (with `syntax = "all"`). |
 | `removed_emphasis` | `#a3303c` | Background of removed words. |
 | `added_foreground` | `#98e098` | Text of added lines. |
+| `added_background` | `#2b5637` | Background of added lines (with `syntax = "all"`). |
 | `added_emphasis` | `#2e8b4a` | Background of added words. |
 | `moved_foreground` | `#e5c07b` | Moved lines, and the heading of a moved entity. |
 | `renamed_foreground` | `#56b6c2` | The heading of a renamed entity. |
@@ -87,14 +90,17 @@ This is the file that `semdiff config init` writes:
 # context = 3             # unchanged lines kept around each change (as -U)
 # icons = "plain"         # plain | nerd: file header change symbols; nerd needs a Nerd Font
 # emphasis = true         # false: changed tokens take their line's colour, not a background
+# syntax = "added"        # off | added | all (as --syntax): added highlights new files, added entities and context; all also highlights changed lines with red/green backgrounds
 
 [languages]               # turn off a compiled-in language: it is diffed as plain lines
 # python = false          # typescript, tsx, javascript, flow, rust, go, python, lua, json, yaml, markdown, ferric-content, toml, css, html
 
 [colors]                  # #rrggbb, replaces the theme's colour
 # removed_foreground = "#ff9999"   # tint of removed lines
+# removed_background = "#8b1c1c"   # background of removed lines (with syntax = "all")
 # removed_emphasis = "#a3303c"     # background of removed tokens
 # added_foreground = "#98e098"
+# added_background = "#2b5637"     # background of added lines (with syntax = "all")
 # added_emphasis = "#2e8b4a"
 # moved_foreground = "#e5c07b"     # moved lines; header words of a move
 # renamed_foreground = "#56b6c2"   # header words of a rename

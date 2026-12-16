@@ -7,7 +7,7 @@ use anyhow::{Context, Result};
 use serde::Deserialize;
 
 use crate::languages::Registry;
-use crate::render::{Collapse, Colors, Icons, Theme};
+use crate::render::{Collapse, Colors, Icons, SyntaxMode, Theme};
 
 #[derive(Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -16,6 +16,7 @@ pub struct Config {
     pub context: Option<usize>,
     pub icons: Option<Icons>,
     pub emphasis: Option<bool>,
+    pub syntax: Option<SyntaxMode>,
     /// `python = false` turns a compiled-in language off, `true` keeps it on.
     #[serde(default)]
     pub languages: BTreeMap<String, bool>,
@@ -33,14 +34,17 @@ impl Config {
 # context = 3             # unchanged lines kept around each change (as -U)
 # icons = "plain"         # plain | nerd: file header change symbols; nerd needs a Nerd Font
 # emphasis = true         # false: changed tokens take their line's colour, not a background
+# syntax = "added"        # off | added | all (as --syntax): added highlights new files, added entities and context; all also highlights changed lines with red/green backgrounds
 
 [languages]               # turn off a compiled-in language: it is diffed as plain lines
 # python = false          # typescript, tsx, javascript, flow, rust, go, python, lua, json, yaml, markdown, ferric-content, toml, css, html
 
 [colors]                  # #rrggbb, replaces the theme's colour
 # removed_foreground = "#ff9999"   # tint of removed lines
+# removed_background = "#8b1c1c"   # background of removed lines (with syntax = "all")
 # removed_emphasis = "#a3303c"     # background of removed tokens
 # added_foreground = "#98e098"
+# added_background = "#2b5637"     # background of added lines (with syntax = "all")
 # added_emphasis = "#2e8b4a"
 # moved_foreground = "#e5c07b"     # moved lines; header words of a move
 # renamed_foreground = "#56b6c2"   # header words of a rename
@@ -448,7 +452,7 @@ mod tests {
             .collect();
         let config = parse(&uncommented.join("\n"))?;
         assert!(config.theme.is_some() && config.context.is_some() && config.icons.is_some());
-        assert!(config.emphasis.is_some());
+        assert!(config.emphasis.is_some() && config.syntax.is_some());
         assert!(!config.languages.is_empty() && config.colors.added_emphasis.is_some());
         assert_eq!(config.collapse, Collapse::default());
         Ok(())
@@ -529,14 +533,14 @@ mod tests {
 
     #[test]
     fn a_setting_new_since_init_is_added_where_init_puts_it() -> anyhow::Result<()> {
-        let emphasis = Config::TEMPLATE
+        let syntax = Config::TEMPLATE
             .lines()
-            .find(|line| line.starts_with("# emphasis = "))
-            .context("no emphasis in the template")?;
-        let older = without_line(Config::TEMPLATE, emphasis);
+            .find(|line| line.starts_with("# syntax = "))
+            .context("no syntax in the template")?;
+        let older = without_line(Config::TEMPLATE, syntax);
         let (migrated, added) = Config::with_missing_settings(&older)?;
         assert_eq!(migrated, Config::TEMPLATE);
-        assert_eq!(added, ["emphasis"]);
+        assert_eq!(added, ["syntax"]);
         Ok(())
     }
 

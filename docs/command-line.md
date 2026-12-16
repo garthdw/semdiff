@@ -33,6 +33,7 @@ semdiff exits with 0 when it succeeds, whether or not there are changes. It exit
 | `--color <when>` | `auto` | Colours the output `always`, `never` or only in a terminal (`auto`). |
 | `--theme <theme>` | `dark` | Uses colours for a `dark` or `light` background. |
 | `--emphasis`, `--no-emphasis` | on | Gives changed words a background, or only colours their text. |
+| `--syntax <mode>`, `--no-syntax` | `added` | Syntax-highlights `added` (new files, added entities and context), `all` (also changed lines with red/green backgrounds) or `off`. |
 | `--icons <set>` | `plain` | Uses `plain` symbols, or `nerd` for Nerd Font icons. |
 | `--images <mode>` | `auto` | Draws images with `kitty` graphics, as coloured `blocks` or `never`. |
 | `--width <n>` | `$COLUMNS`, or `120` | Wraps the list of entities at the top of a file to `n` columns. |

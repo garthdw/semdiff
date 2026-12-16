@@ -7,7 +7,7 @@ use std::sync::{LazyLock, OnceLock};
 
 use serde::Deserialize;
 use serde_json::Value;
-use tree_sitter::Language as Grammar;
+use tree_sitter::{Language as Grammar, Query};
 
 use super::{
     Body, Chain, ChainSyntax, Export, Field, FileIndex, Implements, Import, LanguagePlugin, Locals,
@@ -20,36 +20,62 @@ use crate::syntax::{Syntax, SyntaxNode as Node};
 
 pub(super) static PLUGINS: &[&dyn LanguagePlugin] = &[&TYPESCRIPT, &TSX, &JAVASCRIPT, &FLOW];
 
+static TYPESCRIPT_GRAMMAR: LazyLock<Grammar> =
+    LazyLock::new(|| tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into());
+static TYPESCRIPT_HIGHLIGHTS: LazyLock<Option<Query>> = LazyLock::new(|| {
+    let source = format!(
+        "{}\n{}",
+        tree_sitter_javascript::HIGHLIGHT_QUERY,
+        tree_sitter_typescript::HIGHLIGHTS_QUERY
+    );
+    crate::highlight::compile_query(&TYPESCRIPT_GRAMMAR, &source)
+});
+
 static TYPESCRIPT: Script = Script {
     name: "typescript",
     label: "TypeScript",
     extensions: &["ts", "mts", "cts"],
-    grammar: {
-        static GRAMMAR: LazyLock<Grammar> =
-            LazyLock::new(|| tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into());
-        &GRAMMAR
-    },
+    grammar: &TYPESCRIPT_GRAMMAR,
+    highlights: &TYPESCRIPT_HIGHLIGHTS,
 };
 
 static TSX_GRAMMAR: LazyLock<Grammar> =
     LazyLock::new(|| tree_sitter_typescript::LANGUAGE_TSX.into());
+static TSX_HIGHLIGHTS: LazyLock<Option<Query>> = LazyLock::new(|| {
+    let source = format!(
+        "{}\n{}\n{}",
+        tree_sitter_javascript::HIGHLIGHT_QUERY,
+        tree_sitter_javascript::JSX_HIGHLIGHT_QUERY,
+        tree_sitter_typescript::HIGHLIGHTS_QUERY
+    );
+    crate::highlight::compile_query(&TSX_GRAMMAR, &source)
+});
 
 static TSX: Script = Script {
     name: "tsx",
     label: "TSX",
     extensions: &["tsx"],
     grammar: &TSX_GRAMMAR,
+    highlights: &TSX_HIGHLIGHTS,
 };
+
+static JAVASCRIPT_GRAMMAR: LazyLock<Grammar> =
+    LazyLock::new(|| tree_sitter_javascript::LANGUAGE.into());
+static JAVASCRIPT_HIGHLIGHTS: LazyLock<Option<Query>> = LazyLock::new(|| {
+    let source = format!(
+        "{}\n{}",
+        tree_sitter_javascript::HIGHLIGHT_QUERY,
+        tree_sitter_javascript::JSX_HIGHLIGHT_QUERY
+    );
+    crate::highlight::compile_query(&JAVASCRIPT_GRAMMAR, &source)
+});
 
 static JAVASCRIPT: Script = Script {
     name: "javascript",
     label: "JavaScript",
     extensions: &["js", "jsx", "mjs", "cjs"],
-    grammar: {
-        static GRAMMAR: LazyLock<Grammar> =
-            LazyLock::new(|| tree_sitter_javascript::LANGUAGE.into());
-        &GRAMMAR
-    },
+    grammar: &JAVASCRIPT_GRAMMAR,
+    highlights: &JAVASCRIPT_HIGHLIGHTS,
 };
 
 /// JavaScript with Flow types, which the JavaScript grammar reads as errors
@@ -62,6 +88,7 @@ static FLOW: Script = Script {
     // Chosen by `dialect`, never by extension.
     extensions: &[],
     grammar: &TSX_GRAMMAR,
+    highlights: &TSX_HIGHLIGHTS,
 };
 
 struct Script {
@@ -69,6 +96,7 @@ struct Script {
     label: &'static str,
     extensions: &'static [&'static str],
     grammar: &'static LazyLock<Grammar>,
+    highlights: &'static LazyLock<Option<Query>>,
 }
 
 /// Whether a comment before the file's first code (after any BOM and `#!`
@@ -114,6 +142,10 @@ impl LanguagePlugin for Script {
 
     fn grammar(&self) -> &'static Grammar {
         self.grammar
+    }
+
+    fn highlights_query(&self) -> Option<&'static Query> {
+        self.highlights.as_ref()
     }
 
     fn dialect(&self, source: &str) -> Option<super::Language> {

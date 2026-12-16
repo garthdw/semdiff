@@ -4,7 +4,7 @@
 use std::ops::Range;
 use std::sync::LazyLock;
 
-use tree_sitter::Language as Grammar;
+use tree_sitter::{Language as Grammar, Query};
 
 use super::{Body, Comments, LanguagePlugin};
 use crate::data_formats::entity_node;
@@ -17,6 +17,8 @@ pub(super) static PLUGINS: &[&dyn LanguagePlugin] = &[&Html];
 struct Html;
 
 static GRAMMAR: LazyLock<Grammar> = LazyLock::new(|| tree_sitter_html::LANGUAGE.into());
+static HIGHLIGHTS: LazyLock<Option<Query>> =
+    LazyLock::new(|| crate::highlight::compile_query(&GRAMMAR, tree_sitter_html::HIGHLIGHTS_QUERY));
 
 const ELEMENT_KINDS: &[&str] = &["element", "script_element", "style_element"];
 
@@ -134,6 +136,10 @@ impl LanguagePlugin for Html {
 
     fn grammar(&self) -> &'static Grammar {
         &GRAMMAR
+    }
+
+    fn highlights_query(&self) -> Option<&'static Query> {
+        HIGHLIGHTS.as_ref()
     }
 
     fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {
