@@ -13,12 +13,12 @@ expression: visible(&text)
 ␛]1717;1;s;;src/cart.ts::function::formatPrice;src/cart.ts␇␛]1717;1;b;src/cart.ts::function::formatPrice;formatPrice;src/cart.ts␇␛]1717;1;e;4-5;4-5;src/cart.ts␇── L4–6
 ␛]1717;1;s;1;src/cart.ts::function::formatPrice;src/cart.ts␇␛]1717;1;e;4-4;4-4;src/cart.ts␇u1 ─ ~ export function formatPrice(cents: number{+, currency = "$"+}): string {
 ␛]1717;1;s;2;src/cart.ts::function::formatPrice;src/cart.ts␇␛]1717;1;e;5-5;5-5;src/cart.ts␇u2 ─ ~   return {+currency+}[-"$"-] + (cents / 100).toFixed(2);
-␛]1717;1;s;;src/cart.ts::function::formatPrice;src/cart.ts␇␛]1717;1;e;;6-6;src/cart.ts␇       }
+␛]1717;1;s;;src/cart.ts::function::formatPrice;src/cart.ts␇␛]1717;1;c;6;;src/cart.ts␇       }
 
-␛]1717;1;s;;src/cart.ts::function::legacyTotal;src/cart.ts␇␛]1717;1;b;src/cart.ts::function::legacyTotal;legacyTotal;src/cart.ts␇␛]1717;1;e;;7-9;src/cart.ts␇── L8–10 deleted
+␛]1717;1;s;;src/cart.ts::function::legacyTotal;src/cart.ts␇␛]1717;1;b;src/cart.ts::function::legacyTotal;legacyTotal;src/cart.ts␇␛]1717;1;e;;8-10;src/cart.ts␇── L8–10 deleted
 ␛]1717;1;s;;src/cart.ts::function::legacyTotal;src/cart.ts␇␛]1717;1;d;4;8;src/cart.ts␇- export function legacyTotal(items: Item[]): number {
 ␛]1717;1;s;;src/cart.ts::function::legacyTotal;src/cart.ts␇␛]1717;1;d;4;9;src/cart.ts␇-   return items.reduce((sum, item) => sum + item.price, 0);
-␛]1717;1;s;;src/cart.ts::function::legacyTotal;src/cart.ts␇- }
+␛]1717;1;s;;src/cart.ts::function::legacyTotal;src/cart.ts␇␛]1717;1;d;6;10;src/cart.ts␇- }
 
 ␛]1717;1;s;;src/cart.ts::class::Cart::clear;src/cart.ts␇␛]1717;1;b;src/cart.ts::class::Cart::clear;Cart %E2%80%BA clear;src/cart.ts␇␛]1717;1;e;11-14;;src/cart.ts␇␛]1717;1;e;;35-38;src/cart.ts␇── Cart › clear moved L35 → L11, unchanged
 
@@ -46,7 +46,7 @@ expression: visible(&text)
 ␛]1717;1;s;;src/cart.ts::class::Cart::summary;src/cart.ts␇␛]1717;1;c;39;;src/cart.ts␇           return names.join(", ");
 ␛]1717;1;s;;src/cart.ts::class::Cart::summary;src/cart.ts␇␛]1717;1;c;40;;src/cart.ts␇         }
 
-␛]1717;1;s;;src/cart.ts::class::Cart::isEmpty;src/cart.ts␇␛]1717;1;b;src/cart.ts::class::Cart::isEmpty;Cart %E2%80%BA isEmpty;src/cart.ts␇␛]1717;1;e;41-44;;src/cart.ts␇── Cart L42–44 added
+␛]1717;1;s;;src/cart.ts::class::Cart::isEmpty;src/cart.ts␇␛]1717;1;b;src/cart.ts::class::Cart::isEmpty;Cart %E2%80%BA isEmpty;src/cart.ts␇␛]1717;1;e;42-44;;src/cart.ts␇── Cart L42–44 added
 ␛]1717;1;s;;src/cart.ts::class::Cart::isEmpty;src/cart.ts␇␛]1717;1;a;42;;src/cart.ts␇+   isEmpty(): boolean {
 ␛]1717;1;s;;src/cart.ts::class::Cart::isEmpty;src/cart.ts␇␛]1717;1;a;43;;src/cart.ts␇+     return this.items.length === 0;
 ␛]1717;1;s;;src/cart.ts::class::Cart::isEmpty;src/cart.ts␇␛]1717;1;a;44;;src/cart.ts␇+   }
