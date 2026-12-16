@@ -171,35 +171,60 @@ fn split_stream(
     input: &str,
     writer: &mut ItemWriter,
 ) {
-    let lines: Vec<&str> = input.split_inclusive('\n').collect();
-    let mut index = 0;
-    while let Some(&line) = lines.get(index) {
-        if !line.starts_with("diff --git ") {
-            writer.push(Item::Text(line));
-            index += 1;
-            continue;
+    for segment in segments(input) {
+        match segment {
+            Segment::Text(text) => writer.push(Item::Text(text)),
+            Segment::File { body, blank } => {
+                match render_section(repository, languages, body) {
+                    Some(Piece::File(file)) => writer.push(Item::File(&file)),
+                    Some(Piece::Hunks(file)) => writer.push(Item::Hunks(&file)),
+                    None => writer.push(Item::Text(body)),
+                }
+                if !blank.is_empty() {
+                    writer.push(Item::Text(blank));
+                }
+            }
         }
-        let end = (index + 1..lines.len())
-            .find(|&next| lines.get(next).is_some_and(|line| starts_section(line)))
-            .unwrap_or(lines.len());
-        let section = lines.get(index..end).unwrap_or_default();
-        let trailing_blank = section
-            .iter()
+    }
+}
+
+enum Segment<'a> {
+    /// A line outside any file diff.
+    Text(&'a str),
+    /// A file diff, and the blank lines that end it apart.
+    File { body: &'a str, blank: &'a str },
+}
+
+/// `input` in order, cut into lines and file diffs.
+fn segments(input: &str) -> impl Iterator<Item = Segment<'_>> {
+    let mut rest = input;
+    std::iter::from_fn(move || {
+        let mut lines = rest.split_inclusive('\n');
+        let first = lines.next()?;
+        let is_file = first.starts_with("diff --git ");
+        let length = if is_file {
+            first.len()
+                + lines
+                    .take_while(|line| !starts_section(line))
+                    .map(str::len)
+                    .sum::<usize>()
+        } else {
+            first.len()
+        };
+        let (segment, after) = rest.split_at_checked(length)?;
+        rest = after;
+        if !is_file {
+            return Some(Segment::Text(segment));
+        }
+        let blank_length: usize = segment
+            .split_inclusive('\n')
             .rev()
             .take_while(|line| line.trim_end_matches(['\r', '\n']).is_empty())
-            .count();
-        let (body, blank) = section.split_at(section.len() - trailing_blank);
-        let text = body.concat();
-        match render_section(repository, languages, &text) {
-            Some(Piece::File(file)) => writer.push(Item::File(&file)),
-            Some(Piece::Hunks(file)) => writer.push(Item::Hunks(&file)),
-            None => writer.push(Item::Text(&text)),
-        }
-        if !blank.is_empty() {
-            writer.push(Item::Text(&blank.concat()));
-        }
-        index = end;
-    }
+            .map(str::len)
+            .sum();
+        let (body, blank) = segment.split_at_checked(segment.len() - blank_length)?;
+        Some(Segment::File { body, blank })
+    })
 }
 
 /// A new file diff, or the next commit of `git log -p`.

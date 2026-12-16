@@ -1442,15 +1442,25 @@ impl<'a> ItemWriter<'a> {
     }
 
     pub(crate) fn push(&mut self, item: Item) {
-        let mut lines = match item {
-            Item::File(file) => self.renderer.file(file),
-            Item::Hunks(file) => self.renderer.hunk_file(file),
-            Item::Text(text) => {
-                self.output.push_str(text);
-                self.after_file = false;
-                return;
+        match item {
+            Item::File(file) => {
+                let lines = self.renderer.file(file);
+                self.push_file(lines);
             }
-        };
+            Item::Hunks(file) => {
+                let lines = self.renderer.hunk_file(file);
+                self.push_file(lines);
+            }
+            Item::Text(text) => self.push_text(text),
+        }
+    }
+
+    fn push_text(&mut self, text: &str) {
+        self.output.push_str(text);
+        self.after_file = false;
+    }
+
+    fn push_file(&mut self, mut lines: Vec<String>) {
         lines.push(String::new());
         if self.after_file {
             self.output.push('\n');
