@@ -2188,9 +2188,23 @@ fn replay_verdicts(case: &ReplayCase) -> Verdicts {
     let name = Path::new(&case.path)
         .file_name()
         .map_or_default(|name| name.to_string_lossy().into_owned());
-    let verdicts = std::panic::catch_unwind(AssertUnwindSafe(|| {
-        LANGUAGES.set(case.languages.clone());
-        let checks = replay_checks(&name, &case.old, &case.new);
+    let verdicts = checked_pair(&case.languages, &name, &case.old, &case.new);
+    let elapsed = started.elapsed();
+    if elapsed.as_secs() >= 20 {
+        eprintln!(
+            "slow ({elapsed:?}): {} {} {}",
+            case.repo, case.commit, case.path
+        );
+    }
+    verdicts
+}
+
+/// The failures of the file `name` from `old` to `new`, a panic among them:
+/// the signature and the message of each.
+fn checked_pair(languages: &Languages, name: &str, old: &str, new: &str) -> Verdicts {
+    std::panic::catch_unwind(AssertUnwindSafe(|| {
+        LANGUAGES.set(languages.clone());
+        let checks = replay_checks(name, old, new);
         LANGUAGES.take();
         checks
             .into_iter()
@@ -2213,15 +2227,7 @@ fn replay_verdicts(case: &ReplayCase) -> Verdicts {
             format!("panic: {}", message.lines().next().unwrap_or("")),
             message,
         )]
-    });
-    let elapsed = started.elapsed();
-    if elapsed.as_secs() >= 20 {
-        eprintln!(
-            "slow ({elapsed:?}): {} {} {}",
-            case.repo, case.commit, case.path
-        );
-    }
-    verdicts
+    })
 }
 
 type Verdicts = Vec<(String, String)>;
@@ -2432,6 +2438,27 @@ fn replayed_case(case: &str) -> Result<()> {
         .filter_map(|(check, verdict)| verdict.err().map(|error| format!("{check}: {error:#}")))
         .collect();
     ensure!(failures.is_empty(), "{}", failures.join("\n\n"));
+    Ok(())
+}
+
+/// The failures of the pair in `SEMDIFF_CASE`, a directory holding `old.<ext>`
+/// and `new.<ext>`, a `signature: ` line each, for `scripts/reduce.py`, after
+/// a `parses: ` line that says which sides parse. The file is named
+/// `SEMDIFF_CASE_NAME`, as a name can decide its tests.
+#[test]
+#[ignore = "run by scripts/reduce.py"]
+fn case_signatures() -> Result<()> {
+    let directory = PathBuf::from(std::env::var("SEMDIFF_CASE").context("SEMDIFF_CASE")?);
+    let (extension, old, new) = read_pair(&directory)?;
+    let name = std::env::var("SEMDIFF_CASE_NAME").unwrap_or(format!("case.{extension}"));
+    println!(
+        "parses: old {} new {}",
+        !has_syntax_errors(&name, &old),
+        !has_syntax_errors(&name, &new)
+    );
+    for (signature, _) in checked_pair(&Languages::default(), &name, &old, &new) {
+        println!("signature: {signature}");
+    }
     Ok(())
 }
 

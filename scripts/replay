@@ -41,33 +41,10 @@ elif [[ -z "${SEMDIFF_REPLAY:-}" ]]; then
 fi
 export SEMDIFF_REPLAY SEMDIFF_REPLAY_COMMITS=${SEMDIFF_REPLAY_COMMITS:-20}
 
-cache=$HOME/.cache/semdiff/replay-results
 out=$PWD/target/replay
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
-mkdir -p "$cache/versions" "$out"
-find "$cache/versions" -mindepth 1 -maxdepth 1 -mtime +14 -exec rm -rf {} +
-
-# The files that decide what a replay finds.
-sources=(Cargo.toml Cargo.lock rust-toolchain.toml crates/semdiff-core/Cargo.toml
-  crates/semdiff-core/build.rs crates/semdiff-core/src "$test_file"
-  crates/semdiff-core/tests/support)
-
-# The directory for what the tree $1 finds.
-version_dir() {
-  local version
-  version=$(git ls-tree -r "$1" -- "${sources[@]}" | git hash-object --stdin)
-  mkdir -p "$cache/versions/$version"
-  touch "$cache/versions/$version"
-  echo "$cache/versions/$version"
-}
-
-# Build the test and print the path of its executable.
-build() {
-  nice cargo test --locked --profile profiling -p semdiff-core --test staging_fuzz --no-run \
-    --message-format json-render-diagnostics |
-    jq -r 'select(.executable and .target.name == "staging_fuzz") | .executable'
-}
+mkdir -p "$out"
 
 # replay NAME EXECUTABLE VERSION_DIR
 replay() {
@@ -84,32 +61,15 @@ replay() {
   fi
 }
 
-# The files as they are now, committed or not.
-export GIT_INDEX_FILE=$scratch/index
-git read-tree HEAD
-git add -A -- "${sources[@]}"
-branch_tree=$(git write-tree)
-unset GIT_INDEX_FILE
-
-base_dir=$(version_dir "$base")
-branch_dir=$(version_dir "$branch_tree")
+base_dir=$(scripts/replay-build "$base")
+branch_dir=$(scripts/replay-build)
 if [[ "$base_dir" == "$branch_dir" ]]; then
   echo "Nothing that a replay runs differs from $base_ref."
   exit 0
 fi
 
-if [[ ! -x "$base_dir/staging_fuzz" ]]; then
-  echo "building $(git log -1 --format='%h %s' "$base")" >&2
-  mkdir "$scratch/base"
-  git archive "$base" | tar -x -C "$scratch/base"
-  executable=$(cd "$scratch/base" && CARGO_TARGET_DIR=$scratch/base/target build)
-  cp "$executable" "$base_dir/staging_fuzz.$$"
-  mv "$base_dir/staging_fuzz.$$" "$base_dir/staging_fuzz"
-fi
-executable=$(build)
-
 replay base "$base_dir/staging_fuzz" "$base_dir"
-replay branch "$executable" "$branch_dir"
+replay branch "$branch_dir/staging_fuzz" "$branch_dir"
 
 # only_in A B: the failures in A's summary that B's doesn't have, whatever
 # the number of the case.
