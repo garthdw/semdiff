@@ -82,7 +82,8 @@ pub(crate) fn analyse(
     let tests = entities
         .iter()
         .map(|entity| {
-            let candidate = TestCandidate::of(path, entity, source);
+            let parent = entity.parent.and_then(|parent| entities.get(parent));
+            let candidate = TestCandidate::of(path, entity, parent, source);
             is_test_entity(&entity.name, in_test_file, candidate.declaration)
                 || language.is_test(&candidate)
         })

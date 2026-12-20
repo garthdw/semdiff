@@ -6,7 +6,7 @@ use tree_sitter::{Language as Grammar, Query};
 use super::{
     Chain, ChainSyntax, Field, FileIndex, Import, LanguagePlugin, Locals, Manifest, ModuleRules,
     Qualifier, References, Slot, Spec, Step, TestCandidate, TypeElement, Visit, bind_local, chain,
-    directory_of, is_braced, join, statements, walk_scoped,
+    directory_of, is_braced, join, statements_through, walk_scoped,
 };
 use crate::extract::{Entity, Extractor, Found, Owner, Scope};
 use crate::syntax::{Syntax, SyntaxNode as Node};
@@ -83,20 +83,8 @@ impl LanguagePlugin for Go {
         }
     }
 
-    /// A non-empty block holds its statements in a `statement_list`, but the
-    /// comments before the first and after the last are the block's own.
     fn body_statements(&self, body: Node) -> Vec<(Range<usize>, u16)> {
-        let mut found = statements(body);
-        if let Some(list) = body
-            .named_children()
-            .find(|child| child.kind() == "statement_list")
-            && let Some(at) = found
-                .iter()
-                .position(|(range, _)| *range == list.byte_range())
-        {
-            found.splice(at..=at, statements(list));
-        }
-        found
+        statements_through(body, "statement_list")
     }
 
     /// `analysis` classifies `TestXxx` in `_test.go` files but not

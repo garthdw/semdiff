@@ -1033,6 +1033,22 @@ per_fixture! {
     py_nested: 4, 2;
     #[cfg(feature = "lang-python")]
     py_single_line: 4, 2;
+    #[cfg(feature = "lang-swift")]
+    swift_cart: 7, 5;
+    #[cfg(feature = "lang-swift")]
+    swift_overloads: 4, 2;
+    #[cfg(feature = "lang-swift")]
+    swift_extensions: 5, 3;
+    #[cfg(feature = "lang-swift")]
+    swift_moves: 2, 2;
+    #[cfg(feature = "lang-swift")]
+    swift_formatting: 5, 2;
+    #[cfg(feature = "lang-swift")]
+    swift_syntax_errors: 0, 0;
+    #[cfg(feature = "lang-swift")]
+    swift_swiftui: 2, 1;
+    #[cfg(feature = "lang-swift")]
+    swift_test: 7, 2;
     #[cfg(feature = "lang-lua")]
     lua_cart: 8, 4;
     #[cfg(feature = "lang-lua")]

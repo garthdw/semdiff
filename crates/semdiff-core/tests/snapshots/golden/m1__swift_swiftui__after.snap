@@ -1,0 +1,43 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "Sources/Shop/CartView.swift": [
+    {
+      "id": "Sources/Shop/CartView.swift::struct::CartView",
+      "kind": "struct",
+      "name": "CartView",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 24,
+      "startByte": 16,
+      "endByte": 592,
+      "structuralHash": "e384f59814702e2f"
+    },
+    {
+      "id": "Sources/Shop/CartView.swift::struct::CartView::cart",
+      "kind": "property",
+      "name": "cart",
+      "parent": "Sources/Shop/CartView.swift::struct::CartView",
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 4,
+      "startByte": 44,
+      "endByte": 65,
+      "structuralHash": "0ed03a9429cc9db4"
+    },
+    {
+      "id": "Sources/Shop/CartView.swift::struct::CartView::body",
+      "kind": "property",
+      "name": "body",
+      "parent": "Sources/Shop/CartView.swift::struct::CartView",
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 23,
+      "startByte": 71,
+      "endByte": 590,
+      "structuralHash": "a58722a80fb55bc4"
+    }
+  ]
+}

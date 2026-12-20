@@ -52,6 +52,8 @@ mod markdown;
 mod python;
 #[cfg(feature = "lang-rust")]
 mod rust;
+#[cfg(feature = "lang-swift")]
+mod swift;
 #[cfg(feature = "lang-toml")]
 mod toml;
 #[cfg(feature = "lang-typescript")]
@@ -130,6 +132,8 @@ static PLUGINS: &[&[&dyn LanguagePlugin]] = &[
     css::PLUGINS,
     #[cfg(feature = "lang-html")]
     html::PLUGINS,
+    #[cfg(feature = "lang-swift")]
+    swift::PLUGINS,
 ];
 
 /// A language semdiff can diff structurally. Every method but the identity
@@ -1618,17 +1622,28 @@ pub(crate) struct TestCandidate<'a> {
     pub name: &'a str,
     /// The entity's source text.
     pub declaration: &'a str,
+    /// The source text of the entity it is declared in, if any.
+    pub parent: Option<&'a str>,
 }
 
 impl<'a> TestCandidate<'a> {
-    pub(crate) fn of(file: &'a str, entity: &'a Entity, source: &'a str) -> Self {
+    pub(crate) fn of(
+        file: &'a str,
+        entity: &'a Entity,
+        parent: Option<&'a Entity>,
+        source: &'a str,
+    ) -> Self {
+        let text = |entity: &Entity| {
+            source
+                .get(entity.span.start_byte..entity.span.end_byte)
+                .unwrap_or_default()
+        };
         Self {
             file,
             kind: &entity.kind,
             name: &entity.name,
-            declaration: source
-                .get(entity.span.start_byte..entity.span.end_byte)
-                .unwrap_or_default(),
+            declaration: text(entity),
+            parent: parent.map(text),
         }
     }
 }
@@ -1673,6 +1688,21 @@ pub(crate) fn statements(container: SyntaxNode) -> Vec<(Range<usize>, u16)> {
         .filter(|node| node.is_named() || is_stray_semicolon(*node))
         .map(|node| (node.byte_range(), node.kind_id()))
         .collect()
+}
+
+/// The statements of `body`, with those of its child of kind `list` in its
+/// place: a grammar that wraps a non-empty block's statements in a list
+/// leaves the comments before the first and after the last in the block.
+pub(crate) fn statements_through(body: SyntaxNode, list: &str) -> Vec<(Range<usize>, u16)> {
+    let mut found = statements(body);
+    if let Some(inner) = body.named_children().find(|child| child.kind() == list)
+        && let Some(at) = found
+            .iter()
+            .position(|(range, _)| *range == inner.byte_range())
+    {
+        found.splice(at..=at, statements(inner));
+    }
+    found
 }
 
 /// A `;` that ends nothing (a class body's empty member): left out, it would

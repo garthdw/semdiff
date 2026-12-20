@@ -1,0 +1,103 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "Sources/Shop/Checkout.swift": [
+    {
+      "id": "Sources/Shop/Checkout.swift::enum::PaymentMethod",
+      "kind": "enum",
+      "name": "PaymentMethod",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 4,
+      "startByte": 0,
+      "endByte": 66,
+      "structuralHash": "e6dd680a2b14b820"
+    },
+    {
+      "id": "Sources/Shop/Checkout.swift::actor::Checkout",
+      "kind": "actor",
+      "name": "Checkout",
+      "parent": null,
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 23,
+      "startByte": 68,
+      "endByte": 466,
+      "structuralHash": "af3f5890ebdd2f8d"
+    },
+    {
+      "id": "Sources/Shop/Checkout.swift::actor::Checkout::cart",
+      "kind": "property",
+      "name": "cart",
+      "parent": "Sources/Shop/Checkout.swift::actor::Checkout",
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 7,
+      "startByte": 89,
+      "endByte": 111,
+      "structuralHash": "eae87eaee82a527e"
+    },
+    {
+      "id": "Sources/Shop/Checkout.swift::actor::Checkout::init(cart:)",
+      "kind": "initializer",
+      "name": "init(cart:)",
+      "parent": "Sources/Shop/Checkout.swift::actor::Checkout",
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 11,
+      "startByte": 117,
+      "endByte": 166,
+      "structuralHash": "ca1acd26a9f93453"
+    },
+    {
+      "id": "Sources/Shop/Checkout.swift::actor::Checkout::receipt()",
+      "kind": "method",
+      "name": "receipt()",
+      "parent": "Sources/Shop/Checkout.swift::actor::Checkout",
+      "receiver": null,
+      "startLine": 13,
+      "endLine": 15,
+      "startByte": 172,
+      "endByte": 235,
+      "structuralHash": "2a062b11db4cfd92"
+    },
+    {
+      "id": "Sources/Shop/Checkout.swift::actor::Checkout::pay(with:)",
+      "kind": "method",
+      "name": "pay(with:)",
+      "parent": "Sources/Shop/Checkout.swift::actor::Checkout",
+      "receiver": null,
+      "startLine": 17,
+      "endLine": 20,
+      "startByte": 241,
+      "endByte": 398,
+      "structuralHash": "033ae2b8791bf3cd"
+    },
+    {
+      "id": "Sources/Shop/Checkout.swift::actor::Checkout::submit(_:)",
+      "kind": "method",
+      "name": "submit(_:)",
+      "parent": "Sources/Shop/Checkout.swift::actor::Checkout",
+      "receiver": null,
+      "startLine": 22,
+      "endLine": 22,
+      "startByte": 404,
+      "endByte": 464,
+      "structuralHash": "b1ade8beb46685fe"
+    },
+    {
+      "id": "Sources/Shop/Checkout.swift::enum::CheckoutError",
+      "kind": "enum",
+      "name": "CheckoutError",
+      "parent": null,
+      "receiver": null,
+      "startLine": 25,
+      "endLine": 27,
+      "startByte": 468,
+      "endByte": 516,
+      "structuralHash": "b1d69f0e0a7c7a5f"
+    }
+  ]
+}

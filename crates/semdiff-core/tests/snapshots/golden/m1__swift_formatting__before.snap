@@ -1,0 +1,55 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "Sources/Shop/Discount.swift": [
+    {
+      "id": "Sources/Shop/Discount.swift::struct::Discount",
+      "kind": "struct",
+      "name": "Discount",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 12,
+      "startByte": 0,
+      "endByte": 286,
+      "structuralHash": "0d60ea0c9c016f20"
+    },
+    {
+      "id": "Sources/Shop/Discount.swift::struct::Discount::percent",
+      "kind": "property",
+      "name": "percent",
+      "parent": "Sources/Shop/Discount.swift::struct::Discount",
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 2,
+      "startByte": 22,
+      "endByte": 38,
+      "structuralHash": "5f31271bc300d38c"
+    },
+    {
+      "id": "Sources/Shop/Discount.swift::struct::Discount::apply(to:)",
+      "kind": "method",
+      "name": "apply(to:)",
+      "parent": "Sources/Shop/Discount.swift::struct::Discount",
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 7,
+      "startByte": 44,
+      "endByte": 126,
+      "structuralHash": "38b3b9914a7a2fa8"
+    },
+    {
+      "id": "Sources/Shop/Discount.swift::struct::Discount::best(of:for:).static",
+      "kind": "method",
+      "name": "best(of:for:)",
+      "parent": "Sources/Shop/Discount.swift::struct::Discount",
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 11,
+      "startByte": 132,
+      "endByte": 284,
+      "structuralHash": "79b2046573f9e3d6"
+    }
+  ]
+}
