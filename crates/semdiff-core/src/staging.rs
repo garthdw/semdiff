@@ -1814,9 +1814,23 @@ struct Builder<'s> {
     /// The edit that moves the container being built, when it moved.
     relocation: Option<EditId>,
     requires: Vec<(EditId, EditId)>,
-    /// The line of the new side, 1-based, that git's diff of the file pairs
-    /// with each unchanged line of the old side: the renderer's rows.
-    git_pairs: OnceCell<FastMap<usize, usize>>,
+    /// The lines git's diff of the file leaves unchanged: the renderer's rows.
+    git_lines: OnceCell<GitLines>,
+}
+
+/// The lines, 1-based, that git's diff of a file leaves unchanged.
+struct GitLines {
+    /// The new line each unchanged old line pairs with.
+    new_of_old: FastMap<usize, usize>,
+    unchanged_new: FastSet<usize>,
+}
+
+/// How far a `Builder` had got, to undo what it built since.
+struct BuiltSoFar {
+    owners: usize,
+    units: usize,
+    nested_orphans: usize,
+    requires: usize,
 }
 
 impl Builder<'_> {
@@ -1825,10 +1839,24 @@ impl Builder<'_> {
         self.owners.len() - 1
     }
 
-    /// Whether git's diff of the file pairs the lines `old` spans with those
-    /// `new` spans, unchanged, one by one.
-    fn git_pairs(&self, old: &Range<usize>, new: &Range<usize>) -> bool {
-        let pairs = self.git_pairs.get_or_init(|| {
+    fn built_so_far(&self, units: &[Unit]) -> BuiltSoFar {
+        BuiltSoFar {
+            owners: self.owners.len(),
+            units: units.len(),
+            nested_orphans: self.nested_orphans.len(),
+            requires: self.requires.len(),
+        }
+    }
+
+    fn roll_back(&mut self, checkpoint: BuiltSoFar, units: &mut Vec<Unit>) {
+        self.owners.truncate(checkpoint.owners);
+        units.truncate(checkpoint.units);
+        self.nested_orphans.truncate(checkpoint.nested_orphans);
+        self.requires.truncate(checkpoint.requires);
+    }
+
+    fn git_lines(&self) -> &GitLines {
+        self.git_lines.get_or_init(|| {
             let (lines, diff) = line_diff(self.old.text(), self.new.text());
             let ends = (lines.before.len(), lines.after.len());
             // The unchanged lines before each hunk, and after the last, pair
@@ -1840,16 +1868,26 @@ impl Builder<'_> {
                     (range(hunk.before), range(hunk.after))
                 })
                 .chain(std::iter::once((ends.0..ends.0, ends.1..ends.1)));
-            let mut pairs = FastMap::default();
+            let mut new_of_old = FastMap::default();
             let (mut old_line, mut new_line) = (0, 0);
             for (before, after) in hunks {
                 for offset in 0..before.start.saturating_sub(old_line) {
-                    pairs.insert(old_line + offset + 1, new_line + offset + 1);
+                    new_of_old.insert(old_line + offset + 1, new_line + offset + 1);
                 }
                 (old_line, new_line) = (before.end, after.end);
             }
-            pairs
-        });
+            let unchanged_new = new_of_old.values().copied().collect();
+            GitLines {
+                new_of_old,
+                unchanged_new,
+            }
+        })
+    }
+
+    /// Whether git's diff of the file pairs the lines `old` spans with those
+    /// `new` spans, unchanged, one by one.
+    fn git_pairs(&self, old: &Range<usize>, new: &Range<usize>) -> bool {
+        let new_of_old = &self.git_lines().new_of_old;
         let lines = |side: &SideTree, range: &Range<usize>| {
             side.parsed
                 .as_ref()
@@ -1861,10 +1899,69 @@ impl Builder<'_> {
                 old_lines.clone().count() == new_lines.clone().count()
                     && old_lines
                         .zip(new_lines)
-                        .all(|(old_line, new_line)| pairs.get(&old_line) == Some(&new_line))
+                        .all(|(old_line, new_line)| new_of_old.get(&old_line) == Some(&new_line))
             }
             (old_lines, new_lines) => old_lines.is_none() && new_lines.is_none(),
         }
+    }
+
+    /// Whether the renderer draws `parts`, the statements of an opened
+    /// block, as staging aligned them: git pairs every statement they leave
+    /// unchanged with its twin, and no line they change was changed by git
+    /// elsewhere on the other side as well, outside the statement `old` and
+    /// `new` (the renderer pairs such lines as a move).
+    fn rows_follow(&self, parts: &[Part], old: &Range<usize>, new: &Range<usize>) -> bool {
+        let pieces: Vec<&Piece> = region_pieces_of(parts).collect();
+        let unchanged_pair = |old: &Range<usize>, new: &Range<usize>| {
+            !self.same(old, new) || self.git_pairs(old, new)
+        };
+        let paired = parts.iter().all(|part| match part {
+            Part::Statement { old, new, .. } => unchanged_pair(old, new),
+            _ => true,
+        }) && pieces.iter().all(|piece| match piece {
+            Piece::Statement {
+                old: Some(old),
+                new: Some(new),
+                ..
+            } => unchanged_pair(old, new),
+            _ => true,
+        });
+        let changed = |is_new: bool| -> FastSet<&str> {
+            let side = if is_new { self.new } else { self.old };
+            pieces
+                .iter()
+                .filter_map(|piece| match piece {
+                    Piece::Statement { old, new, .. } => if is_new { new } else { old }.as_ref(),
+                    Piece::Entity { .. } => None,
+                })
+                .flat_map(|range| side.text_of(range).lines())
+                .map(str::trim)
+                .filter(|line| line.chars().any(char::is_alphanumeric))
+                .collect()
+        };
+        let git_lines = self.git_lines();
+        // The lines of a side outside `inside` that git changed.
+        let changed_outside = |is_new: bool, inside: Range<usize>| {
+            let side = if is_new { self.new } else { self.old };
+            let mut start = 0;
+            side.text()
+                .split_inclusive('\n')
+                .enumerate()
+                .filter_map(move |(index, line)| {
+                    let at = start;
+                    start += line.len();
+                    let unchanged = if is_new {
+                        git_lines.unchanged_new.contains(&(index + 1))
+                    } else {
+                        git_lines.new_of_old.contains_key(&(index + 1))
+                    };
+                    (!unchanged && !inside.contains(&at)).then(|| line.trim())
+                })
+        };
+        let (old_changed, new_changed) = (changed(false), changed(true));
+        paired
+            && !changed_outside(true, new.clone()).any(|line| old_changed.contains(line))
+            && !changed_outside(false, old.clone()).any(|line| new_changed.contains(line))
     }
 
     fn same(&self, old: &Range<usize>, new: &Range<usize>) -> bool {
@@ -2657,6 +2754,7 @@ impl Builder<'_> {
                         ),
                         &mut region,
                         units,
+                        is_root,
                     )?;
                     let piece = self.wrap_piece(
                         owner,
@@ -2677,6 +2775,7 @@ impl Builder<'_> {
                         ),
                         &mut region,
                         units,
+                        is_root,
                     )?;
                 }
                 None => self.region_pieces(
@@ -2685,6 +2784,7 @@ impl Builder<'_> {
                     region_keys,
                     &mut region,
                     units,
+                    is_root,
                 )?,
             }
             let edits: Vec<EditId> = region.iter().flat_map(Part::edits).collect();
@@ -2901,6 +3001,7 @@ impl Builder<'_> {
         (old_keys, new_keys): (&[Key], &[Key]),
         parts: &mut Vec<Part>,
         units: &mut Vec<Unit>,
+        is_root: bool,
     ) -> Result<()> {
         let mut likes = like_statements(old_keys, new_keys).into_iter().peekable();
         let (mut old_next, mut new_next) = (0, 0);
@@ -2934,8 +3035,11 @@ impl Builder<'_> {
                     }
                     new_next += 1;
                 }
+                // Module rows take one range of lines per unit and side,
+                // which the units of an opened statement could interleave.
                 (Some(old), Some(new))
-                    if !self.same(&old.slot, &new.slot)
+                    if !is_root
+                        && !self.same(&old.slot, &new.slot)
                         && let Some(opened) = self.open_statement(owner, old, new, units)? =>
                 {
                     parts.extend(opened);
@@ -3062,17 +3166,32 @@ impl Builder<'_> {
         let unchanged = |old_range: &Range<usize>, new_range: &Range<usize>| {
             old_side.text_of(old_range) == new_side.text_of(new_range)
         };
+        // A row is one unit's, so statements that share a line keep the
+        // statement whole.
+        let own_lines = |side: &SideTree, shape: &Shape| {
+            shape
+                .items
+                .iter()
+                .all(|item| side.text_of(&item.slot).ends_with('\n'))
+        };
         // Rows that git shows changed belong to a unit: a head or tail line
         // that git doesn't pair with its own keeps the statement whole.
-        if !unchanged(&old_shape.head, &new_shape.head)
+        if !own_lines(old_side, &old_shape)
+            || !own_lines(new_side, &new_shape)
+            || !unchanged(&old_shape.head, &new_shape.head)
             || !unchanged(&old_shape.tail, &new_shape.tail)
             || !self.git_pairs(&old_shape.head, &new_shape.head)
             || !self.git_pairs(&old_shape.tail, &new_shape.tail)
         {
             return Ok(None);
         }
+        let checkpoint = self.built_so_far(units);
         let mut inner = self.align(owner, &old_shape.items, &new_shape.items, units, false)?;
         self.tie_block_ends(&mut inner, units, &old_shape.items, &new_shape.items);
+        if !self.rows_follow(&inner, &old.slot, &new.slot) {
+            self.roll_back(checkpoint, units);
+            return Ok(None);
+        }
         let mut parts = vec![Part::Statement {
             old: old_shape.head,
             new: new_shape.head,
@@ -3732,7 +3851,7 @@ impl StagePlan {
             bases: None,
             relocation: None,
             requires: Vec::new(),
-            git_pairs: OnceCell::new(),
+            git_lines: OnceCell::new(),
         };
         let mut embedded = Vec::new();
         let mut containers = vec![builder.container(
