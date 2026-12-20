@@ -997,7 +997,7 @@ per_fixture! {
     #[cfg(feature = "lang-python")]
     py_single_line: 4, 2;
     #[cfg(feature = "lang-swift")]
-    swift_cart: 7, 5;
+    swift_cart: 7, 4;
     #[cfg(feature = "lang-swift")]
     swift_overloads: 4, 2;
     #[cfg(feature = "lang-swift")]
@@ -1012,6 +1012,8 @@ per_fixture! {
     swift_swiftui: 2, 1;
     #[cfg(feature = "lang-swift")]
     swift_test: 7, 2;
+    #[cfg(feature = "lang-swift")]
+    swift_signature: 12, 4;
     #[cfg(feature = "lang-lua")]
     lua_cart: 8, 4;
     #[cfg(feature = "lang-lua")]

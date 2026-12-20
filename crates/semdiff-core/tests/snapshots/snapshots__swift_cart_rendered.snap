@@ -2,7 +2,7 @@
 source: crates/semdiff-core/tests/snapshots.rs
 expression: "render(& report, & plain())"
 ---
-Sources/Shop/Cart.swift · Swift · 5 entities
+Sources/Shop/Cart.swift · Swift · 4 entities
 
   → Cart › clear()⇢removeAll()
 
@@ -11,17 +11,12 @@ Sources/Shop/Cart.swift · Swift · 5 entities
 ~         items.reduce(0) { $0 + $1.price{+ * $1.quantity+} }
       }
 
-── Cart › add(item:) L15–17 deleted
--     func add(item: Item) {
--         items.append(item)
--     }
-
-── Cart › add(item:quantity:) L15–19 added
-+     func add(item: Item, quantity: Int = 1) {
+── Cart › add(item:) → add(item:quantity:) L15–19 renamed
+~     func add(item: Item{+, quantity: Int = 1+}) {
 +         for _ in 0..<quantity {
-+             items.append(item)
+              items.append(item)
 +         }
-+     }
+      }
 
 ── Cart › clear() → removeAll() L21–23 renamed, body unchanged
 

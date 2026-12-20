@@ -6,6 +6,7 @@ use similar::{Algorithm, DiffTag, capture_diff_slices};
 
 use crate::diff::Parsed;
 use crate::extract::{Entity, scope};
+use crate::languages::Language;
 use crate::{FastMap, FastSet};
 
 pub(crate) const SIMILARITY_THRESHOLD: f64 = 0.5;
@@ -240,6 +241,7 @@ fn pair_entities(old: &Parsed, new: &Parsed, has_errors: bool) -> Vec<Pair> {
             };
             pairs.extend(pair_matching(&all_old, &all_new, eligible, exact));
         }
+        pairs.extend(pair_by_base_name(&all_old, &all_new, new.language));
         let forced = out_of_order(&pairs, &twins);
         if forced.iter().all(|twin| in_order.contains(twin)) {
             break pairs;
@@ -319,6 +321,65 @@ fn pair_matching(
                 rewrapped: None,
             });
         }
+    }
+    pairs
+}
+
+/// Pairs the one unpaired old and the one unpaired new entity of a kind, of
+/// the same ancestors, whose names differ but share a base name: a function
+/// whose name says its signature (Swift's `add(item:)` to
+/// `add(item:quantity:)`) is the same function when nothing else is left to
+/// take either name.
+fn pair_by_base_name(
+    old_side: &[&Candidate],
+    new_side: &[&Candidate],
+    language: Language,
+) -> Vec<Pair> {
+    /// The positions of the unpaired candidates whose base name differs from
+    /// their name, by kind, ancestors and base name.
+    fn by_base_name<'k, 'a>(
+        side: &'k [&'k Candidate<'a>],
+        language: Language,
+    ) -> FastMap<(&'k str, &'k Chain<'a>, &'k str), Vec<usize>> {
+        let mut groups: FastMap<_, Vec<usize>> = FastMap::default();
+        for (position, candidate) in side.iter().enumerate() {
+            let name = candidate.entity.name.as_str();
+            let base = language.base_name(name);
+            if candidate.taken.get() || base == name {
+                continue;
+            }
+            let key = (pairing_kind(&candidate.entity.kind), &candidate.chain, base);
+            groups.entry(key).or_default().push(position);
+        }
+        groups
+    }
+    let (old_groups, new_groups) = (
+        by_base_name(old_side, language),
+        by_base_name(new_side, language),
+    );
+    let mut pairs = Vec::new();
+    for (key, new_positions) in &new_groups {
+        let (Some(&[old_position]), &[new_position]) = (
+            old_groups.get(key).map(Vec::as_slice),
+            new_positions.as_slice(),
+        ) else {
+            continue;
+        };
+        let (Some(old_candidate), Some(new_candidate)) =
+            (old_side.get(old_position), new_side.get(new_position))
+        else {
+            continue;
+        };
+        old_candidate.taken.set(true);
+        new_candidate.taken.set(true);
+        pairs.push(Pair {
+            old: old_candidate.index,
+            new: new_candidate.index,
+            renamed: true,
+            moved: false,
+            reparented: false,
+            rewrapped: None,
+        });
     }
     pairs
 }
