@@ -2991,6 +2991,8 @@ replayed!(
         go_type_group_wrapped,
         #[cfg(feature = "lang-go")]
         go_var_group_added,
+        #[cfg(feature = "lang-html")]
+        html_columns_swapped,
         import_joined_onto_one_line,
         import_replaces_function_without_final_newline,
         inline_if_to_block,

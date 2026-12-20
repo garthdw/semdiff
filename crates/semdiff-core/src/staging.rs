@@ -1887,8 +1887,9 @@ impl Builder<'_> {
         self.tie_tags(owner, &mut parts, &mut units, &old.items, &new.items);
         // The module's rows are drawn from one range of lines per unit and
         // side, which the two ends of a move would stretch over the entities
-        // between them.
-        if !is_root {
+        // between them. Tags that move are a new nesting, not a move:
+        // `tie_tags` keeps an element's tags and neighbours together.
+        if !is_root && self.old.language.tag_kinds().is_none() {
             self.tie_moves(owner, &mut parts, &mut units);
         }
         // The end of a file is not a change to stage on its own: it goes with
