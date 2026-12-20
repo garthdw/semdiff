@@ -3089,8 +3089,15 @@ impl Builder<'_> {
                     let edits_another = likes.iter().any(|&(outer, statement)| {
                         outer == wrapper && !(start..end).contains(&statement)
                     });
+                    // Nor is a statement of the run that another block is,
+                    // edited: `if (!cart.currency) { … }` whose body changed,
+                    // beside a new twin that took its old body line.
+                    let run_edited_elsewhere = likes.iter().any(|&(outer, statement)| {
+                        outer != wrapper && (start..end).contains(&statement)
+                    });
                     if end > start
                         && !edits_another
+                        && !run_edited_elsewhere
                         && kept * 2 >= total
                         && best.as_ref().is_none_or(|(_, run)| end - start > run.len())
                     {

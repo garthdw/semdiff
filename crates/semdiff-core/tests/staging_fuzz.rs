@@ -2998,6 +2998,7 @@ replayed!(
         #[cfg(feature = "lang-html")]
         html_columns_swapped,
         if_edited_beside_added_twin,
+        if_edited_beside_added_twin_sharing_words,
         import_joined_onto_one_line,
         import_replaces_function_without_final_newline,
         inline_if_to_block,
