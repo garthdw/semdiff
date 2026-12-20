@@ -1675,6 +1675,21 @@ pub(crate) fn statements(container: SyntaxNode) -> Vec<(Range<usize>, u16)> {
         .collect()
 }
 
+/// The statements of `body`, with those of its child of kind `list` in its
+/// place: a grammar that wraps a non-empty block's statements in a list
+/// leaves the comments before the first and after the last in the block.
+pub(crate) fn statements_through(body: SyntaxNode, list: &str) -> Vec<(Range<usize>, u16)> {
+    let mut found = statements(body);
+    if let Some(inner) = body.named_children().find(|child| child.kind() == list)
+        && let Some(at) = found
+            .iter()
+            .position(|(range, _)| *range == inner.byte_range())
+    {
+        found.splice(at..=at, statements(inner));
+    }
+    found
+}
+
 /// A `;` that ends nothing (a class body's empty member): left out, it would
 /// be layout in front of the next item, while the diff counts it as the
 /// container's own change.
