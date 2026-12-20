@@ -115,7 +115,7 @@ scripts/reduce.py target/replay/branch/cases/<case>                  # a failure
 scripts/reduce.py target/replay/branch/cases/<case> --base origin/main # one that is new on the branch
 ```
 
-It deletes lines while the failure keeps its kind and each side parses as before, and writes the result to `target/reduce/<case>`. `--base` also keeps the pair passing on `main`, so that a regression doesn't shrink into an older failure. Rename what the result keeps before you add it as a fixture.
+It deletes lines while the failure keeps its kind and each side parses as before, and writes the result to `target/reduce/<case>`. `--base` also keeps the pair passing on `main`, so that a regression doesn't shrink into an older failure. A parser accepts some code that its language doesn't, such as a lone `fi` in shell, so `--valid 'bash -n'` also requires that command to accept each side. Rename what the result keeps before you add it as a fixture.
 
 Record what extraction and the graph find in a set of projects, to compare before and after a change:
 

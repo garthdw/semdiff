@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
 """Reduce a failure of the replay to a small pair of files that still fails.
 
-    scripts/reduce.py CASE [--base REF] [--signature TEXT] [--jobs N] [--out DIR]
+    scripts/reduce.py CASE [--base REF] [--signature TEXT] [--valid COMMAND]
+                           [--jobs N] [--out DIR]
 
 CASE is a directory holding `old.<ext>` and `new.<ext>`, such as
 `target/replay/branch/cases/<case>`. The reducer deletes lines while the
 replay's checks still fail with the same signature (the kind of failure that
 `scripts/replay` groups by) and each side still parses as it did. With
 `--base`, the pair must also not fail that way at REF, so a regression doesn't
-turn into an older bug. It deletes a line that both sides share from both, so
-the change stays the same, and tries whole indented blocks before lines.
+turn into an older bug. A parser can accept what the language doesn't, such as
+a lone `fi` in shell: `--valid 'bash -n'` also requires COMMAND to accept each
+side, given as its last argument. It deletes a line that both sides share from
+both, so the change stays the same, and tries whole indented blocks before
+lines.
 
 The result goes to DIR, `target/reduce/<case>` by default. Make it generic
 before it becomes a `tests/fixtures/replay` case.
@@ -18,6 +22,7 @@ before it becomes a `tests/fixtures/replay` case.
 import argparse
 import difflib
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -104,7 +109,7 @@ def without(old, new, pair, deleted):
 
 
 class Case:
-    def __init__(self, directory, name, branch, base, scratch):
+    def __init__(self, directory, name, scratch):
         olds = list(directory.glob("old.*"))
         if len(olds) != 1:
             sys.exit(f"expected one old.<ext> in {directory}")
@@ -112,16 +117,34 @@ class Case:
         self.old = olds[0].read_text().splitlines(keepends=True)
         self.new = (directory / f"new.{self.extension}").read_text().splitlines(keepends=True)
         self.name = name or f"case.{self.extension}"
-        self.branch = branch
-        self.base = base
         self.scratch = scratch
+
+    def written(self, old, new):
+        """A new directory holding the pair."""
+        directory = Path(tempfile.mkdtemp(dir=self.scratch))
+        (directory / f"old.{self.extension}").write_text("".join(old))
+        (directory / f"new.{self.extension}").write_text("".join(new))
+        return directory
+
+    def valid(self, command, old, new):
+        """Whether `command` accepts each side."""
+        directory = self.written(old, new)
+        try:
+            return all(
+                subprocess.run(
+                    [*shlex.split(command), directory / f"{side}.{self.extension}"],
+                    capture_output=True,
+                ).returncode
+                == 0
+                for side in ("old", "new")
+            )
+        finally:
+            shutil.rmtree(directory)
 
     def run(self, executable, old, new):
         """The `parses: ` line and the signatures of `executable` on the pair."""
-        directory = Path(tempfile.mkdtemp(dir=self.scratch))
+        directory = self.written(old, new)
         try:
-            (directory / f"old.{self.extension}").write_text("".join(old))
-            (directory / f"new.{self.extension}").write_text("".join(new))
             result = subprocess.run(
                 [executable, "case_signatures", "--ignored", "--exact", "--nocapture"],
                 env={**os.environ, "SEMDIFF_CASE": str(directory), "SEMDIFF_CASE_NAME": self.name},
@@ -143,6 +166,7 @@ def main():
     arguments.add_argument("case", type=Path)
     arguments.add_argument("--base", help="a ref where the pair must not fail this way")
     arguments.add_argument("--signature", help="the failure to keep; the first new one by default")
+    arguments.add_argument("--valid", help="a command that must accept each side, such as 'bash -n'")
     arguments.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) // 2))
     arguments.add_argument("--out", type=Path)
     options = arguments.parse_args()
@@ -165,7 +189,9 @@ def main():
     name = Path(errors.read_text().split("\n", 1)[0].split(" ")[-1]).name if errors.exists() else None
     scratch = ROOT / "target/reduce/scratch"
     scratch.mkdir(parents=True, exist_ok=True)
-    case = Case(options.case, name, branch, base, scratch)
+    case = Case(options.case, name, scratch)
+    if options.valid and not case.valid(options.valid, case.old, case.new):
+        sys.exit(f"{options.valid!r} doesn't accept the pair as it is")
 
     parses, signatures = case.run(branch, case.old, case.new)
     if base:
@@ -181,6 +207,8 @@ def main():
     print(f"keeping {signature}", file=sys.stderr)
 
     def fails(pair):
+        if options.valid and not case.valid(options.valid, *pair):
+            return False
         found_parses, found = case.run(branch, *pair)
         if found_parses != parses or signature not in found:
             return False
