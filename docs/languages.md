@@ -16,6 +16,7 @@ weight: 90
 | Python | `python` | `.py`, `.pyi` | yes |
 | Lua | `lua` | `.lua` | by name |
 | Swift | `swift` | `.swift` | yes |
+| Shell | `shell` | `.sh`, `.bash` | by name |
 | HTML | `html` | `.html`, `.htm` | no |
 | JSON | `json` | `.json`, `.jsonc` | no |
 | YAML | `yaml` | `.yml`, `.yaml` | no |
@@ -75,6 +76,19 @@ In every language, comments directly above an entity belong to it. A blank line 
 
 The parser reads an operator written without spaces, such as `price*percent`, as part of a name.
 
+## Shell
+
+- Functions are entities, written either as `build() { … }` or as `function build { … }`.
+- Everything outside a function appears under `module`, which is often most of a script.
+- Whitespace inside quotes and heredocs counts as a change, including the indentation of a heredoc's lines. A heredoc opened with `<<-` drops its leading tabs, so they're formatting.
+- A function body on one line stages as a whole.
+- A command can name a function, an alias or a program, so semdiff finds consumers by name. A file read with `source` or `.` lends its functions to the script that reads it, when the script spells out its path after any variables, such as `"$(dirname "$0")/lib.sh"`.
+
+Shell has these limits:
+
+- Zsh isn't supported, because the parser doesn't read much of its syntax.
+- A script with an extension other than `.sh` or `.bash`, such as `.cgi`, needs [`.gitattributes`](configuration.md#choosing-a-files-language) to name its language. One without an extension takes its language from its `#!` line.
+
 ## HTML
 
 - A block element with an `id` is an entity, named `div#offers`. So are custom elements and the elements that divide a page, such as `main`, `nav`, `form` and `section`.
@@ -128,4 +142,4 @@ The parser doesn't know all of the newest syntax. semdiff accepts what it doesn'
 
 ## Cargo features
 
-Each parser is a Cargo feature, and all are on by default: `lang-typescript` (which includes JavaScript), `lang-rust`, `lang-go`, `lang-python`, `lang-lua`, `lang-swift`, `lang-html`, `lang-json`, `lang-yaml`, `lang-toml`, `lang-css` and `lang-markdown`. [Installation](installation.md#install-with-cargo) shows how to build with fewer.
+Each parser is a Cargo feature, and all are on by default: `lang-typescript` (which includes JavaScript), `lang-rust`, `lang-go`, `lang-python`, `lang-lua`, `lang-swift`, `lang-shell`, `lang-html`, `lang-json`, `lang-yaml`, `lang-toml`, `lang-css` and `lang-markdown`. [Installation](installation.md#install-with-cargo) shows how to build with fewer.

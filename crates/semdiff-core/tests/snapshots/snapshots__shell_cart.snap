@@ -1,0 +1,223 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "deploy.sh",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "shell",
+      "entities": [
+        {
+          "id": "deploy.sh::module::imports",
+          "kind": "module",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "deploy.sh",
+            "module"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 28,
+            "startByte": 0,
+            "endByte": 390
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 31,
+            "startByte": 0,
+            "endByte": 507
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 24,
+                "endByte": 27,
+                "startLine": 2,
+                "startColumn": 4,
+                "endLine": 2,
+                "endColumn": 7
+              },
+              {
+                "startByte": 71,
+                "endByte": 75,
+                "startLine": 5,
+                "startColumn": 10,
+                "endLine": 5,
+                "endColumn": 14
+              }
+            ],
+            "new": [
+              {
+                "startByte": 24,
+                "endByte": 37,
+                "startLine": 2,
+                "startColumn": 4,
+                "endLine": 2,
+                "endColumn": 17
+              },
+              {
+                "startByte": 81,
+                "endByte": 85,
+                "startLine": 5,
+                "startColumn": 10,
+                "endLine": 5,
+                "endColumn": 14
+              },
+              {
+                "startByte": 495,
+                "endByte": 501,
+                "startLine": 30,
+                "startColumn": 0,
+                "endLine": 30,
+                "endColumn": 6
+              }
+            ]
+          }
+        },
+        {
+          "id": "deploy.sh::function::build",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "deploy.sh",
+            "build"
+          ],
+          "oldSpan": {
+            "startLine": 7,
+            "endLine": 11,
+            "startByte": 77,
+            "endByte": 172
+          },
+          "newSpan": {
+            "startLine": 7,
+            "endLine": 12,
+            "startByte": 87,
+            "endByte": 223
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 145,
+                "endByte": 154,
+                "startLine": 10,
+                "startColumn": 14,
+                "endLine": 10,
+                "endColumn": 23
+              }
+            ],
+            "new": [
+              {
+                "startByte": 143,
+                "endByte": 170,
+                "startLine": 10,
+                "startColumn": 2,
+                "endLine": 10,
+                "endColumn": 29
+              },
+              {
+                "startByte": 185,
+                "endByte": 205,
+                "startLine": 11,
+                "startColumn": 14,
+                "endLine": 11,
+                "endColumn": 34
+              }
+            ]
+          }
+        },
+        {
+          "id": "deploy.sh::function::check",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "deploy.sh",
+            "check"
+          ],
+          "oldSpan": {
+            "startLine": 13,
+            "endLine": 15,
+            "startByte": 174,
+            "endByte": 234
+          },
+          "newSpan": {
+            "startLine": 14,
+            "endLine": 16,
+            "startByte": 225,
+            "endByte": 295
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 247,
+                "endByte": 256,
+                "startLine": 15,
+                "startColumn": 12,
+                "endLine": 15,
+                "endColumn": 21
+              }
+            ]
+          }
+        },
+        {
+          "id": "deploy.sh::function::legacy_restart",
+          "kind": "function",
+          "change": "deleted",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "deploy.sh",
+            "legacy_restart"
+          ],
+          "oldSpan": {
+            "startLine": 17,
+            "endLine": 19,
+            "startByte": 236,
+            "endByte": 281
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "deploy.sh::function::switch",
+          "kind": "function",
+          "change": "added",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "deploy.sh",
+            "switch"
+          ],
+          "newSpan": {
+            "startLine": 23,
+            "endLine": 26,
+            "startByte": 380,
+            "endByte": 474
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

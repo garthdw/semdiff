@@ -553,6 +553,46 @@ fn lua_headers_carry_possible_badges() -> Result<()> {
     Ok(())
 }
 
+#[cfg(feature = "lang-shell")]
+#[test]
+fn shell_callers_through_sourced_files_are_consumers_and_never_complete() -> Result<()> {
+    let case = TestRepo::unstaged("shell_consumers")?;
+    let report = consumers(&case, "lib/log.sh::function::log", 1)?;
+    assert_eq!(
+        ids(&report.dependents),
+        BTreeSet::from([
+            "bin/ship::function::ship",
+            "deploy.sh::function::release",
+            "lib/log.sh::function::warn",
+        ])
+    );
+    assert_eq!(
+        ids(&report.tests),
+        BTreeSet::from(["test/log_test.sh::function::test_log"])
+    );
+    assert!(!report.complete);
+    assert_eq!(report.entity.breadcrumb, ["lib/log.sh", "log"]);
+    Ok(())
+}
+
+#[cfg(feature = "lang-shell")]
+#[test]
+fn a_changed_script_without_an_extension_has_impact_by_its_hashbang() -> Result<()> {
+    let case = TestRepo::unstaged("shell_consumers")?;
+    let source = DiffSource::WorkingTreeVsIndex;
+    let reports =
+        impact_diff(&Repository::discover(case.path())?, case.path(), &source, 1)?.reports;
+    let changed: BTreeSet<_> = reports
+        .iter()
+        .map(|report| report.entity.id.as_str())
+        .collect();
+    assert_eq!(
+        changed,
+        BTreeSet::from(["bin/ship::function::ship", "lib/log.sh::function::log"])
+    );
+    Ok(())
+}
+
 #[cfg(feature = "lang-go")]
 #[test]
 fn a_deleted_entity_nothing_mentions_has_no_dependents() -> Result<()> {

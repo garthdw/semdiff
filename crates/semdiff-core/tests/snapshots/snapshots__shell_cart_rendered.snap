@@ -1,0 +1,42 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+deploy.sh · Shell · 5 entities
+
+── module L1–5
+  #!/usr/bin/env bash
+~ set -eu{+o pipefail+}
+  
+  SHOP_DIR=${SHOP_DIR:-/srv/shop}
+~ CART_PORT={+8081+}[-8080-]
+
+── L7–12
+  # Build the cart service.
+  build() {
+    local target=$1
++   local profile=${2:-release}
+~   cargo build {+--profile "$profile"+}[---release-] --bin "$target"
+  }
+
+── L14–16
+  check() {
+~   curl -fsS{+ --retry 3+} "http://localhost:$CART_PORT/health"
+  }
+
+── L17–19 deleted
+- legacy_restart() {
+-   systemctl restart cart
+- }
+
+── L23–26 added
++ # Point the shop at the new build.
++ switch() {
++   ln -sfn "$SHOP_DIR/cart" "$SHOP_DIR/current"
++ }
+
+── module L28–31
+  build cart
+  install
++ switch
+  check

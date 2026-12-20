@@ -359,7 +359,11 @@ fn render_section(
         old_text,
         new_text,
     };
-    if !is_binary && !diff::reads_contents(languages, &new_path) {
+    let head = blobs
+        .as_ref()
+        .and_then(|(old, new)| new.as_ref().or(old.as_ref()))
+        .map_or_default(Vec::as_slice);
+    if !is_binary && !diff::reads_contents(languages, &new_path, head) {
         let text = |bytes: Option<Vec<u8>>| {
             String::from_utf8(bytes.unwrap_or_default())
                 .unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned())

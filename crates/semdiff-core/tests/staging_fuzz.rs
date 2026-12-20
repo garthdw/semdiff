@@ -2185,9 +2185,23 @@ fn replay_verdicts(case: &ReplayCase) -> Verdicts {
     let name = Path::new(&case.path)
         .file_name()
         .map_or_default(|name| name.to_string_lossy().into_owned());
-    let verdicts = std::panic::catch_unwind(AssertUnwindSafe(|| {
-        LANGUAGES.set(case.languages.clone());
-        let checks = replay_checks(&name, &case.old, &case.new);
+    let verdicts = checked_pair(&case.languages, &name, &case.old, &case.new);
+    let elapsed = started.elapsed();
+    if elapsed.as_secs() >= 20 {
+        eprintln!(
+            "slow ({elapsed:?}): {} {} {}",
+            case.repo, case.commit, case.path
+        );
+    }
+    verdicts
+}
+
+/// The failures of the file `name` from `old` to `new`, a panic among them:
+/// the signature and the message of each.
+fn checked_pair(languages: &Languages, name: &str, old: &str, new: &str) -> Verdicts {
+    std::panic::catch_unwind(AssertUnwindSafe(|| {
+        LANGUAGES.set(languages.clone());
+        let checks = replay_checks(name, old, new);
         LANGUAGES.take();
         checks
             .into_iter()
@@ -2210,15 +2224,7 @@ fn replay_verdicts(case: &ReplayCase) -> Verdicts {
             format!("panic: {}", message.lines().next().unwrap_or("")),
             message,
         )]
-    });
-    let elapsed = started.elapsed();
-    if elapsed.as_secs() >= 20 {
-        eprintln!(
-            "slow ({elapsed:?}): {} {} {}",
-            case.repo, case.commit, case.path
-        );
-    }
-    verdicts
+    })
 }
 
 type Verdicts = Vec<(String, String)>;
@@ -2429,6 +2435,27 @@ fn replayed_case(case: &str) -> Result<()> {
         .filter_map(|(check, verdict)| verdict.err().map(|error| format!("{check}: {error:#}")))
         .collect();
     ensure!(failures.is_empty(), "{}", failures.join("\n\n"));
+    Ok(())
+}
+
+/// The failures of the pair in `SEMDIFF_CASE`, a directory holding `old.<ext>`
+/// and `new.<ext>`, a `signature: ` line each, for `scripts/reduce.py`, after
+/// a `parses: ` line that says which sides parse. The file is named
+/// `SEMDIFF_CASE_NAME`, as a name can decide its tests.
+#[test]
+#[ignore = "run by scripts/reduce.py"]
+fn case_signatures() -> Result<()> {
+    let directory = PathBuf::from(std::env::var("SEMDIFF_CASE").context("SEMDIFF_CASE")?);
+    let (extension, old, new) = read_pair(&directory)?;
+    let name = std::env::var("SEMDIFF_CASE_NAME").unwrap_or(format!("case.{extension}"));
+    println!(
+        "parses: old {} new {}",
+        !has_syntax_errors(&name, &old),
+        !has_syntax_errors(&name, &new)
+    );
+    for (signature, _) in checked_pair(&Languages::default(), &name, &old, &new) {
+        println!("signature: {signature}");
+    }
     Ok(())
 }
 
@@ -2973,6 +3000,8 @@ replayed!(
         function_moved_into_added_class,
         function_rewritten_under_kept_comment_without_final_newline,
         #[cfg(feature = "lang-go")]
+        go_item_added_on_shared_line,
+        #[cfg(feature = "lang-go")]
         go_local_var_in_block_added,
         #[cfg(feature = "lang-go")]
         go_single_spec_group_grows,
@@ -3050,6 +3079,10 @@ replayed!(
         #[cfg(feature = "lang-rust")]
         rust_comment_before_added_variant,
         #[cfg(feature = "lang-rust")]
+        rust_comment_ending_in_wide_character,
+        #[cfg(feature = "lang-rust")]
+        rust_doc_comment_above_inner_attribute,
+        #[cfg(feature = "lang-rust")]
         rust_doc_commented_field_added,
         #[cfg(feature = "lang-rust")]
         rust_field_added_after_last_without_comma,
@@ -3059,6 +3092,8 @@ replayed!(
         rust_only_field_deleted,
         #[cfg(feature = "lang-rust")]
         rust_statement_after_tail_expression,
+        #[cfg(feature = "lang-shell")]
+        shell_statements_sharing_a_line_added,
         statements_unwrapped_from_if_with_comments,
         statements_wrapped_in_if_and_edited,
         statements_wrapped_in_if_and_one_added,
@@ -3068,6 +3103,7 @@ replayed!(
         test_inserted_inside_test,
         test_with_semicolon_added,
         top_level_test_with_semicolon_added,
+        trailing_comment_added_to_statement,
         trailing_comment_own_unit,
         try_line_drawn_in_other_unit,
         ts_line_moved_out_of_block,
@@ -3115,9 +3151,9 @@ replayed!(
         comment_gets_added_neighbour_below,
         const_moved_below_new_import,
         const_twin_function_renamed_above,
+        #[cfg(feature = "lang-css")]
+        css_rule_wrapped_in_one_line_media,
         field_moved_beside_its_twin,
-        #[cfg(feature = "lang-go")]
-        go_item_added_on_shared_line,
         #[cfg(feature = "lang-go")]
         go_one_line_body_expanded,
         #[cfg(feature = "lang-json")]
@@ -3131,6 +3167,9 @@ replayed!(
         md_subheading_splits_section,
         object_tail_row_without_unit,
         reflow_row_other_unit,
+        #[cfg(feature = "lang-shell")]
+        shell_if_edited_beside_added_twin,
+        statement_added_beside_variable_on_its_line,
         type_renamed_to_its_twin,
         #[cfg(feature = "lang-yaml")]
         yaml_anchor_only_scalar_lines,

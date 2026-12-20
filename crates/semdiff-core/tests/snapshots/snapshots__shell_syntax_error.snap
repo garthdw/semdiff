@@ -1,0 +1,48 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "orders.sh",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "parseErrors": true,
+      "language": "shell",
+      "entities": [
+        {
+          "id": "orders.sh::function::show_order",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "parseError": true,
+          "breadcrumb": [
+            "orders.sh",
+            "show_order"
+          ],
+          "oldSpan": {
+            "startLine": 5,
+            "endLine": 7,
+            "startByte": 32,
+            "endByte": 66
+          },
+          "newSpan": {
+            "startLine": 5,
+            "endLine": 8,
+            "startByte": 32,
+            "endByte": 99
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}
