@@ -1,0 +1,55 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "Tests/ShopTests/CartTests.swift": [
+    {
+      "id": "Tests/ShopTests/CartTests.swift::class::CartTests",
+      "kind": "class",
+      "name": "CartTests",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 15,
+      "startByte": 52,
+      "endByte": 318,
+      "structuralHash": "f21a454cb9d4483b"
+    },
+    {
+      "id": "Tests/ShopTests/CartTests.swift::class::CartTests::testAddAppendsItem()",
+      "kind": "method",
+      "name": "testAddAppendsItem()",
+      "parent": "Tests/ShopTests/CartTests.swift::class::CartTests",
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 10,
+      "startByte": 92,
+      "endByte": 243,
+      "structuralHash": "eeda8ffec6c52396"
+    },
+    {
+      "id": "Tests/ShopTests/CartTests.swift::class::CartTests::makeItem()",
+      "kind": "method",
+      "name": "makeItem()",
+      "parent": "Tests/ShopTests/CartTests.swift::class::CartTests",
+      "receiver": null,
+      "startLine": 12,
+      "endLine": 14,
+      "startByte": 249,
+      "endByte": 316,
+      "structuralHash": "b9832cc6fdb6417b"
+    },
+    {
+      "id": "Tests/ShopTests/CartTests.swift::function::totalSumsPrices()",
+      "kind": "function",
+      "name": "totalSumsPrices()",
+      "parent": null,
+      "receiver": null,
+      "startLine": 17,
+      "endLine": 21,
+      "startByte": 320,
+      "endByte": 498,
+      "structuralHash": "e2292b9c785cf4f1"
+    }
+  ]
+}

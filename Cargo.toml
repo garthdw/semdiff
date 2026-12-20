@@ -99,6 +99,7 @@ tree-sitter-md = "0.5"
 # quadratic time; the fork fixes that and takes in the unmerged upstream PRs.
 tree-sitter-python = { git = "https://github.com/garthdw/tree-sitter-python", tag = "v0.25.0-semdiff.1" }
 tree-sitter-rust = "0.24"
+tree-sitter-swift = "0.7"
 tree-sitter-toml-ng = "0.7"
 tree-sitter-typescript = "0.23"
 tree-sitter-yaml = "0.7"

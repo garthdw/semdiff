@@ -1,0 +1,91 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "Sources/Shop/Cart+Extensions.swift": [
+    {
+      "id": "Sources/Shop/Cart+Extensions.swift::extension::Cart#1",
+      "kind": "extension",
+      "name": "Cart",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 9,
+      "startByte": 0,
+      "endByte": 135,
+      "structuralHash": "7ee32b1f15627bbf"
+    },
+    {
+      "id": "Sources/Shop/Cart+Extensions.swift::extension::Cart#1::isEmpty",
+      "kind": "property",
+      "name": "isEmpty",
+      "parent": "Sources/Shop/Cart+Extensions.swift::extension::Cart#1",
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 4,
+      "startByte": 21,
+      "endByte": 68,
+      "structuralHash": "2b83b22d2ca566a2"
+    },
+    {
+      "id": "Sources/Shop/Cart+Extensions.swift::extension::Cart#1::formattedTotal()",
+      "kind": "method",
+      "name": "formattedTotal()",
+      "parent": "Sources/Shop/Cart+Extensions.swift::extension::Cart#1",
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 8,
+      "startByte": 74,
+      "endByte": 133,
+      "structuralHash": "1f5fd92e02e96e81"
+    },
+    {
+      "id": "Sources/Shop/Cart+Extensions.swift::extension::Cart:CustomStringConvertible",
+      "kind": "extension",
+      "name": "Cart: CustomStringConvertible",
+      "parent": null,
+      "receiver": null,
+      "startLine": 11,
+      "endLine": 15,
+      "startByte": 137,
+      "endByte": 253,
+      "structuralHash": "818298e5df003373"
+    },
+    {
+      "id": "Sources/Shop/Cart+Extensions.swift::extension::Cart:CustomStringConvertible::description",
+      "kind": "property",
+      "name": "description",
+      "parent": "Sources/Shop/Cart+Extensions.swift::extension::Cart:CustomStringConvertible",
+      "receiver": null,
+      "startLine": 12,
+      "endLine": 14,
+      "startByte": 183,
+      "endByte": 251,
+      "structuralHash": "c9b9458648d214f1"
+    },
+    {
+      "id": "Sources/Shop/Cart+Extensions.swift::extension::Cart#2",
+      "kind": "extension",
+      "name": "Cart",
+      "parent": null,
+      "receiver": null,
+      "startLine": 17,
+      "endLine": 19,
+      "startByte": 255,
+      "endByte": 303,
+      "structuralHash": "af1e5a0dd9121651"
+    },
+    {
+      "id": "Sources/Shop/Cart+Extensions.swift::extension::Cart#2::empty.static",
+      "kind": "property",
+      "name": "empty",
+      "parent": "Sources/Shop/Cart+Extensions.swift::extension::Cart#2",
+      "receiver": null,
+      "startLine": 18,
+      "endLine": 18,
+      "startByte": 276,
+      "endByte": 301,
+      "structuralHash": "170e4f09307188a9"
+    }
+  ]
+}

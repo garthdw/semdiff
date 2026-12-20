@@ -1,0 +1,10 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+Sources/Shop/Checkout.swift · Swift · 2 entities
+
+  ↕ CheckoutError   ↕ Checkout › receipt()
+
+── CheckoutError moved L25 → L1, unchanged
+── Checkout › receipt() moved L13 → L24, unchanged

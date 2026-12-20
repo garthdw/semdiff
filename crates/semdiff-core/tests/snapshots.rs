@@ -335,6 +335,22 @@ snapshot_case!(rust_condition_edits);
 snapshot_case!(go_import_insert);
 #[cfg(feature = "lang-typescript")]
 snapshot_case!(import_insert);
+#[cfg(feature = "lang-swift")]
+snapshot_case!(swift_cart);
+#[cfg(feature = "lang-swift")]
+snapshot_case!(swift_overloads);
+#[cfg(feature = "lang-swift")]
+snapshot_case!(swift_extensions);
+#[cfg(feature = "lang-swift")]
+snapshot_case!(swift_moves);
+#[cfg(feature = "lang-swift")]
+snapshot_case!(swift_formatting);
+#[cfg(feature = "lang-swift")]
+snapshot_case!(swift_syntax_errors);
+#[cfg(feature = "lang-swift")]
+snapshot_case!(swift_swiftui);
+#[cfg(feature = "lang-swift")]
+snapshot_case!(swift_test);
 #[cfg(feature = "lang-lua")]
 snapshot_case!(lua_cart);
 #[cfg(feature = "lang-lua")]

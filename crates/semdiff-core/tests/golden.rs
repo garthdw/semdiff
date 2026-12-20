@@ -12,6 +12,7 @@
     feature = "lang-toml",
     feature = "lang-css",
     feature = "lang-html",
+    feature = "lang-swift",
 ))]
 use std::collections::BTreeMap;
 use std::fs;

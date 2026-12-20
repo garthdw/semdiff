@@ -26,6 +26,7 @@ default = [
   "lang-toml",
   "lang-css",
   "lang-html",
+  "lang-swift",
 ]
 lang-typescript = ["dep:tree-sitter-typescript", "dep:tree-sitter-javascript", "any-language"]
 lang-rust = ["dep:tree-sitter-rust", "any-language"]
@@ -39,6 +40,7 @@ lang-ferric-content = ["dep:tree-sitter-ferric-content", "any-language"]
 lang-toml = ["dep:tree-sitter-toml-ng", "any-language"]
 lang-css = ["dep:tree-sitter-css", "any-language"]
 lang-html = ["dep:tree-sitter-html", "any-language"]
+lang-swift = ["dep:tree-sitter-swift", "any-language"]
 # Set by every language: code that only languages use is dead without one.
 any-language = []
 
@@ -68,6 +70,7 @@ tree-sitter-ferric-content = { workspace = true, optional = true }
 tree-sitter-md = { workspace = true, optional = true }
 tree-sitter-python = { workspace = true, optional = true }
 tree-sitter-rust = { workspace = true, optional = true }
+tree-sitter-swift = { workspace = true, optional = true }
 tree-sitter-toml-ng = { workspace = true, optional = true }
 tree-sitter-typescript = { workspace = true, optional = true }
 tree-sitter-yaml = { workspace = true, optional = true }

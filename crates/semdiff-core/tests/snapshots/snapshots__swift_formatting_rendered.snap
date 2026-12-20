@@ -1,0 +1,10 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+Sources/Shop/Discount.swift · Swift · 2 entities
+
+  ≡ Discount › apply(to:)   ≡ Discount › best(of:for:)
+
+── Discount › apply(to:) L4–6 formatting only
+── Discount › best(of:for:) L8–15 formatting only
