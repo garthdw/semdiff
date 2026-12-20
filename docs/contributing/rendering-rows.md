@@ -143,6 +143,7 @@ u3 ─ ~     this.items.push({+{ ...+}item{+, quantity }+});
 - A unit of one row gets `─`. A longer one gets a bracket.
 - A unit whose rows are apart gets a bracket, with its number, for each run.
 - A unit is one changed statement, key, item or paragraph. Neighbouring units stay separate.
+- A statement that changed only inside one of its blocks has no unit of its own. Its rows around the block are context, and each statement in the block that changed is a unit.
 - A block put around statements or taken away, such as an `if`, is one unit with the edits inside it and a new comment directly above it.
 - A statement that moved within a body is one unit: its `‹` and `›` rows, and those of the statements next to it that moved with it.
 - A move with other changes is a unit without rows. The heading stands for it.

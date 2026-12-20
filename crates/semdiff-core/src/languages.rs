@@ -332,6 +332,13 @@ pub(crate) trait LanguagePlugin: Sync {
         false
     }
 
+    /// The kinds of a braced block of statements inside a statement (an
+    /// `if`'s body, a closure's). When only such a block of a statement
+    /// changed, its statements are change units of their own.
+    fn statement_block_kinds(&self) -> &'static [&'static str] {
+        &[]
+    }
+
     /// The statements of the whole file, which has no delimiters.
     fn file_body(&self, syntax: &Syntax) -> Body {
         Body {

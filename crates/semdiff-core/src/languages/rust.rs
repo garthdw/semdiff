@@ -60,6 +60,10 @@ impl LanguagePlugin for Rust {
         &["string_content"]
     }
 
+    fn statement_block_kinds(&self) -> &'static [&'static str] {
+        &["block"]
+    }
+
     fn identifier_kinds(&self) -> &'static [&'static str] {
         &[
             "identifier",

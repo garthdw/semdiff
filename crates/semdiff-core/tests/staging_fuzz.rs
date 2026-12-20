@@ -3002,6 +3002,8 @@ replayed!(
         inline_if_to_block,
         inline_type_argument_in_function,
         interface_method_pairs_object_method,
+        js_comment_swaps_with_statement,
+        js_module_statement_block_changed,
         #[cfg(feature = "lang-json")]
         json_array_emptied_beside_twin,
         #[cfg(feature = "lang-json")]
@@ -3067,6 +3069,8 @@ replayed!(
         top_level_test_with_semicolon_added,
         trailing_comment_own_unit,
         try_line_drawn_in_other_unit,
+        ts_line_moved_out_of_block,
+        ts_statements_share_a_line,
         twin_function_renamed_beside_import,
         twin_functions_reindented,
         void_test_added,
@@ -3106,6 +3110,7 @@ replayed!(
         yaml_trailing_spaces_after_key,
     ],
     open: [
+        blank_line_swaps_with_comment,
         comment_gets_added_neighbour_below,
         const_moved_below_new_import,
         const_twin_function_renamed_above,
