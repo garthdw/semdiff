@@ -2997,6 +2997,7 @@ replayed!(
         go_var_group_added,
         #[cfg(feature = "lang-html")]
         html_columns_swapped,
+        if_edited_beside_added_twin,
         import_joined_onto_one_line,
         import_replaces_function_without_final_newline,
         inline_if_to_block,

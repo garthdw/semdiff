@@ -3858,6 +3858,11 @@ fn like_statements<'t>(old_keys: &[Key<'t>], new_keys: &[Key<'t>]) -> Vec<(usize
     };
     let old_inner: Vec<_> = old_keys.iter().map(inner_lines).collect();
     let new_inner: Vec<_> = new_keys.iter().map(inner_lines).collect();
+    let inner_words = |lines: &Vec<&'t str>| -> Vec<&'t str> {
+        lines.iter().flat_map(|line| words(line)).collect()
+    };
+    let old_inner_words: Vec<_> = old_inner.iter().map(inner_words).collect();
+    let new_inner_words: Vec<_> = new_inner.iter().map(inner_words).collect();
     // More than any pair can share, so that opening alike outranks sharing
     // lines, and statements that open alike rank by the lines they share.
     let opening_bonus = old_lines.len() + new_lines.len();
@@ -3882,6 +3887,18 @@ fn like_statements<'t>(old_keys: &[Key<'t>], new_keys: &[Key<'t>]) -> Vec<(usize
             );
             if kept > 0 {
                 return Some((opening_bonus + kept) as f64);
+            }
+            // Its inner lines all edited (`cmd = "python3"` became `cmd =
+            // "python3.10"`), it still outranks a twin that took one of them
+            // whole, when they keep most of their words. Below any kept line.
+            let (old_words, new_words) = (
+                old_inner_words.get(old).map_or(&[][..], Vec::as_slice),
+                new_inner_words.get(new).map_or(&[][..], Vec::as_slice),
+            );
+            let kept_words = shared_words(old_words, new_words);
+            let most = old_words.len().max(new_words.len());
+            if 2 * kept_words > most {
+                return Some(opening_bonus as f64 + kept_words as f64 / (most + 1) as f64);
             }
         }
         if old_count == 1 && new_count == 1 {
