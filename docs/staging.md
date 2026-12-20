@@ -28,7 +28,7 @@ u4 ─ ~     log("added "[- + item.name-]);
          }
 ```
 
-- The first line of a function, its signature, is a unit of its own.
+- The first line of a function, its signature, is a unit of its own. A body can move off the line of the signature or the closing brace, or onto it. Then the statements on that line are one unit with the signature. So are lines added between them and the signature or brace, such as a comment above the statement.
 - A statement is never split. The whole `if` above is one unit.
 - A block added around existing code, such as a new `if`, is one unit with the code inside it.
 - A statement that moved within a body is one unit with both of its ends, so staging it never leaves it twice or not at all. Statements that moved together are one unit. Statements outside every entity are the exception: each end is a unit. So are HTML tags, as a tag that moves nests the page anew.

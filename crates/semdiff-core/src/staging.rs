@@ -100,6 +100,14 @@ struct Shape {
     collection: Option<u16>,
 }
 
+/// See `SideTree::frame_lines`.
+struct FrameLines {
+    head: Option<Range<usize>>,
+    tail: Option<Range<usize>>,
+    /// From the end of the head to the start of the tail.
+    body: Range<usize>,
+}
+
 impl SideTree {
     fn new(language: Language, parsed: Option<Parsed>) -> Self {
         let staged_spans = parsed
@@ -191,6 +199,36 @@ impl SideTree {
                 .rfind('\n')
                 .map_or(0, |at| at + 1),
         )
+    }
+
+    /// The text of `shape`'s body on the line its head ends on, and on the
+    /// line its tail starts on, when its items run onto them (`{ x }`).
+    fn frame_lines(&self, shape: &Shape) -> FrameLines {
+        let head_text = self.text_of(&shape.head);
+        let head_end = shape.head.start + head_text.trim_end().len();
+        let head_line_end = self
+            .text_of(&(head_end..shape.tail.end))
+            .find('\n')
+            .map_or(shape.tail.end, |at| head_end + at);
+        let tail_text = self.text_of(&shape.tail);
+        let tail_start = shape.tail.start + (tail_text.len() - tail_text.trim_start().len());
+        let tail_line_start = self
+            .text_of(&(shape.head.start..tail_start))
+            .rfind('\n')
+            .map_or(shape.head.start, |at| shape.head.start + at + 1);
+        FrameLines {
+            head: shape
+                .items
+                .first()
+                .is_some_and(|item| item.core.start < head_line_end)
+                .then_some(head_end..head_line_end),
+            tail: shape
+                .items
+                .last()
+                .is_some_and(|item| item.core.end > tail_line_start)
+                .then_some(tail_line_start..tail_start),
+            body: head_end..tail_start,
+        }
     }
 
     /// Just past the line break after `from` when only spaces stand between,
@@ -1892,6 +1930,10 @@ impl Builder<'_> {
         if !is_root && self.old.language.tag_kinds().is_none() {
             self.tie_moves(owner, &mut parts, &mut units);
         }
+        if let Some(header) = own_header.filter(|_| relocation.is_none()) {
+            let lines = (self.old.frame_lines(&old), self.new.frame_lines(&new));
+            self.tie_reflowed_frame(owner, header, &mut parts, &mut units, lines);
+        }
         // The end of a file is not a change to stage on its own: it goes with
         // the last change when that reaches the end, else with the module
         // entity as a whole.
@@ -2261,6 +2303,135 @@ impl Builder<'_> {
             self.requires.extend([(edit, end_edit), (end_edit, edit)]);
         }
         self.merge_edits(parts, units, &merged, end_edit);
+    }
+
+    /// A body that runs onto the line of its head or tail on one side only
+    /// (`{ x }` against `x` on a line of its own): the header edit breaks or
+    /// joins that line, so the items on it stage with the header, or each
+    /// would stage with the other side's line break around it. So do the
+    /// items that stand between those and the head or tail on the other side
+    /// (`{\n // y\n x\n }`), which have no place on the joined line.
+    fn tie_reflowed_frame(
+        &mut self,
+        owner: &str,
+        header: EditId,
+        parts: &mut [Part],
+        units: &mut Vec<Unit>,
+        (old_lines, new_lines): (FrameLines, FrameLines),
+    ) {
+        struct Item {
+            old: Option<Range<usize>>,
+            new: Option<Range<usize>>,
+            edits: Vec<EditId>,
+        }
+        let head_reflowed = old_lines.head.is_some() != new_lines.head.is_some();
+        let tail_reflowed = old_lines.tail.is_some() != new_lines.tail.is_some();
+        if !head_reflowed && !tail_reflowed {
+            return;
+        }
+        let mut items = Vec::new();
+        for part in parts.iter() {
+            match part {
+                Part::Statement { old, new, edit } => items.push(Item {
+                    old: Some(old.clone()),
+                    new: Some(new.clone()),
+                    edits: edit.iter().copied().collect(),
+                }),
+                Part::Entity {
+                    old_lead,
+                    new_lead,
+                    old_trail,
+                    new_trail,
+                    ..
+                } => items.push(Item {
+                    old: Some(old_lead.start..old_trail.end),
+                    new: Some(new_lead.start..new_trail.end),
+                    edits: part.edits(),
+                }),
+                Part::Region(pieces) => {
+                    items.extend(pieces.iter().map(|piece| match piece {
+                        Piece::Statement { old, new, edit } => Item {
+                            old: old.clone(),
+                            new: new.clone(),
+                            edits: vec![*edit],
+                        },
+                        Piece::Entity {
+                            text,
+                            trail,
+                            edit,
+                            is_new,
+                            ..
+                        } => {
+                            let range = Some(text.start..trail.end);
+                            let (old, new) = if *is_new {
+                                (None, range)
+                            } else {
+                                (range, None)
+                            };
+                            Item {
+                                old,
+                                new,
+                                edits: vec![*edit],
+                            }
+                        }
+                    }));
+                }
+            }
+        }
+        let on = |range: &Option<Range<usize>>, line: &Option<Range<usize>>| {
+            range
+                .as_ref()
+                .zip(line.as_ref())
+                .is_some_and(|(range, line)| overlaps(range, line))
+        };
+        let on_head = |item: &Item| {
+            head_reflowed && (on(&item.old, &old_lines.head) || on(&item.new, &new_lines.head))
+        };
+        let on_tail = |item: &Item| {
+            tail_reflowed && (on(&item.old, &old_lines.tail) || on(&item.new, &new_lines.tail))
+        };
+        // On each side, from the head to the last item on the head's line,
+        // and from the first item on the tail's line to the tail.
+        let reaches = |side: fn(&Item) -> &Option<Range<usize>>, lines: &FrameLines| {
+            let head_reach = items
+                .iter()
+                .filter(|item| on_head(item))
+                .filter_map(|item| side(item).as_ref())
+                .map(|range| range.end)
+                .max()
+                .map(|end| lines.body.start..end);
+            let tail_reach = items
+                .iter()
+                .filter(|item| on_tail(item))
+                .filter_map(|item| side(item).as_ref())
+                .map(|range| range.start)
+                .min()
+                .map(|start| start..lines.body.end);
+            [head_reach, tail_reach]
+        };
+        let old_reaches = reaches(|item| &item.old, &old_lines);
+        let new_reaches = reaches(|item| &item.new, &new_lines);
+        let edits = items
+            .iter()
+            .filter(|item| {
+                old_reaches.iter().any(|reach| on(&item.old, reach))
+                    || new_reaches.iter().any(|reach| on(&item.new, reach))
+            })
+            .flat_map(|item| item.edits.iter().copied())
+            .filter(|&edit| edit != header);
+        let mut merged = FastSet::default();
+        for edit in edits {
+            if self
+                .owners
+                .get(edit)
+                .is_some_and(|edit_owner| edit_owner == owner)
+            {
+                merged.insert(edit);
+            } else {
+                self.requires.extend([(edit, header), (header, edit)]);
+            }
+        }
+        self.merge_edits(parts, units, &merged, header);
     }
 
     /// Makes the `merged` edits one with `into`: the parts and requirements

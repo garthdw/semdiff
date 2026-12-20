@@ -331,6 +331,12 @@ snapshot_case!(rust_reflow_units);
 snapshot_case!(rust_kept_one_side);
 #[cfg(feature = "lang-rust")]
 snapshot_case!(rust_condition_edits);
+#[cfg(feature = "lang-rust")]
+snapshot_case!(rust_one_line_body);
+#[cfg(feature = "lang-typescript")]
+snapshot_case!(one_line_body);
+#[cfg(feature = "lang-go")]
+snapshot_case!(go_one_line_body);
 #[cfg(feature = "lang-go")]
 snapshot_case!(go_import_insert);
 #[cfg(feature = "lang-typescript")]
