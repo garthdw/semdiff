@@ -8,6 +8,7 @@ use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::fs;
+use std::hash::Hash;
 use std::io;
 use std::ops::{Deref, Range};
 use std::path::Path;
@@ -987,6 +988,31 @@ impl<'a> FileImports<'a> {
     }
 }
 
+/// The key a name that holds a signature (Swift's `add(item:count:)`) is also
+/// kept under: its base name and the `(`, `add(`, which no entity is named. A
+/// call that leaves out a defaulted argument or passes a trailing closure
+/// spells no entity's name, so it names those of its base name.
+fn signature_key(name: &str) -> Option<&str> {
+    let at = name.find('(')?;
+    name.get(..=at).filter(|key| key.len() < name.len())
+}
+
+/// The keys an entity called `name` is kept under.
+fn names_of(name: &str) -> impl Iterator<Item = &str> {
+    std::iter::once(name).chain(signature_key(name))
+}
+
+/// What `map` keeps under the key of `name`, else under that of its
+/// signature key.
+fn by_name<'m, 'n, K: Eq + Hash>(
+    map: &'m FastMap<K, Vec<usize>>,
+    name: &'n str,
+    key: impl Fn(&'n str) -> K,
+) -> Option<&'m Vec<usize>> {
+    map.get(&key(name))
+        .or_else(|| map.get(&key(signature_key(name)?)))
+}
+
 fn add(found: &mut Vec<usize>, indices: Option<impl AsRef<[usize]>>) -> bool {
     let indices = indices.as_ref().map_or(&[][..], AsRef::as_ref);
     found.extend_from_slice(indices);
@@ -1052,27 +1078,29 @@ impl<'a> Resolver<'a> {
             }
         }
         for (position, node) in nodes.iter().enumerate() {
-            let (scope, name) = (resolver.scope(&node.file), node.name.as_str());
-            match (node.parent, &node.receiver) {
-                (None, None) if alias_holders.contains(&position) => {}
-                (None, None) => resolver
-                    .top_level
-                    .entry((scope, name))
-                    .or_default()
-                    .push(position),
-                (None, Some(_)) => resolver
-                    .by_receiver
-                    .entry((scope, name))
-                    .or_default()
-                    .push(position),
-                (Some(parent), None) => {
-                    resolver
-                        .children
-                        .entry((parent, name))
+            let scope = resolver.scope(&node.file);
+            for name in names_of(&node.name) {
+                match (node.parent, &node.receiver) {
+                    (None, None) if alias_holders.contains(&position) => {}
+                    (None, None) => resolver
+                        .top_level
+                        .entry((scope, name))
                         .or_default()
-                        .push(position);
+                        .push(position),
+                    (None, Some(_)) => resolver
+                        .by_receiver
+                        .entry((scope, name))
+                        .or_default()
+                        .push(position),
+                    (Some(parent), None) => {
+                        resolver
+                            .children
+                            .entry((parent, name))
+                            .or_default()
+                            .push(position);
+                    }
+                    (Some(_), Some(_)) => {}
                 }
-                (Some(_), Some(_)) => {}
             }
         }
         let mut declared_names = HashMap::new();
@@ -1101,11 +1129,13 @@ impl<'a> Resolver<'a> {
             .collect();
         for (position, node) in nodes.iter().enumerate() {
             if let Some((scope, key)) = resolver.member_of(position) {
-                resolver
-                    .members
-                    .entry((scope, key, node.name.as_str()))
-                    .or_default()
-                    .push(position);
+                for name in names_of(&node.name) {
+                    resolver
+                        .members
+                        .entry((scope, key, name))
+                        .or_default()
+                        .push(position);
+                }
             }
         }
         for field in &types.fields {
@@ -1377,7 +1407,7 @@ impl<'a> Resolver<'a> {
         name: &'x str,
         seen: &mut Vec<(&'x str, &'x str)>,
     ) -> Option<&'x [usize]> {
-        let declared = self.top_level.get(&(scope, name)).map(Vec::as_slice);
+        let declared = by_name(&self.top_level, name, |name| (scope, name)).map(Vec::as_slice);
         let is_aliased = self.aliases.contains_key(&(scope, name));
         if !is_aliased && (declared.is_some() || !self.stars.contains_key(scope)) {
             return declared;
@@ -1847,7 +1877,10 @@ impl<'a> Resolver<'a> {
 
     /// The members and fields called `name` that a type declares itself.
     fn own_members(&self, scope: &str, key: &str, name: &str, hits: &mut Hits<'a>) {
-        add(&mut hits.entities, self.members.get(&(scope, key, name)));
+        add(
+            &mut hits.entities,
+            by_name(&self.members, name, |name| (scope, key, name)),
+        );
         if let Some(fields) = self.fields.get(&(scope, key, name)) {
             hits.fields.extend(fields);
         }
@@ -1856,7 +1889,7 @@ impl<'a> Resolver<'a> {
     /// The members called `name` of the nearest supertype of `entity`, itself
     /// included, that declares any.
     fn nearest_declared(&self, entity: usize, name: &str) -> Vec<usize> {
-        if let Some(declared) = self.children.get(&(entity, name)) {
+        if let Some(declared) = by_name(&self.children, name, |name| (entity, name)) {
             return declared.clone();
         }
         for holder in self.entity_holders(entity) {
@@ -1911,9 +1944,7 @@ impl<'a> Resolver<'a> {
                 continue;
             }
             // A method of an object is reached through it, not by its name.
-            let declared: Vec<usize> = self
-                .children
-                .get(&(enclosing, name))
+            let declared: Vec<usize> = by_name(&self.children, name, |name| (enclosing, name))
                 .into_iter()
                 .flatten()
                 .copied()
@@ -1927,7 +1958,7 @@ impl<'a> Resolver<'a> {
                 return true;
             }
         }
-        add(found, self.top_level.get(&(scope, name)))
+        add(found, by_name(&self.top_level, name, |name| (scope, name)))
     }
 
     /// The specs of an interface and of the interfaces it embeds that the
@@ -3730,6 +3761,133 @@ mod tests {
             ["app/app.go::function::Run"]
         );
         assert!(dependents(&graph, "net/http/h.go::function::Get").is_empty());
+    }
+
+    #[cfg(feature = "lang-swift")]
+    fn swift_package(files: &[(&str, &str)]) -> Graph {
+        let manifest = (
+            "Package.swift",
+            "// swift-tools-version:5.9\nimport PackageDescription\n\nlet package = Package(name: \"Shop\")\n",
+        );
+        graph_of(&[&[manifest], files].concat())
+    }
+
+    #[cfg(feature = "lang-swift")]
+    #[test]
+    fn swift_symbols_are_shared_by_a_target_and_imported_by_its_name() {
+        let graph = swift_package(&[
+            (
+                "Sources/Shop/Cart.swift",
+                "public struct Cart {\n    public init(id: Int) {}\n    public func add(item: Int, count: Int = 1) {}\n    public func total() -> Int { 0 }\n    public static func make() -> Cart { Cart(id: 0) }\n}\n\nfunc price() -> Int { 1 }\n",
+            ),
+            (
+                "Sources/Shop/Checkout.swift",
+                "func checkout(cart: Cart) {\n    cart.add(item: 1, count: 2)\n    _ = price()\n}\n",
+            ),
+            (
+                "Sources/App/main.swift",
+                "import Shop\n\nfunc run() {\n    let cart = Cart(id: 1)\n    cart.add(item: 2)\n    _ = cart.total()\n    _ = Cart.make().total()\n}\n",
+            ),
+            (
+                "Sources/Other/other.swift",
+                "func other() { _ = price() }\n",
+            ),
+        ]);
+        let cart = "Sources/Shop/Cart.swift";
+        assert_eq!(
+            dependents(&graph, &format!("{cart}::function::price()")),
+            ["Sources/Shop/Checkout.swift::function::checkout(cart:)"]
+        );
+        let add = format!("{cart}::struct::Cart::add(item:count:)");
+        assert!(calls(&graph, &add, "checkout(cart:)"));
+        assert!(
+            calls(&graph, &add, "run()"),
+            "a defaulted argument left out"
+        );
+        assert!(calls(
+            &graph,
+            &format!("{cart}::struct::Cart::init(id:)"),
+            "run()"
+        ));
+        assert!(calls(
+            &graph,
+            &format!("{cart}::struct::Cart::total()"),
+            "run()"
+        ));
+        assert!(calls(
+            &graph,
+            &format!("{cart}::struct::Cart::make().static"),
+            "run()"
+        ));
+        assert!(calls(
+            &graph,
+            &format!("{cart}::struct::Cart"),
+            "checkout(cart:)"
+        ));
+    }
+
+    #[cfg(feature = "lang-swift")]
+    #[test]
+    fn a_swift_call_of_a_selector_no_entity_has_reaches_its_overloads() {
+        let graph = graph_of(&[(
+            "a.swift",
+            "struct Cart {\n    func add(item: Int, count: Int = 1) {}\n    func add(items: [Int]) {}\n    func remove(item: Int) {}\n}\n\nfunc fill(cart: Cart) {\n    cart.add(item: 1)\n    cart.add(items: [])\n}\n\nfunc sort(cart: Cart) {\n    cart.remove { $0 }\n}\n",
+        )]);
+        assert!(calls(
+            &graph,
+            "a.swift::struct::Cart::add(item:count:)",
+            "fill(cart:)"
+        ));
+        assert!(calls(
+            &graph,
+            "a.swift::struct::Cart::add(items:)",
+            "fill(cart:)"
+        ));
+        assert!(calls(
+            &graph,
+            "a.swift::struct::Cart::remove(item:)",
+            "sort(cart:)"
+        ));
+    }
+
+    #[cfg(feature = "lang-swift")]
+    #[test]
+    fn swift_members_are_reached_without_self_and_from_extensions() {
+        let graph = graph_of(&[
+            (
+                "Cart.swift",
+                "struct Cart {\n    var items: [Int] = []\n    func total() -> Int {\n        let items = 0\n        return items\n    }\n    func count() -> Int { items.count }\n}\n",
+            ),
+            (
+                "Cart+Show.swift",
+                "extension Cart {\n    func show() -> Int { total() + self.count() }\n}\n",
+            ),
+        ]);
+        assert_eq!(
+            dependents(&graph, "Cart.swift::struct::Cart::items"),
+            ["Cart.swift::struct::Cart::count()"]
+        );
+        assert!(calls(&graph, "Cart.swift::struct::Cart::total()", "show()"));
+        assert!(calls(&graph, "Cart.swift::struct::Cart::count()", "show()"));
+    }
+
+    #[cfg(feature = "lang-swift")]
+    #[test]
+    fn a_swift_call_on_a_protocol_reaches_its_conformers() {
+        let graph = graph_of(&[(
+            "a.swift",
+            "protocol Priced {\n    func price() -> Int\n}\n\nclass Base {\n    func name() -> String { \"\" }\n}\n\nfinal class Item: Base, Priced {\n    func price() -> Int { 1 }\n}\n\nfunc sum(of item: Priced) -> Int { item.price() }\n\nfunc label(of item: Item) -> String { item.name() }\n",
+        )]);
+        assert!(calls(
+            &graph,
+            "a.swift::protocol::Priced::price()",
+            "sum(of:)"
+        ));
+        assert_eq!(
+            dispatchers(&graph, "a.swift::class::Item::price()"),
+            ["a.swift::protocol::Priced::price()"]
+        );
+        assert!(calls(&graph, "a.swift::class::Base::name()", "label(of:)"));
     }
 
     #[cfg(feature = "lang-go")]

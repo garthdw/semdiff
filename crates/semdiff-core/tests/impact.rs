@@ -291,6 +291,42 @@ fn go_test_benchmark_and_example_functions_count_as_tests() -> Result<()> {
     Ok(())
 }
 
+#[cfg(feature = "lang-swift")]
+#[test]
+fn swift_consumers_reach_across_targets_and_into_tests() -> Result<()> {
+    let case = TestRepo::unstaged("swift_consumers")?;
+    let report = consumers(
+        &case,
+        "Sources/Shop/Cart.swift::function::formatPrice(_:)",
+        1,
+    )?;
+    assert_eq!(
+        ids(&report.dependents),
+        BTreeSet::from([
+            "Sources/Checkout/Checkout.swift::function::receipt(for:)",
+            "Sources/Shop/Cart.swift::class::Cart::label()",
+        ])
+    );
+    assert_eq!(
+        ids(&report.tests),
+        BTreeSet::from([
+            "Tests/ShopTests/CartTests.swift::class::CartTests::testFormatPrice()",
+            "Tests/ShopTests/CartTests.swift::function::formatsTwo()",
+        ])
+    );
+    let total = consumers(&case, "Sources/Shop/Cart.swift::class::Cart::total()", 1)?;
+    assert!(total.complete);
+    assert_eq!(
+        ids(&total.dependents),
+        BTreeSet::from([
+            "Sources/Checkout/Checkout.swift::function::receipt(for:)",
+            "Sources/Checkout/Checkout.swift::function::sum(of:)",
+            "Sources/Shop/Cart.swift::class::Cart::label()",
+        ])
+    );
+    Ok(())
+}
+
 #[cfg(feature = "lang-go")]
 #[test]
 fn go_interface_method_calls_are_resolved_through_the_interface() -> Result<()> {

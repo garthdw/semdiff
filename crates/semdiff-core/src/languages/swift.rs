@@ -1,9 +1,14 @@
+use std::collections::HashSet;
 use std::ops::Range;
 use std::sync::LazyLock;
 
 use tree_sitter::{Language as Grammar, Query};
 
-use super::{Comments, LanguagePlugin, TestCandidate, statements_through};
+use super::{
+    Chain, Comments, FileIndex, Implements, LanguagePlugin, Locals, Manifest, Qualifier,
+    References, Slot, Start, Step, TestCandidate, Visit, bind_local, directory_of, join,
+    statements_through, walk_scoped,
+};
 use crate::extract::{Entity, Extractor, Found, Name};
 use crate::syntax::{Syntax, SyntaxNode as Node};
 use crate::tokens::LeafKind;
@@ -101,10 +106,90 @@ impl LanguagePlugin for Swift {
         statements_through(body, "statements")
     }
 
-    /// The impact graph can't read Swift's uses yet, so it would report no
-    /// consumers where it doesn't know.
-    fn has_consumers(&self) -> bool {
-        false
+    fn references(&self, syntax: &Syntax) -> References {
+        let mut found = References::default();
+        let mut in_types = HashSet::new();
+        if let Some(root) = syntax.root() {
+            walk_scoped(
+                (root, Context::default()),
+                &mut found,
+                FUNCTIONS,
+                |visit, found, children| walk(visit, found, children, &mut in_types),
+                |(function, _), bound| bind_locals(function, bound),
+                |_, _| None,
+            );
+        }
+        // A name in a type that no local binds can be a member of the type,
+        // used without `self`.
+        let implicit: Vec<(usize, String)> = found
+            .references
+            .iter()
+            .filter(|reference| {
+                matches!(reference.qualifier, Qualifier::None)
+                    && in_types.contains(&reference.offset)
+            })
+            .map(|reference| (reference.offset, reference.name.clone()))
+            .collect();
+        for (offset, name) in implicit {
+            found.push(offset, &name, Qualifier::own());
+        }
+        found
+    }
+
+    /// A protocol's members have no body: its conformers implement them.
+    fn declares_only(&self, parent_kind: &str, _kind: &str, _text: &str) -> bool {
+        parent_kind == "protocol"
+    }
+
+    /// `import Shop` names the target `Sources/Shop` of the nearest
+    /// `Package.swift`.
+    fn resolve_module<'a>(
+        &self,
+        from: &str,
+        module: &str,
+        files: &FileIndex<'a>,
+    ) -> Option<&'a str> {
+        let (directory, _) = files.manifest(from, "Package.swift")?;
+        files.scope(&join(directory, &format!("Sources/{module}")))
+    }
+
+    /// The files of a package's target (`Sources/<Target>` or
+    /// `Tests/<Target>`) share their symbols without importing them, and so
+    /// do those of any other directory.
+    fn scope_of<'p>(&self, path: &'p str) -> &'p str {
+        let directory = directory_of(path);
+        let mut segments = Vec::new();
+        let mut start = 0;
+        for segment in directory.split('/') {
+            segments.push((start, segment));
+            start += segment.len() + 1;
+        }
+        segments
+            .windows(2)
+            .rev()
+            .find_map(|pair| match pair {
+                [(_, "Sources" | "Tests"), (start, target)] => {
+                    directory.get(..start + target.len())
+                }
+                _ => None,
+            })
+            .unwrap_or(directory)
+    }
+
+    fn is_manifest_name(&self, name: &str) -> bool {
+        name == "Package.swift"
+    }
+
+    fn parse_manifest(&self, _name: &str, _text: &str) -> Option<Manifest> {
+        Some(Manifest::default())
+    }
+
+    fn constructor_kinds(&self) -> &'static [&'static str] {
+        &["class", "struct", "enum", "actor"]
+    }
+
+    fn owner_kinds(&self) -> &'static [&'static str] {
+        TYPES
     }
 
     /// `test*` methods of an `XCTestCase`, and functions marked `@Test`.
@@ -288,6 +373,363 @@ fn is_static(node: Node) -> bool {
         .any(|modifier| {
             modifier.kind() == "property_modifier" && matches!(modifier.text(), "static" | "class")
         })
+}
+
+/// What binds names of its own: the uses in it are resolved against them.
+const FUNCTIONS: &[&str] = &[
+    "function_declaration",
+    "init_declaration",
+    "deinit_declaration",
+    "subscript_declaration",
+    "computed_property",
+    "lambda_literal",
+];
+
+/// Where a node of the walk is.
+#[derive(Clone, Copy, Default)]
+struct Context<'tree> {
+    slot: Slot<'tree>,
+    /// In the body of a type, where a bare name can be a member.
+    in_type: bool,
+}
+
+fn walk<'tree>(
+    (node, context): Visit<'tree, Context<'tree>>,
+    found: &mut References,
+    children: &mut Vec<Visit<'tree, Context<'tree>>>,
+    in_types: &mut HashSet<usize>,
+) {
+    let kind = node.kind();
+    let mut bare = |found: &mut References, offset: usize, name: &str| {
+        found.push(offset, name, Qualifier::None);
+        if context.in_type {
+            in_types.insert(offset);
+        }
+    };
+    let mut walked: Vec<Node> = node.named_children().collect();
+    match kind {
+        "import_declaration" => {
+            let module = node
+                .named_children()
+                .find(|child| child.kind() == "identifier")
+                .and_then(|path| path.named_child(0));
+            if let Some(module) = module {
+                found.globs.push((module.text().to_owned(), None));
+            }
+            return;
+        }
+        "value_argument_label" => return,
+        "simple_identifier" | "type_identifier" if !binds(node, context.slot) => {
+            bare(found, node.start_byte(), node.text());
+        }
+        "navigation_expression" => {
+            if let (Some(target), Some(member)) =
+                (node.child_by_field_name("target"), member_name(node))
+            {
+                if let Some(value) = chain_of(target) {
+                    found.push(node.start_byte(), member, Qualifier::Chain(value));
+                }
+                walked.retain(|child| *child == target);
+            }
+        }
+        "call_expression" => {
+            if let Some(callee) = node.named_child(0).map(called) {
+                // The rest of an operator expression the call's parentheses
+                // follow is walked with the callee.
+                let is_whole = node.named_child(0) == Some(callee);
+                match callee.kind() {
+                    "simple_identifier" if starts_upper(callee.text()) => {
+                        bare(found, callee.start_byte(), callee.text());
+                        let built = Qualifier::Chain(Chain::typed(callee.text()));
+                        found.push(node.start_byte(), &call_name(node, "init"), built);
+                        walked.retain(|child| *child != callee);
+                    }
+                    "simple_identifier" => {
+                        bare(found, callee.start_byte(), &call_name(node, callee.text()));
+                        walked.retain(|child| *child != callee);
+                    }
+                    "navigation_expression" => {
+                        if let (Some(target), Some(member)) =
+                            (callee.child_by_field_name("target"), member_name(callee))
+                        {
+                            if let Some(value) = chain_of(target) {
+                                let name = call_name(node, member);
+                                found.push(callee.start_byte(), &name, Qualifier::Chain(value));
+                            }
+                            if is_whole {
+                                walked.retain(|child| *child != callee);
+                                walked.push(target);
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        "class_declaration" | "protocol_declaration" => {
+            let is_extension = node
+                .child_by_field_name("declaration_kind")
+                .is_some_and(|declared| declared.text() == "extension");
+            if is_extension && let Some(extended) = node.child_by_field_name("name") {
+                found
+                    .owner_types
+                    .push((node.start_byte(), type_path(extended)));
+            }
+            for supertype in node
+                .named_children()
+                .filter(|child| child.kind() == "inheritance_specifier")
+                .filter_map(|specifier| specifier.child_by_field_name("inherits_from"))
+            {
+                found.implements.push(Implements {
+                    offset: node.start_byte(),
+                    supertype: type_path(supertype),
+                    inherits: true,
+                });
+            }
+        }
+        "function_declaration" | "protocol_function_declaration" => {
+            let mut names = node.children_by_field_name("name");
+            if let (Some(name), Some(returned)) = (names.next(), names.next()) {
+                found.returns.push((name.start_byte(), type_path(returned)));
+            }
+        }
+        "property_declaration" | "protocol_property_declaration" => {
+            if let Some(declared) = declared_type(node) {
+                found.value_types.push((node.start_byte(), declared));
+            }
+        }
+        _ => {}
+    }
+    let in_type = context.in_type || matches!(kind, "class_body" | "enum_class_body");
+    children.extend(walked.into_iter().map(|child| {
+        let slot = Slot {
+            parent: kind,
+            field: child.field_name(),
+        };
+        (child, Context { slot, in_type })
+    }));
+}
+
+/// Whether the name `node` in `slot` declares a name rather than using one.
+fn binds(node: Node, slot: Slot) -> bool {
+    let is_name = slot.field == Some("name");
+    match slot.parent {
+        _ if slot.field == Some("bound_identifier") => true,
+        "pattern" => slot.field.is_none(),
+        "parameter" | "lambda_parameter" => {
+            slot.field == Some("external_name") || is_name && node.kind() == "simple_identifier"
+        }
+        "function_declaration" | "protocol_function_declaration" => {
+            is_name && node.kind() == "simple_identifier"
+        }
+        "class_declaration" | "protocol_declaration" | "typealias_declaration" => {
+            is_name && node.kind() == "type_identifier"
+        }
+        "enum_entry" => is_name,
+        "type_parameter" => true,
+        _ => false,
+    }
+}
+
+/// What a call's parentheses apply to: the grammar puts them after a whole
+/// operator expression (`a + b.c()` as `(a + b.c)()`), whose last operand is
+/// the callee.
+fn called(callee: Node<'_>) -> Node<'_> {
+    let mut callee = callee;
+    while let Some(operand) = callee.child_by_field_name("rhs") {
+        callee = operand;
+    }
+    callee
+}
+
+fn starts_upper(name: &str) -> bool {
+    name.chars().next().is_some_and(char::is_uppercase)
+}
+
+/// `price` of `item.price`.
+fn member_name(navigation: Node<'_>) -> Option<&str> {
+    Some(
+        navigation
+            .child_by_field_name("suffix")?
+            .child_by_field_name("suffix")?
+            .text(),
+    )
+}
+
+/// The selector a call spells: `add(item:_:)`. With a trailing closure, whose
+/// label it does not spell, only `add(`, for every function of that base name.
+fn call_name(call: Node, base: &str) -> String {
+    let suffix = call
+        .named_children()
+        .find(|child| child.kind() == "call_suffix");
+    let parts: Vec<Node> = suffix.into_iter().flat_map(Node::named_children).collect();
+    if parts.iter().any(|part| part.kind() == "lambda_literal") {
+        return format!("{base}(");
+    }
+    let mut name = format!("{base}(");
+    for argument in parts
+        .iter()
+        .copied()
+        .find(|part| part.kind() == "value_arguments")
+        .into_iter()
+        .flat_map(Node::named_children)
+        .filter(|argument| argument.kind() == "value_argument")
+    {
+        let label = argument
+            .child_by_field_name("name")
+            .and_then(|label| label.named_child(0));
+        name.push_str(label.map_or("_", Node::text));
+        name.push(':');
+    }
+    name.push(')');
+    name
+}
+
+/// A type as a path: `Cart`, `Shop.Cart`; `Cart?` as `Cart`, `[Cart]` as
+/// `Cart[]`, and generic arguments left out.
+fn type_path(node: Node) -> String {
+    match node.kind() {
+        "optional_type" | "implicitly_unwrapped_type" | "type_annotation" => node
+            .named_children()
+            .last()
+            .map_or_else(|| node.text().to_owned(), type_path),
+        "array_type" => node.named_child(0).map_or_else(
+            || node.text().to_owned(),
+            |element| format!("{}[]", type_path(element)),
+        ),
+        "user_type" => node
+            .named_children()
+            .filter(|child| child.kind() == "type_identifier")
+            .map(Node::text)
+            .collect::<Vec<_>>()
+            .join("."),
+        _ => node.text().to_owned(),
+    }
+}
+
+/// The type a property or a local is annotated with.
+fn declared_type(declaration: Node) -> Option<String> {
+    let annotation = declaration
+        .named_children()
+        .find(|child| child.kind() == "type_annotation")?;
+    Some(type_path(annotation.child_by_field_name("name")?))
+}
+
+/// The value `node` stands for as a chain of members and calls. A loop down
+/// to the start of the chain, as calls can be chained deeper than a thread's
+/// stack has room to recurse.
+fn chain_of(node: Node) -> Option<Chain> {
+    let mut steps = Vec::new();
+    let mut node = node;
+    let start = loop {
+        match node.kind() {
+            "self_expression" => break Start::Own,
+            "super_expression" => break Start::Super(None),
+            "simple_identifier" => break Start::Named(node.text().to_owned()),
+            "navigation_expression" => {
+                steps.push(Step::Field(member_name(node)?.to_owned()));
+                node = node.child_by_field_name("target")?;
+            }
+            "call_expression" => {
+                let callee = node.named_child(0)?;
+                match callee.kind() {
+                    "simple_identifier" if starts_upper(callee.text()) => {
+                        break Start::Type(callee.text().to_owned());
+                    }
+                    "simple_identifier" => {
+                        break Start::Returned(call_name(node, callee.text()));
+                    }
+                    "navigation_expression" => {
+                        steps.push(Step::Call(call_name(node, member_name(callee)?)));
+                        node = callee.child_by_field_name("target")?;
+                    }
+                    _ => return None,
+                }
+            }
+            "postfix_expression" | "tuple_expression" | "await_expression" | "try_expression" => {
+                node = node.named_children().last()?;
+            }
+            _ => return None,
+        }
+    };
+    Some(
+        steps
+            .into_iter()
+            .rev()
+            .fold(Chain::from(start), Chain::then),
+    )
+}
+
+/// The names parameters, `let`, `var`, `for` and patterns bind in
+/// `function`, not those of the functions in it.
+fn bind_locals<'s>(function: Node<'s>, bound: &mut Locals<'s>) {
+    for node in function.named_descendants_without(|node| FUNCTIONS.contains(&node.kind())) {
+        bind_names(node, bound);
+    }
+}
+
+/// The names `node` itself binds, of those `bind_locals` lists.
+fn bind_names<'s>(node: Node<'s>, bound: &mut Locals<'s>) {
+    match node.kind() {
+        "parameter" | "lambda_parameter" => {
+            let mut names = node.children_by_field_name("name");
+            if let Some(name) = names.next() {
+                let declared = names
+                    .next()
+                    .map(|declared| Chain::typed(type_path(declared)));
+                bind_local(bound, name.text(), declared, 0);
+            }
+        }
+        "property_declaration" => {
+            let value = declared_type(node)
+                .map(Chain::typed)
+                .or_else(|| chain_of(node.child_by_field_name("value")?));
+            if let Some(pattern) = node.child_by_field_name("name") {
+                let mut names = pattern_names(pattern);
+                if let [name] = names.as_slice() {
+                    bind_local(bound, name.text(), value, 0);
+                } else {
+                    for name in names.drain(..) {
+                        bind_local(bound, name.text(), None, 0);
+                    }
+                }
+            }
+        }
+        "for_statement" => {
+            let element = node
+                .child_by_field_name("collection")
+                .and_then(chain_of)
+                .map(|collection| collection.then(Step::Element));
+            if let Some(item) = node.child_by_field_name("item") {
+                let names = pattern_names(item);
+                let only = names.len() == 1;
+                for name in names {
+                    bind_local(bound, name.text(), element.clone().filter(|_| only), 0);
+                }
+            }
+        }
+        _ => {
+            for name in node.children_by_field_name("bound_identifier") {
+                bind_local(bound, name.text(), None, 0);
+            }
+        }
+    }
+}
+
+/// The names a pattern binds: `a` of `a`, `a` and `b` of `(a, b)`.
+fn pattern_names(pattern: Node<'_>) -> Vec<Node<'_>> {
+    let mut names = Vec::new();
+    let mut pending = vec![pattern];
+    while let Some(node) = pending.pop() {
+        match node.kind() {
+            "simple_identifier" => names.push(node),
+            "pattern" => {
+                pending.extend(node.named_children().collect::<Vec<_>>().into_iter().rev());
+            }
+            _ => {}
+        }
+    }
+    names
 }
 
 #[cfg(test)]
@@ -561,6 +1003,24 @@ func outer() {
             "@Testable func f() { \"@Test\" }",
             None
         )));
+    }
+
+    #[test]
+    fn the_files_of_a_swiftpm_target_share_a_scope() {
+        for (path, scope) in [
+            ("Sources/Shop/Cart.swift", "Sources/Shop"),
+            ("Sources/Shop/Models/Item.swift", "Sources/Shop"),
+            ("Tests/ShopTests/CartTests.swift", "Tests/ShopTests"),
+            (
+                "Packages/Core/Sources/Core/A.swift",
+                "Packages/Core/Sources/Core",
+            ),
+            ("App/Views/Cart.swift", "App/Views"),
+            ("Sources/main.swift", "Sources"),
+            ("main.swift", ""),
+        ] {
+            assert_eq!(Swift.scope_of(path), scope, "{path}");
+        }
     }
 
     #[test]

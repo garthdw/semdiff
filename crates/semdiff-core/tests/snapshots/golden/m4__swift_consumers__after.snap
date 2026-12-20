@@ -1,0 +1,193 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "Package.swift": [
+    {
+      "id": "Package.swift::variable::package",
+      "kind": "variable",
+      "name": "package",
+      "parent": null,
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 11,
+      "startByte": 54,
+      "endByte": 271,
+      "structuralHash": "7b000aedca767f33"
+    }
+  ],
+  "Sources/Checkout/Checkout.swift": [
+    {
+      "id": "Sources/Checkout/Checkout.swift::function::receipt(for:)",
+      "kind": "function",
+      "name": "receipt(for:)",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 6,
+      "startByte": 13,
+      "endByte": 122,
+      "structuralHash": "890230431e7d440b"
+    },
+    {
+      "id": "Sources/Checkout/Checkout.swift::function::sum(of:)",
+      "kind": "function",
+      "name": "sum(of:)",
+      "parent": null,
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 10,
+      "startByte": 124,
+      "endByte": 187,
+      "structuralHash": "d933023c84f24fb7"
+    }
+  ],
+  "Sources/Shop/Cart.swift": [
+    {
+      "id": "Sources/Shop/Cart.swift::protocol::Priced",
+      "kind": "protocol",
+      "name": "Priced",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 3,
+      "startByte": 0,
+      "endByte": 53,
+      "structuralHash": "dfc7ff82d26f846f"
+    },
+    {
+      "id": "Sources/Shop/Cart.swift::protocol::Priced::total()",
+      "kind": "method",
+      "name": "total()",
+      "parent": "Sources/Shop/Cart.swift::protocol::Priced",
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 2,
+      "startByte": 29,
+      "endByte": 51,
+      "structuralHash": "3047629bb848342d"
+    },
+    {
+      "id": "Sources/Shop/Cart.swift::function::formatPrice(_:)",
+      "kind": "function",
+      "name": "formatPrice(_:)",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 7,
+      "startByte": 55,
+      "endByte": 138,
+      "structuralHash": "ff7e064550160a21"
+    },
+    {
+      "id": "Sources/Shop/Cart.swift::class::Cart",
+      "kind": "class",
+      "name": "Cart",
+      "parent": null,
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 29,
+      "startByte": 140,
+      "endByte": 571,
+      "structuralHash": "cf72b39201f39a65"
+    },
+    {
+      "id": "Sources/Shop/Cart.swift::class::Cart::prices",
+      "kind": "property",
+      "name": "prices",
+      "parent": "Sources/Shop/Cart.swift::class::Cart",
+      "receiver": null,
+      "startLine": 10,
+      "endLine": 10,
+      "startByte": 178,
+      "endByte": 203,
+      "structuralHash": "fc2d80392c274f3c"
+    },
+    {
+      "id": "Sources/Shop/Cart.swift::class::Cart::init()",
+      "kind": "initializer",
+      "name": "init()",
+      "parent": "Sources/Shop/Cart.swift::class::Cart",
+      "receiver": null,
+      "startLine": 12,
+      "endLine": 12,
+      "startByte": 209,
+      "endByte": 225,
+      "structuralHash": "d0c9901ecbf54c2d"
+    },
+    {
+      "id": "Sources/Shop/Cart.swift::class::Cart::add(price:count:)",
+      "kind": "method",
+      "name": "add(price:count:)",
+      "parent": "Sources/Shop/Cart.swift::class::Cart",
+      "receiver": null,
+      "startLine": 14,
+      "endLine": 16,
+      "startByte": 231,
+      "endByte": 330,
+      "structuralHash": "1e5ec3d9547f1558"
+    },
+    {
+      "id": "Sources/Shop/Cart.swift::class::Cart::total()",
+      "kind": "method",
+      "name": "total()",
+      "parent": "Sources/Shop/Cart.swift::class::Cart",
+      "receiver": null,
+      "startLine": 18,
+      "endLine": 24,
+      "startByte": 336,
+      "endByte": 497,
+      "structuralHash": "3499572598d9c56d"
+    },
+    {
+      "id": "Sources/Shop/Cart.swift::class::Cart::label()",
+      "kind": "method",
+      "name": "label()",
+      "parent": "Sources/Shop/Cart.swift::class::Cart",
+      "receiver": null,
+      "startLine": 26,
+      "endLine": 28,
+      "startByte": 503,
+      "endByte": 569,
+      "structuralHash": "f09aaa5271b887ab"
+    }
+  ],
+  "Tests/ShopTests/CartTests.swift": [
+    {
+      "id": "Tests/ShopTests/CartTests.swift::class::CartTests",
+      "kind": "class",
+      "name": "CartTests",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 9,
+      "startByte": 52,
+      "endByte": 173,
+      "structuralHash": "310b94ec240db4a9"
+    },
+    {
+      "id": "Tests/ShopTests/CartTests.swift::class::CartTests::testFormatPrice()",
+      "kind": "method",
+      "name": "testFormatPrice()",
+      "parent": "Tests/ShopTests/CartTests.swift::class::CartTests",
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 8,
+      "startByte": 92,
+      "endByte": 171,
+      "structuralHash": "74b2d533dc7431b9"
+    },
+    {
+      "id": "Tests/ShopTests/CartTests.swift::function::formatsTwo()",
+      "kind": "function",
+      "name": "formatsTwo()",
+      "parent": null,
+      "receiver": null,
+      "startLine": 11,
+      "endLine": 13,
+      "startByte": 175,
+      "endByte": 242,
+      "structuralHash": "c5e29d308f13ad73"
+    }
+  ]
+}
