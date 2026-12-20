@@ -1243,6 +1243,8 @@ per_fixture! {
     #[cfg(feature = "lang-typescript")]
     statement_past_block: 1, 1;
     #[cfg(feature = "lang-typescript")]
+    statement_past_nested_function: 1, 1;
+    #[cfg(feature = "lang-typescript")]
     changed_statement_moves: 1, 1;
     #[cfg(feature = "lang-typescript")]
     blank_lines_beside_units: 7, 7;

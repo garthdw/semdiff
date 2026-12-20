@@ -1,0 +1,31 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/checkout.ts": [
+    {
+      "id": "src/checkout.ts::function::checkout",
+      "kind": "function",
+      "name": "checkout",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 7,
+      "startByte": 0,
+      "endByte": 164,
+      "structuralHash": "d8bf50a83bb8193a"
+    },
+    {
+      "id": "src/checkout.ts::function::checkout::format",
+      "kind": "function",
+      "name": "format",
+      "parent": "src/checkout.ts::function::checkout",
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 4,
+      "startByte": 41,
+      "endByte": 110,
+      "structuralHash": "d0905e851b177942"
+    }
+  ]
+}
