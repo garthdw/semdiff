@@ -1312,6 +1312,8 @@ per_fixture! {
     shell_strings: 7, 3;
     #[cfg(feature = "lang-shell")]
     shell_syntax_error: 0, 0;
+    #[cfg(feature = "lang-shell")]
+    shell_hashbang: 1, 1;
     #[cfg(feature = "lang-typescript")]
     tsx_attrs: 1, 1;
     #[cfg(feature = "lang-typescript")]

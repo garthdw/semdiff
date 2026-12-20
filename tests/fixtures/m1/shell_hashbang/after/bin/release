@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -eu
+
+tag() {
+  git tag -a "v$1" -m "Cart v$1"
+}
+
+publish() {
+  git push origin "v$1"
+}
+
+tag "$1"
+publish "$1"

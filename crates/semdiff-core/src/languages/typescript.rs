@@ -35,6 +35,7 @@ static TYPESCRIPT: Script = Script {
     name: "typescript",
     label: "TypeScript",
     extensions: &["ts", "mts", "cts"],
+    interpreters: &[],
     grammar: &TYPESCRIPT_GRAMMAR,
     highlights: &TYPESCRIPT_HIGHLIGHTS,
 };
@@ -55,6 +56,7 @@ static TSX: Script = Script {
     name: "tsx",
     label: "TSX",
     extensions: &["tsx"],
+    interpreters: &[],
     grammar: &TSX_GRAMMAR,
     highlights: &TSX_HIGHLIGHTS,
 };
@@ -74,6 +76,7 @@ static JAVASCRIPT: Script = Script {
     name: "javascript",
     label: "JavaScript",
     extensions: &["js", "jsx", "mjs", "cjs"],
+    interpreters: &["node"],
     grammar: &JAVASCRIPT_GRAMMAR,
     highlights: &JAVASCRIPT_HIGHLIGHTS,
 };
@@ -87,6 +90,7 @@ static FLOW: Script = Script {
     label: "Flow",
     // Chosen by `dialect`, never by extension.
     extensions: &[],
+    interpreters: &[],
     grammar: &TSX_GRAMMAR,
     highlights: &TSX_HIGHLIGHTS,
 };
@@ -95,6 +99,7 @@ struct Script {
     name: &'static str,
     label: &'static str,
     extensions: &'static [&'static str],
+    interpreters: &'static [&'static str],
     grammar: &'static LazyLock<Grammar>,
     highlights: &'static LazyLock<Option<Query>>,
 }
@@ -138,6 +143,10 @@ impl LanguagePlugin for Script {
 
     fn extensions(&self) -> &'static [&'static str] {
         self.extensions
+    }
+
+    fn interpreters(&self) -> &'static [&'static str] {
+        self.interpreters
     }
 
     fn grammar(&self) -> &'static Grammar {

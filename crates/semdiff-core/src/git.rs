@@ -141,6 +141,20 @@ impl FileInput {
             .or(self.old_path.as_deref())
             .unwrap_or_default()
     }
+
+    /// The bytes of the side the file's language is read from: the new one,
+    /// or the old one of a deleted file.
+    pub(crate) fn head(&self) -> &[u8] {
+        fn bytes(content: Option<&FileContent>) -> Option<&[u8]> {
+            match content {
+                Some(FileContent::Bytes(bytes)) => Some(bytes),
+                _ => None,
+            }
+        }
+        bytes(self.new.as_ref())
+            .or_else(|| bytes(self.old.as_ref()))
+            .unwrap_or_default()
+    }
 }
 
 #[derive(Debug)]

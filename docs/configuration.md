@@ -114,7 +114,7 @@ This is the file that `semdiff config init` writes:
 
 ## Choosing a file's language
 
-semdiff picks a language by file extension. A repository can override that in its `.gitattributes`:
+semdiff picks a language by file extension. A file without an extension, such as `bin/deploy`, takes the language of the program its `#!` line runs: `sh`, `bash` or `dash` for Shell, `python` for Python, `node` for JavaScript, `lua` or `luajit` for Lua. A repository can override both in its `.gitattributes`:
 
 ```gitattributes
 *.conf        semdiff=yaml
@@ -126,6 +126,6 @@ generated/**  -semdiff
 |-----------|--------|
 | `semdiff=<name>` | Uses that language, by its name in [Languages](languages.md). |
 | `linguist-language=<name>` | Uses the language GitHub shows, if semdiff supports it. `semdiff` wins when a file has both. |
-| `-semdiff` | Goes back to the file extension. |
+| `-semdiff` | Goes back to the file extension, or the `#!` line. |
 
 semdiff reports an unknown `semdiff` name on stderr, and then uses the extension. It reads the `.gitattributes` files in your working tree, `.git/info/attributes` and the file named by `core.attributesFile`.

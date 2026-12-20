@@ -580,6 +580,8 @@ snapshot_case!(shell_module);
 snapshot_case!(shell_strings);
 #[cfg(feature = "lang-shell")]
 snapshot_case!(shell_syntax_error);
+#[cfg(feature = "lang-shell")]
+snapshot_case!(shell_hashbang);
 #[cfg(feature = "lang-typescript")]
 snapshot_case!(tsx_attrs);
 #[cfg(feature = "lang-typescript")]

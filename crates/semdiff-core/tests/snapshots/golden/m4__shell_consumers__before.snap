@@ -2,6 +2,20 @@
 source: crates/semdiff-core/tests/golden.rs
 ---
 {
+  "bin/ship": [
+    {
+      "id": "bin/ship::function::ship",
+      "kind": "function",
+      "name": "ship",
+      "parent": null,
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 6,
+      "startByte": 45,
+      "endByte": 77,
+      "structuralHash": "5e553fcf91c0dae6"
+    }
+  ],
   "deploy.sh": [
     {
       "id": "deploy.sh::function::release",

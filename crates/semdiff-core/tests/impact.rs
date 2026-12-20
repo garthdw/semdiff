@@ -560,7 +560,11 @@ fn shell_callers_through_sourced_files_are_consumers_and_never_complete() -> Res
     let report = consumers(&case, "lib/log.sh::function::log", 1)?;
     assert_eq!(
         ids(&report.dependents),
-        BTreeSet::from(["deploy.sh::function::release", "lib/log.sh::function::warn",])
+        BTreeSet::from([
+            "bin/ship::function::ship",
+            "deploy.sh::function::release",
+            "lib/log.sh::function::warn",
+        ])
     );
     assert_eq!(
         ids(&report.tests),
@@ -568,6 +572,24 @@ fn shell_callers_through_sourced_files_are_consumers_and_never_complete() -> Res
     );
     assert!(!report.complete);
     assert_eq!(report.entity.breadcrumb, ["lib/log.sh", "log"]);
+    Ok(())
+}
+
+#[cfg(feature = "lang-shell")]
+#[test]
+fn a_changed_script_without_an_extension_has_impact_by_its_hashbang() -> Result<()> {
+    let case = TestRepo::unstaged("shell_consumers")?;
+    let source = DiffSource::WorkingTreeVsIndex;
+    let reports =
+        impact_diff(&Repository::discover(case.path())?, case.path(), &source, 1)?.reports;
+    let changed: BTreeSet<_> = reports
+        .iter()
+        .map(|report| report.entity.id.as_str())
+        .collect();
+    assert_eq!(
+        changed,
+        BTreeSet::from(["bin/ship::function::ship", "lib/log.sh::function::log"])
+    );
     Ok(())
 }
 

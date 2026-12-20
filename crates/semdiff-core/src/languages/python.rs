@@ -35,6 +35,10 @@ impl LanguagePlugin for Python {
         &["py", "pyi"]
     }
 
+    fn interpreters(&self) -> &'static [&'static str] {
+        &["python"]
+    }
+
     fn grammar(&self) -> &'static Grammar {
         &GRAMMAR
     }

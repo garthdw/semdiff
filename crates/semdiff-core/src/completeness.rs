@@ -138,11 +138,11 @@ enum Family {
     Other,
 }
 
-fn family(path: &str, languages: &Languages) -> Family {
+fn family(path: &str, source: &[u8], languages: &Languages) -> Family {
     // A language of ours decides by its own extension, so that one chosen by
-    // `.gitattributes` counts; other files go by theirs.
+    // `.gitattributes` or a `#!` line counts; other files go by theirs.
     let extension = languages
-        .lookup(path)
+        .lookup_text(path, source)
         .and_then(|language| language.extensions().first().copied())
         .or_else(|| path.rsplit_once('.').map(|(_, extension)| extension));
     match extension.unwrap_or_default() {
@@ -468,7 +468,7 @@ pub(crate) fn scan_file(
     if found.is_empty() {
         return Vec::new();
     }
-    let family = family(path, languages);
+    let family = family(path, bytes, languages);
     let lexed = lex(family, bytes);
     let mut by_line: BTreeMap<usize, Mention> = BTreeMap::new();
     let mut line_number = 1;

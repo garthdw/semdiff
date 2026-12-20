@@ -33,6 +33,10 @@ impl LanguagePlugin for Shell {
         &["sh", "bash"]
     }
 
+    fn interpreters(&self) -> &'static [&'static str] {
+        &["sh", "bash", "dash"]
+    }
+
     fn grammar(&self) -> &'static Grammar {
         &GRAMMAR
     }

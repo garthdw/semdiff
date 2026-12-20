@@ -588,10 +588,11 @@ struct PairedFile {
     unchanged: Vec<bool>,
 }
 
-/// Whether diffing `path` takes both sides' contents (its language's
-/// entities, an image's preview) rather than git's line changes alone.
-pub(crate) fn reads_contents(languages: &Languages, path: &str) -> bool {
-    languages.for_path(path).is_some() || images::format_of(path).is_some()
+/// Whether diffing `path`, whose new side starts with `head`, takes both
+/// sides' contents (its language's entities, an image's preview) rather than
+/// git's line changes alone.
+pub(crate) fn reads_contents(languages: &Languages, path: &str, head: &[u8]) -> bool {
+    languages.for_text(path, head).is_some() || images::format_of(path).is_some()
 }
 
 /// `split_sides` extracts the old side on its own thread: it shortens a single
@@ -808,7 +809,7 @@ fn refusals(
 pub(crate) fn changed_entity_ids(input: FileInput, split_sides: bool) -> Vec<String> {
     if input
         .languages
-        .for_path(input.path())
+        .for_text(input.path(), input.head())
         .is_none_or(|language| !language.has_consumers())
     {
         return Vec::new();

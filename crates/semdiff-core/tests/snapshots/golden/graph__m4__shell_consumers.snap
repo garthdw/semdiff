@@ -3,9 +3,9 @@ source: crates/semdiff-core/tests/graph_golden.rs
 ---
 {
   "grep": {
-    "\\brelease\\b": [
-      "deploy.sh:4",
-      "deploy.sh:9"
+    "\\bship\\b": [
+      "bin/ship:4",
+      "bin/ship:8"
     ],
     "\\btest_log\\b": [
       "test/log_test.sh:4",
@@ -13,6 +13,83 @@ source: crates/semdiff-core/tests/graph_golden.rs
     ]
   },
   "impacts": {
+    "bin/ship::function::ship": {
+      "depth 0": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "unresolved_calls",
+            "detail": "1 call by bare name not bound by the resolver (alias, import or scope)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "bin/ship",
+            "kind": "module",
+            "line": 0,
+            "name": "<module level>",
+            "sites": [
+              {
+                "kind": "call",
+                "line": 8
+              }
+            ]
+          }
+        ],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "unresolved_calls",
+            "detail": "1 call by bare name not bound by the resolver (alias, import or scope)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "bin/ship",
+            "kind": "module",
+            "line": 0,
+            "name": "<module level>",
+            "sites": [
+              {
+                "kind": "call",
+                "line": 8
+              }
+            ]
+          }
+        ],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "unresolved_calls",
+            "detail": "1 call by bare name not bound by the resolver (alias, import or scope)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "bin/ship",
+            "kind": "module",
+            "line": 0,
+            "name": "<module level>",
+            "sites": [
+              {
+                "kind": "call",
+                "line": 8
+              }
+            ]
+          }
+        ],
+        "tests": []
+      }
+    },
     "deploy.sh::function::release": {
       "depth 0": {
         "complete": false,
@@ -94,6 +171,7 @@ source: crates/semdiff-core/tests/graph_golden.rs
       "depth 0": {
         "complete": true,
         "dependents": [
+          "1 bin/ship::function::ship function ship bin/ship:4-6",
           "1 deploy.sh::function::release function release deploy.sh:4-7",
           "1 lib/log.sh::function::warn function warn lib/log.sh:5-7"
         ],
@@ -106,6 +184,7 @@ source: crates/semdiff-core/tests/graph_golden.rs
       "depth 1": {
         "complete": true,
         "dependents": [
+          "1 bin/ship::function::ship function ship bin/ship:4-6",
           "1 deploy.sh::function::release function release deploy.sh:4-7",
           "1 lib/log.sh::function::warn function warn lib/log.sh:5-7"
         ],
@@ -118,6 +197,7 @@ source: crates/semdiff-core/tests/graph_golden.rs
       "depth 2": {
         "complete": true,
         "dependents": [
+          "1 bin/ship::function::ship function ship bin/ship:4-6",
           "1 deploy.sh::function::release function release deploy.sh:4-7",
           "1 lib/log.sh::function::warn function warn lib/log.sh:5-7"
         ],

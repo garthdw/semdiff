@@ -87,7 +87,7 @@ The parser reads an operator written without spaces, such as `price*percent`, as
 Shell has these limits:
 
 - Zsh isn't supported, because the parser doesn't read much of its syntax.
-- A script without `.sh` or `.bash` needs [`.gitattributes`](configuration.md#choosing-a-files-language) to name its language.
+- A script with an extension other than `.sh` or `.bash`, such as `.cgi`, needs [`.gitattributes`](configuration.md#choosing-a-files-language) to name its language. One without an extension takes its language from its `#!` line.
 
 ## HTML
 
