@@ -203,13 +203,18 @@ impl<R: DataRules + ?Sized> Collector<'_, R> {
             if is_name && self.rules.is_quoted(kind) {
                 range = range.start + 1..range.end.saturating_sub(1).max(range.start + 1);
             }
+            let spaces = if self.rules.is_string(kind) {
+                Spaces::InLine
+            } else {
+                Spaces::Layout
+            };
             push_words(
                 &mut self.leaves,
                 node.source(),
                 &self.lines,
                 range,
                 is_name,
-                self.rules.is_string(kind),
+                spaces,
             );
             return;
         }
@@ -227,16 +232,24 @@ impl<R: DataRules + ?Sized> Collector<'_, R> {
     }
 }
 
-/// Leaves for the words and punctuation of `range`, a text node of `source`.
-/// `spaces`: the text is a string's, whose spaces inside a line are part of
-/// its value, so each run of them is a leaf too.
+/// Which runs of spaces in a text are part of its value, each a leaf.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Spaces {
+    /// None: prose and comments.
+    Layout,
+    /// Those inside a line; at its start or end they are layout (a string's).
+    InLine,
+}
+
+/// Leaves for the words and punctuation of `range`, a text node of `source`,
+/// and for the runs of spaces that `spaces` counts.
 pub(crate) fn push_words(
     leaves: &mut Vec<Leaf>,
     source: &str,
     lines: &LineIndex,
     range: Range<usize>,
     is_name: bool,
-    spaces: bool,
+    spaces: Spaces,
 ) {
     let Some(text) = source.get(range.clone()) else {
         return;
@@ -262,7 +275,7 @@ pub(crate) fn push_words(
             continue;
         }
         if let Some(start) = space_start.take()
-            && spaces
+            && spaces == Spaces::InLine
             && !line_start
             && !line_break
         {

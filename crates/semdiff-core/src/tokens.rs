@@ -9,7 +9,7 @@ use similar::{Algorithm, DiffOp, capture_diff_slices};
 use tree_sitter::{InputEdit, ParseOptions, ParseState, Parser, Point, Tree};
 
 use crate::FastMap;
-use crate::data_formats;
+use crate::data_formats::{self, Spaces};
 use crate::extract::LineIndex;
 use crate::git::line_diff;
 use crate::languages::LanguagePlugin;
@@ -374,7 +374,7 @@ impl<'a, L: LanguagePlugin + ?Sized> Collector<'a, L> {
         }
     }
 
-    fn push_words(&mut self, range: Range<usize>, member: Option<Member>, spaces: bool) {
+    fn push_words(&mut self, range: Range<usize>, member: Option<Member>, spaces: Spaces) {
         let first = self.leaves.len();
         data_formats::push_words(
             &mut self.leaves,
@@ -401,7 +401,7 @@ impl<'a, L: LanguagePlugin + ?Sized> Collector<'a, L> {
                 Step::Collect(node, context, nesting) => {
                     self.collect_node(node, context, nesting, &mut steps);
                 }
-                Step::Words(range, member) => self.push_words(range, member, true),
+                Step::Words(range, member) => self.push_words(range, member, Spaces::InLine),
                 Step::TextGap(node, range) => self.push_text_gap(node, range),
             }
             pending.extend(steps.drain(..).rev());
@@ -422,7 +422,7 @@ impl<'a, L: LanguagePlugin + ?Sized> Collector<'a, L> {
             self.errors.push(node.byte_range());
         }
         if let Some(range) = language.words(node) {
-            self.push_words(range, member, false);
+            self.push_words(range, member, Spaces::Layout);
             return;
         }
         if language.string_text_kinds().contains(&node.kind()) {
@@ -452,7 +452,7 @@ impl<'a, L: LanguagePlugin + ?Sized> Collector<'a, L> {
                 bytes.end = bytes.start + trimmed.len();
             }
             if is_comment(node.kind()) {
-                self.push_words(bytes, member, false);
+                self.push_words(bytes, member, Spaces::Layout);
                 return;
             }
             self.leaves.push(Leaf {
