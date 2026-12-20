@@ -1,0 +1,534 @@
+---
+source: crates/semdiff-core/tests/graph_golden.rs
+---
+{
+  "grep": {
+    "\\bformatsTwo\\(\\)\\b": [],
+    "\\bpackage\\b": [
+      "Package.swift:4"
+    ]
+  },
+  "impacts": {
+    "Package.swift::variable::package": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "Sources/Checkout/Checkout.swift::function::receipt(for:)": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "Sources/Checkout/Checkout.swift::function::sum(of:)": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "Sources/Shop/Cart.swift::class::Cart": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [
+          "1 Sources/Checkout/Checkout.swift::function::receipt(for:) function receipt(for:) Sources/Checkout/Checkout.swift:3-6"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [
+          "1 Sources/Checkout/Checkout.swift::function::receipt(for:) function receipt(for:) Sources/Checkout/Checkout.swift:3-6"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [
+          "1 Sources/Checkout/Checkout.swift::function::receipt(for:) function receipt(for:) Sources/Checkout/Checkout.swift:3-6"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "Sources/Shop/Cart.swift::class::Cart::add(price:count:)": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [
+          "1 Sources/Checkout/Checkout.swift::function::receipt(for:) function receipt(for:) Sources/Checkout/Checkout.swift:3-6"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [
+          "1 Sources/Checkout/Checkout.swift::function::receipt(for:) function receipt(for:) Sources/Checkout/Checkout.swift:3-6"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [
+          "1 Sources/Checkout/Checkout.swift::function::receipt(for:) function receipt(for:) Sources/Checkout/Checkout.swift:3-6"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "Sources/Shop/Cart.swift::class::Cart::init()": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "Sources/Shop/Cart.swift::class::Cart::label()": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "Sources/Shop/Cart.swift::class::Cart::prices": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [
+          "1 Sources/Shop/Cart.swift::class::Cart::add(price:count:) method add(price:count:) Sources/Shop/Cart.swift:14-16",
+          "1 Sources/Shop/Cart.swift::class::Cart::total() method total() Sources/Shop/Cart.swift:18-24",
+          "2 Sources/Checkout/Checkout.swift::function::receipt(for:) function receipt(for:) Sources/Checkout/Checkout.swift:3-6",
+          "2 Sources/Shop/Cart.swift::class::Cart::label() method label() Sources/Shop/Cart.swift:26-28",
+          "2 Sources/Checkout/Checkout.swift::function::sum(of:) function sum(of:) Sources/Checkout/Checkout.swift:8-10"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [
+          "1 Sources/Shop/Cart.swift::class::Cart::add(price:count:) method add(price:count:) Sources/Shop/Cart.swift:14-16",
+          "1 Sources/Shop/Cart.swift::class::Cart::total() method total() Sources/Shop/Cart.swift:18-24"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [
+          "1 Sources/Shop/Cart.swift::class::Cart::add(price:count:) method add(price:count:) Sources/Shop/Cart.swift:14-16",
+          "1 Sources/Shop/Cart.swift::class::Cart::total() method total() Sources/Shop/Cart.swift:18-24",
+          "2 Sources/Checkout/Checkout.swift::function::receipt(for:) function receipt(for:) Sources/Checkout/Checkout.swift:3-6",
+          "2 Sources/Shop/Cart.swift::class::Cart::label() method label() Sources/Shop/Cart.swift:26-28",
+          "2 Sources/Checkout/Checkout.swift::function::sum(of:) function sum(of:) Sources/Checkout/Checkout.swift:8-10"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "Sources/Shop/Cart.swift::class::Cart::total()": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [
+          "1 Sources/Checkout/Checkout.swift::function::receipt(for:) function receipt(for:) Sources/Checkout/Checkout.swift:3-6",
+          "1 Sources/Shop/Cart.swift::class::Cart::label() method label() Sources/Shop/Cart.swift:26-28",
+          "1 Sources/Checkout/Checkout.swift::function::sum(of:) function sum(of:) Sources/Checkout/Checkout.swift:8-10"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [
+          "1 Sources/Checkout/Checkout.swift::function::receipt(for:) function receipt(for:) Sources/Checkout/Checkout.swift:3-6",
+          "1 Sources/Shop/Cart.swift::class::Cart::label() method label() Sources/Shop/Cart.swift:26-28",
+          "1 Sources/Checkout/Checkout.swift::function::sum(of:) function sum(of:) Sources/Checkout/Checkout.swift:8-10"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [
+          "1 Sources/Checkout/Checkout.swift::function::receipt(for:) function receipt(for:) Sources/Checkout/Checkout.swift:3-6",
+          "1 Sources/Shop/Cart.swift::class::Cart::label() method label() Sources/Shop/Cart.swift:26-28",
+          "1 Sources/Checkout/Checkout.swift::function::sum(of:) function sum(of:) Sources/Checkout/Checkout.swift:8-10"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "Sources/Shop/Cart.swift::function::formatPrice(_:)": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [
+          "1 Sources/Checkout/Checkout.swift::function::receipt(for:) function receipt(for:) Sources/Checkout/Checkout.swift:3-6",
+          "1 Sources/Shop/Cart.swift::class::Cart::label() method label() Sources/Shop/Cart.swift:26-28"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "direct Tests/ShopTests/CartTests.swift::class::CartTests::testFormatPrice() method testFormatPrice() Tests/ShopTests/CartTests.swift:6-8",
+          "direct Tests/ShopTests/CartTests.swift::function::formatsTwo() function formatsTwo() Tests/ShopTests/CartTests.swift:11-13"
+        ]
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [
+          "1 Sources/Checkout/Checkout.swift::function::receipt(for:) function receipt(for:) Sources/Checkout/Checkout.swift:3-6",
+          "1 Sources/Shop/Cart.swift::class::Cart::label() method label() Sources/Shop/Cart.swift:26-28"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "direct Tests/ShopTests/CartTests.swift::class::CartTests::testFormatPrice() method testFormatPrice() Tests/ShopTests/CartTests.swift:6-8",
+          "direct Tests/ShopTests/CartTests.swift::function::formatsTwo() function formatsTwo() Tests/ShopTests/CartTests.swift:11-13"
+        ]
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [
+          "1 Sources/Checkout/Checkout.swift::function::receipt(for:) function receipt(for:) Sources/Checkout/Checkout.swift:3-6",
+          "1 Sources/Shop/Cart.swift::class::Cart::label() method label() Sources/Shop/Cart.swift:26-28"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "direct Tests/ShopTests/CartTests.swift::class::CartTests::testFormatPrice() method testFormatPrice() Tests/ShopTests/CartTests.swift:6-8",
+          "direct Tests/ShopTests/CartTests.swift::function::formatsTwo() function formatsTwo() Tests/ShopTests/CartTests.swift:11-13"
+        ]
+      }
+    },
+    "Sources/Shop/Cart.swift::protocol::Priced": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [
+          "1 Sources/Checkout/Checkout.swift::function::sum(of:) function sum(of:) Sources/Checkout/Checkout.swift:8-10",
+          "1 Sources/Shop/Cart.swift::class::Cart class Cart Sources/Shop/Cart.swift:9-29",
+          "2 Sources/Checkout/Checkout.swift::function::receipt(for:) function receipt(for:) Sources/Checkout/Checkout.swift:3-6"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [
+          "1 Sources/Checkout/Checkout.swift::function::sum(of:) function sum(of:) Sources/Checkout/Checkout.swift:8-10",
+          "1 Sources/Shop/Cart.swift::class::Cart class Cart Sources/Shop/Cart.swift:9-29"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [
+          "1 Sources/Checkout/Checkout.swift::function::sum(of:) function sum(of:) Sources/Checkout/Checkout.swift:8-10",
+          "1 Sources/Shop/Cart.swift::class::Cart class Cart Sources/Shop/Cart.swift:9-29",
+          "2 Sources/Checkout/Checkout.swift::function::receipt(for:) function receipt(for:) Sources/Checkout/Checkout.swift:3-6"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "Sources/Shop/Cart.swift::protocol::Priced::total()": {
+      "depth 0": {
+        "complete": false,
+        "dependents": [
+          "1 Sources/Checkout/Checkout.swift::function::sum(of:) function sum(of:) Sources/Checkout/Checkout.swift:8-10"
+        ],
+        "incompleteBecause": [
+          {
+            "code": "unresolved_calls",
+            "detail": "1 call by bare name not bound by the resolver (alias, import or scope)"
+          },
+          {
+            "code": "untyped_member_calls",
+            "detail": "1 member call with an untyped receiver (may be another class's member)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "Sources/Shop/Cart.swift",
+            "kind": "method",
+            "line": 26,
+            "name": "Cart.label()",
+            "sites": [
+              {
+                "kind": "call",
+                "line": 27
+              }
+            ]
+          },
+          {
+            "file": "Sources/Checkout/Checkout.swift",
+            "kind": "function",
+            "line": 3,
+            "name": "receipt(for:)",
+            "sites": [
+              {
+                "kind": "member_call",
+                "line": 5
+              }
+            ]
+          }
+        ],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": false,
+        "dependents": [
+          "1 Sources/Checkout/Checkout.swift::function::sum(of:) function sum(of:) Sources/Checkout/Checkout.swift:8-10"
+        ],
+        "incompleteBecause": [
+          {
+            "code": "unresolved_calls",
+            "detail": "1 call by bare name not bound by the resolver (alias, import or scope)"
+          },
+          {
+            "code": "untyped_member_calls",
+            "detail": "1 member call with an untyped receiver (may be another class's member)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "Sources/Shop/Cart.swift",
+            "kind": "method",
+            "line": 26,
+            "name": "Cart.label()",
+            "sites": [
+              {
+                "kind": "call",
+                "line": 27
+              }
+            ]
+          },
+          {
+            "file": "Sources/Checkout/Checkout.swift",
+            "kind": "function",
+            "line": 3,
+            "name": "receipt(for:)",
+            "sites": [
+              {
+                "kind": "member_call",
+                "line": 5
+              }
+            ]
+          }
+        ],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": false,
+        "dependents": [
+          "1 Sources/Checkout/Checkout.swift::function::sum(of:) function sum(of:) Sources/Checkout/Checkout.swift:8-10"
+        ],
+        "incompleteBecause": [
+          {
+            "code": "unresolved_calls",
+            "detail": "1 call by bare name not bound by the resolver (alias, import or scope)"
+          },
+          {
+            "code": "untyped_member_calls",
+            "detail": "1 member call with an untyped receiver (may be another class's member)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "Sources/Shop/Cart.swift",
+            "kind": "method",
+            "line": 26,
+            "name": "Cart.label()",
+            "sites": [
+              {
+                "kind": "call",
+                "line": 27
+              }
+            ]
+          },
+          {
+            "file": "Sources/Checkout/Checkout.swift",
+            "kind": "function",
+            "line": 3,
+            "name": "receipt(for:)",
+            "sites": [
+              {
+                "kind": "member_call",
+                "line": 5
+              }
+            ]
+          }
+        ],
+        "tests": []
+      }
+    },
+    "Tests/ShopTests/CartTests.swift::class::CartTests": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "Tests/ShopTests/CartTests.swift::class::CartTests::testFormatPrice()": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "Tests/ShopTests/CartTests.swift::function::formatsTwo()": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    }
+  }
+}

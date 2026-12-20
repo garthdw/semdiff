@@ -15,7 +15,7 @@ weight: 90
 | Go | `go` | `.go` | yes |
 | Python | `python` | `.py`, `.pyi` | yes |
 | Lua | `lua` | `.lua` | by name |
-| Swift | `swift` | `.swift` | no |
+| Swift | `swift` | `.swift` | yes |
 | HTML | `html` | `.html`, `.htm` | no |
 | JSON | `json` | `.json`, `.jsonc` | no |
 | YAML | `yaml` | `.yml`, `.yaml` | no |
@@ -69,6 +69,9 @@ In every language, comments directly above an entity belong to it. A blank line 
 - An extension takes the name of its type and conformances, such as `Cart: Codable`. A plain `extension Cart` is `Cart`.
 - Attributes such as `@MainActor` belong to the declaration below them.
 - `test*` methods of a class that inherits from `XCTestCase` directly, and functions marked `@Test`, are tests.
+- The files of a SwiftPM target, in `Sources/<Target>` or `Tests/<Target>`, share their names without an import. So do the files of any other directory. `import Shop` brings in the target `Sources/Shop` of the nearest `Package.swift`, and `Shop.Cart` names the `Cart` of that target, not another target's.
+- A call names its function by its labels. When no function has those labels, the call is a consumer of each function of that name, such as every `add`. That covers a call that leaves out a defaulted argument or ends in a closure.
+- In a type, a name used without `self` is a consumer of the member of that name, unless a local variable has it.
 
 The parser reads an operator written without spaces, such as `price*percent`, as part of a name.
 

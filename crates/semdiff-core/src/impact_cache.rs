@@ -34,7 +34,7 @@ use crate::repository::Repository as ImpactRepository;
 
 const KEYS_KEPT: usize = 3;
 const STALE_LOCK: Duration = Duration::from_secs(600);
-const FORMAT: u32 = 33;
+const FORMAT: u32 = 34;
 
 /// One entry per changed entity; one that failed keeps its message and only
 /// loses its own badge.

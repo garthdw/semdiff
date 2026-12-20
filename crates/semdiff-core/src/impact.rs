@@ -259,7 +259,8 @@ fn add_name_matches(
         .collect();
     let mut found: Vec<PossibleCaller> = Vec::new();
     let mut tests: Vec<ImpactItem> = Vec::new();
-    for hit in repository.grep(&format!(r"\b{}\b", regex::escape(&target.name)))? {
+    let name = language.base_name(&target.name);
+    for hit in repository.grep(&format!(r"\b{}\b", regex::escape(name)))? {
         let holder = repository.entity_at(&hit.file, hit.line)?;
         if holder
             .as_ref()
@@ -370,10 +371,12 @@ fn textual_report(repository: &Repository, id: &str, depth: usize) -> Result<Imp
         if names.len() == 1 { kind_in_id } else { "" },
         breadcrumb,
     );
-    let hits = repository.grep(&format!(
-        r"\b{}\b",
-        regex::escape(name_in_segment(&target.name))
-    ))?;
+    let name = name_in_segment(&target.name);
+    let name = repository
+        .languages()
+        .for_path(file)
+        .map_or(name, |language| language.base_name(name));
+    let hits = repository.grep(&format!(r"\b{}\b", regex::escape(name)))?;
     let mut seen = HashSet::new();
     let mut dependents = Vec::new();
     for hit in hits {

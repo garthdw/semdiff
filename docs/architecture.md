@@ -84,7 +84,9 @@ The plan also finds names that one unit introduces and another uses, which becom
 
 `graph.rs` builds a graph of the working tree, with an edge from each entity to each entity that it uses. It resolves a use through the file's declarations, its imports, declared types and module paths. It never links two entities only because they share a name.
 
-That rule means some real uses have no edge. `completeness.rs` covers the gap: it scans for every mention of the name, and reports the ones that no edge explains as possible callers. An answer is either complete or says what is missing.
+A name that holds a signature, such as Swift's `add(item:count:)`, is also found by its base name. A call that spells `add(item:)` uses the functions called `add` of the type it reaches, when none has its full name.
+
+Never linking by a shared name alone means some real uses have no edge. `completeness.rs` covers the gap: it scans for every mention of the base name, and reports the ones that no edge explains as possible callers. An answer is either complete or says what is missing.
 
 `impact.rs` combines the two into a report. For a deleted entity, which the working tree no longer has, it matches by name instead.
 
