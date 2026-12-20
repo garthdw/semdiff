@@ -429,6 +429,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "lang-rust")]
     #[test]
     fn rust_new_file_highlights_tokens_and_keeps_green_marker() {
         let source =
@@ -539,6 +540,7 @@ mod tests {
         assert!(!rendered.contains('\x1b'));
     }
 
+    #[cfg(feature = "lang-rust")]
     #[test]
     fn light_theme_uses_light_palette() {
         let source = "fn light() -> usize { 999 }\n";
@@ -558,6 +560,7 @@ mod tests {
         assert!(rendered.contains(Highlight::Number.sgr(Theme::Light)));
     }
 
+    #[cfg(feature = "lang-rust")]
     #[test]
     fn deeply_indented_new_file_aligns_highlights_after_dedent() {
         let source =
@@ -579,6 +582,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "lang-markdown")]
     #[test]
     fn markdown_highlights_inline_strong_emphasis_code_and_links() {
         let source =
@@ -619,6 +623,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "lang-rust")]
     #[test]
     fn added_entity_in_modified_file_is_highlighted() {
         let old = "fn existing() -> usize {\n    1\n}\n";
@@ -657,6 +662,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "lang-rust")]
     #[test]
     fn context_lines_use_dimmed_syntax_colours() {
         let old = "fn existing(name: &str) -> usize {\n    1\n}\n";
@@ -684,6 +690,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "lang-markdown")]
     #[test]
     fn dimmed_markdown_context_re_enables_dim_after_bold() {
         let old = "# Title\n\nKeep **bold** context.\nOld line.\n";
@@ -709,6 +716,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "lang-rust")]
     #[test]
     fn syntax_all_highlights_changed_lines_with_backgrounds_and_keeps_new_files_default() {
         let old =
@@ -762,6 +770,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "lang-rust")]
     #[test]
     fn syntax_all_without_emphasis_uses_line_background_for_tokens() {
         let old = "fn calc() -> usize {\n    old_val\n}\n";
