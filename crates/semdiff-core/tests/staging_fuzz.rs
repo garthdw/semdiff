@@ -3026,6 +3026,8 @@ replayed!(
         go_var_group_added,
         #[cfg(feature = "lang-html")]
         html_columns_swapped,
+        if_edited_beside_added_twin,
+        if_edited_beside_added_twin_sharing_words,
         import_joined_onto_one_line,
         import_replaces_function_without_final_newline,
         inline_if_to_block,
@@ -3155,7 +3157,6 @@ replayed!(
         field_moved_beside_its_twin,
         #[cfg(feature = "lang-go")]
         go_one_line_body_expanded,
-        if_edited_beside_added_twin,
         #[cfg(feature = "lang-json")]
         json_key_inserted_on_shared_line,
         jsx_line_moved_across_units,
