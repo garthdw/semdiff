@@ -166,6 +166,10 @@ impl LanguagePlugin for Script {
         &["string_fragment"]
     }
 
+    fn statement_block_kinds(&self) -> &'static [&'static str] {
+        &["statement_block"]
+    }
+
     fn identifier_kinds(&self) -> &'static [&'static str] {
         &[
             "identifier",

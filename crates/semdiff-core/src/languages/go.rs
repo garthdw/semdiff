@@ -59,6 +59,10 @@ impl LanguagePlugin for Go {
         ]
     }
 
+    fn statement_block_kinds(&self) -> &'static [&'static str] {
+        &["block"]
+    }
+
     fn identifier_kinds(&self) -> &'static [&'static str] {
         &["identifier", "type_identifier"]
     }

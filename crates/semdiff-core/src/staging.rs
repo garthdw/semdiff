@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::ops::{Range, RangeInclusive};
@@ -212,6 +213,28 @@ impl SideTree {
             Some("," | ";") => from + gap + 1,
             _ => from,
         }
+    }
+
+    /// The blocks of statements (`LanguagePlugin::statement_block_kinds`) in
+    /// `item` whose braces hold `changed`, innermost first.
+    fn blocks_holding(&self, item: &Item, changed: &Range<usize>) -> Vec<SyntaxNode<'_>> {
+        let kinds = self.language.statement_block_kinds();
+        let Some(parsed) = self.parsed.as_ref().filter(|_| !kinds.is_empty()) else {
+            return Vec::new();
+        };
+        std::iter::successors(
+            parsed
+                .syntax
+                .descendant_for_byte_range(changed.start, changed.end),
+            |node| node.parent(),
+        )
+        .take_while(|node| encloses(&item.core, &node.byte_range()))
+        .filter(|node| {
+            kinds.contains(&node.kind())
+                && node.start_byte() < changed.start
+                && changed.end < node.end_byte()
+        })
+        .collect()
     }
 
     /// Whether `entity` is a member of a list (`LanguagePlugin::lists_members`)
@@ -923,6 +946,14 @@ fn region_pieces_of(parts: &[Part]) -> impl Iterator<Item = &Piece> {
         Part::Region(pieces) => pieces.as_slice(),
         _ => &[],
     })
+}
+
+/// Puts `piece` in the region that `parts` end with, or in a new one.
+fn push_piece(parts: &mut Vec<Part>, piece: Piece) {
+    match parts.last_mut() {
+        Some(Part::Region(pieces)) => pieces.push(piece),
+        _ => parts.push(Part::Region(vec![piece])),
+    }
 }
 
 /// Whether `inner` lies within `outer`.
@@ -1763,12 +1794,57 @@ struct Builder<'s> {
     /// The edit that moves the container being built, when it moved.
     relocation: Option<EditId>,
     requires: Vec<(EditId, EditId)>,
+    /// The line of the new side, 1-based, that git's diff of the file pairs
+    /// with each unchanged line of the old side: the renderer's rows.
+    git_pairs: OnceCell<FastMap<usize, usize>>,
 }
 
 impl Builder<'_> {
     fn edit(&mut self, owner: &str) -> EditId {
         self.owners.push(owner.to_owned());
         self.owners.len() - 1
+    }
+
+    /// Whether git's diff of the file pairs the lines `old` spans with those
+    /// `new` spans, unchanged, one by one.
+    fn git_pairs(&self, old: &Range<usize>, new: &Range<usize>) -> bool {
+        let pairs = self.git_pairs.get_or_init(|| {
+            let (lines, diff) = line_diff(self.old.text(), self.new.text());
+            let ends = (lines.before.len(), lines.after.len());
+            // The unchanged lines before each hunk, and after the last, pair
+            // in order.
+            let hunks = diff
+                .hunks()
+                .map(|hunk| {
+                    let range = |lines: Range<u32>| lines.start as usize..lines.end as usize;
+                    (range(hunk.before), range(hunk.after))
+                })
+                .chain(std::iter::once((ends.0..ends.0, ends.1..ends.1)));
+            let mut pairs = FastMap::default();
+            let (mut old_line, mut new_line) = (0, 0);
+            for (before, after) in hunks {
+                for offset in 0..before.start.saturating_sub(old_line) {
+                    pairs.insert(old_line + offset + 1, new_line + offset + 1);
+                }
+                (old_line, new_line) = (before.end, after.end);
+            }
+            pairs
+        });
+        let lines = |side: &SideTree, range: &Range<usize>| {
+            side.parsed
+                .as_ref()
+                .filter(|_| !range.is_empty())
+                .map(|parsed| parsed.line_of(range.start)..=parsed.line_of(range.end - 1))
+        };
+        match (lines(self.old, old), lines(self.new, new)) {
+            (Some(old_lines), Some(new_lines)) => {
+                old_lines.clone().count() == new_lines.clone().count()
+                    && old_lines
+                        .zip(new_lines)
+                        .all(|(old_line, new_line)| pairs.get(&old_line) == Some(&new_line))
+            }
+            (old_lines, new_lines) => old_lines.is_none() && new_lines.is_none(),
+        }
     }
 
     fn same(&self, old: &Range<usize>, new: &Range<usize>) -> bool {
@@ -2542,11 +2618,14 @@ impl Builder<'_> {
                 old_keys.get(old_range).unwrap_or_default(),
                 new_keys.get(new_range).unwrap_or_default(),
             );
-            let pieces = match self.wrap((region_old, region_new), region_keys) {
+            // The region's pieces, and the parts of the statements in it
+            // that `open_statement` opens.
+            let mut region = Vec::new();
+            match self.wrap((region_old, region_new), region_keys) {
                 // A block put around statements (or taken away) is one
                 // change: the pieces before and after it pair as usual.
                 Some((wrap_old, wrap_new)) => {
-                    let mut pieces = self.region_pieces(
+                    self.region_pieces(
                         owner,
                         (
                             region_old.get(..wrap_old.start).unwrap_or_default(),
@@ -2556,15 +2635,17 @@ impl Builder<'_> {
                             region_keys.0.get(..wrap_old.start).unwrap_or_default(),
                             region_keys.1.get(..wrap_new.start).unwrap_or_default(),
                         ),
+                        &mut region,
                         units,
                     )?;
-                    pieces.push(self.wrap_piece(
+                    let piece = self.wrap_piece(
                         owner,
                         region_old.get(wrap_old.clone()).unwrap_or_default(),
                         region_new.get(wrap_new.clone()).unwrap_or_default(),
                         units,
-                    ));
-                    pieces.extend(self.region_pieces(
+                    );
+                    push_piece(&mut region, piece);
+                    self.region_pieces(
                         owner,
                         (
                             region_old.get(wrap_old.end..).unwrap_or_default(),
@@ -2574,30 +2655,34 @@ impl Builder<'_> {
                             region_keys.0.get(wrap_old.end..).unwrap_or_default(),
                             region_keys.1.get(wrap_new.end..).unwrap_or_default(),
                         ),
+                        &mut region,
                         units,
-                    )?);
-                    pieces
+                    )?;
                 }
-                None => self.region_pieces(owner, (region_old, region_new), region_keys, units)?,
-            };
+                None => self.region_pieces(
+                    owner,
+                    (region_old, region_new),
+                    region_keys,
+                    &mut region,
+                    units,
+                )?,
+            }
+            let edits: Vec<EditId> = region.iter().flat_map(Part::edits).collect();
             if let Some((index, _, lines)) = pending.take()
-                && let Some(first) = pieces.first()
+                && let Some(&first) = edits.first()
             {
-                set_edit(&mut parts, index, first.edit());
+                set_edit(&mut parts, index, first);
                 // Its line is that change's too (the `,` a field gains when
                 // one is added after it).
                 if let Some((old_line, new_line)) = lines
-                    && let Some(unit) = units
-                        .iter_mut()
-                        .rev()
-                        .find(|unit| unit.edit == first.edit())
+                    && let Some(unit) = units.iter_mut().rev().find(|unit| unit.edit == first)
                 {
                     unit.old.push(old_line);
                     unit.new.push(new_line);
                 }
             }
-            open_edit = pieces.last().map(Piece::edit);
-            parts.push(Part::Region(pieces));
+            open_edit = edits.last().copied();
+            parts.extend(region);
         }
         if let Some((index, own, _)) = pending {
             // The line break that ends the file, gained or lost, goes with
@@ -2786,18 +2871,19 @@ impl Builder<'_> {
         }
     }
 
-    /// The pieces of a region of items that differ: statements that are the
-    /// same statement changed pair up, the ones between them by position.
+    /// Puts in `parts` the pieces of a region of items that differ:
+    /// statements that are the same statement changed pair up, the ones
+    /// between them by position.
     fn region_pieces(
         &mut self,
         owner: &str,
         (region_old, region_new): (&[Item], &[Item]),
         (old_keys, new_keys): (&[Key], &[Key]),
+        parts: &mut Vec<Part>,
         units: &mut Vec<Unit>,
-    ) -> Result<Vec<Piece>> {
+    ) -> Result<()> {
         let mut likes = like_statements(old_keys, new_keys).into_iter().peekable();
         let (mut old_next, mut new_next) = (0, 0);
-        let mut pieces = Vec::new();
         loop {
             let (old_end, new_end) = likes
                 .peek()
@@ -2817,11 +2903,23 @@ impl Builder<'_> {
             match (old_item, new_item) {
                 (None, None) => break,
                 (Some(item), _) if matches!(item.kind, ItemKind::Entity(_)) => {
-                    pieces.extend(self.entity_pieces(item, false)?);
+                    for piece in self.entity_pieces(item, false)? {
+                        push_piece(parts, piece);
+                    }
                     old_next += 1;
                 }
                 (_, Some(item)) if matches!(item.kind, ItemKind::Entity(_)) => {
-                    pieces.extend(self.entity_pieces(item, true)?);
+                    for piece in self.entity_pieces(item, true)? {
+                        push_piece(parts, piece);
+                    }
+                    new_next += 1;
+                }
+                (Some(old), Some(new))
+                    if !self.same(&old.slot, &new.slot)
+                        && let Some(opened) = self.open_statement(owner, old, new, units)? =>
+                {
+                    parts.extend(opened);
+                    old_next += 1;
                     new_next += 1;
                 }
                 _ => {
@@ -2847,17 +2945,126 @@ impl Builder<'_> {
                                 .collect(),
                         ));
                     }
-                    pieces.push(Piece::Statement {
-                        old: old_item.map(|item| item.slot.clone()),
-                        new: new_item.map(|item| item.slot.clone()),
-                        edit,
-                    });
+                    push_piece(
+                        parts,
+                        Piece::Statement {
+                            old: old_item.map(|item| item.slot.clone()),
+                            new: new_item.map(|item| item.slot.clone()),
+                            edit,
+                        },
+                    );
                     old_next += usize::from(old_item.is_some());
                     new_next += usize::from(new_item.is_some());
                 }
             }
         }
-        Ok(pieces)
+        Ok(())
+    }
+
+    /// When `old` and `new`, one statement changed, differ only inside one
+    /// of their blocks of statements, the parts of that block between the
+    /// statement's head and tail, which stay as they are: the block's
+    /// statements are units of their own. A block put in or taken away
+    /// changes the head, so it stays one unit with what it holds. So does a
+    /// statement that holds an entity, or one in a moved entity.
+    fn open_statement(
+        &mut self,
+        owner: &str,
+        old: &Item,
+        new: &Item,
+        units: &mut Vec<Unit>,
+    ) -> Result<Option<Vec<Part>>> {
+        let (old_side, new_side) = (self.old, self.new);
+        let holds_entity = |side: &SideTree, item: &Item| {
+            side.starting_within(&item.slot).into_iter().any(|entity| {
+                side.staged_span(entity)
+                    .is_some_and(|span| encloses(&item.slot, &span))
+            })
+        };
+        if self.bases.is_some()
+            || !matches!(
+                (old.kind, new.kind),
+                (ItemKind::Statement(_), ItemKind::Statement(_))
+            )
+            || holds_entity(old_side, old)
+            || holds_entity(new_side, new)
+        {
+            return Ok(None);
+        }
+        let (old_text, new_text) = (old_side.text_of(&old.slot), new_side.text_of(&new.slot));
+        let mut prefix = old_text
+            .bytes()
+            .zip(new_text.bytes())
+            .take_while(|(one, other)| one == other)
+            .count();
+        while !old_text.is_char_boundary(prefix) {
+            prefix -= 1;
+        }
+        let room = old_text.len().min(new_text.len()) - prefix;
+        let mut suffix = old_text
+            .bytes()
+            .rev()
+            .zip(new_text.bytes().rev())
+            .take(room)
+            .take_while(|(one, other)| one == other)
+            .count();
+        while !old_text.is_char_boundary(old_text.len() - suffix) {
+            suffix -= 1;
+        }
+        let changed = |item: &Item| item.slot.start + prefix..item.slot.end - suffix;
+        let new_blocks = new_side.blocks_holding(new, &changed(new));
+        // The innermost block that holds the change on both sides, at the
+        // same place in the statement.
+        let blocks = old_side
+            .blocks_holding(old, &changed(old))
+            .into_iter()
+            .find_map(|old_block| {
+                let new_block = new_blocks.iter().find(|new_block| {
+                    new_block.kind() == old_block.kind()
+                        && new_block.start_byte() - new.slot.start
+                            == old_block.start_byte() - old.slot.start
+                        && new.slot.end - new_block.end_byte()
+                            == old.slot.end - old_block.end_byte()
+                })?;
+                Some((old_block, *new_block))
+            });
+        // A block whose statements don't make items stays whole.
+        let shape = |side: &SideTree, item: &Item, block| {
+            let body = side.language.declaration_parts(block)?;
+            side.shape_of(item.slot.clone(), body, Vec::new(), true, false)
+                .ok()
+        };
+        let Some((old_shape, new_shape)) = blocks.and_then(|(old_block, new_block)| {
+            shape(old_side, old, old_block).zip(shape(new_side, new, new_block))
+        }) else {
+            return Ok(None);
+        };
+        let unchanged = |old_range: &Range<usize>, new_range: &Range<usize>| {
+            old_side.text_of(old_range) == new_side.text_of(new_range)
+        };
+        // Rows that git shows changed belong to a unit: a head or tail line
+        // that git doesn't pair with its own keeps the statement whole.
+        if !unchanged(&old_shape.head, &new_shape.head)
+            || !unchanged(&old_shape.tail, &new_shape.tail)
+            || !self.git_pairs(&old_shape.head, &new_shape.head)
+            || !self.git_pairs(&old_shape.tail, &new_shape.tail)
+        {
+            return Ok(None);
+        }
+        let mut inner = self.align(owner, &old_shape.items, &new_shape.items, units, false)?;
+        self.tie_block_ends(&mut inner, units, &old_shape.items, &new_shape.items);
+        let mut parts = vec![Part::Statement {
+            old: old_shape.head,
+            new: new_shape.head,
+            edit: None,
+        }];
+        parts.extend(inner);
+        parts.push(Part::Statement {
+            old: old_shape.tail,
+            new: new_shape.tail,
+            edit: None,
+        });
+        Ok(Some(parts))
     }
 
     /// The edit of an unchanged item whose whitespace changed when no
@@ -3505,6 +3712,7 @@ impl StagePlan {
             bases: None,
             relocation: None,
             requires: Vec::new(),
+            git_pairs: OnceCell::new(),
         };
         let mut embedded = Vec::new();
         let mut containers = vec![builder.container(

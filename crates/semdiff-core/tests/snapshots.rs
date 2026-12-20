@@ -2518,8 +2518,9 @@ fn a_block_that_opens_like_a_removed_one_still_wraps_the_statements() -> Result<
 
 #[cfg(feature = "lang-typescript")]
 #[test]
-fn a_move_that_staging_splits_across_units_shows_both_ends() -> Result<()> {
-    // `record(a)` moves from one `if` to the other, each its own unit.
+fn a_move_from_one_block_into_another_is_one_unit() -> Result<()> {
+    // `record(a)` moves from one `if` to the other: the statements of both
+    // blocks are units, and the two ends of the move are one.
     let text = visible(&render(&range_report("move_across_units")?, &osc1717()));
     let ends: Vec<(&str, char)> = text
         .lines()
@@ -2529,7 +2530,7 @@ fn a_move_that_staging_splits_across_units_shows_both_ends() -> Result<()> {
             Some((unit, before.trim_end().chars().last()?))
         })
         .collect();
-    assert_eq!(ends, [("1", '‹'), ("2", '›')], "{text}");
+    assert_eq!(ends, [("1", '‹'), ("1", '›')], "{text}");
     Ok(())
 }
 
