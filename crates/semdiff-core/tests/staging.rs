@@ -519,6 +519,43 @@ fn a_changed_statement_pairs_with_its_new_self() -> Result<()> {
     Ok(())
 }
 
+/// The old and new lines of each unit of the entity `id` in `path` of
+/// `case`.
+fn unit_lines(case: &str, path: &str, id: &str) -> Result<Vec<(Vec<usize>, Vec<usize>)>> {
+    let test_repo = TestRepo::unstaged(case)?;
+    let report = entities(test_repo.path(), false, &[path.to_owned()])?;
+    let entity = report
+        .files
+        .iter()
+        .flat_map(|file| &file.entities)
+        .find(|entity| entity.id == id)
+        .with_context(|| format!("no entity {id}"))?;
+    Ok(entity
+        .units
+        .iter()
+        .map(|unit| {
+            let [old, new] = [unit.old_lines, unit.new_lines]
+                .map(|range| range.map_or_else(Vec::new, |range| range.inclusive().collect()));
+            (old, new)
+        })
+        .collect())
+}
+
+#[cfg(feature = "lang-rust")]
+#[test]
+fn statements_that_moved_together_are_one_unit() -> Result<()> {
+    let units = unit_lines(
+        "rust_statements_move",
+        "checkout.rs",
+        "checkout.rs::function::checkout",
+    )?;
+    ensure!(
+        units == [(vec![6, 7], vec![2, 3]), (vec![4], vec![6])],
+        "{units:?}"
+    );
+    Ok(())
+}
+
 /// Fixtures where a comment changes owner (a doc comment left behind by a
 /// deleted function, one that a moved entity picks up): the line is the same
 /// in git's diff, so no `lines` run states it, though semdiff shows it changed
@@ -1157,6 +1194,8 @@ per_fixture! {
     #[cfg(feature = "lang-rust")]
     rust_condition_edits: 2, 2;
     #[cfg(feature = "lang-rust")]
+    rust_statements_move: 3, 1;
+    #[cfg(feature = "lang-rust")]
     rust_macros: 4, 2;
     #[cfg(feature = "lang-rust")]
     rust_syntax_errors: 0, 0;
@@ -1261,6 +1300,8 @@ per_fixture! {
     #[cfg(feature = "lang-typescript")]
     statement_past_block: 1, 1;
     #[cfg(feature = "lang-typescript")]
+    statement_past_nested_function: 1, 1;
+    #[cfg(feature = "lang-typescript")]
     changed_statement_moves: 1, 1;
     #[cfg(feature = "lang-typescript")]
     blank_lines_beside_units: 7, 7;
@@ -1363,7 +1404,7 @@ per_fixture! {
     #[cfg(feature = "lang-css")]
     css_duplicate_selectors: 6, 4;
     #[cfg(feature = "lang-css")]
-    css_declaration_order: 6, 2;
+    css_declaration_order: 4, 2;
     #[cfg(feature = "lang-css")]
     css_rule_order: 2, 2;
     #[cfg(feature = "lang-css")]

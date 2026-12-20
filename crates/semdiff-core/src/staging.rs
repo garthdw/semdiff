@@ -1885,6 +1885,13 @@ impl Builder<'_> {
         self.tie_block_ends(&mut parts, &mut units, &old.items, &new.items);
         self.tie_groups(owner, &mut parts, &mut units, &old.groups, &new.groups);
         self.tie_tags(owner, &mut parts, &mut units, &old.items, &new.items);
+        // The module's rows are drawn from one range of lines per unit and
+        // side, which the two ends of a move would stretch over the entities
+        // between them. Tags that move are a new nesting, not a move:
+        // `tie_tags` keeps an element's tags and neighbours together.
+        if !is_root && self.old.language.tag_kinds().is_none() {
+            self.tie_moves(owner, &mut parts, &mut units);
+        }
         // The end of a file is not a change to stage on its own: it goes with
         // the last change when that reaches the end, else with the module
         // entity as a whole.
@@ -2076,6 +2083,108 @@ impl Builder<'_> {
         }
         let owned = |edit: &EditId| self.owners.get(*edit).is_some_and(|edit| edit == owner);
         together.retain(|(one, other)| one != other && owned(one) && owned(other));
+        self.join_edits(parts, units, together);
+    }
+
+    /// A statement taken out in one place and put in another with the same
+    /// text moved: staging one end alone would leave it twice or not at all,
+    /// so its ends are one unit. Statements that moved next to each other,
+    /// and stay next to each other, are one unit too.
+    fn tie_moves(&mut self, owner: &str, parts: &mut [Part], units: &mut Vec<Unit>) {
+        // Where a piece is: its part, and its place in that part's region.
+        type At = (usize, usize);
+        let mut ends: FastMap<String, [Vec<(At, EditId)>; 2]> = FastMap::default();
+        for (part_index, part) in parts.iter().enumerate() {
+            let Part::Region(pieces) = part else {
+                continue;
+            };
+            for (piece_index, piece) in pieces.iter().enumerate() {
+                let (range, is_new, edit) = match piece {
+                    Piece::Statement {
+                        old: Some(old),
+                        new: None,
+                        edit,
+                    } => (old, false, *edit),
+                    Piece::Statement {
+                        old: None,
+                        new: Some(new),
+                        edit,
+                    } => (new, true, *edit),
+                    _ => continue,
+                };
+                if self
+                    .owners
+                    .get(edit)
+                    .is_none_or(|edit_owner| edit_owner != owner)
+                {
+                    continue;
+                }
+                // Indentation and blank lines aside: a move changes those.
+                let text = self
+                    .side(is_new)
+                    .text_of(range)
+                    .lines()
+                    .map(str::trim)
+                    .filter(|line| !line.is_empty())
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                if text.is_empty() {
+                    continue;
+                }
+                if let Some(at) = ends.entry(text).or_default().get_mut(usize::from(is_new)) {
+                    at.push(((part_index, piece_index), edit));
+                }
+            }
+        }
+        // Each move's ends, by where its new end is.
+        let mut moves: Vec<[(At, EditId); 2]> = ends
+            .into_values()
+            .filter_map(|[old, new]| match (old.as_slice(), new.as_slice()) {
+                ([old], [new]) => Some([*old, *new]),
+                _ => None,
+            })
+            .collect();
+        moves.sort_unstable_by_key(|[_, (at, _)]| *at);
+        let next = |(part, piece): At| (part, piece + 1);
+        let mut together: Vec<(EditId, EditId)> = moves
+            .iter()
+            .map(|[(_, old), (_, new)]| (*old, *new))
+            .collect();
+        together.extend(moves.windows(2).filter_map(|pair| match pair {
+            [
+                [(old, _), (new, edit)],
+                [(next_old, _), (next_new, next_edit)],
+            ] if next(*old) == *next_old && next(*new) == *next_new => Some((*edit, *next_edit)),
+            _ => None,
+        }));
+        // The unit listed first stands for the move.
+        let listed = |edit: EditId| {
+            units
+                .iter()
+                .position(|unit| unit.edit == edit)
+                .unwrap_or(usize::MAX)
+        };
+        let together = together
+            .into_iter()
+            .map(|(one, other)| {
+                if listed(other) < listed(one) {
+                    (other, one)
+                } else {
+                    (one, other)
+                }
+            })
+            .collect();
+        self.join_edits(parts, units, together);
+    }
+
+    /// Makes each pair of edits in `together` one, in turn: the second joins
+    /// the first, or what that has joined by then.
+    fn join_edits(
+        &mut self,
+        parts: &mut [Part],
+        units: &mut Vec<Unit>,
+        together: Vec<(EditId, EditId)>,
+    ) {
         let mut became: FastMap<EditId, EditId> = FastMap::default();
         for (one, other) in together {
             let current = |edit: EditId| {
