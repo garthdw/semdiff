@@ -581,6 +581,12 @@ impl Comments {
         block: None,
         block_level: None,
     };
+    /// `#` line comments of a script, whose `#!` line is the file's, naming
+    /// its interpreter.
+    pub const SCRIPT: Self = Self {
+        inner_doc: Some("#!"),
+        ..Self::HASH
+    };
     /// `//` and `/* */`, with no inner doc comments.
     pub const SLASH: Self = Self {
         line: "//",

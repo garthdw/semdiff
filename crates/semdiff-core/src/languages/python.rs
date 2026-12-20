@@ -51,7 +51,7 @@ impl LanguagePlugin for Python {
     }
 
     fn comments(&self) -> Comments {
-        Comments::HASH
+        Comments::SCRIPT
     }
 
     /// Module constants, imports and `if __name__` blocks are not entities.
@@ -772,6 +772,13 @@ mod tests {
         assert_eq!(entity.span.start_byte, source.find("# doc").expect("doc"));
         assert_eq!(entity.span.end_byte, source.trim_end().len());
         assert_eq!((entity.span.start_line, entity.span.end_line), (3, 7));
+    }
+
+    #[test]
+    fn the_hashbang_line_is_the_files_not_the_first_functions() {
+        let source = "#!/usr/bin/env python3\n# doc\ndef f():\n    pass\n";
+        let entity = &extract(source)[0];
+        assert_eq!(entity.span.start_byte, source.find("# doc").expect("doc"));
     }
 
     #[test]
