@@ -3150,9 +3150,12 @@ replayed!(
         comment_gets_added_neighbour_below,
         const_moved_below_new_import,
         const_twin_function_renamed_above,
+        #[cfg(feature = "lang-css")]
+        css_rule_wrapped_in_one_line_media,
         field_moved_beside_its_twin,
         #[cfg(feature = "lang-go")]
         go_one_line_body_expanded,
+        if_edited_beside_added_twin,
         #[cfg(feature = "lang-json")]
         json_key_inserted_on_shared_line,
         jsx_line_moved_across_units,
@@ -3164,6 +3167,8 @@ replayed!(
         md_subheading_splits_section,
         object_tail_row_without_unit,
         reflow_row_other_unit,
+        #[cfg(feature = "lang-shell")]
+        shell_if_edited_beside_added_twin,
         statement_added_beside_variable_on_its_line,
         type_renamed_to_its_twin,
         #[cfg(feature = "lang-yaml")]
