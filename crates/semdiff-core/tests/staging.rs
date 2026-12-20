@@ -1278,6 +1278,8 @@ per_fixture! {
     renamed_class_beside_namesakes: 8, 5;
     #[cfg(feature = "lang-typescript")]
     list_beside_added_list: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    stray_doc_comment_opener: 2, 2;
     #[cfg(feature = "lang-ferric-content")]
     ferric_fields: 12, 7;
     #[cfg(feature = "lang-ferric-content")]

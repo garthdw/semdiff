@@ -602,6 +602,8 @@ snapshot_case!(renamed_beside_new_namesake);
 snapshot_case!(renamed_class_beside_namesakes);
 #[cfg(feature = "lang-typescript")]
 snapshot_case!(list_beside_added_list);
+#[cfg(feature = "lang-typescript")]
+snapshot_case!(stray_doc_comment_opener);
 
 fn moved(case: &str) -> Result<Vec<String>> {
     let report = range_report(case)?;

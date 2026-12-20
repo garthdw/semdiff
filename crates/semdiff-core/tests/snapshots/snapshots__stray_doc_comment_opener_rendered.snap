@@ -1,0 +1,15 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+src/cart.ts · TypeScript · 2 entities
+
+── module L1 deleted
+- import { log } from "./log";
+
+── L3–5 deleted
+- function clear(cart: string[]): void {
+-   cart.length = 0;
+- }
+- 
+- /**
