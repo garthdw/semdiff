@@ -3093,6 +3093,8 @@ replayed!(
         #[cfg(feature = "lang-rust")]
         rust_statement_after_tail_expression,
         #[cfg(feature = "lang-shell")]
+        shell_if_edited_beside_added_twin,
+        #[cfg(feature = "lang-shell")]
         shell_statements_sharing_a_line_added,
         statements_unwrapped_from_if_with_comments,
         statements_wrapped_in_if_and_edited,
@@ -3167,8 +3169,6 @@ replayed!(
         md_subheading_splits_section,
         object_tail_row_without_unit,
         reflow_row_other_unit,
-        #[cfg(feature = "lang-shell")]
-        shell_if_edited_beside_added_twin,
         statement_added_beside_variable_on_its_line,
         type_renamed_to_its_twin,
         #[cfg(feature = "lang-yaml")]
