@@ -228,6 +228,22 @@ mod tests {
             .expect("entities")
     }
 
+    /// tree-sitter puts the `fi` it finds missing at the very end, past the
+    /// last line break.
+    #[test]
+    fn a_token_missing_at_the_end_of_the_file_is_no_change_of_its_own() {
+        let side = |text: &str| Some(("orders.sh".to_owned(), text.as_bytes().to_vec()));
+        let old = "a() {\n  ls\n}\n\nb() {\n  cat x\n}\n";
+        let new = "a() {\n  ls\n}\n\nb() {\n  if true; then\n    cat x\n}\n";
+        let file = crate::diff_contents(&Languages::default(), side(old), side(new));
+        let changed: Vec<_> = file
+            .entities
+            .iter()
+            .map(|entity| entity.id.as_str())
+            .collect();
+        assert_eq!(changed, ["orders.sh::function::b"]);
+    }
+
     #[test]
     fn functions_in_both_forms_are_entities() {
         let source = "set -e\nbuild() {\n  make\n}\nfunction deploy {\n  build\n}\nfunction clean() ( rm -rf out )\nCC=gcc\n";

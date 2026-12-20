@@ -14,29 +14,6 @@ expression: report
       "language": "shell",
       "entities": [
         {
-          "id": "orders.sh::module::imports",
-          "kind": "module",
-          "change": "added",
-          "renamed": false,
-          "moved": false,
-          "formattingOnly": false,
-          "parseError": true,
-          "breadcrumb": [
-            "orders.sh",
-            "module"
-          ],
-          "newSpan": {
-            "startLine": 9,
-            "endLine": 9,
-            "startByte": 99,
-            "endByte": 99
-          },
-          "changedTokens": {
-            "old": [],
-            "new": []
-          }
-        },
-        {
           "id": "orders.sh::function::show_order",
           "kind": "function",
           "change": "modified",

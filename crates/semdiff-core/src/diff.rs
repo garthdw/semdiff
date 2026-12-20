@@ -284,9 +284,15 @@ impl Parsed {
         let mut leaves = self.leaves_outside(0..self.leaves.len(), self.roots());
         leaves.retain(|&index| {
             self.leaves.get(index).is_some_and(|leaf| {
-                !claimed
-                    .iter()
-                    .any(|lines| lines.contains(&(leaf.start.row + 1)))
+                // A token the parser found missing has no text: it sits after
+                // the text before it, which at the end of the file is on the
+                // last line, not past it.
+                let line = if leaf.bytes.is_empty() {
+                    self.line_of(leaf.bytes.start.saturating_sub(1))
+                } else {
+                    leaf.start.row + 1
+                };
+                !claimed.iter().any(|lines| lines.contains(&line))
             })
         });
         leaves
