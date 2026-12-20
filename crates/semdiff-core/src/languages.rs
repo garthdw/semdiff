@@ -1618,17 +1618,28 @@ pub(crate) struct TestCandidate<'a> {
     pub name: &'a str,
     /// The entity's source text.
     pub declaration: &'a str,
+    /// The source text of the entity it is declared in, if any.
+    pub parent: Option<&'a str>,
 }
 
 impl<'a> TestCandidate<'a> {
-    pub(crate) fn of(file: &'a str, entity: &'a Entity, source: &'a str) -> Self {
+    pub(crate) fn of(
+        file: &'a str,
+        entity: &'a Entity,
+        parent: Option<&'a Entity>,
+        source: &'a str,
+    ) -> Self {
+        let text = |entity: &Entity| {
+            source
+                .get(entity.span.start_byte..entity.span.end_byte)
+                .unwrap_or_default()
+        };
         Self {
             file,
             kind: &entity.kind,
             name: &entity.name,
-            declaration: source
-                .get(entity.span.start_byte..entity.span.end_byte)
-                .unwrap_or_default(),
+            declaration: text(entity),
+            parent: parent.map(text),
         }
     }
 }

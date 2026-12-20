@@ -682,6 +682,7 @@ mod tests {
             kind: "function",
             name: "helper",
             declaration: "",
+            parent: None,
         };
         assert!(Lua.is_test(&candidate("spec/cart_spec.lua")));
         assert!(Lua.is_test(&candidate("test/cart_test.lua")));

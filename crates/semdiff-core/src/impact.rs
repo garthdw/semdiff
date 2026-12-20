@@ -281,6 +281,7 @@ fn add_name_matches(
                     kind,
                     name,
                     declaration: "",
+                    parent: None,
                 })
             });
         if is_test {
