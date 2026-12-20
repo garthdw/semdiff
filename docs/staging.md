@@ -34,7 +34,7 @@ u4 ─ ~     log("added "[- + item.name-]);
   - git's diff pairs its own lines around the block, such as its `}`, with other lines, or pairs a line of the block differently from staging;
   - two statements of the block share a line;
   - a line of the block moved to or from somewhere outside the statement.
-- A comment at the end of a statement's line goes with the statement.
+- Statements that share a line are one unit, such as `cd "$dir"; make`. A comment at the end of a statement's line goes with the statement.
 - A block added around existing code, such as a new `if`, is one unit with the code inside it.
 - A statement that moved within a body is one unit with both of its ends, so staging it never leaves it twice or not at all. Statements that moved together are one unit. Statements outside every entity are the exception: each end is a unit. So are HTML tags, as a tag that moves nests the page anew.
 - An entity that moved and also changed has its move as a separate unit.
