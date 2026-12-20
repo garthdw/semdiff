@@ -1,5 +1,6 @@
 //! What the data format plugins (JSON, YAML, Markdown, ferric content)
-//! share: token rules, words in strings and prose, statements and layout.
+//! share: nested entries, token rules, words in strings and prose,
+//! statements and layout.
 
 #![cfg_attr(
     not(all(
@@ -13,7 +14,7 @@
 
 use std::ops::Range;
 
-use crate::extract::{LineIndex, trimmed};
+use crate::extract::{Extractor, LineIndex, trimmed, words_hash};
 use crate::syntax::{Syntax, SyntaxNode};
 use crate::tokens::{Leaf, LeafKind, Tokens};
 
@@ -43,6 +44,43 @@ pub(crate) fn entity_node<'s>(
             return Some(node);
         }
         node = node.parent()?;
+    }
+}
+
+/// A key or item of a data file, and the value whose own entries nest in it.
+pub(crate) struct Entry<'t> {
+    pub kind: &'static str,
+    pub name: String,
+    pub range: Range<usize>,
+    pub value: Option<SyntaxNode<'t>>,
+}
+
+/// Pushes `entries` under `parent`, each followed by the entries that
+/// `entries_of` finds in its value, depth first in document order. A loop
+/// with a stack of its own, not recursion: data can nest deeper than a
+/// thread's stack holds frames.
+pub(crate) fn push_entries<'t>(
+    extractor: &mut Extractor,
+    parent: Option<usize>,
+    entries: Vec<Entry<'t>>,
+    entries_of: impl Fn(SyntaxNode<'t>) -> Vec<Entry<'t>>,
+) {
+    let mut pending: Vec<_> = entries
+        .into_iter()
+        .rev()
+        .map(|entry| (entry, parent))
+        .collect();
+    while let Some((entry, parent)) = pending.pop() {
+        let hash = entry.value.map(|value| words_hash(value.text()));
+        let index = extractor.push(entry.kind, entry.name, None, parent, entry.range, hash);
+        if let Some(value) = entry.value {
+            pending.extend(
+                entries_of(value)
+                    .into_iter()
+                    .rev()
+                    .map(|entry| (entry, Some(index))),
+            );
+        }
     }
 }
 

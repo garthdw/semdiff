@@ -5,9 +5,10 @@ use tree_sitter::{Language as Grammar, Query};
 
 use super::{Body, Comments, LanguagePlugin};
 use crate::data_formats::{
-    DataRules, Layout, entity_node, layout, leaves_of, named_children, statements, unquoted,
+    DataRules, Entry, Layout, entity_node, layout, leaves_of, named_children, push_entries,
+    statements, unquoted,
 };
-use crate::extract::{Entity, Extractor, words_hash};
+use crate::extract::{Entity, Extractor};
 use crate::syntax::{Syntax, SyntaxNode as Node};
 use crate::tokens::Tokens;
 
@@ -43,7 +44,7 @@ impl LanguagePlugin for Json {
     fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {
         let mut extractor = Extractor::data(path, syntax.source(), self.comments());
         if let Some(value) = json_root(syntax.root()?) {
-            json_value(&mut extractor, value, None);
+            push_entries(&mut extractor, None, json_entries(value), json_entries);
         }
         Some(extractor.finish())
     }
@@ -134,51 +135,37 @@ impl DataRules for Json {
     }
 }
 
-fn json_value(extractor: &mut Extractor, value: Node, parent: Option<usize>) {
+/// The properties of an object or the items of an array.
+fn json_entries(value: Node<'_>) -> Vec<Entry<'_>> {
     if is_inline_json(value) {
-        return;
+        return Vec::new();
     }
-    let children: Vec<Node> = named_children(value)
+    let children = named_children(value)
         .into_iter()
-        .filter(|child| child.kind() != "comment")
-        .collect();
+        .filter(|child| child.kind() != "comment");
     match value.kind() {
-        "object" => {
-            for pair in children {
-                let (Some(key), Some(value)) = (
-                    pair.child_by_field_name("key"),
-                    pair.child_by_field_name("value"),
-                ) else {
-                    continue;
-                };
-                let name = unquoted(key.text());
-                let hash = Some(words_hash(value.text()));
-                let index = extractor.push(
-                    "property",
-                    name.to_owned(),
-                    None,
-                    parent,
-                    pair.byte_range(),
-                    hash,
-                );
-                json_value(extractor, value, Some(index));
-            }
-        }
-        "array" => {
-            for (position, item) in children.into_iter().enumerate() {
-                let hash = Some(words_hash(item.text()));
-                let index = extractor.push(
-                    "item",
-                    position.to_string(),
-                    None,
-                    parent,
-                    item.byte_range(),
-                    hash,
-                );
-                json_value(extractor, item, Some(index));
-            }
-        }
-        _ => {}
+        "object" => children
+            .filter_map(|pair| {
+                let key = pair.child_by_field_name("key")?;
+                let value = pair.child_by_field_name("value")?;
+                Some(Entry {
+                    kind: "property",
+                    name: unquoted(key.text()).to_owned(),
+                    range: pair.byte_range(),
+                    value: Some(value),
+                })
+            })
+            .collect(),
+        "array" => children
+            .enumerate()
+            .map(|(position, item)| Entry {
+                kind: "item",
+                name: position.to_string(),
+                range: item.byte_range(),
+                value: Some(item),
+            })
+            .collect(),
+        _ => Vec::new(),
     }
 }
 

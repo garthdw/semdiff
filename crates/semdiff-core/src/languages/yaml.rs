@@ -5,10 +5,10 @@ use tree_sitter::{Language as Grammar, Query};
 
 use super::{Body, Comments, LanguagePlugin};
 use crate::data_formats::{
-    DataRules, Layout, entity_node, layout, leaves_of, named_children, statement, statements,
-    unquoted,
+    DataRules, Entry, Layout, entity_node, layout, leaves_of, named_children, push_entries,
+    statement, statements, unquoted,
 };
-use crate::extract::{Entity, Extractor, without_comments_below, words_hash};
+use crate::extract::{Entity, Extractor, without_comments_below};
 use crate::syntax::{Syntax, SyntaxNode as Node};
 use crate::tokens::Tokens;
 
@@ -251,71 +251,55 @@ fn yaml_stream(extractor: &mut Extractor, stream: Node) {
         .into_iter()
         .filter(|node| node.kind() == "document")
         .collect();
-    if let [document] = documents.as_slice() {
-        yaml_value(extractor, *document, None);
-        return;
-    }
-    for (position, document) in documents.into_iter().enumerate() {
-        let hash = Some(words_hash(document.text()));
-        let index = extractor.push(
-            "document",
-            position.to_string(),
-            None,
-            None,
-            document.byte_range(),
-            hash,
-        );
-        yaml_value(extractor, document, Some(index));
-    }
+    let entries = if let [document] = documents.as_slice() {
+        yaml_entries(*document)
+    } else {
+        documents
+            .into_iter()
+            .enumerate()
+            .map(|(position, document)| Entry {
+                kind: "document",
+                name: position.to_string(),
+                range: document.byte_range(),
+                value: Some(document),
+            })
+            .collect()
+    };
+    push_entries(extractor, None, entries, yaml_entries);
 }
 
-fn yaml_value(extractor: &mut Extractor, node: Node, parent: Option<usize>) {
+/// The pairs of a block mapping or the items of a block sequence.
+fn yaml_entries(node: Node<'_>) -> Vec<Entry<'_>> {
     let Some(content) = yaml_content(node) else {
-        return;
+        return Vec::new();
     };
-    let children = named_children(content);
+    let children = named_children(content).into_iter();
     match content.kind() {
-        "block_mapping" => {
-            for pair in children
-                .into_iter()
-                .filter(|child| child.kind() == "block_mapping_pair")
-            {
-                let name = pair
+        "block_mapping" => children
+            .filter(|child| child.kind() == "block_mapping_pair")
+            .map(|pair| Entry {
+                kind: "property",
+                name: pair
                     .child_by_field_name("key")
                     .map_or("", |key| unquoted(key.text()))
-                    .to_owned();
-                let value = pair.child_by_field_name("value");
-                let hash = value.map(|value| words_hash(value.text()));
-                let index = extractor.push("property", name, None, parent, pair.byte_range(), hash);
-                if let Some(value) = value {
-                    yaml_value(extractor, value, Some(index));
-                }
-            }
-        }
-        "block_sequence" => {
-            for (position, item) in children
-                .into_iter()
-                .filter(|child| child.kind() == "block_sequence_item")
-                .enumerate()
-            {
-                let value = named_children(item)
+                    .to_owned(),
+                range: pair.byte_range(),
+                value: pair.child_by_field_name("value"),
+            })
+            .collect(),
+        "block_sequence" => children
+            .filter(|child| child.kind() == "block_sequence_item")
+            .enumerate()
+            .map(|(position, item)| Entry {
+                kind: "item",
+                name: position.to_string(),
+                range: item.byte_range(),
+                value: named_children(item)
                     .into_iter()
-                    .find(|child| child.kind() != "comment");
-                let hash = value.map(|value| words_hash(value.text()));
-                let index = extractor.push(
-                    "item",
-                    position.to_string(),
-                    None,
-                    parent,
-                    item.byte_range(),
-                    hash,
-                );
-                if let Some(value) = value {
-                    yaml_value(extractor, value, Some(index));
-                }
-            }
-        }
-        _ => {}
+                    .find(|child| child.kind() != "comment"),
+            })
+            .collect(),
+        _ => Vec::new(),
     }
 }
 

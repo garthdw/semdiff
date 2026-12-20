@@ -2736,6 +2736,157 @@ fn one_of_several_declarators_stays_whole() -> Result<()> {
     Ok(())
 }
 
+/// Levels of nesting that a walk recursing once per level cannot hold in
+/// `SMALL_STACK`, in a debug build or an optimised one. Deeper data only
+/// makes the tests slower: each entity's id and breadcrumb name every level
+/// above it.
+const DEEP: usize = 2_000;
+
+const SMALL_STACK: usize = 256 * 1024;
+
+/// `source` with `{nest}` standing for `value` inside `DEEP` levels, each
+/// opened by `open` and closed by `close`.
+fn deeply_nested(source: &str, open: &str, value: &str, close: &str) -> String {
+    let nest = format!("{}{value}{}", open.repeat(DEEP), close.repeat(DEEP));
+    source.replace("{nest}", &nest)
+}
+
+/// On a thread with a small stack: lists the entities of the change from
+/// `old` to `new` and writes them as JSON, renders the change with `rows`,
+/// and stages and unstages its one entity.
+fn a_deep_change_is_listed_rendered_and_staged(
+    path: &str,
+    old: &str,
+    new: &str,
+    rows: &[&str],
+) -> Result<()> {
+    let check = || -> Result<()> {
+        let file = file_change(path, old, new);
+        let staging = stageable(&file)?;
+        serde_json::to_string(&staging)?;
+        let [entity] = staging.entities.as_slice() else {
+            bail!("expected one entity, found {}", staging.entities.len());
+        };
+        let staged = stage(&file, &entity.id, &[], false)?;
+        ensure!(staged.text == new, "staging gives\n{}", staged.patch);
+        let unstaged = stage(&file, &entity.id, &[], true)?;
+        ensure!(unstaged.text == old, "unstaging gives\n{}", unstaged.patch);
+        let report = report(path, old, new);
+        serde_json::to_string(&report)?;
+        let rendered = strip_colors(&render(&report, &RenderOptions::default()));
+        for row in rows {
+            ensure!(
+                rendered.lines().any(|line| line == *row),
+                "no `{row}` in\n{rendered}"
+            );
+        }
+        Ok(())
+    };
+    std::thread::scope(|scope| {
+        std::thread::Builder::new()
+            .stack_size(SMALL_STACK)
+            .spawn_scoped(scope, check)?
+            .join()
+            .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+    })
+}
+
+#[cfg(feature = "lang-json")]
+fn deep_json_arrays() -> String {
+    deeply_nested("{\n\"a\": 1,\n\"deep\": {nest}\n}\n", "[\n", "true", "\n]")
+}
+
+#[cfg(feature = "lang-json")]
+#[test]
+fn an_edit_deep_in_json_arrays_is_listed_rendered_and_staged() -> Result<()> {
+    let old = deep_json_arrays();
+    let new = old.replacen("true", "false", 1);
+    a_deep_change_is_listed_rendered_and_staged("a.json", &old, &new, &["- true", "+ false"])
+}
+
+#[cfg(feature = "lang-json")]
+#[test]
+fn an_edit_beside_deep_json_arrays_is_listed_rendered_and_staged() -> Result<()> {
+    let old = deep_json_arrays();
+    let new = old.replacen("\"a\": 1", "\"a\": 2", 1);
+    let rows = ["~ \"a\": {+2+}[-1-],"];
+    a_deep_change_is_listed_rendered_and_staged("a.json", &old, &new, &rows)
+}
+
+#[cfg(feature = "lang-json")]
+#[test]
+fn deep_json_arrays_added_are_listed_rendered_and_staged() -> Result<()> {
+    let new = deep_json_arrays();
+    let old = "{\n\"a\": 1\n}\n";
+    a_deep_change_is_listed_rendered_and_staged("a.json", old, &new, &["+ true"])
+}
+
+#[cfg(feature = "lang-json")]
+#[test]
+fn deep_json_arrays_deleted_are_listed_rendered_and_staged() -> Result<()> {
+    let old = deep_json_arrays();
+    let new = "{\n\"a\": 1\n}\n";
+    a_deep_change_is_listed_rendered_and_staged("a.json", &old, new, &["- true"])
+}
+
+#[cfg(feature = "lang-json")]
+#[test]
+fn an_edit_deep_in_json_objects_is_listed_rendered_and_staged() -> Result<()> {
+    let old = deeply_nested(
+        "{\n\"a\": 1,\n\"deep\": {nest}\n}\n",
+        "{\n\"k\":\n",
+        "true",
+        "\n}",
+    );
+    let new = old.replacen("true", "false", 1);
+    a_deep_change_is_listed_rendered_and_staged("a.json", &old, &new, &["- true", "+ false"])
+}
+
+#[cfg(feature = "lang-toml")]
+fn deep_toml_arrays() -> String {
+    deeply_nested("a = 1\ndeep = {nest}\n", "[\n", "true", "\n]")
+}
+
+#[cfg(feature = "lang-toml")]
+#[test]
+fn an_edit_deep_in_toml_arrays_is_listed_rendered_and_staged() -> Result<()> {
+    let old = deep_toml_arrays();
+    let new = old.replacen("true", "false", 1);
+    a_deep_change_is_listed_rendered_and_staged("a.toml", &old, &new, &["- true", "+ false"])
+}
+
+#[cfg(feature = "lang-toml")]
+#[test]
+fn an_edit_beside_deep_toml_arrays_is_listed_rendered_and_staged() -> Result<()> {
+    let old = deep_toml_arrays();
+    let new = old.replacen("a = 1", "a = 2", 1);
+    a_deep_change_is_listed_rendered_and_staged("a.toml", &old, &new, &["~ a = {+2+}[-1-]"])
+}
+
+#[cfg(feature = "lang-toml")]
+#[test]
+fn deep_toml_arrays_added_are_listed_rendered_and_staged() -> Result<()> {
+    let new = deep_toml_arrays();
+    a_deep_change_is_listed_rendered_and_staged("a.toml", "a = 1\n", &new, &["+ true"])
+}
+
+#[cfg(feature = "lang-toml")]
+#[test]
+fn deep_toml_arrays_deleted_are_listed_rendered_and_staged() -> Result<()> {
+    let old = deep_toml_arrays();
+    a_deep_change_is_listed_rendered_and_staged("a.toml", &old, "a = 1\n", &["- true"])
+}
+
+/// tree-sitter-toml nests a dotted key one node per dot.
+#[cfg(feature = "lang-toml")]
+#[test]
+fn an_edit_to_a_long_dotted_toml_key_is_listed_rendered_and_staged() -> Result<()> {
+    let old = deeply_nested("a = 1\n{nest} = true\n", "k.", "k", "");
+    let new = old.replacen("true", "false", 1);
+    let row = format!("~ {}k = {{+false+}}[-true-]", "k.".repeat(DEEP));
+    a_deep_change_is_listed_rendered_and_staged("a.toml", &old, &new, &[&row])
+}
+
 /// Prints the failure signatures of the pair in `SEMDIFF_REPLAY_PAIR`
 /// (a directory holding `old.<ext>`/`new.<ext>`), for a reducer to test.
 #[test]
