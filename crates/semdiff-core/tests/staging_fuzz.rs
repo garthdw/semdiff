@@ -2441,6 +2441,27 @@ fn replayed_case(case: &str) -> Result<()> {
     Ok(())
 }
 
+/// The failures of the pair in `SEMDIFF_CASE`, a directory holding `old.<ext>`
+/// and `new.<ext>`, a `signature: ` line each, for `scripts/reduce.py`, after
+/// a `parses: ` line that says which sides parse. The file is named
+/// `SEMDIFF_CASE_NAME`, as a name can decide its tests.
+#[test]
+#[ignore = "run by scripts/reduce.py"]
+fn case_signatures() -> Result<()> {
+    let directory = PathBuf::from(std::env::var("SEMDIFF_CASE").context("SEMDIFF_CASE")?);
+    let (extension, old, new) = read_pair(&directory)?;
+    let name = std::env::var("SEMDIFF_CASE_NAME").unwrap_or(format!("case.{extension}"));
+    println!(
+        "parses: old {} new {}",
+        !has_syntax_errors(&name, &old),
+        !has_syntax_errors(&name, &new)
+    );
+    for (signature, _) in checked_pair(&Languages::default(), &name, &old, &new) {
+        println!("signature: {signature}");
+    }
+    Ok(())
+}
+
 /// Staging any one entity or change unit of a replayed pair leaves code that
 /// parses, not only code a `syntaxError` warning predicted.
 fn stages_without_syntax_errors(case: &str) -> Result<()> {

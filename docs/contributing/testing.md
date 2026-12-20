@@ -108,7 +108,14 @@ A replay covers every language and uses half of the cores. These variables chang
 | `SEMDIFF_REPLAY_LIMIT=200` | Replays at most 200 files of each repository. |
 | `SEMDIFF_REPLAY_JOBS=4` | Replays four files at a time. |
 
-Failures go to `target/replay`. Reduce a failure to a small, generic `tests/fixtures/replay/<case>/{old,new}.<ext>`, and add a `replayed!` test for it in `staging_fuzz.rs`.
+Failures go to `target/replay`. Reduce a failure to a small, generic `tests/fixtures/replay/<case>/{old,new}.<ext>`, and add a `replayed!` test for it in `staging_fuzz.rs`. `scripts/reduce.py` does the first part:
+
+```sh
+scripts/reduce.py target/replay/branch/cases/<case>                  # a failure of any kind
+scripts/reduce.py target/replay/branch/cases/<case> --base origin/main # one that is new on the branch
+```
+
+It deletes lines while the failure keeps its kind and each side parses as before, and writes the result to `target/reduce/<case>`. `--base` also keeps the pair passing on `main`, so that a regression doesn't shrink into an older failure. Rename what the result keeps before you add it as a fixture.
 
 Record what extraction and the graph find in a set of projects, to compare before and after a change:
 
