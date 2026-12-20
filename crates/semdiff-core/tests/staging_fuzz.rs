@@ -446,18 +446,24 @@ fn shown_rows(rendered: &str) -> BTreeMap<(String, Vec<usize>), Shown> {
     rows
 }
 
-/// An end tag alone on its line, the `}` of HTML.
-fn is_end_tag(text: &str) -> bool {
-    text.trim()
+/// A line of closers alone (`}`, `})`, `],`, `</ul>`, `end)`, `fi`), which git
+/// may pair with a neighbour's alike line where no entity boundary can follow
+/// it.
+fn closes_alone(text: &str) -> bool {
+    let is_closer = |character: char| character.is_whitespace() || "})],;".contains(character);
+    let text = text.trim();
+    let is_end_tag = text
         .strip_prefix("</")
         .and_then(|text| text.strip_suffix('>'))
-        .is_some_and(|name| !name.contains(['<', '>']))
+        .is_some_and(|name| !name.contains(['<', '>']));
+    let is_end_keyword = ["end", "fi", "done", "esac"].contains(&text.trim_end_matches(is_closer));
+    !text.is_empty() && text.chars().all(is_closer) || is_end_tag || is_end_keyword
 }
 
 /// Texts that can be compared between the lines shown and the lines a patch
-/// changes: git may pair a blank line or a line of closers alone (`}`, `})`,
-/// `],`, `</ul>`) with a neighbour's, which no entity boundary can fix, and a last
-/// line that only gains or loses its newline shows as removed and added.
+/// changes: git may pair a blank line, or one that `closes_alone`, with a
+/// neighbour's, and a last line that only gains or loses its newline shows as
+/// removed and added.
 /// Joints are left out where they move (`joints`).
 fn comparable(
     mut removed: Vec<String>,
@@ -465,7 +471,7 @@ fn comparable(
     joints: Joints,
 ) -> (Vec<String>, Vec<String>) {
     for lines in [&mut removed, &mut added] {
-        lines.retain(|text| text.chars().any(char::is_alphanumeric) && !is_end_tag(text));
+        lines.retain(|text| text.chars().any(char::is_alphanumeric) && !closes_alone(text));
         if let Some(without) = joints {
             for text in lines.iter_mut() {
                 *text = without(text).to_owned();
@@ -1920,22 +1926,13 @@ fn check_records<'a>(
             })
         })
     };
-    // git may pair a line of closers alone with a neighbour's, as in
-    // `comparable`.
-    let closers = |text: &str| {
-        !text.trim().is_empty()
-            && text
-                .chars()
-                .all(|character| character.is_whitespace() || "})],;".contains(character))
-    };
     let explained = |lines: &[&'a str],
                      number: &usize,
                      other: &BTreeSet<&str>,
                      whole: &BTreeSet<usize>,
                      changed: &BTreeSet<usize>| {
         line(lines, number).is_some_and(|text| {
-            closers(text)
-                || is_end_tag(text)
+            closes_alone(text)
                 || comma_moved(text, other)
                 || whole
                     .difference(changed)
@@ -3050,6 +3047,8 @@ replayed!(
         #[cfg(feature = "lang-lua")]
         lua_function_in_if_added,
         #[cfg(feature = "lang-lua")]
+        lua_if_edited_beside_added_twin,
+        #[cfg(feature = "lang-lua")]
         lua_return_moved_past_comment,
         #[cfg(feature = "lang-lua")]
         lua_statement_after_return,
@@ -3093,6 +3092,8 @@ replayed!(
         rust_only_field_deleted,
         #[cfg(feature = "lang-rust")]
         rust_statement_after_tail_expression,
+        #[cfg(feature = "lang-shell")]
+        shell_if_edited_beside_added_twin,
         #[cfg(feature = "lang-shell")]
         shell_statements_sharing_a_line_added,
         statements_unwrapped_from_if_with_comments,
@@ -3168,8 +3169,6 @@ replayed!(
         md_subheading_splits_section,
         object_tail_row_without_unit,
         reflow_row_other_unit,
-        #[cfg(feature = "lang-shell")]
-        shell_if_edited_beside_added_twin,
         statement_added_beside_variable_on_its_line,
         type_renamed_to_its_twin,
         #[cfg(feature = "lang-yaml")]
