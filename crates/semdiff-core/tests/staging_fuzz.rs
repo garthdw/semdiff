@@ -3106,6 +3106,7 @@ replayed!(
         yaml_trailing_spaces_after_key,
     ],
     open: [
+        blank_line_swaps_with_comment,
         comment_gets_added_neighbour_below,
         const_moved_below_new_import,
         const_twin_function_renamed_above,
