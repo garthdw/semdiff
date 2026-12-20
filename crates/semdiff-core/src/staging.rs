@@ -2076,6 +2076,17 @@ impl Builder<'_> {
         }
         let owned = |edit: &EditId| self.owners.get(*edit).is_some_and(|edit| edit == owner);
         together.retain(|(one, other)| one != other && owned(one) && owned(other));
+        self.join_edits(parts, units, together);
+    }
+
+    /// Makes each pair of edits in `together` one, in turn: the second joins
+    /// the first, or what that has joined by then.
+    fn join_edits(
+        &mut self,
+        parts: &mut [Part],
+        units: &mut Vec<Unit>,
+        together: Vec<(EditId, EditId)>,
+    ) {
         let mut became: FastMap<EditId, EditId> = FastMap::default();
         for (one, other) in together {
             let current = |edit: EditId| {
