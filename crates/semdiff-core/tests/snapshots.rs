@@ -567,6 +567,8 @@ snapshot_case!(tsx_reorder);
 #[cfg(feature = "lang-typescript")]
 snapshot_case!(statement_past_block);
 #[cfg(feature = "lang-typescript")]
+snapshot_case!(statement_past_nested_function);
+#[cfg(feature = "lang-typescript")]
 snapshot_case!(changed_statement_moves);
 #[cfg(feature = "lang-typescript")]
 snapshot_case!(blank_lines_beside_units);

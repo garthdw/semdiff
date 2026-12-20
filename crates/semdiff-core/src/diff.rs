@@ -1451,6 +1451,7 @@ fn changed_entities<'a>(
     let mut claimed_new = Vec::new();
 
     if let Some((old, new)) = both {
+        let partners = partners(pairs);
         for (pair, _) in pairs
             .iter()
             .zip(unchanged)
@@ -1458,7 +1459,7 @@ fn changed_entities<'a>(
         {
             if let (Some(old_entity), Some(new_entity)) =
                 (old.entities.get(pair.old), new.entities.get(pair.new))
-                && let Some(diff) = diff_pair(old, old_entity, new, new_entity, pair)
+                && let Some(diff) = diff_pair(old, old_entity, new, new_entity, pair, &partners)
             {
                 keyed.push((
                     new_entity.span.start_byte,
@@ -1755,13 +1756,21 @@ struct PairDiff {
     reordered: bool,
 }
 
+/// The entity of the new side each paired one of the old side pairs with.
+fn partners(pairs: &[Pair]) -> FastMap<usize, usize> {
+    pairs.iter().map(|pair| (pair.old, pair.new)).collect()
+}
+
 /// `None` when the pair did not change.
+/// `partners`: the entity of the new side each paired one of the old side
+/// pairs with.
 fn diff_pair(
     old: &Parsed,
     old_entity: &Entity,
     new: &Parsed,
     new_entity: &Entity,
     pair: &Pair,
+    partners: &FastMap<usize, usize>,
 ) -> Option<PairDiff> {
     let (old_own, new_own) = (
         old.own_leaves(old_entity, pair.old),
@@ -1812,12 +1821,73 @@ fn diff_pair(
         without(&old_own, names.as_ref().map(|(old, _)| old)),
         without(&new_own, names.as_ref().map(|(_, new)| new)),
     );
-    // Changes inside child entities belong to the children.
+    // Changes inside child entities belong to the children. The children in
+    // the same order on both sides anchor the comparison, as they anchor
+    // staging: tokens that moved past one changed, though the tokens around
+    // the children read the same.
+    let new_children: FastSet<usize> = new
+        .children
+        .get(pair.new)
+        .into_iter()
+        .flatten()
+        .copied()
+        .collect();
+    let old_anchors: Vec<usize> = old
+        .children
+        .get(pair.old)
+        .into_iter()
+        .flatten()
+        .copied()
+        .filter(|child| {
+            partners
+                .get(child)
+                .is_some_and(|partner| new_children.contains(partner))
+        })
+        .collect();
+    let new_anchors: Vec<usize> = old_anchors
+        .iter()
+        .filter_map(|child| partners.get(child).copied())
+        .collect();
+    let anchored: FastSet<usize> = new_anchors.iter().copied().collect();
+    let in_order = new
+        .children
+        .get(pair.new)
+        .into_iter()
+        .flatten()
+        .filter(|child| anchored.contains(child))
+        .eq(&new_anchors);
+    // The compared leaves between one anchor and the next.
+    let stretches = |side: &Parsed, anchors: &[usize], compared: &[usize]| {
+        let starts: Vec<usize> = anchors
+            .iter()
+            .filter(|_| in_order)
+            .filter_map(|&anchor| side.entities.get(anchor))
+            .map(|anchor| side.leaf_range(anchor).start)
+            .collect();
+        let mut stretches = vec![Vec::new(); starts.len() + 1];
+        for &leaf in compared {
+            if let Some(stretch) = stretches.get_mut(starts.partition_point(|&start| start <= leaf))
+            {
+                stretch.push(leaf);
+            }
+        }
+        stretches
+    };
+    let mut token_diff = TokenDiff::default();
+    for (old_stretch, new_stretch) in stretches(old, &old_anchors, &old_compared)
+        .iter()
+        .zip(&stretches(new, &new_anchors, &new_compared))
+    {
+        let stretch = diff_tokens(&old.side(), old_stretch, &new.side(), new_stretch);
+        token_diff.old.extend(stretch.old);
+        token_diff.new.extend(stretch.new);
+        token_diff.reordered |= stretch.reordered;
+    }
     let TokenDiff {
         old: old_changed,
         new: new_changed,
         reordered,
-    } = diff_tokens(&old.side(), &old_compared, &new.side(), &new_compared);
+    } = token_diff;
     let (old_changed, new_changed): (Vec<usize>, Vec<usize>) = (
         old_changed.into_iter().collect(),
         new_changed.into_iter().collect(),
@@ -2289,6 +2359,7 @@ mod deferred_tests {
                 side.leaves = side.language.leaves(&side.syntax, &[]).leaves;
                 side.gaps.clear();
             }
+            let partners = partners(&pairs);
             for (pair, _) in pairs
                 .iter()
                 .zip(&unchanged)
@@ -2301,7 +2372,7 @@ mod deferred_tests {
                     panic!("{path}: a pair of unknown entities");
                 };
                 assert!(
-                    diff_pair(&old, old_entity, &new, new_entity, pair).is_none(),
+                    diff_pair(&old, old_entity, &new, new_entity, pair, &partners).is_none(),
                     "{path}: {}",
                     new_entity.id
                 );
