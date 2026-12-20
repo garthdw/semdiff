@@ -1,0 +1,20 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+assertion_line: 75
+---
+{
+  "checkout.rs": [
+    {
+      "id": "checkout.rs::function::checkout",
+      "kind": "function",
+      "name": "checkout",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 9,
+      "startByte": 0,
+      "endByte": 316,
+      "structuralHash": "4b52786bcb5c38b8"
+    }
+  ]
+}

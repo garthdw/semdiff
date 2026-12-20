@@ -1,5 +1,6 @@
 ---
 source: crates/semdiff-core/tests/staging.rs
+assertion_line: 746
 expression: report
 ---
 {
@@ -470,13 +471,6 @@ expression: report
                 "startLine": 40,
                 "endLine": 40
               },
-              "statementKinds": [
-                "lexical_declaration"
-              ]
-            },
-            {
-              "index": 2,
-              "kind": "statements",
               "newLines": {
                 "startLine": 38,
                 "endLine": 38
