@@ -426,8 +426,8 @@ fn walk<'tree>(
             if let (Some(target), Some(member)) =
                 (node.child_by_field_name("target"), member_name(node))
             {
-                if let Some(value) = chain_of(target) {
-                    found.push(node.start_byte(), member, Qualifier::Chain(value));
+                if let Some(qualifier) = qualifier_of(target) {
+                    found.push(node.start_byte(), member, qualifier);
                 }
                 walked.retain(|child| *child == target);
             }
@@ -452,9 +452,15 @@ fn walk<'tree>(
                         if let (Some(target), Some(member)) =
                             (callee.child_by_field_name("target"), member_name(callee))
                         {
-                            if let Some(value) = chain_of(target) {
+                            if let (Some(owner), Some(built)) =
+                                (type_path_of(target), type_path_of(callee))
+                            {
+                                found.push(callee.start_byte(), member, Qualifier::Path(owner));
+                                let built = Qualifier::Chain(Chain::typed(built));
+                                found.push(node.start_byte(), &call_name(node, "init"), built);
+                            } else if let Some(qualifier) = qualifier_of(target) {
                                 let name = call_name(node, member);
-                                found.push(callee.start_byte(), &name, Qualifier::Chain(value));
+                                found.push(callee.start_byte(), &name, qualifier);
                             }
                             if is_whole {
                                 walked.retain(|child| *child != callee);
@@ -615,6 +621,28 @@ fn declared_type(declaration: Node) -> Option<String> {
     Some(type_path(annotation.child_by_field_name("name")?))
 }
 
+/// What a member of `target` is read through: a path when `target` spells a
+/// type or a module, such as `Shop.Cart`, else the value it stands for.
+fn qualifier_of(target: Node) -> Option<Qualifier> {
+    type_path_of(target)
+        .map(Qualifier::Path)
+        .or_else(|| chain_of(target).map(Qualifier::Chain))
+}
+
+/// `Shop.Cart` of a navigation whose every name is capitalised, as Swift
+/// spells types and modules.
+fn type_path_of(node: Node) -> Option<String> {
+    match node.kind() {
+        "simple_identifier" => starts_upper(node.text()).then(|| node.text().to_owned()),
+        "navigation_expression" => {
+            let member = member_name(node).filter(|member| starts_upper(member))?;
+            let owner = type_path_of(node.child_by_field_name("target")?)?;
+            Some(format!("{owner}.{member}"))
+        }
+        _ => None,
+    }
+}
+
 /// The value `node` stands for as a chain of members and calls. A loop down
 /// to the start of the chain, as calls can be chained deeper than a thread's
 /// stack has room to recurse.
@@ -632,10 +660,10 @@ fn chain_of(node: Node) -> Option<Chain> {
             }
             "call_expression" => {
                 let callee = node.named_child(0)?;
+                if let Some(built) = type_path_of(callee) {
+                    break Start::Type(built);
+                }
                 match callee.kind() {
-                    "simple_identifier" if starts_upper(callee.text()) => {
-                        break Start::Type(callee.text().to_owned());
-                    }
                     "simple_identifier" => {
                         break Start::Returned(call_name(node, callee.text()));
                     }

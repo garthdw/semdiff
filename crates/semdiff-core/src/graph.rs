@@ -3828,6 +3828,43 @@ mod tests {
 
     #[cfg(feature = "lang-swift")]
     #[test]
+    fn a_swift_path_through_a_target_name_reaches_that_target() {
+        let graph = swift_package(&[
+            (
+                "Sources/Shop/Cart.swift",
+                "public struct Cart {\n    public init(id: Int) {}\n    public func total() -> Int { 0 }\n}\n\npublic func price() -> Int { 1 }\n",
+            ),
+            (
+                "Sources/Other/Other.swift",
+                "public func price() -> Int { 2 }\n",
+            ),
+            (
+                "Sources/App/main.swift",
+                "import Shop\nimport Other\n\nstruct Cart {\n    func total() -> Int { 3 }\n}\n\nfunc run() {\n    _ = Shop.price()\n    let cart = Shop.Cart(id: 1)\n    _ = cart.total()\n}\n\nfunc sum(of cart: Shop.Cart) -> Int {\n    cart.total()\n}\n",
+            ),
+        ]);
+        let cart = "Sources/Shop/Cart.swift";
+        assert_eq!(
+            dependents(&graph, &format!("{cart}::function::price()")),
+            ["Sources/App/main.swift::function::run()"]
+        );
+        assert!(dependents(&graph, "Sources/Other/Other.swift::function::price()").is_empty());
+        assert!(calls(
+            &graph,
+            &format!("{cart}::struct::Cart::init(id:)"),
+            "run()"
+        ));
+        let total = format!("{cart}::struct::Cart::total()");
+        assert!(calls(&graph, &total, "run()"));
+        assert!(calls(&graph, &total, "sum(of:)"));
+        assert!(
+            dependents(&graph, "Sources/App/main.swift::struct::Cart::total()").is_empty(),
+            "the local Cart is not the one the path names"
+        );
+    }
+
+    #[cfg(feature = "lang-swift")]
+    #[test]
     fn a_swift_call_of_a_selector_no_entity_has_reaches_its_overloads() {
         let graph = graph_of(&[(
             "a.swift",
