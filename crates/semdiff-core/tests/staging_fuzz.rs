@@ -446,18 +446,25 @@ fn shown_rows(rendered: &str) -> BTreeMap<(String, Vec<usize>), Shown> {
     rows
 }
 
-/// An end tag alone on its line, the `}` of HTML.
-fn is_end_tag(text: &str) -> bool {
-    text.trim()
+/// A line of closers alone (`}`, `})`, `],`, `</ul>`), which git may pair with
+/// a neighbour's alike line where no entity boundary can follow it.
+fn closes_alone(text: &str) -> bool {
+    let text = text.trim();
+    let is_end_tag = text
         .strip_prefix("</")
         .and_then(|text| text.strip_suffix('>'))
-        .is_some_and(|name| !name.contains(['<', '>']))
+        .is_some_and(|name| !name.contains(['<', '>']));
+    !text.is_empty()
+        && text
+            .chars()
+            .all(|character| character.is_whitespace() || "})],;".contains(character))
+        || is_end_tag
 }
 
 /// Texts that can be compared between the lines shown and the lines a patch
-/// changes: git may pair a blank line or a line of closers alone (`}`, `})`,
-/// `],`, `</ul>`) with a neighbour's, which no entity boundary can fix, and a last
-/// line that only gains or loses its newline shows as removed and added.
+/// changes: git may pair a blank line, or one that `closes_alone`, with a
+/// neighbour's, and a last line that only gains or loses its newline shows as
+/// removed and added.
 /// Joints are left out where they move (`joints`).
 fn comparable(
     mut removed: Vec<String>,
@@ -465,7 +472,7 @@ fn comparable(
     joints: Joints,
 ) -> (Vec<String>, Vec<String>) {
     for lines in [&mut removed, &mut added] {
-        lines.retain(|text| text.chars().any(char::is_alphanumeric) && !is_end_tag(text));
+        lines.retain(|text| text.chars().any(char::is_alphanumeric) && !closes_alone(text));
         if let Some(without) = joints {
             for text in lines.iter_mut() {
                 *text = without(text).to_owned();
@@ -1920,22 +1927,13 @@ fn check_records<'a>(
             })
         })
     };
-    // git may pair a line of closers alone with a neighbour's, as in
-    // `comparable`.
-    let closers = |text: &str| {
-        !text.trim().is_empty()
-            && text
-                .chars()
-                .all(|character| character.is_whitespace() || "})],;".contains(character))
-    };
     let explained = |lines: &[&'a str],
                      number: &usize,
                      other: &BTreeSet<&str>,
                      whole: &BTreeSet<usize>,
                      changed: &BTreeSet<usize>| {
         line(lines, number).is_some_and(|text| {
-            closers(text)
-                || is_end_tag(text)
+            closes_alone(text)
                 || comma_moved(text, other)
                 || whole
                     .difference(changed)
