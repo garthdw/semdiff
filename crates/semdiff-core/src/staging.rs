@@ -12,7 +12,7 @@ use similar::{Algorithm, DiffTag, capture_diff_slices};
 use crate::diff::Parsed;
 use crate::extract::{Entity, trimmed};
 use crate::git::line_diff;
-use crate::languages::{Language, identifier_kind_ids};
+use crate::languages::{Body, Language, identifier_kind_ids};
 use crate::model::{
     ChangeUnit, FileChange, LinePair, LineRange, LineRun, StagingEntity, StagingFile,
     StagingWarning, UnitKind, WarningKind,
@@ -387,6 +387,21 @@ impl SideTree {
                 (span, body, children)
             }
         };
+        self.shape_of(span, body, children, entity.is_some(), open)
+            .map(Some)
+    }
+
+    /// The shape of the text `span`, whose statements `body` holds, with the
+    /// entities `children` in it. `is_entity`: whether `span` is an entity's,
+    /// not the file's.
+    fn shape_of(
+        &self,
+        span: Range<usize>,
+        body: Body,
+        children: Vec<usize>,
+        is_entity: bool,
+        open: bool,
+    ) -> Result<Shape> {
         // A child inside a statement (a declaration in an `if`, a spec of a
         // `var ( ... )` group) is no item: the statement is. A statement that
         // lists members with bodies of their own (a struct in `type ( ... )`,
@@ -512,7 +527,7 @@ impl SideTree {
         // The file's first lines are its items' leads, not a head. Prose
         // (Markdown) keeps each line break in front of the item after it.
         let owns_line_break = !self.language.is_prose();
-        let head_end = if owns_line_break && (entity.is_some() || body.head_end > 0) {
+        let head_end = if owns_line_break && (is_entity || body.head_end > 0) {
             self.line_end(body.head_end, span.end)
         } else {
             body.head_end
@@ -555,7 +570,7 @@ impl SideTree {
             });
             previous_end = end;
         }
-        Ok(Some(Shape {
+        Ok(Shape {
             head: span.start.min(head_end)..head_end,
             items,
             tail: previous_end..span.end,
@@ -566,7 +581,7 @@ impl SideTree {
             },
             groups,
             collection: body.collection,
-        }))
+        })
     }
 
     /// What each of `found` is to a list whose entries a separator joins
