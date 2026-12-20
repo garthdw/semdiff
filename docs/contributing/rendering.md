@@ -44,6 +44,22 @@ Each changed entity gets a block: a heading, then its changed rows with context.
 - semdiff never counts the lines of a nested block as unchanged lines.
 - When every row of a block starts with the same 16 or more columns of indentation, semdiff removes that indentation. Rows keep their indentation relative to each other.
 
+### Lines staged with an added or deleted entity
+
+`semdiff patch` can stage a line outside an entity with it. When git deletes a stray `/**` along with the function above it, the `/**` goes with that function (`stray_doc_comment_opener`). The block of an added or deleted entity therefore also shows each line with code that it stages next to it, with the blank lines between:
+
+```text
+── L3–5 deleted
+- function clear(cart: string[]): void {
+-   cart.length = 0;
+- }
+- 
+- /**
+```
+
+- The heading keeps the lines of the entity itself.
+- The module entity has no block for such a line, as it doesn't stage it.
+
 ### Module blocks
 
 Text outside every entity belongs to the module entity. Its name is `module` in code, `top level` in JSON, YAML, TOML and CSS, `page` in HTML and `intro` in Markdown.

@@ -1815,6 +1815,20 @@ fn check_records<'a>(
             _ => {}
         }
     }
+    let whole_ids: BTreeSet<&str> = file
+        .entities
+        .iter()
+        .filter(|entity| {
+            matches!(
+                entity.change,
+                semdiff_core::ChangeKind::Added | semdiff_core::ChangeKind::Deleted
+            )
+        })
+        .map(|entity| entity.id.as_str())
+        .collect();
+    // A whole entity's block also shows the lines it stages next to it (a
+    // stray `/**`), so blank lines beside those are separators too.
+    let (mut shown_deleted, mut shown_added) = (BTreeSet::new(), BTreeSet::new());
     let (mut covered_old, mut covered_new) = (BTreeSet::new(), BTreeSet::new());
     let mut problems = Vec::new();
     for row in rendered.lines() {
@@ -1839,12 +1853,18 @@ fn check_records<'a>(
         let has_unit = records
             .iter()
             .any(|record| matches!(record.as_slice(), ["s", unit, _, _] if !unit.is_empty()));
+        let whole_row = records.iter().any(|record| {
+            matches!(record.as_slice(), ["s", _, id, _] if whole_ids.contains(percent_decode(id).as_str()))
+        });
         for record in &records {
             match record.as_slice() {
                 ["d", _, line, _] => {
                     let number = line.parse().unwrap_or(0);
                     problems.extend(expect("-", &old_lines, number, &text));
                     covered_old.insert(number);
+                    if whole_row {
+                        shown_deleted.insert(number);
+                    }
                     if !removed.contains(&number) && !whole_deleted.contains(&number) && !has_unit {
                         problems.push(format!("-{number} is no deletion of git's diff: {text}"));
                     }
@@ -1853,6 +1873,9 @@ fn check_records<'a>(
                     let number = line.parse().unwrap_or(0);
                     problems.extend(expect("+", &new_lines, number, &text));
                     covered_new.insert(number);
+                    if whole_row {
+                        shown_added.insert(number);
+                    }
                     if !added.contains(&number) && !whole_added.contains(&number) && !has_unit {
                         problems.push(format!("+{number} is no addition of git's diff: {text}"));
                     }
@@ -1868,6 +1891,8 @@ fn check_records<'a>(
             }
         }
     }
+    whole_deleted.extend(shown_deleted);
+    whole_added.extend(shown_added);
     let line = |lines: &[&'a str], number: &usize| lines.get(number.wrapping_sub(1)).copied();
     let blank = |lines: &[&'a str], number: &usize| {
         line(lines, number).is_some_and(|text| text.trim().is_empty())
@@ -2784,6 +2809,8 @@ replayed!(
         deleted_object_method_moved_into_class,
         deleted_object_method_pairs_added_interface,
         doc_comment_moved_onto_reindented_enum,
+        doc_comment_opener_deleted_after_function,
+        doc_comment_opener_deleted_with_functions,
         documented_method_moved_out_of_deleted_class,
         duplicate_line_added,
         edited_loop_beside_block_is_no_wrap,

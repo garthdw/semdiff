@@ -1075,8 +1075,9 @@ impl FileLines {
 
     /// The runs of git's changed lines that belong to the entity, clipped to
     /// them (1-based, half-open); hidden lines included. An entity added or
-    /// deleted whole uses its own span (minus separately shown members), since
-    /// git can pair its closing line with a neighbour's. An entity with change
+    /// deleted whole uses its own span (minus separately shown members) and
+    /// the lines it stages next to it (`whole_lines`), since git can pair its
+    /// closing line with a neighbour's. An entity with change
     /// units owns only their lines, as `semdiff patch --entity` changes only
     /// those (not its children's or other entities'). Blank lines go with
     /// the entity that stages them (see `slid_owners`).
@@ -1091,7 +1092,7 @@ impl FileLines {
                     return Vec::new();
                 };
                 let mut runs: Vec<Range<usize>> = Vec::new();
-                for line in (span.start_line..=span.end_line).filter(|&line| {
+                for line in self.whole_lines(&entity.id, span, is_new).filter(|&line| {
                     !contains_line(nested, line)
                         || self.owner(is_new, line) == Some(entity.id.as_str())
                 }) {
@@ -1227,6 +1228,39 @@ impl FileLines {
             }))
         })?;
         Some(first..=last)
+    }
+
+    /// The lines that an entity added or deleted whole shows on its side: its
+    /// span, and past either end each changed line with code that it
+    /// stages, with the changed blank lines between.
+    fn whole_lines(&self, entity: &str, span: &Span, is_new: bool) -> RangeInclusive<usize> {
+        let owner = |line: usize| {
+            let (old, new) = self.line_owners.as_ref()?;
+            (if is_new { new } else { old })
+                .get(&line)
+                .map(|(owner, _)| owner.as_str())
+        };
+        let (old_blanks, new_blanks) = &self.blank_changes;
+        let blanks = if is_new { new_blanks } else { old_blanks };
+        let blank =
+            |line: usize| blanks.contains(&line) && owner(line).is_none_or(|owner| owner == entity);
+        let staged = |line: usize| !blanks.contains(&line) && owner(line) == Some(entity);
+        // The furthest line with code that `entity` stages, stepping from
+        // `from` over blank lines.
+        let reach = |from: usize, step: isize| {
+            let mut reached = from;
+            let mut line = from;
+            while let Some(next) = line.checked_add_signed(step).filter(|&next| next > 0) {
+                if staged(next) {
+                    reached = next;
+                } else if !blank(next) {
+                    break;
+                }
+                line = next;
+            }
+            reached
+        };
+        reach(span.start_line, -1)..=reach(span.end_line, 1)
     }
 
     /// The runs of an entity without the lines that another changed entity
@@ -4092,7 +4126,7 @@ impl<'a> Renderer<'a> {
         if rest > 0 {
             rows.push(Row::Elided(rest));
         }
-        rows.extend(line_after(tags, new_span, new_text));
+        rows.extend(line_after(tags, new_span.end_line, new_text));
         self.rows(
             tags,
             rows,
@@ -4182,18 +4216,30 @@ impl<'a> Renderer<'a> {
         let old_lines = span_lines(old_text, old_span);
         let new_lines = span_lines(new_text, new_span);
         let (old_first, new_first) = (first_line(old_span), first_line(new_span));
+        // The span of an entity added or deleted whole, with the lines that it
+        // stages next to it.
+        let whole_span = |span: Option<&Span>, is_new: bool| {
+            span.map(|span| {
+                tags.lines.map_or(span.start_line..=span.end_line, |lines| {
+                    lines.whole_lines(&entity.id, span, is_new)
+                })
+            })
+        };
         match entity.change {
-            ChangeKind::Deleted if !collapse.deleted => self.whole_rows(
-                tags,
-                old_lines,
-                old_first,
-                entity,
-                entities,
-                Default::default(),
-                highlights.map(|syntax| {
-                    RowHighlights::of(syntax, false, self.options.syntax == SyntaxMode::All)
-                }),
-            ),
+            ChangeKind::Deleted if !collapse.deleted => {
+                let lines = whole_span(old_span, false);
+                self.whole_rows(
+                    tags,
+                    range_lines(old_text, lines.as_ref()),
+                    lines.map_or(old_first, |lines| *lines.start()),
+                    entity,
+                    entities,
+                    Default::default(),
+                    highlights.map(|syntax| {
+                        RowHighlights::of(syntax, false, self.options.syntax == SyntaxMode::All)
+                    }),
+                )
+            }
             ChangeKind::Deleted => {
                 let Some(first) = old_lines.first() else {
                     return Block::default();
@@ -4243,14 +4289,23 @@ impl<'a> Renderer<'a> {
                 if !matches!(before.first(), Some(Row::Context { .. })) {
                     before.clear();
                 }
-                let after = new_span
+                // Rows that place the entity already show what is above it.
+                let lines = whole_span(new_span, true).map(|lines| {
+                    if before.is_empty() {
+                        lines
+                    } else {
+                        new_first..=*lines.end()
+                    }
+                });
+                let after = lines
+                    .as_ref()
                     .filter(|_| !before.is_empty())
-                    .and_then(|span| line_after(tags, span, new_text));
+                    .and_then(|lines| line_after(tags, *lines.end(), new_text));
                 let around = (before, after);
                 self.whole_rows(
                     tags,
-                    new_lines,
-                    new_first,
+                    range_lines(new_text, lines.as_ref()),
+                    lines.map_or(new_first, |lines| *lines.start()),
                     entity,
                     entities,
                     around,
@@ -4559,10 +4614,10 @@ fn opener_rows<'a>(
     Some(rows)
 }
 
-/// The line after `span`, as context, where git keeps it, unless it is blank
+/// The line after `last`, as context, where git keeps it, unless it is blank
 /// or only opens the next sibling (`{` of an array's next object).
-fn line_after<'a>(tags: &Tags, span: &Span, new_text: &[&'a str]) -> Option<Row<'a>> {
-    let after = span.end_line + 1;
+fn line_after<'a>(tags: &Tags, last: usize, new_text: &[&'a str]) -> Option<Row<'a>> {
+    let after = last + 1;
     let text = text_line(new_text, after).filter(|text| {
         let trimmed = text.trim();
         !trimmed.is_empty() && !trimmed.chars().all(|character| "{[(".contains(character))
@@ -7327,13 +7382,24 @@ fn line_spans(
 }
 
 fn span_lines<'a, 'b>(lines: &'b [&'a str], span: Option<&Span>) -> &'b [&'a str] {
-    let Some(span) = span else {
+    range_lines(
+        lines,
+        span.map(|span| span.start_line..=span.end_line).as_ref(),
+    )
+}
+
+/// The text of the 1-based `range` of `lines`.
+fn range_lines<'a, 'b>(
+    lines: &'b [&'a str],
+    range: Option<&RangeInclusive<usize>>,
+) -> &'b [&'a str] {
+    let Some(range) = range else {
         return &[];
     };
     let rest = lines
-        .get(span.start_line.saturating_sub(1)..)
+        .get(range.start().saturating_sub(1)..)
         .unwrap_or_default();
-    let count = (span.end_line + 1).saturating_sub(span.start_line);
+    let count = (range.end() + 1).saturating_sub(*range.start());
     rest.get(..count).unwrap_or(rest)
 }
 

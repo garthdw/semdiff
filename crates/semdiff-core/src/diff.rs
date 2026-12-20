@@ -591,12 +591,17 @@ pub fn diff_file(input: FileInput, split_sides: bool) -> FileChange {
     // The plan has every change of the text, so an entity on both sides that
     // stages none changed only in what surrounds it: the indentation that the
     // entity around it took along, a space next to one that came or went.
+    // Text outside every entity that came or went only with an entity next
+    // to it (a stray `/**` above a doc comment) is that entity's to stage
+    // and show, so the module has no change of its own.
     if let Ok(plan) = &change.plan {
+        let module = module_id(&change.path);
         change.entities.retain(|entity| {
             plan.owns_edits(&entity.id)
                 || plan.is_inside_statement(&entity.id)
                 || entity.moved
-                || matches!(entity.change, ChangeKind::Added | ChangeKind::Deleted)
+                || (entity.id != module
+                    && matches!(entity.change, ChangeKind::Added | ChangeKind::Deleted))
         });
     }
     // Whitespace that nothing else explains (between entities, or at the end
