@@ -283,6 +283,13 @@ pub(crate) trait LanguagePlugin: Sync {
         name
     }
 
+    /// The part of an entity's `name` that stays when its signature changes
+    /// (`add` of Swift's `add(item:)`): a deleted and an added entity of one
+    /// base name pair when no other is left to.
+    fn base_name<'n>(&self, name: &'n str) -> &'n str {
+        name
+    }
+
     /// The kind a leaf is compared by, when it depends on where it sits
     /// (`item.quantity`'s `quantity` is not the variable `quantity`).
     fn leaf_kind(&self, node: SyntaxNode) -> LeafKind {

@@ -351,6 +351,8 @@ snapshot_case!(swift_syntax_errors);
 snapshot_case!(swift_swiftui);
 #[cfg(feature = "lang-swift")]
 snapshot_case!(swift_test);
+#[cfg(feature = "lang-swift")]
+snapshot_case!(swift_signature);
 #[cfg(feature = "lang-lua")]
 snapshot_case!(lua_cart);
 #[cfg(feature = "lang-lua")]

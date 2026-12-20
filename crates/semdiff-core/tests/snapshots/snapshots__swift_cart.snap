@@ -51,13 +51,19 @@ expression: report
           }
         },
         {
-          "id": "Sources/Shop/Cart.swift::class::Cart::add(item:)",
+          "id": "Sources/Shop/Cart.swift::class::Cart::add(item:quantity:)",
+          "oldId": "Sources/Shop/Cart.swift::class::Cart::add(item:)",
           "kind": "method",
-          "change": "deleted",
-          "renamed": false,
+          "change": "modified",
+          "renamed": true,
           "moved": false,
           "formattingOnly": false,
           "breadcrumb": [
+            "Sources/Shop/Cart.swift",
+            "Cart",
+            "add(item:quantity:)"
+          ],
+          "oldBreadcrumb": [
             "Sources/Shop/Cart.swift",
             "Cart",
             "add(item:)"
@@ -68,23 +74,6 @@ expression: report
             "startByte": 260,
             "endByte": 315
           },
-          "changedTokens": {
-            "old": [],
-            "new": []
-          }
-        },
-        {
-          "id": "Sources/Shop/Cart.swift::class::Cart::add(item:quantity:)",
-          "kind": "method",
-          "change": "added",
-          "renamed": false,
-          "moved": false,
-          "formattingOnly": false,
-          "breadcrumb": [
-            "Sources/Shop/Cart.swift",
-            "Cart",
-            "add(item:quantity:)"
-          ],
           "newSpan": {
             "startLine": 15,
             "endLine": 19,
@@ -93,7 +82,32 @@ expression: report
           },
           "changedTokens": {
             "old": [],
-            "new": []
+            "new": [
+              {
+                "startByte": 293,
+                "endByte": 312,
+                "startLine": 15,
+                "startColumn": 23,
+                "endLine": 15,
+                "endColumn": 42
+              },
+              {
+                "startByte": 324,
+                "endByte": 347,
+                "startLine": 16,
+                "startColumn": 8,
+                "endLine": 16,
+                "endColumn": 31
+              },
+              {
+                "startByte": 387,
+                "endByte": 388,
+                "startLine": 18,
+                "startColumn": 8,
+                "endLine": 18,
+                "endColumn": 9
+              }
+            ]
           }
         },
         {
