@@ -1,0 +1,55 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/discount.ts": [
+    {
+      "id": "src/discount.ts::class::Discount",
+      "kind": "class",
+      "name": "Discount",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 12,
+      "startByte": 0,
+      "endByte": 243,
+      "structuralHash": "d7cb4fa613e71132"
+    },
+    {
+      "id": "src/discount.ts::class::Discount::constructor",
+      "kind": "method",
+      "name": "constructor",
+      "parent": "src/discount.ts::class::Discount",
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 2,
+      "startByte": 26,
+      "endByte": 65,
+      "structuralHash": "f58f4edf39b293c1"
+    },
+    {
+      "id": "src/discount.ts::class::Discount::apply",
+      "kind": "method",
+      "name": "apply",
+      "parent": "src/discount.ts::class::Discount",
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 6,
+      "startByte": 69,
+      "endByte": 152,
+      "structuralHash": "6fb2336795fbb579"
+    },
+    {
+      "id": "src/discount.ts::class::Discount::label",
+      "kind": "method",
+      "name": "label",
+      "parent": "src/discount.ts::class::Discount",
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 11,
+      "startByte": 156,
+      "endByte": 241,
+      "structuralHash": "e1498f8b742a3f14"
+    }
+  ]
+}

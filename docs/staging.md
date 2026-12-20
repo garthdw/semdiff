@@ -28,7 +28,7 @@ u4 ─ ~     log("added "[- + item.name-]);
          }
 ```
 
-- The first line of a function, its signature, is a unit of its own.
+- The first line of a function, its signature, is a unit of its own. A body can move off the line of the signature or the closing brace, or onto it. Then the statements on that line are one unit with the signature. So are lines added between them and the signature or brace, such as a comment above the statement.
 - A statement whose condition or other text changed is one unit with its blocks, like the whole `if` above.
 - When only the statements inside one block of a statement changed, those statements are units of their own. This applies to braced blocks in Rust, Go, JavaScript and TypeScript, inside an entity. The statement stays one unit when its rows could not show those units apart:
   - git's diff pairs its own lines around the block, such as its `}`, with other lines, or pairs a line of the block differently from staging;

@@ -1,0 +1,67 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/discount.rs": [
+    {
+      "id": "src/discount.rs::struct::Discount",
+      "kind": "struct",
+      "name": "Discount",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 3,
+      "startByte": 0,
+      "endByte": 37,
+      "structuralHash": "f361b23e35cf5441"
+    },
+    {
+      "id": "src/discount.rs::impl::Discount",
+      "kind": "impl",
+      "name": "Discount",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 19,
+      "startByte": 39,
+      "endByte": 397,
+      "structuralHash": "50ab5467f639c229"
+    },
+    {
+      "id": "src/discount.rs::impl::Discount::apply",
+      "kind": "method",
+      "name": "apply",
+      "parent": "src/discount.rs::impl::Discount",
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 8,
+      "startByte": 59,
+      "endByte": 144,
+      "structuralHash": "8d9b6b04fa06c4d9"
+    },
+    {
+      "id": "src/discount.rs::impl::Discount::none",
+      "kind": "method",
+      "name": "none",
+      "parent": "src/discount.rs::impl::Discount",
+      "receiver": null,
+      "startLine": 10,
+      "endLine": 13,
+      "startByte": 150,
+      "endByte": 261,
+      "structuralHash": "15cf979544289190"
+    },
+    {
+      "id": "src/discount.rs::impl::Discount::saved",
+      "kind": "method",
+      "name": "saved",
+      "parent": "src/discount.rs::impl::Discount",
+      "receiver": null,
+      "startLine": 15,
+      "endLine": 18,
+      "startByte": 267,
+      "endByte": 395,
+      "structuralHash": "d7fc22ac7990957f"
+    }
+  ]
+}

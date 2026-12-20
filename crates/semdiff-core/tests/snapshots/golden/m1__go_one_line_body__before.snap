@@ -1,0 +1,43 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "discount.go": [
+    {
+      "id": "discount.go::type::Discount",
+      "kind": "type",
+      "name": "Discount",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 3,
+      "startByte": 18,
+      "endByte": 53,
+      "structuralHash": "ed4e189fd0702c21"
+    },
+    {
+      "id": "discount.go::type::Discount::Apply",
+      "kind": "method",
+      "name": "Apply",
+      "parent": null,
+      "receiver": "Discount",
+      "startLine": 5,
+      "endLine": 5,
+      "startByte": 55,
+      "endByte": 132,
+      "structuralHash": "05c6431c0abbc034"
+    },
+    {
+      "id": "discount.go::variable::codes",
+      "kind": "variable",
+      "name": "codes",
+      "parent": null,
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 7,
+      "startByte": 134,
+      "endByte": 174,
+      "structuralHash": "4f8d96cbdc8d6605"
+    }
+  ]
+}

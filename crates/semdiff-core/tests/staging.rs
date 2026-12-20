@@ -1066,6 +1066,12 @@ per_fixture! {
     swift_test: 7, 2;
     #[cfg(feature = "lang-swift")]
     swift_signature: 12, 4;
+    #[cfg(feature = "lang-rust")]
+    rust_one_line_body: 6, 3;
+    #[cfg(feature = "lang-typescript")]
+    one_line_body: 2, 2;
+    #[cfg(feature = "lang-go")]
+    go_one_line_body: 4, 2;
     #[cfg(feature = "lang-lua")]
     lua_cart: 8, 4;
     #[cfg(feature = "lang-lua")]
