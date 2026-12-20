@@ -31,6 +31,7 @@ u4 ─ ~     log("added "[- + item.name-]);
 - The first line of a function, its signature, is a unit of its own.
 - A statement whose condition or other text changed is one unit with its blocks, like the whole `if` above.
 - When only the statements inside one block of a statement changed, those statements are units of their own. This applies to braced blocks in Rust, Go, JavaScript and TypeScript. The statement stays one unit when git's diff pairs its own lines around the block, such as its `}`, with other lines.
+- A comment at the end of a statement's line goes with the statement.
 - A block added around existing code, such as a new `if`, is one unit with the code inside it.
 - A statement that moved within a body is one unit with both of its ends, so staging it never leaves it twice or not at all. Statements that moved together are one unit. Statements outside every entity are the exception: each end is a unit. So are HTML tags, as a tag that moves nests the page anew.
 - An entity that moved and also changed has its move as a separate unit.

@@ -546,6 +546,26 @@ impl SideTree {
             }
         }
         found.sort_by_key(|(range, _)| range.start);
+        // A comment that ends a statement's line is the statement's: in an
+        // item of its own it could stage apart from the line it shares.
+        let mut joined: Vec<(Range<usize>, ItemKind)> = Vec::with_capacity(found.len());
+        for (range, kind) in found {
+            if kind.is_comment(self.language)
+                && let Some((previous, previous_kind)) = joined.last_mut()
+                && matches!(previous_kind, ItemKind::Statement(_))
+                && !previous_kind.is_comment(self.language)
+                && previous.end <= range.start
+                && self
+                    .text_of(&(previous.end..range.start))
+                    .chars()
+                    .all(|character| character == ' ' || character == '\t')
+            {
+                previous.end = range.end;
+                continue;
+            }
+            joined.push((range, kind));
+        }
+        let found = joined;
 
         // The file's first lines are its items' leads, not a head. Prose
         // (Markdown) keeps each line break in front of the item after it.
