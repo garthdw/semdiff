@@ -50,7 +50,7 @@ semdiff finds moves within one file only.
 
 ## Token diff
 
-`tokens.rs` compares the leaves of the two syntax trees inside each pair, with a patience diff. Comparing tokens instead of characters keeps a highlight from starting in the middle of a word. semdiff first splits strings, comments and prose into words, so an edit inside a message marks only the words that changed.
+`tokens.rs` compares the leaves of the two syntax trees inside each pair, with a patience diff. When a pair has the same text and syntax tree on both sides, semdiff skips the diff and never collects its leaves. A small change to a large file reads few of them. Comparing tokens instead of characters keeps a highlight from starting in the middle of a word. semdiff first splits strings, comments and prose into words, so an edit inside a message marks only the words that changed.
 
 Whitespace is not a token, which is how semdiff recognises a change in formatting. There are two exceptions. In Python, the first token of a statement carries its indentation depth. In HTML, the whitespace that shows on the page is a token.
 

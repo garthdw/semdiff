@@ -7,7 +7,7 @@ use super::{Body, LanguagePlugin};
 use crate::data_formats::{DataRules, Layout, entity_node, layout, leaves_of, named_children};
 use crate::extract::{Entity, Extractor, trimmed, words_hash};
 use crate::syntax::{Syntax, SyntaxNode as Node};
-use crate::tokens::Leaf;
+use crate::tokens::Tokens;
 
 pub(super) static PLUGINS: &[&dyn LanguagePlugin] = &[&Markdown];
 
@@ -70,7 +70,7 @@ impl LanguagePlugin for Markdown {
         Some(layout(syntax.source(), span, false, false))
     }
 
-    fn leaves(&self, syntax: &Syntax) -> (Vec<Leaf>, Vec<Range<usize>>) {
+    fn leaves(&self, syntax: &Syntax, _deferrable: &[Range<usize>]) -> Tokens {
         leaves_of(self, syntax)
     }
 

@@ -10,7 +10,7 @@ use super::{Body, Comments, LanguagePlugin};
 use crate::data_formats::entity_node;
 use crate::extract::{Entity, Extractor, Found, LineIndex, Name, trimmed};
 use crate::syntax::{Syntax, SyntaxNode as Node};
-use crate::tokens::{self, Leaf, LeafKind};
+use crate::tokens::{self, Leaf, LeafKind, Tokens};
 
 pub(super) static PLUGINS: &[&dyn LanguagePlugin] = &[&Html];
 
@@ -217,9 +217,10 @@ impl LanguagePlugin for Html {
     }
 
     /// The grammar has no node for the whitespace between two nodes, nor for
-    /// the edges of a text.
-    fn leaves(&self, syntax: &Syntax) -> (Vec<Leaf>, Vec<Range<usize>>) {
-        let (leaves, errors) = tokens::code_leaves(self, syntax);
+    /// the edges of a text. A tag's tokens take their kinds from beyond their
+    /// parent, so no subtree is deferred.
+    fn leaves(&self, syntax: &Syntax, _deferrable: &[Range<usize>]) -> Tokens {
+        let Tokens { leaves, errors, .. } = tokens::code_leaves(self, syntax, &[]);
         let mut leaves = match syntax.root() {
             Some(root) => with_whitespace(leaves, root),
             None => leaves,
@@ -238,7 +239,11 @@ impl LanguagePlugin for Html {
                 .and_then(|at| names.get(at))
                 .is_some_and(|name| leaf.bytes.end <= name.end);
         }
-        (leaves, errors)
+        Tokens {
+            leaves,
+            errors,
+            deferred: Vec::new(),
+        }
     }
 
     fn words(&self, node: Node) -> Option<Range<usize>> {
@@ -733,8 +738,8 @@ mod tests {
     /// Each token, whitespace that shows on the page as `·`, all of it in
     /// preformatted text as written.
     fn tokens(source: &str) -> Vec<String> {
-        Html.leaves(&syntax(&Html, source))
-            .0
+        Html.leaves(&syntax(&Html, source), &[])
+            .leaves
             .into_iter()
             .map(|leaf| match leaf.kind {
                 LeafKind::Named(kind) if kind == tokens::SEPARATOR => "·".to_owned(),

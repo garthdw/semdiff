@@ -32,7 +32,7 @@ use xxhash_rust::xxh3::xxh3_64;
 use crate::extract::{Entity, compute_hashes};
 use crate::git::open_options;
 use crate::syntax::{Syntax, SyntaxNode};
-use crate::tokens::{self, Leaf, LeafKind};
+use crate::tokens::{self, LeafKind, Tokens};
 
 #[cfg(feature = "lang-css")]
 mod css;
@@ -231,9 +231,10 @@ pub(crate) trait LanguagePlugin: Sync {
     // Tokens
 
     /// Leaf tokens in document order, and the byte ranges of syntax errors
-    /// (ERROR and MISSING nodes).
-    fn leaves(&self, syntax: &Syntax) -> (Vec<Leaf>, Vec<Range<usize>>) {
-        tokens::code_leaves(self, syntax)
+    /// (ERROR and MISSING nodes). Subtrees inside `deferrable` (sorted, apart)
+    /// may be left out, as `Tokens::deferred`.
+    fn leaves(&self, syntax: &Syntax, deferrable: &[Range<usize>]) -> Tokens {
+        tokens::code_leaves(self, syntax, deferrable)
     }
 
     /// The text of `node` that is diffed by word and punctuation instead of as

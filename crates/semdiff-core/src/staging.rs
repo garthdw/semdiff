@@ -2,6 +2,7 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::ops::{Range, RangeInclusive};
+use std::sync::OnceLock;
 
 use anyhow::{Context, Result, anyhow, bail};
 use gix::diff::blob::UnifiedDiff;
@@ -42,8 +43,10 @@ struct SideTree {
     innermost: Spans<Option<usize>>,
     /// `(start, entity)` of each staged span, ascending.
     starts: Vec<(usize, usize)>,
-    /// Byte ranges of the identifier leaves, in document order.
-    identifier_leaves: Vec<Range<usize>>,
+    /// Byte ranges of the identifier leaves, in document order. Only warnings
+    /// read them, so they are collected when those first ask, and from the
+    /// whole side: `Parsed::leaves` has only those of changed entities.
+    identifier_leaves: OnceLock<Vec<Range<usize>>>,
     /// `\r\n` when the side has one anywhere, else `\n`.
     line_break: &'static str,
 }
@@ -99,15 +102,6 @@ struct Shape {
 
 impl SideTree {
     fn new(language: Language, parsed: Option<Parsed>) -> Self {
-        let identifier_ids = identifier_kind_ids(language);
-        let identifier_leaves = parsed
-            .iter()
-            .flat_map(|parsed| &parsed.leaves)
-            .filter(
-                |leaf| matches!(leaf.kind, LeafKind::Grammar(id) if identifier_ids.contains(&id)),
-            )
-            .map(|leaf| leaf.bytes.clone())
-            .collect();
         let staged_spans = parsed
             .iter()
             .flat_map(|parsed| {
@@ -145,7 +139,7 @@ impl SideTree {
             staged_spans,
             innermost,
             starts,
-            identifier_leaves,
+            identifier_leaves: OnceLock::new(),
             line_break,
         }
     }
@@ -325,8 +319,19 @@ impl SideTree {
 
     /// The identifiers within `ranges`.
     fn identifiers(&self, ranges: &[Range<usize>]) -> Names<'_> {
+        let identifier_leaves = self.identifier_leaves.get_or_init(|| {
+            let identifier_ids = identifier_kind_ids(self.language);
+            self.parsed
+                .iter()
+                .flat_map(|parsed| parsed.language.leaves(&parsed.syntax, &[]).leaves)
+                .filter(|leaf| {
+                    matches!(leaf.kind, LeafKind::Grammar(id) if identifier_ids.contains(&id))
+                })
+                .map(|leaf| leaf.bytes)
+                .collect()
+        });
         let mut found = FastMap::default();
-        for leaf in &self.identifier_leaves {
+        for leaf in identifier_leaves {
             if ranges
                 .iter()
                 .any(|range| range.start <= leaf.start && leaf.end <= range.end)
@@ -4271,7 +4276,9 @@ impl StagePlan {
         if self.side_errors.is_empty() {
             return true;
         }
-        let (_, errors) = language.leaves(&Syntax::of_errors(tree, text, language.grammar()));
+        let errors = language
+            .leaves(&Syntax::of_errors(tree, text, language.grammar()), &[])
+            .errors;
         // An error that the grammar does not report as a node is the
         // language's own (uneven Python indentation).
         errors.is_empty()

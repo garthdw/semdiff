@@ -15,7 +15,7 @@ use std::ops::Range;
 
 use crate::extract::{LineIndex, trimmed};
 use crate::syntax::{Syntax, SyntaxNode};
-use crate::tokens::{Leaf, LeafKind};
+use crate::tokens::{Leaf, LeafKind, Tokens};
 
 pub(crate) fn named_children(node: SyntaxNode<'_>) -> Vec<SyntaxNode<'_>> {
     node.named_children().collect()
@@ -94,10 +94,7 @@ struct Collector<'r, R: ?Sized> {
 }
 
 /// Leaf tokens in document order, and the byte ranges of syntax errors.
-pub(crate) fn leaves_of<R: DataRules + ?Sized>(
-    rules: &R,
-    syntax: &Syntax,
-) -> (Vec<Leaf>, Vec<Range<usize>>) {
+pub(crate) fn leaves_of<R: DataRules + ?Sized>(rules: &R, syntax: &Syntax) -> Tokens {
     let mut collector = Collector {
         rules,
         lines: LineIndex::new(syntax.source()),
@@ -108,7 +105,11 @@ pub(crate) fn leaves_of<R: DataRules + ?Sized>(
     if let Some(root) = syntax.root() {
         collector.walk(root);
     }
-    (collector.leaves, collector.errors)
+    Tokens {
+        leaves: collector.leaves,
+        errors: collector.errors,
+        deferred: Vec::new(),
+    }
 }
 
 /// What `Collector::walk` does next.
@@ -388,8 +389,9 @@ pub(crate) mod test_support {
 
     pub fn tokens(language: &dyn LanguagePlugin, source: &str) -> Vec<String> {
         let syntax = syntax(language, source);
-        let (leaves, _) = language.leaves(&syntax);
-        leaves
+        language
+            .leaves(&syntax, &[])
+            .leaves
             .iter()
             .filter_map(|leaf| source.get(leaf.bytes.clone()))
             .map(str::to_owned)

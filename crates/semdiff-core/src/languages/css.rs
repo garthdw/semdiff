@@ -7,7 +7,7 @@ use super::{Comments, LanguagePlugin, is_braced, same_line, statements};
 use crate::data_formats::{DataRules, leaves_of};
 use crate::extract::{Entity, Extractor, Found, Name, without_layout_spaces};
 use crate::syntax::{Syntax, SyntaxNode as Node, is_comment};
-use crate::tokens::Leaf;
+use crate::tokens::Tokens;
 
 pub(super) static PLUGINS: &[&dyn LanguagePlugin] = &[&Css];
 
@@ -58,7 +58,7 @@ impl LanguagePlugin for Css {
         true
     }
 
-    fn leaves(&self, syntax: &Syntax) -> (Vec<Leaf>, Vec<Range<usize>>) {
+    fn leaves(&self, syntax: &Syntax, _deferrable: &[Range<usize>]) -> Tokens {
         leaves_of(self, syntax)
     }
 
@@ -98,8 +98,11 @@ impl LanguagePlugin for Css {
     fn has_syntax_error(&self, tree: &Tree, source: &str) -> bool {
         tree.root_node().has_error()
             && !self
-                .leaves(&Syntax::of_errors(tree.clone(), source, self.grammar()))
-                .1
+                .leaves(
+                    &Syntax::of_errors(tree.clone(), source, self.grammar()),
+                    &[],
+                )
+                .errors
                 .is_empty()
     }
 
@@ -388,7 +391,10 @@ mod tests {
             let tree = parse_tree(&Css, source).expect("parse");
             assert!(tree.root_node().has_error(), "{source}");
             assert!(!Css.has_syntax_error(&tree, source), "{source}");
-            assert!(Css.leaves(&syntax(&Css, source)).1.is_empty(), "{source}");
+            assert!(
+                Css.leaves(&syntax(&Css, source), &[]).errors.is_empty(),
+                "{source}"
+            );
             assert_eq!(crumbs(source), names);
         }
     }
@@ -410,7 +416,10 @@ mod tests {
         ] {
             let tree = parse_tree(&Css, source).expect("parse");
             assert!(Css.has_syntax_error(&tree, source), "{source}");
-            assert!(!Css.leaves(&syntax(&Css, source)).1.is_empty(), "{source}");
+            assert!(
+                !Css.leaves(&syntax(&Css, source), &[]).errors.is_empty(),
+                "{source}"
+            );
         }
     }
 }

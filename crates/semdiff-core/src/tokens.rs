@@ -72,7 +72,7 @@ struct Key<'a> {
 
 /// Where `collect_leaves` is in a language whose indentation is syntax; all
 /// zero elsewhere.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
 struct Nesting {
     blocks: usize,
     /// The node starts a statement of a block.
@@ -213,24 +213,92 @@ impl Lines {
     }
 }
 
+/// The leaves of a file, the byte ranges of its syntax errors (ERROR and
+/// MISSING nodes), and the subtrees whose leaves wait until they are asked
+/// for (`with_deferred`).
+pub(crate) struct Tokens {
+    pub(crate) leaves: Vec<Leaf>,
+    pub(crate) errors: Vec<Range<usize>>,
+    pub(crate) deferred: Vec<Deferred>,
+}
+
+/// A subtree that `code_leaves` did not collect, with what the walk knew where
+/// it stopped, so that collecting it later gives the leaves the walk would
+/// have. Apart from that, its leaves depend on the subtree alone: the token
+/// rules of a language that defers look up from a token no further than the
+/// declaration around it, and a deferred subtree is a whole declaration.
+pub(crate) struct Deferred {
+    pub(crate) bytes: Range<usize>,
+    /// Its root, as `SyntaxNode::id`.
+    node: usize,
+    /// How many of the collected leaves come before it.
+    at: usize,
+    context: Context,
+    nesting: Nesting,
+}
+
+impl Deferred {
+    /// Whether `self` of `syntax` and `other` of `other_syntax` collect leaves
+    /// of the same kinds, text and indentation at the same offsets from their
+    /// starts.
+    pub(crate) fn same_tokens(&self, syntax: &Syntax, other: &Self, other_syntax: &Syntax) -> bool {
+        let text = syntax.source().get(self.bytes.clone());
+        self.nesting == other.nesting
+            && text.is_some_and(|text| other_syntax.source().get(other.bytes.clone()) == Some(text))
+            && syntax
+                .node_by_id(self.node)
+                .zip(other_syntax.node_by_id(other.node))
+                .is_some_and(|(node, other)| node.same_shape(other))
+    }
+}
+
 /// Leaf tokens of a code language in document order, and the byte ranges of
-/// syntax errors (ERROR and MISSING nodes).
+/// syntax errors (ERROR and MISSING nodes). The subtrees inside `deferrable`
+/// (sorted, apart) that hold no error are deferred instead.
 pub(crate) fn code_leaves<L: LanguagePlugin + ?Sized>(
     language: &L,
     syntax: &Syntax,
-) -> (Vec<Leaf>, Vec<Range<usize>>) {
-    let source = syntax.source();
-    let mut collector = Collector {
-        language,
-        source,
-        lines: LineIndex::new(source),
-        leaves: Vec::new(),
-        errors: Vec::new(),
-    };
+    deferrable: &[Range<usize>],
+) -> Tokens {
+    let mut collector = Collector::new(language, syntax.source(), deferrable);
+    collector.has_errors = syntax.tree().root_node().has_error();
     if let Some(root) = syntax.root() {
-        collector.collect(root);
+        collector.collect(root, (false, None), Nesting::default());
     }
-    (collector.leaves, collector.errors)
+    Tokens {
+        leaves: collector.leaves,
+        errors: collector.errors,
+        deferred: collector.deferred,
+    }
+}
+
+/// `leaves`, collected with `deferred` left out, with the leaves of the
+/// `deferred` that `wanted` picks in their places, and the positions before
+/// which the others lie.
+pub(crate) fn with_deferred<L: LanguagePlugin + ?Sized>(
+    language: &L,
+    syntax: &Syntax,
+    leaves: Vec<Leaf>,
+    deferred: Vec<Deferred>,
+    wanted: impl Fn(&Deferred) -> bool,
+) -> (Vec<Leaf>, Vec<usize>) {
+    let mut collector = Collector::new(language, syntax.source(), &[]);
+    let mut gaps = Vec::new();
+    let mut rest = leaves.into_iter();
+    let mut taken = 0;
+    for subtree in deferred {
+        collector
+            .leaves
+            .extend(rest.by_ref().take(subtree.at.saturating_sub(taken)));
+        taken = taken.max(subtree.at);
+        if !wanted(&subtree) {
+            gaps.push(collector.leaves.len());
+        } else if let Some(node) = syntax.node_by_id(subtree.node) {
+            collector.collect(node, subtree.context, subtree.nesting);
+        }
+    }
+    collector.leaves.extend(rest);
+    (collector.leaves, gaps)
 }
 
 /// `is_name` and the order-insensitive member that `node` sits in.
@@ -252,9 +320,60 @@ struct Collector<'a, L: ?Sized> {
     lines: LineIndex,
     leaves: Vec<Leaf>,
     errors: Vec<Range<usize>>,
+    deferrable: &'a [Range<usize>],
+    deferred: Vec<Deferred>,
+    /// Whether the tree has an error anywhere, so that a subtree needs looking at.
+    has_errors: bool,
 }
 
-impl<L: LanguagePlugin + ?Sized> Collector<'_, L> {
+impl<'a, L: LanguagePlugin + ?Sized> Collector<'a, L> {
+    fn new(language: &'a L, source: &'a str, deferrable: &'a [Range<usize>]) -> Self {
+        Self {
+            language,
+            source,
+            lines: LineIndex::new(source),
+            leaves: Vec::new(),
+            errors: Vec::new(),
+            deferrable,
+            deferred: Vec::new(),
+            has_errors: false,
+        }
+    }
+
+    /// Whether to leave `node`, which has children and is neither a comment
+    /// nor text, for later: it lies inside a deferrable range, holds no
+    /// syntax error (every one is found now), and surely yields a leaf, so
+    /// that the leaves on either side of it are not adjacent.
+    fn defers(&self, node: Node) -> bool {
+        let bytes = node.byte_range();
+        let containing = self
+            .deferrable
+            .partition_point(|deferrable| deferrable.end < bytes.end);
+        self.deferrable
+            .get(containing)
+            .is_some_and(|deferrable| deferrable.start <= bytes.start)
+            && !(self.has_errors && node.has_error())
+            && self.yields_leaf(node)
+    }
+
+    /// Whether collecting `node` gives at least one leaf: its first
+    /// descendant without children is a token, outside any text or comment.
+    fn yields_leaf(&self, node: Node) -> bool {
+        let mut node = node;
+        loop {
+            if is_comment(node.kind())
+                || self.language.words(node).is_some()
+                || self.language.string_text_kinds().contains(&node.kind())
+            {
+                return false;
+            }
+            match node.children().next() {
+                Some(child) => node = child,
+                None => return !node.byte_range().is_empty(),
+            }
+        }
+    }
+
     fn push_words(&mut self, range: Range<usize>, member: Option<Member>, spaces: bool) {
         let first = self.leaves.len();
         data_formats::push_words(
@@ -272,9 +391,10 @@ impl<L: LanguagePlugin + ?Sized> Collector<'_, L> {
 
     /// The leaves of the tree below `root`, in document order. A loop with a
     /// stack of its own, not recursion: a chain of operators nests deeper
-    /// than a worker thread's stack has room for.
-    fn collect(&mut self, root: Node) {
-        let mut pending = vec![Step::Collect(root, (false, None), Nesting::default())];
+    /// than a worker thread's stack has room for. `context` and `nesting` are
+    /// where the walk is at `root`.
+    fn collect(&mut self, root: Node, context: Context, nesting: Nesting) {
+        let mut pending = vec![Step::Collect(root, context, nesting)];
         let mut steps = Vec::new();
         while let Some(step) = pending.pop() {
             match step {
@@ -344,6 +464,16 @@ impl<L: LanguagePlugin + ?Sized> Collector<'_, L> {
                 weak: false,
                 indent: if nesting.leading { nesting.blocks } else { 0 },
                 member,
+            });
+            return;
+        }
+        if self.defers(node) {
+            self.deferred.push(Deferred {
+                bytes: node.byte_range(),
+                node: node.id(),
+                at: self.leaves.len(),
+                context: (is_name, member),
+                nesting,
             });
             return;
         }
