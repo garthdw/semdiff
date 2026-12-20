@@ -556,6 +556,21 @@ fn statements_that_moved_together_are_one_unit() -> Result<()> {
     Ok(())
 }
 
+#[cfg(feature = "lang-rust")]
+#[test]
+fn the_statements_of_a_block_that_alone_changed_are_units() -> Result<()> {
+    let units = unit_lines(
+        "rust_block_statements",
+        "checkout.rs",
+        "checkout.rs::function::checkout",
+    )?;
+    ensure!(
+        units == [(vec![9, 10], vec![5, 6]), (vec![7], vec![9])],
+        "{units:?}"
+    );
+    Ok(())
+}
+
 /// Fixtures where a comment changes owner (a doc comment left behind by a
 /// deleted function, one that a moved entity picks up): the line is the same
 /// in git's diff, so no `lines` run states it, though semdiff shows it changed
@@ -1034,7 +1049,7 @@ per_fixture! {
     #[cfg(feature = "lang-python")]
     py_single_line: 4, 2;
     #[cfg(feature = "lang-swift")]
-    swift_cart: 7, 5;
+    swift_cart: 7, 4;
     #[cfg(feature = "lang-swift")]
     swift_overloads: 4, 2;
     #[cfg(feature = "lang-swift")]
@@ -1049,6 +1064,8 @@ per_fixture! {
     swift_swiftui: 2, 1;
     #[cfg(feature = "lang-swift")]
     swift_test: 7, 2;
+    #[cfg(feature = "lang-swift")]
+    swift_signature: 12, 4;
     #[cfg(feature = "lang-rust")]
     rust_one_line_body: 6, 3;
     #[cfg(feature = "lang-typescript")]
@@ -1199,6 +1216,8 @@ per_fixture! {
     rust_condition_edits: 2, 2;
     #[cfg(feature = "lang-rust")]
     rust_statements_move: 3, 1;
+    #[cfg(feature = "lang-rust")]
+    rust_block_statements: 3, 1;
     #[cfg(feature = "lang-rust")]
     rust_macros: 4, 2;
     #[cfg(feature = "lang-rust")]

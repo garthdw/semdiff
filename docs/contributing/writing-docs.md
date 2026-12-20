@@ -85,4 +85,4 @@ Where colour matters, show a screenshot instead of a `text` block. `scripts/docs
 1. Run `scripts/docs`. It lints the pages, checks the links and diagrams, and builds the site. The docs have no warnings, so fix any that it prints.
 2. Run `scripts/docs serve`, and read the page at `http://localhost:1313`.
 
-`docs-site/` holds the [Hugo](https://gohugo.io) project that builds the site, with the [Hextra](https://imfing.github.io/hextra/) theme. The `docs` workflow publishes the site to GitHub Pages after each change on `main`.
+`docs-site/` holds the [Hugo](https://gohugo.io) project that builds the site, with the [Hextra](https://imfing.github.io/hextra/) theme. The `docs` workflow publishes the site to GitHub Pages when a release is published, so the site describes the latest release and a change on `main` waits for the next one. To fix a page sooner, run the workflow by hand on a branch or tag that has the fix.

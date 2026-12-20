@@ -1,0 +1,79 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "Sources/Shop/Cart.swift": [
+    {
+      "id": "Sources/Shop/Cart.swift::struct::Cart",
+      "kind": "struct",
+      "name": "Cart",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 22,
+      "startByte": 0,
+      "endByte": 536,
+      "structuralHash": "d1e6bb0933c2cdf0"
+    },
+    {
+      "id": "Sources/Shop/Cart.swift::struct::Cart::items",
+      "kind": "property",
+      "name": "items",
+      "parent": "Sources/Shop/Cart.swift::struct::Cart",
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 2,
+      "startByte": 18,
+      "endByte": 35,
+      "structuralHash": "a91ec9a6cd512cb3"
+    },
+    {
+      "id": "Sources/Shop/Cart.swift::struct::Cart::owner",
+      "kind": "property",
+      "name": "owner",
+      "parent": "Sources/Shop/Cart.swift::struct::Cart",
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 3,
+      "startByte": 40,
+      "endByte": 57,
+      "structuralHash": "3b1c47c0e30e00bc"
+    },
+    {
+      "id": "Sources/Shop/Cart.swift::struct::Cart::init(items:owner:)",
+      "kind": "initializer",
+      "name": "init(items:owner:)",
+      "parent": "Sources/Shop/Cart.swift::struct::Cart",
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 9,
+      "startByte": 63,
+      "endByte": 245,
+      "structuralHash": "e7e7d9afdefb7d00"
+    },
+    {
+      "id": "Sources/Shop/Cart.swift::struct::Cart::add(item:quantity:)",
+      "kind": "method",
+      "name": "add(item:quantity:)",
+      "parent": "Sources/Shop/Cart.swift::struct::Cart",
+      "receiver": null,
+      "startLine": 11,
+      "endLine": 15,
+      "startByte": 251,
+      "endByte": 376,
+      "structuralHash": "33126034f4fe408e"
+    },
+    {
+      "id": "Sources/Shop/Cart.swift::struct::Cart::add(contentsOf:quantity:)",
+      "kind": "method",
+      "name": "add(contentsOf:quantity:)",
+      "parent": "Sources/Shop/Cart.swift::struct::Cart",
+      "receiver": null,
+      "startLine": 17,
+      "endLine": 21,
+      "startByte": 382,
+      "endByte": 534,
+      "structuralHash": "df9242acac57a264"
+    }
+  ]
+}

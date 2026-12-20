@@ -92,6 +92,11 @@ impl LanguagePlugin for Swift {
             })
     }
 
+    /// A function's labels change with its parameters.
+    fn base_name<'n>(&self, name: &'n str) -> &'n str {
+        name.split_once('(').map_or(name, |(base, _)| base)
+    }
+
     fn body_statements(&self, body: Node) -> Vec<(Range<usize>, u16)> {
         statements_through(body, "statements")
     }

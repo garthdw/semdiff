@@ -2986,6 +2986,10 @@ replayed!(
         #[cfg(feature = "lang-go")]
         go_struct_type_group_added,
         #[cfg(feature = "lang-go")]
+        go_trailing_comment_own_unit,
+        #[cfg(feature = "lang-go")]
+        go_trailing_comment_removed,
+        #[cfg(feature = "lang-go")]
         go_type_group_unwrapped,
         #[cfg(feature = "lang-go")]
         go_type_group_wrapped,
@@ -2998,6 +3002,8 @@ replayed!(
         inline_if_to_block,
         inline_type_argument_in_function,
         interface_method_pairs_object_method,
+        js_comment_swaps_with_statement,
+        js_module_statement_block_changed,
         #[cfg(feature = "lang-json")]
         json_array_emptied_beside_twin,
         #[cfg(feature = "lang-json")]
@@ -3061,7 +3067,10 @@ replayed!(
         test_inserted_inside_test,
         test_with_semicolon_added,
         top_level_test_with_semicolon_added,
+        trailing_comment_own_unit,
         try_line_drawn_in_other_unit,
+        ts_line_moved_out_of_block,
+        ts_statements_share_a_line,
         twin_function_renamed_beside_import,
         twin_functions_reindented,
         void_test_added,
@@ -3101,6 +3110,7 @@ replayed!(
         yaml_trailing_spaces_after_key,
     ],
     open: [
+        blank_line_swaps_with_comment,
         comment_gets_added_neighbour_below,
         const_moved_below_new_import,
         const_twin_function_renamed_above,
@@ -3109,8 +3119,6 @@ replayed!(
         go_item_added_on_shared_line,
         #[cfg(feature = "lang-go")]
         go_one_line_body_expanded,
-        #[cfg(feature = "lang-go")]
-        go_trailing_comment_own_unit,
         #[cfg(feature = "lang-json")]
         json_key_inserted_on_shared_line,
         jsx_line_moved_across_units,
@@ -3122,7 +3130,6 @@ replayed!(
         md_subheading_splits_section,
         object_tail_row_without_unit,
         reflow_row_other_unit,
-        trailing_comment_own_unit,
         type_renamed_to_its_twin,
         #[cfg(feature = "lang-yaml")]
         yaml_anchor_only_scalar_lines,

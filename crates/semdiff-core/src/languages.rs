@@ -283,6 +283,13 @@ pub(crate) trait LanguagePlugin: Sync {
         name
     }
 
+    /// The part of an entity's `name` that stays when its signature changes
+    /// (`add` of Swift's `add(item:)`): a deleted and an added entity of one
+    /// base name pair when no other is left to.
+    fn base_name<'n>(&self, name: &'n str) -> &'n str {
+        name
+    }
+
     /// The kind a leaf is compared by, when it depends on where it sits
     /// (`item.quantity`'s `quantity` is not the variable `quantity`).
     fn leaf_kind(&self, node: SyntaxNode) -> LeafKind {
@@ -323,6 +330,13 @@ pub(crate) trait LanguagePlugin: Sync {
     /// Rust tail expression): a statement staged after it breaks the block.
     fn ends_block(&self, _kind: &str) -> bool {
         false
+    }
+
+    /// The kinds of a braced block of statements inside a statement (an
+    /// `if`'s body, a closure's). When only such a block of a statement
+    /// changed, its statements are change units of their own.
+    fn statement_block_kinds(&self) -> &'static [&'static str] {
+        &[]
     }
 
     /// The statements of the whole file, which has no delimiters.
