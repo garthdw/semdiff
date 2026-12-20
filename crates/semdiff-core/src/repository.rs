@@ -400,8 +400,14 @@ impl Built {
         resolved: &[&Node],
         languages: &Languages,
     ) -> Verdict {
-        let name = definition.name.as_str();
         let file = definition.file.as_str();
+        // Code spells a call of `add(item:)` as `add(item: x)`: the base name
+        // is the word it mentions.
+        let name = languages
+            .for_path(file)
+            .map_or(definition.name.as_str(), |language| {
+                language.base_name(&definition.name)
+            });
         let target = Target {
             name,
             file,
