@@ -13,6 +13,7 @@
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::io::Read;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -52,6 +53,8 @@ mod markdown;
 mod python;
 #[cfg(feature = "lang-rust")]
 mod rust;
+#[cfg(feature = "lang-shell")]
+mod shell;
 #[cfg(feature = "lang-swift")]
 mod swift;
 #[cfg(feature = "lang-toml")]
@@ -134,6 +137,8 @@ static PLUGINS: &[&[&dyn LanguagePlugin]] = &[
     html::PLUGINS,
     #[cfg(feature = "lang-swift")]
     swift::PLUGINS,
+    #[cfg(feature = "lang-shell")]
+    shell::PLUGINS,
 ];
 
 /// A language semdiff can diff structurally. Every method but the identity
@@ -148,6 +153,13 @@ pub(crate) trait LanguagePlugin: Sync {
 
     /// File extensions, without the dot.
     fn extensions(&self) -> &'static [&'static str];
+
+    /// The programs that run a script of this language, as the `#!` line of
+    /// a file without an extension names them, without a version (`python`
+    /// for `python3`).
+    fn interpreters(&self) -> &'static [&'static str] {
+        &[]
+    }
 
     fn grammar(&self) -> &'static Grammar;
 
@@ -251,6 +263,13 @@ pub(crate) trait LanguagePlugin: Sync {
     /// so that an edit inside a string marks only what it changed.
     fn string_text_kinds(&self) -> &'static [&'static str] {
         &[]
+    }
+
+    /// Where the value of the string text `node` starts, when the spaces at
+    /// the start and end of its lines are part of it (a shell heredoc's);
+    /// `None` takes them as layout.
+    fn verbatim_text_start(&self, _node: SyntaxNode) -> Option<usize> {
+        None
     }
 
     /// The kind of node whose statements' first tokens carry the block depth,
@@ -580,6 +599,12 @@ impl Comments {
         inner_doc: None,
         block: None,
         block_level: None,
+    };
+    /// `#` line comments of a script, whose `#!` line is the file's, naming
+    /// its interpreter.
+    pub const SCRIPT: Self = Self {
+        inner_doc: Some("#!"),
+        ..Self::HASH
     };
     /// `//` and `/* */`, with no inner doc comments.
     pub const SLASH: Self = Self {
@@ -1842,10 +1867,43 @@ impl Languages {
             .filter(|plugin| Registry::is_enabled(plugin.name()))
     }
 
+    /// Whether only the `#!` line of the file at `path` can name its
+    /// language: neither its attributes nor an extension do.
+    pub(crate) fn needs_hashbang(&self, path: &str) -> bool {
+        has_no_extension(path) && self.lookup(path).is_none()
+    }
+
+    /// The language of a file, enabled or not, by `lookup`, else by the
+    /// `#!` line that starts `text` (`needs_hashbang`).
+    pub(crate) fn lookup_text(&self, path: &str, text: &[u8]) -> Option<Language> {
+        self.lookup(path)
+            .or_else(|| has_no_extension(path).then(|| by_hashbang(text))?)
+    }
+
+    /// The language of the file at `path` below `root`, enabled or not, by
+    /// `lookup_text`: its `#!` line is read only when `needs_hashbang`. A
+    /// file that is not there has none.
+    pub(crate) fn lookup_file(&self, root: &Path, path: &str) -> io::Result<Option<Language>> {
+        if !self.needs_hashbang(path) {
+            return Ok(self.lookup(path));
+        }
+        match read_head(&root.join(path)) {
+            Ok(head) => Ok(by_hashbang(&head)),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// The enabled language of a file, by `lookup_text`.
+    pub(crate) fn for_text(&self, path: &str, text: &[u8]) -> Option<Language> {
+        self.lookup_text(path, text)
+            .filter(|plugin| Registry::is_enabled(plugin.name()))
+    }
+
     /// The enabled language of a file, or the enabled dialect its `source`
     /// declares.
     pub(crate) fn for_file(&self, path: &str, source: &str) -> Option<Language> {
-        let language = self.for_path(path)?;
+        let language = self.for_text(path, source.as_bytes())?;
         Some(
             language
                 .dialect(source)
@@ -2064,6 +2122,46 @@ impl Attributes {
     }
 }
 
+/// Whether the name of the file at `path` has no extension (`deploy`,
+/// `.envrc`): a script's often has none.
+fn has_no_extension(path: &str) -> bool {
+    !file_name(path).trim_start_matches('.').contains('.')
+}
+
+/// The language whose interpreter the `#!` line that starts `text` runs:
+/// `bash` of `#!/bin/bash -e` or of `#!/usr/bin/env -S bash`, `python` of
+/// `python3.12`.
+fn by_hashbang(text: &[u8]) -> Option<Language> {
+    let line = text
+        .strip_prefix(b"#!")?
+        .split(|&byte| byte == b'\n')
+        .next()?;
+    let mut words = std::str::from_utf8(line).ok()?.split_whitespace();
+    let mut program = words.next()?.rsplit('/').next()?;
+    if program == "env" {
+        // `env` takes its options and variables before the program.
+        program = words.find(|word| !word.starts_with('-') && !word.contains('='))?;
+    }
+    let program =
+        program.trim_end_matches(|character: char| character.is_ascii_digit() || character == '.');
+    find(|plugin| plugin.interpreters().contains(&program))
+}
+
+/// The start of the regular file `file`, which holds its `#!` line if it has
+/// one; nothing for any other kind of file, which could block or never end.
+fn read_head(file: &Path) -> io::Result<Vec<u8>> {
+    let mut head = Vec::new();
+    if fs::metadata(file)?.is_file() {
+        fs::File::open(file)?
+            .take(HASHBANG_LIMIT)
+            .read_to_end(&mut head)?;
+    }
+    Ok(head)
+}
+
+/// More than any `#!` line needs.
+const HASHBANG_LIMIT: u64 = 256;
+
 /// A language by `LanguagePlugin::name`, enabled or not.
 pub(crate) fn by_name(name: &str) -> Option<Language> {
     find(|plugin| plugin.name() == name)
@@ -2178,6 +2276,40 @@ mod tests {
         let expected = file();
         assert_eq!(read.references, expected.references);
         assert_eq!(read.returned, expected.returned);
+    }
+
+    #[cfg(all(
+        feature = "lang-shell",
+        feature = "lang-python",
+        feature = "lang-typescript",
+        feature = "lang-lua"
+    ))]
+    #[test]
+    fn a_file_without_an_extension_takes_the_language_its_hashbang_runs() {
+        let name = |path: &str, text: &str| {
+            Languages::default()
+                .lookup_text(path, text.as_bytes())
+                .map(LanguagePlugin::name)
+        };
+        assert_eq!(
+            name("bin/deploy", "#!/bin/bash -e\nset -u\n"),
+            Some("shell")
+        );
+        assert_eq!(name("deploy", "#!/usr/bin/env sh\n"), Some("shell"));
+        assert_eq!(name(".envrc", "#!/usr/bin/env bash\n"), Some("shell"));
+        assert_eq!(
+            name("serve", "#!/usr/bin/env -S node --flag\n"),
+            Some("javascript")
+        );
+        assert_eq!(name("manage", "#!/usr/bin/python3.12\n"), Some("python"));
+        assert_eq!(
+            name("build", "#!/usr/bin/env LUA_PATH=x luajit\n"),
+            Some("lua")
+        );
+        assert_eq!(name("setup", "#!/bin/zsh\n"), None);
+        assert_eq!(name("notes", "# bash\n"), None);
+        assert_eq!(name("bin/deploy.cgi", "#!/bin/bash\n"), None);
+        assert_eq!(name("run.py", "#!/bin/bash\n"), Some("python"));
     }
 
     #[test]

@@ -280,7 +280,7 @@ impl Built {
         let found = map_in_parallel(&items, |(file, source)| {
             // Config can name code but holds no dynamic lookup.
             let has_lookups = languages
-                .for_path(file)
+                .for_file(file, source)
                 .is_none_or(LanguagePlugin::has_consumers);
             if !has_lookups {
                 return Vec::new();

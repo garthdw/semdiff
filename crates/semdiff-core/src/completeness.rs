@@ -126,8 +126,10 @@ enum Class {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Family {
     Python,
-    /// Ruby, shell and similar: `#` comments.
+    /// Ruby, Perl and similar: `#` comments.
     Hash,
+    /// `#` comments, and commands called without brackets.
+    Shell,
     CLike,
     Rust,
     /// Config that names code (handlers, scripts): a name in it counts as a
@@ -136,16 +138,17 @@ enum Family {
     Other,
 }
 
-fn family(path: &str, languages: &Languages) -> Family {
+fn family(path: &str, source: &[u8], languages: &Languages) -> Family {
     // A language of ours decides by its own extension, so that one chosen by
-    // `.gitattributes` counts; other files go by theirs.
+    // `.gitattributes` or a `#!` line counts; other files go by theirs.
     let extension = languages
-        .lookup(path)
+        .lookup_text(path, source)
         .and_then(|language| language.extensions().first().copied())
         .or_else(|| path.rsplit_once('.').map(|(_, extension)| extension));
     match extension.unwrap_or_default() {
         "py" | "pyi" | "pyx" => Family::Python,
-        "rb" | "sh" | "bash" | "pl" | "r" | "ex" | "exs" => Family::Hash,
+        "rb" | "pl" | "r" | "ex" | "exs" => Family::Hash,
+        "sh" | "bash" => Family::Shell,
         "rs" => Family::Rust,
         "json" | "jsonc" | "yml" | "yaml" | "toml" => Family::Data,
         "js" | "jsx" | "ts" | "tsx" | "mjs" | "cjs" | "go" | "java" | "kt" | "kts" | "c" | "h"
@@ -180,7 +183,7 @@ fn lex(family: Family, source: &[u8]) -> Lexed {
     let mut index = 0;
     while let Some(byte) = at(index) {
         let line_comment = match family {
-            Family::Python | Family::Hash => byte == b'#',
+            Family::Python | Family::Hash | Family::Shell => byte == b'#',
             Family::CLike | Family::Rust => byte == b'/' && at(index + 1) == Some(b'/'),
             Family::Other | Family::Data => false,
         };
@@ -407,6 +410,42 @@ fn import_alias(line: &str, name: &str) -> Option<String> {
     (!alias.is_empty()).then_some(alias)
 }
 
+/// What the name at `at..end` of a shell script is: nothing when it is part of
+/// a longer word (`lib/log.sh`) or a variable (`$log`), a definition (`log()`,
+/// `function log`), a call where a command goes, else a value
+/// (`trap log EXIT`).
+fn shell_mention(source: &str, at: usize, end: usize, line_start: usize) -> Option<Kind> {
+    let bytes = source.as_bytes();
+    let in_word = |byte: &u8| byte.is_ascii_alphanumeric() || b"_./-$".contains(byte);
+    let before = source.get(line_start..at).unwrap_or_default();
+    if before.as_bytes().last().is_some_and(in_word)
+        || bytes.get(end).is_some_and(in_word)
+        || before.ends_with("${")
+    {
+        return None;
+    }
+    let before = before.trim_end();
+    let after = source.get(end..).unwrap_or_default().trim_start();
+    let ends_with_word = |word: &str| {
+        before
+            .strip_suffix(word)
+            .is_some_and(|rest| rest.is_empty() || rest.ends_with([' ', '\t', ';', '&', '|']))
+    };
+    if ends_with_word("function") || after.starts_with("()") {
+        return Some(Kind::Definition);
+    }
+    let command_position = before.is_empty()
+        || before.ends_with([';', '&', '|', '(', '{', '`', '!'])
+        || ["then", "do", "else", "if", "elif", "while", "until"]
+            .into_iter()
+            .any(ends_with_word);
+    Some(if command_position {
+        Kind::Call
+    } else {
+        Kind::ValueRef
+    })
+}
+
 fn is_import_line(trimmed: &str) -> bool {
     trimmed.starts_with("from ")
         || trimmed.starts_with("import ")
@@ -429,7 +468,7 @@ pub(crate) fn scan_file(
     if found.is_empty() {
         return Vec::new();
     }
-    let family = family(path, languages);
+    let family = family(path, bytes, languages);
     let lexed = lex(family, bytes);
     let mut by_line: BTreeMap<usize, Mention> = BTreeMap::new();
     let mut line_number = 1;
@@ -455,6 +494,12 @@ pub(crate) fn scan_file(
                     continue;
                 }
                 Kind::StringKey
+            }
+            Some(Class::Code) if family == Family::Shell => {
+                match shell_mention(source, at, at + name.len(), line_start) {
+                    Some(kind) => kind,
+                    None => continue,
+                }
             }
             Some(Class::Code) if family == Family::Data => {
                 if trimmed.starts_with('#') {
@@ -1070,6 +1115,22 @@ REG = {'_af_new': Permutation._af_new}
         assert_eq!(
             kinds(&scan_file("a.rs", source, "foo", &Languages::default())),
             [(1, Kind::Call)]
+        );
+    }
+
+    #[test]
+    fn a_shell_command_is_a_call_and_a_path_is_no_mention() {
+        let source = "log() {\n  :\n}\nfunction log { :; }\nsource lib/log.sh\nlog hi\nok && log hi\nif log; then :; fi\ntrap log EXIT\necho \"$log\" # log\n";
+        assert_eq!(
+            kinds(&scan_file("run.sh", source, "log", &Languages::default())),
+            [
+                (1, Kind::Definition),
+                (4, Kind::Definition),
+                (6, Kind::Call),
+                (7, Kind::Call),
+                (8, Kind::Call),
+                (9, Kind::ValueRef),
+            ]
         );
     }
 

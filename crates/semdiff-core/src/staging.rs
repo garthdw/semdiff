@@ -543,10 +543,12 @@ impl SideTree {
                 _ => found.push((span, ItemKind::Entity(child))),
             }
         }
+        let mut fragment_ranges = Vec::new();
         for (index, fragments) in &groups {
             let Some((_, kind)) = body.statements.get(*index) else {
                 continue;
             };
+            fragment_ranges.extend(fragments.iter().cloned());
             found.extend(
                 fragments
                     .iter()
@@ -584,26 +586,7 @@ impl SideTree {
             }
         }
         found.sort_by_key(|(range, _)| range.start);
-        // A comment that ends a statement's line is the statement's: in an
-        // item of its own it could stage apart from the line it shares.
-        let mut joined: Vec<(Range<usize>, ItemKind)> = Vec::with_capacity(found.len());
-        for (range, kind) in found {
-            if kind.is_comment(self.language)
-                && let Some((previous, previous_kind)) = joined.last_mut()
-                && matches!(previous_kind, ItemKind::Statement(_))
-                && !previous_kind.is_comment(self.language)
-                && previous.end <= range.start
-                && self
-                    .text_of(&(previous.end..range.start))
-                    .chars()
-                    .all(|character| character == ' ' || character == '\t')
-            {
-                previous.end = range.end;
-                continue;
-            }
-            joined.push((range, kind));
-        }
-        let found = joined;
+        let found = self.joined_on_lines(found, &fragment_ranges);
 
         // The file's first lines are its items' leads, not a head. Prose
         // (Markdown) keeps each line break in front of the item after it.
@@ -663,6 +646,41 @@ impl SideTree {
             groups,
             collection: body.collection,
         })
+    }
+
+    /// `found` with each statement that starts on the line another ends
+    /// joined to it: a slot runs to the end of its line, so the second would
+    /// otherwise start mid-line and stage half of it. The join takes the kind
+    /// of its first statement that isn't a comment. An opened statement's
+    /// head and tail, `fragments`, take only a comment that ends their line.
+    fn joined_on_lines(
+        &self,
+        found: Vec<(Range<usize>, ItemKind)>,
+        fragments: &[Range<usize>],
+    ) -> Vec<(Range<usize>, ItemKind)> {
+        let mut joined: Vec<(Range<usize>, ItemKind)> = Vec::with_capacity(found.len());
+        for (range, kind) in found {
+            if let Some((last, last_kind)) = joined.last_mut()
+                && matches!(
+                    (*last_kind, kind),
+                    (ItemKind::Statement(_), ItemKind::Statement(_))
+                )
+                && (kind.is_comment(self.language)
+                    || !fragments.contains(last) && !fragments.contains(&range))
+                && last.end <= range.start
+                // A line comment's node can end with its line break.
+                && !self.text_of(last).ends_with('\n')
+                && !self.text_of(&(last.end..range.start)).contains('\n')
+            {
+                last.end = range.end;
+                if last_kind.is_comment(self.language) {
+                    *last_kind = kind;
+                }
+                continue;
+            }
+            joined.push((range, kind));
+        }
+        joined
     }
 
     /// What each of `found` is to a list whose entries a separator joins
@@ -3089,8 +3107,15 @@ impl Builder<'_> {
                     let edits_another = likes.iter().any(|&(outer, statement)| {
                         outer == wrapper && !(start..end).contains(&statement)
                     });
+                    // Nor is a statement of the run that another block is,
+                    // edited: `if (!cart.currency) { … }` whose body changed,
+                    // beside a new twin that took its old body line.
+                    let run_edited_elsewhere = likes.iter().any(|&(outer, statement)| {
+                        outer != wrapper && (start..end).contains(&statement)
+                    });
                     if end > start
                         && !edits_another
+                        && !run_edited_elsewhere
                         && kept * 2 >= total
                         && best.as_ref().is_none_or(|(_, run)| end - start > run.len())
                     {
@@ -3858,6 +3883,11 @@ fn like_statements<'t>(old_keys: &[Key<'t>], new_keys: &[Key<'t>]) -> Vec<(usize
     };
     let old_inner: Vec<_> = old_keys.iter().map(inner_lines).collect();
     let new_inner: Vec<_> = new_keys.iter().map(inner_lines).collect();
+    let inner_words = |lines: &Vec<&'t str>| -> Vec<&'t str> {
+        lines.iter().flat_map(|line| words(line)).collect()
+    };
+    let old_inner_words: Vec<_> = old_inner.iter().map(inner_words).collect();
+    let new_inner_words: Vec<_> = new_inner.iter().map(inner_words).collect();
     // More than any pair can share, so that opening alike outranks sharing
     // lines, and statements that open alike rank by the lines they share.
     let opening_bonus = old_lines.len() + new_lines.len();
@@ -3882,6 +3912,18 @@ fn like_statements<'t>(old_keys: &[Key<'t>], new_keys: &[Key<'t>]) -> Vec<(usize
             );
             if kept > 0 {
                 return Some((opening_bonus + kept) as f64);
+            }
+            // Its inner lines all edited (`cmd = "python3"` became `cmd =
+            // "python3.10"`), it still outranks a twin that took one of them
+            // whole, when they keep most of their words. Below any kept line.
+            let (old_words, new_words) = (
+                old_inner_words.get(old).map_or(&[][..], Vec::as_slice),
+                new_inner_words.get(new).map_or(&[][..], Vec::as_slice),
+            );
+            let kept_words = shared_words(old_words, new_words);
+            let most = old_words.len().max(new_words.len());
+            if 2 * kept_words > most {
+                return Some(opening_bonus as f64 + kept_words as f64 / (most + 1) as f64);
             }
         }
         if old_count == 1 && new_count == 1 {

@@ -24,7 +24,8 @@ use crate::completeness::Words;
 use crate::extract::Entity;
 use crate::languages::{
     Chain, Export, FileIndex, Implements, Import, Language, LanguagePlugin, Languages, Name, Names,
-    Qualifier, Reference, Returned, Start, Step, TypeElement, is_manifest, map_in_parallel,
+    Qualifier, Reference, Registry, Returned, Start, Step, TypeElement, is_manifest,
+    map_in_parallel,
 };
 
 /// The most entities `Graph::impact_bounded` returns.
@@ -2965,7 +2966,11 @@ fn wanted_file(root: &Path, entry: &DirEntry, languages: Option<&Languages>) -> 
     let relative = relative_path(root, entry.path());
     let wanted = if let Some(languages) = languages {
         languages
-            .for_path(&relative)
+            .lookup_file(root, &relative)
+            .inspect_err(|error| eprintln!("semdiff: cannot read {relative}: {error}"))
+            .ok()
+            .flatten()
+            .filter(|language| Registry::is_enabled(language.name()))
             // Config can name code.
             .is_some_and(|language| {
                 language.has_consumers() || language.is_data() && !language.is_prose()

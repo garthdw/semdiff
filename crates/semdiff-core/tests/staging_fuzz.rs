@@ -3003,6 +3003,8 @@ replayed!(
         function_moved_into_added_class,
         function_rewritten_under_kept_comment_without_final_newline,
         #[cfg(feature = "lang-go")]
+        go_item_added_on_shared_line,
+        #[cfg(feature = "lang-go")]
         go_local_var_in_block_added,
         #[cfg(feature = "lang-go")]
         go_single_spec_group_grows,
@@ -3024,6 +3026,8 @@ replayed!(
         go_var_group_added,
         #[cfg(feature = "lang-html")]
         html_columns_swapped,
+        if_edited_beside_added_twin,
+        if_edited_beside_added_twin_sharing_words,
         import_joined_onto_one_line,
         import_replaces_function_without_final_newline,
         inline_if_to_block,
@@ -3076,6 +3080,10 @@ replayed!(
         #[cfg(feature = "lang-rust")]
         rust_comment_before_added_variant,
         #[cfg(feature = "lang-rust")]
+        rust_comment_ending_in_wide_character,
+        #[cfg(feature = "lang-rust")]
+        rust_doc_comment_above_inner_attribute,
+        #[cfg(feature = "lang-rust")]
         rust_doc_commented_field_added,
         #[cfg(feature = "lang-rust")]
         rust_field_added_after_last_without_comma,
@@ -3085,6 +3093,8 @@ replayed!(
         rust_only_field_deleted,
         #[cfg(feature = "lang-rust")]
         rust_statement_after_tail_expression,
+        #[cfg(feature = "lang-shell")]
+        shell_statements_sharing_a_line_added,
         statements_unwrapped_from_if_with_comments,
         statements_wrapped_in_if_and_edited,
         statements_wrapped_in_if_and_one_added,
@@ -3094,6 +3104,7 @@ replayed!(
         test_inserted_inside_test,
         test_with_semicolon_added,
         top_level_test_with_semicolon_added,
+        trailing_comment_added_to_statement,
         trailing_comment_own_unit,
         try_line_drawn_in_other_unit,
         ts_line_moved_out_of_block,
@@ -3141,9 +3152,9 @@ replayed!(
         comment_gets_added_neighbour_below,
         const_moved_below_new_import,
         const_twin_function_renamed_above,
+        #[cfg(feature = "lang-css")]
+        css_rule_wrapped_in_one_line_media,
         field_moved_beside_its_twin,
-        #[cfg(feature = "lang-go")]
-        go_item_added_on_shared_line,
         #[cfg(feature = "lang-go")]
         go_one_line_body_expanded,
         #[cfg(feature = "lang-json")]
@@ -3157,6 +3168,9 @@ replayed!(
         md_subheading_splits_section,
         object_tail_row_without_unit,
         reflow_row_other_unit,
+        #[cfg(feature = "lang-shell")]
+        shell_if_edited_beside_added_twin,
+        statement_added_beside_variable_on_its_line,
         type_renamed_to_its_twin,
         #[cfg(feature = "lang-yaml")]
         yaml_anchor_only_scalar_lines,

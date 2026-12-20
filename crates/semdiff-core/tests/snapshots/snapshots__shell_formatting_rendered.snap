@@ -1,0 +1,14 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+backup.sh · Shell · 2 entities
+
+  ≡ backup
+
+── backup L1–5 formatting only
+
+── L7–9
+  prune() {
+~   find . -name 'orders-*.tgz' -mtime +30 -delete[-;-]
+  }

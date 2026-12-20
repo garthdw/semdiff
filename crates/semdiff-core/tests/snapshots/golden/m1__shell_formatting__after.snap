@@ -1,0 +1,31 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "backup.sh": [
+    {
+      "id": "backup.sh::function::backup",
+      "kind": "function",
+      "name": "backup",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 5,
+      "startByte": 0,
+      "endByte": 110,
+      "structuralHash": "1a6bcc2bc9cad3e6"
+    },
+    {
+      "id": "backup.sh::function::prune",
+      "kind": "function",
+      "name": "prune",
+      "parent": null,
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 9,
+      "startByte": 112,
+      "endByte": 172,
+      "structuralHash": "834e7f12c8f8f714"
+    }
+  ]
+}

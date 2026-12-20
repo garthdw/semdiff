@@ -1,0 +1,31 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "bin/release": [
+    {
+      "id": "bin/release::function::tag",
+      "kind": "function",
+      "name": "tag",
+      "parent": null,
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 6,
+      "startByte": 29,
+      "endByte": 71,
+      "structuralHash": "a238061ac59210f2"
+    },
+    {
+      "id": "bin/release::function::publish",
+      "kind": "function",
+      "name": "publish",
+      "parent": null,
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 10,
+      "startByte": 73,
+      "endByte": 110,
+      "structuralHash": "f5348e44ca1c48be"
+    }
+  ]
+}

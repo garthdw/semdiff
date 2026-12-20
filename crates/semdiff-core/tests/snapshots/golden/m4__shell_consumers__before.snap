@@ -1,0 +1,73 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "bin/ship": [
+    {
+      "id": "bin/ship::function::ship",
+      "kind": "function",
+      "name": "ship",
+      "parent": null,
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 6,
+      "startByte": 45,
+      "endByte": 77,
+      "structuralHash": "5e553fcf91c0dae6"
+    }
+  ],
+  "deploy.sh": [
+    {
+      "id": "deploy.sh::function::release",
+      "kind": "function",
+      "name": "release",
+      "parent": null,
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 7,
+      "startByte": 57,
+      "endByte": 111,
+      "structuralHash": "8f1aaa7fbd7d7f58"
+    }
+  ],
+  "lib/log.sh": [
+    {
+      "id": "lib/log.sh::function::log",
+      "kind": "function",
+      "name": "log",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 3,
+      "startByte": 0,
+      "endByte": 28,
+      "structuralHash": "f7098ac2ecb9c390"
+    },
+    {
+      "id": "lib/log.sh::function::warn",
+      "kind": "function",
+      "name": "warn",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 7,
+      "startByte": 30,
+      "endByte": 64,
+      "structuralHash": "818fb3379079cf25"
+    }
+  ],
+  "test/log_test.sh": [
+    {
+      "id": "test/log_test.sh::function::test_log",
+      "kind": "function",
+      "name": "test_log",
+      "parent": null,
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 6,
+      "startByte": 27,
+      "endByte": 73,
+      "structuralHash": "063c9162af83758a"
+    }
+  ]
+}

@@ -1300,6 +1300,20 @@ per_fixture! {
     html_wrap_edited: 3, 2;
     #[cfg(feature = "lang-html")]
     html_wrap_entities: 2, 2;
+    #[cfg(feature = "lang-shell")]
+    shell_cart: 11, 5;
+    #[cfg(feature = "lang-shell")]
+    shell_functions: 7, 4;
+    #[cfg(feature = "lang-shell")]
+    shell_formatting: 6, 2;
+    #[cfg(feature = "lang-shell")]
+    shell_module: 4, 1;
+    #[cfg(feature = "lang-shell")]
+    shell_strings: 7, 3;
+    #[cfg(feature = "lang-shell")]
+    shell_syntax_error: 0, 0;
+    #[cfg(feature = "lang-shell")]
+    shell_hashbang: 1, 1;
     #[cfg(feature = "lang-typescript")]
     tsx_attrs: 1, 1;
     #[cfg(feature = "lang-typescript")]

@@ -1,0 +1,10 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+bin/release · Shell · 1 entity
+
+── L4–6
+  tag() {
+~   git tag{+ -a "v$1+}"{+ -m "Cart +}v$1"
+  }

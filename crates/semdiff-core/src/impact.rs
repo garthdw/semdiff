@@ -405,7 +405,9 @@ fn textual_report(repository: &Repository, id: &str, depth: usize) -> Result<Imp
 
 pub(crate) fn report_in(repository: &Repository, id: &str, depth: usize) -> Result<ImpactReport> {
     let (file, _, _) = split_id(id);
-    let language = repository.languages().lookup(file);
+    let language = repository
+        .languages()
+        .lookup_file(repository.root(), file)?;
     if let Some(language) = language {
         if !Registry::is_enabled(language.name()) {
             bail!("language {} is disabled", language.name());

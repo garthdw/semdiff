@@ -1,0 +1,55 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "cart.sh": [
+    {
+      "id": "cart.sh::function::add_item",
+      "kind": "function",
+      "name": "add_item",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 3,
+      "startByte": 0,
+      "endByte": 42,
+      "structuralHash": "a6096b586a736131"
+    },
+    {
+      "id": "cart.sh::function::clear_cart",
+      "kind": "function",
+      "name": "clear_cart",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 7,
+      "startByte": 44,
+      "endByte": 79,
+      "structuralHash": "45212ad8493617dc"
+    },
+    {
+      "id": "cart.sh::function::count_items",
+      "kind": "function",
+      "name": "count_items",
+      "parent": null,
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 11,
+      "startByte": 81,
+      "endByte": 121,
+      "structuralHash": "69e0db5beb7b93f8"
+    },
+    {
+      "id": "cart.sh::function::total",
+      "kind": "function",
+      "name": "total",
+      "parent": null,
+      "receiver": null,
+      "startLine": 13,
+      "endLine": 15,
+      "startByte": 123,
+      "endByte": 187,
+      "structuralHash": "42465b5275ab825a"
+    }
+  ]
+}

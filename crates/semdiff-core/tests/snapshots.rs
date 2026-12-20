@@ -568,6 +568,20 @@ snapshot_case!(html_wrap);
 snapshot_case!(html_wrap_edited);
 #[cfg(feature = "lang-html")]
 snapshot_case!(html_wrap_entities);
+#[cfg(feature = "lang-shell")]
+snapshot_case!(shell_cart);
+#[cfg(feature = "lang-shell")]
+snapshot_case!(shell_functions);
+#[cfg(feature = "lang-shell")]
+snapshot_case!(shell_formatting);
+#[cfg(feature = "lang-shell")]
+snapshot_case!(shell_module);
+#[cfg(feature = "lang-shell")]
+snapshot_case!(shell_strings);
+#[cfg(feature = "lang-shell")]
+snapshot_case!(shell_syntax_error);
+#[cfg(feature = "lang-shell")]
+snapshot_case!(shell_hashbang);
 #[cfg(feature = "lang-typescript")]
 snapshot_case!(tsx_attrs);
 #[cfg(feature = "lang-typescript")]

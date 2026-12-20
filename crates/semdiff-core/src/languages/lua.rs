@@ -36,6 +36,10 @@ impl LanguagePlugin for Lua {
         &["lua"]
     }
 
+    fn interpreters(&self) -> &'static [&'static str] {
+        &["lua", "luajit"]
+    }
+
     fn grammar(&self) -> &'static Grammar {
         &GRAMMAR
     }

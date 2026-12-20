@@ -1,0 +1,1 @@
+.btn:hover::after { transform: translateX(3px); }
