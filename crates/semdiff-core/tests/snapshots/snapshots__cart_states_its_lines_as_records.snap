@@ -1,5 +1,6 @@
 ---
 source: crates/semdiff-core/tests/snapshots.rs
+assertion_line: 1608
 expression: visible(&text)
 ---
 ␛]1717;1␇␛]1717;1;f;;;src/cart.ts␇src/cart.ts · TypeScript · 9 entities
@@ -38,11 +39,11 @@ expression: visible(&text)
 
 ␛]1717;1;s;;src/cart.ts::class::Cart::summary;src/cart.ts␇␛]1717;1;b;src/cart.ts::class::Cart::summary;Cart %E2%80%BA summary;src/cart.ts␇␛]1717;1;e;;40-40;src/cart.ts␇␛]1717;1;e;38-38;;src/cart.ts␇── Cart L34–40
 ␛]1717;1;s;;src/cart.ts::class::Cart::summary;src/cart.ts␇␛]1717;1;c;34;;src/cart.ts␇         summary(): string {
-␛]1717;1;s;1;src/cart.ts::class::Cart::summary;src/cart.ts␇␛]1717;1;d;34;40;src/cart.ts␇u1 ─ ‹     const names = this.items.map((item) => item.name);
-␛]1717;1;s;;src/cart.ts::class::Cart::summary;src/cart.ts␇␛]1717;1;c;35;;src/cart.ts␇           if (this.items.length === 0) {
-␛]1717;1;s;;src/cart.ts::class::Cart::summary;src/cart.ts␇␛]1717;1;c;36;;src/cart.ts␇             return "empty";
-␛]1717;1;s;;src/cart.ts::class::Cart::summary;src/cart.ts␇␛]1717;1;c;37;;src/cart.ts␇           }
-␛]1717;1;s;2;src/cart.ts::class::Cart::summary;src/cart.ts␇␛]1717;1;a;38;;src/cart.ts␇u2 ─ ›     const names = this.items.map((item) => item.name);
+␛]1717;1;s;1;src/cart.ts::class::Cart::summary;src/cart.ts␇␛]1717;1;d;34;40;src/cart.ts␇u1 ┌ ‹     const names = this.items.map((item) => item.name);
+␛]1717;1;s;;src/cart.ts::class::Cart::summary;src/cart.ts␇␛]1717;1;c;35;;src/cart.ts␇   │       if (this.items.length === 0) {
+␛]1717;1;s;;src/cart.ts::class::Cart::summary;src/cart.ts␇␛]1717;1;c;36;;src/cart.ts␇   │         return "empty";
+␛]1717;1;s;;src/cart.ts::class::Cart::summary;src/cart.ts␇␛]1717;1;c;37;;src/cart.ts␇   │       }
+␛]1717;1;s;1;src/cart.ts::class::Cart::summary;src/cart.ts␇␛]1717;1;a;38;;src/cart.ts␇   └ ›     const names = this.items.map((item) => item.name);
 ␛]1717;1;s;;src/cart.ts::class::Cart::summary;src/cart.ts␇␛]1717;1;c;39;;src/cart.ts␇           return names.join(", ");
 ␛]1717;1;s;;src/cart.ts::class::Cart::summary;src/cart.ts␇␛]1717;1;c;40;;src/cart.ts␇         }
 

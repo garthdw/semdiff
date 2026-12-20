@@ -31,6 +31,7 @@ u4 ─ ~     log("added "[- + item.name-]);
 - The first line of a function, its signature, is a unit of its own.
 - A statement is never split. The whole `if` above is one unit.
 - A block added around existing code, such as a new `if`, is one unit with the code inside it.
+- A statement that moved within a body is one unit with both of its ends, so staging it never leaves it twice or not at all. Statements that moved together are one unit. Statements outside every entity are the exception: each end is a unit.
 - An entity that moved and also changed has its move as a separate unit.
 
 `git diff` puts these lines in one hunk with the rest of the file, and mixes in `clear`, a method that moved:
