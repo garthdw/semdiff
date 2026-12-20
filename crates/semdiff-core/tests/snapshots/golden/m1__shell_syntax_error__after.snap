@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "orders.sh": [
+    {
+      "id": "orders.sh::function::list_orders",
+      "kind": "function",
+      "name": "list_orders",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 3,
+      "startByte": 0,
+      "endByte": 30,
+      "structuralHash": "168fc8bcae3a2fe9"
+    }
+  ]
+}

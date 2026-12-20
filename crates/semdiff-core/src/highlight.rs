@@ -417,6 +417,7 @@ mod tests {
             "toml",
             "css",
             "html",
+            "shell",
         ] {
             let Some(language) = languages::by_name(name) else {
                 continue;

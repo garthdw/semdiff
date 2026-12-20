@@ -1,0 +1,232 @@
+---
+source: crates/semdiff-core/tests/graph_golden.rs
+---
+{
+  "grep": {
+    "\\brelease\\b": [
+      "deploy.sh:4",
+      "deploy.sh:9"
+    ],
+    "\\btest_log\\b": [
+      "test/log_test.sh:4",
+      "test/log_test.sh:8"
+    ]
+  },
+  "impacts": {
+    "deploy.sh::function::release": {
+      "depth 0": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "unresolved_calls",
+            "detail": "1 call by bare name not bound by the resolver (alias, import or scope)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "deploy.sh",
+            "kind": "module",
+            "line": 0,
+            "name": "<module level>",
+            "sites": [
+              {
+                "kind": "call",
+                "line": 9
+              }
+            ]
+          }
+        ],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "unresolved_calls",
+            "detail": "1 call by bare name not bound by the resolver (alias, import or scope)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "deploy.sh",
+            "kind": "module",
+            "line": 0,
+            "name": "<module level>",
+            "sites": [
+              {
+                "kind": "call",
+                "line": 9
+              }
+            ]
+          }
+        ],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "unresolved_calls",
+            "detail": "1 call by bare name not bound by the resolver (alias, import or scope)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "deploy.sh",
+            "kind": "module",
+            "line": 0,
+            "name": "<module level>",
+            "sites": [
+              {
+                "kind": "call",
+                "line": 9
+              }
+            ]
+          }
+        ],
+        "tests": []
+      }
+    },
+    "lib/log.sh::function::log": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [
+          "1 deploy.sh::function::release function release deploy.sh:4-7",
+          "1 lib/log.sh::function::warn function warn lib/log.sh:5-7"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "direct test/log_test.sh::function::test_log function test_log test/log_test.sh:4-6"
+        ]
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [
+          "1 deploy.sh::function::release function release deploy.sh:4-7",
+          "1 lib/log.sh::function::warn function warn lib/log.sh:5-7"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "direct test/log_test.sh::function::test_log function test_log test/log_test.sh:4-6"
+        ]
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [
+          "1 deploy.sh::function::release function release deploy.sh:4-7",
+          "1 lib/log.sh::function::warn function warn lib/log.sh:5-7"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "direct test/log_test.sh::function::test_log function test_log test/log_test.sh:4-6"
+        ]
+      }
+    },
+    "lib/log.sh::function::warn": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "test/log_test.sh::function::test_log": {
+      "depth 0": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "unresolved_calls",
+            "detail": "1 call by bare name not bound by the resolver (alias, import or scope)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "test/log_test.sh",
+            "kind": "module",
+            "line": 0,
+            "name": "<module level>",
+            "sites": [
+              {
+                "kind": "call",
+                "line": 8
+              }
+            ]
+          }
+        ],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "unresolved_calls",
+            "detail": "1 call by bare name not bound by the resolver (alias, import or scope)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "test/log_test.sh",
+            "kind": "module",
+            "line": 0,
+            "name": "<module level>",
+            "sites": [
+              {
+                "kind": "call",
+                "line": 8
+              }
+            ]
+          }
+        ],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "unresolved_calls",
+            "detail": "1 call by bare name not bound by the resolver (alias, import or scope)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "test/log_test.sh",
+            "kind": "module",
+            "line": 0,
+            "name": "<module level>",
+            "sites": [
+              {
+                "kind": "call",
+                "line": 8
+              }
+            ]
+          }
+        ],
+        "tests": []
+      }
+    }
+  }
+}

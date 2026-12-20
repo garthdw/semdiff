@@ -1,0 +1,55 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "deploy.sh": [
+    {
+      "id": "deploy.sh::function::build",
+      "kind": "function",
+      "name": "build",
+      "parent": null,
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 12,
+      "startByte": 87,
+      "endByte": 223,
+      "structuralHash": "f26d7a0bf306a6e1"
+    },
+    {
+      "id": "deploy.sh::function::check",
+      "kind": "function",
+      "name": "check",
+      "parent": null,
+      "receiver": null,
+      "startLine": 14,
+      "endLine": 16,
+      "startByte": 225,
+      "endByte": 295,
+      "structuralHash": "c8ba7f19efbebf01"
+    },
+    {
+      "id": "deploy.sh::function::install",
+      "kind": "function",
+      "name": "install",
+      "parent": null,
+      "receiver": null,
+      "startLine": 18,
+      "endLine": 21,
+      "startByte": 297,
+      "endByte": 378,
+      "structuralHash": "e62fcde59b30de5e"
+    },
+    {
+      "id": "deploy.sh::function::switch",
+      "kind": "function",
+      "name": "switch",
+      "parent": null,
+      "receiver": null,
+      "startLine": 23,
+      "endLine": 26,
+      "startByte": 380,
+      "endByte": 474,
+      "structuralHash": "4cd3996eae9c7230"
+    }
+  ]
+}

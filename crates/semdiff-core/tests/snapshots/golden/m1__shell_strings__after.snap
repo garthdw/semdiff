@@ -1,0 +1,43 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "receipt.sh": [
+    {
+      "id": "receipt.sh::function::receipt",
+      "kind": "function",
+      "name": "receipt",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 8,
+      "startByte": 0,
+      "endByte": 93,
+      "structuralHash": "44dd91e720ed1d3d"
+    },
+    {
+      "id": "receipt.sh::function::usage",
+      "kind": "function",
+      "name": "usage",
+      "parent": null,
+      "receiver": null,
+      "startLine": 10,
+      "endLine": 15,
+      "startByte": 95,
+      "endByte": 197,
+      "structuralHash": "39043634b81015c4"
+    },
+    {
+      "id": "receipt.sh::function::banner",
+      "kind": "function",
+      "name": "banner",
+      "parent": null,
+      "receiver": null,
+      "startLine": 17,
+      "endLine": 21,
+      "startByte": 199,
+      "endByte": 242,
+      "structuralHash": "ea5ac3775c086dd9"
+    }
+  ]
+}

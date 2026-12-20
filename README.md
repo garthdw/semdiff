@@ -84,7 +84,7 @@ A diff viewer for git that shows which functions, classes and keys changed, inst
 - **Stage by meaning.** In [poorgit](https://github.com/garthdw/poorgit), stage a whole function or a single statement with one key.
 - **Know what you affect.** Each changed function shows how many other functions and tests use it.
 
-semdiff supports TypeScript, JavaScript, Rust, Go, Python, Lua, Swift, HTML, JSON, YAML, TOML, CSS and Markdown. Other files get a line diff with the changed words marked.
+semdiff supports TypeScript, JavaScript, Rust, Go, Python, Lua, Swift, Shell, HTML, JSON, YAML, TOML, CSS and Markdown. Other files get a line diff with the changed words marked.
 
 ## Install
 

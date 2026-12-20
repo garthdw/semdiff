@@ -308,7 +308,7 @@ type Context = (bool, Option<Member>);
 enum Step<'s> {
     Collect(Node<'s>, Context, Nesting),
     /// The words of a stretch of string text.
-    Words(Range<usize>, Option<Member>),
+    Words(Range<usize>, Option<Member>, Spaces),
     /// Text of a node that lies in none of its children.
     TextGap(Node<'s>, Range<usize>),
 }
@@ -401,7 +401,7 @@ impl<'a, L: LanguagePlugin + ?Sized> Collector<'a, L> {
                 Step::Collect(node, context, nesting) => {
                     self.collect_node(node, context, nesting, &mut steps);
                 }
-                Step::Words(range, member) => self.push_words(range, member, Spaces::InLine),
+                Step::Words(range, member, spaces) => self.push_words(range, member, spaces),
                 Step::TextGap(node, range) => self.push_text_gap(node, range),
             }
             pending.extend(steps.drain(..).rev());
@@ -426,15 +426,18 @@ impl<'a, L: LanguagePlugin + ?Sized> Collector<'a, L> {
             return;
         }
         if language.string_text_kinds().contains(&node.kind()) {
+            let (spaces, mut start) = match language.verbatim_text_start(node) {
+                Some(start) => (Spaces::All, start),
+                None => (Spaces::InLine, node.start_byte()),
+            };
             // An escape nested in the text (Python, Lua) is a token of its
             // own, not the start of the word after it.
-            let mut start = node.start_byte();
             for child in node.children() {
-                steps.push(Step::Words(start..child.start_byte(), member));
+                steps.push(Step::Words(start..child.start_byte(), member, spaces));
                 steps.push(Step::Collect(child, (is_name, member), nesting));
                 start = child.end_byte();
             }
-            steps.push(Step::Words(start..node.end_byte(), member));
+            steps.push(Step::Words(start..node.end_byte(), member, spaces));
             return;
         }
         // tree-sitter-rust gives a comment's text no node of its own, only its

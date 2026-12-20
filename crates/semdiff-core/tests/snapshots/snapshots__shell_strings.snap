@@ -1,0 +1,154 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "receipt.sh",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "shell",
+      "entities": [
+        {
+          "id": "receipt.sh::function::receipt",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "receipt.sh",
+            "receipt"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 8,
+            "startByte": 0,
+            "endByte": 83
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 8,
+            "startByte": 0,
+            "endByte": 93
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 33,
+                "endByte": 35,
+                "startLine": 4,
+                "startColumn": 0,
+                "endLine": 4,
+                "endColumn": 2
+              }
+            ],
+            "new": [
+              {
+                "startByte": 33,
+                "endByte": 37,
+                "startLine": 4,
+                "startColumn": 0,
+                "endLine": 4,
+                "endColumn": 4
+              },
+              {
+                "startByte": 78,
+                "endByte": 86,
+                "startLine": 6,
+                "startColumn": 19,
+                "endLine": 6,
+                "endColumn": 27
+              }
+            ]
+          }
+        },
+        {
+          "id": "receipt.sh::function::usage",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "receipt.sh",
+            "usage"
+          ],
+          "oldSpan": {
+            "startLine": 10,
+            "endLine": 15,
+            "startByte": 85,
+            "endByte": 186
+          },
+          "newSpan": {
+            "startLine": 10,
+            "endLine": 15,
+            "startByte": 95,
+            "endByte": 197
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 162,
+                "endByte": 164,
+                "startLine": 14,
+                "startColumn": 16,
+                "endLine": 14,
+                "endColumn": 18
+              }
+            ],
+            "new": [
+              {
+                "startByte": 119,
+                "endByte": 121,
+                "startLine": 12,
+                "startColumn": 0,
+                "endLine": 12,
+                "endColumn": 2
+              },
+              {
+                "startByte": 174,
+                "endByte": 175,
+                "startLine": 14,
+                "startColumn": 16,
+                "endLine": 14,
+                "endColumn": 17
+              }
+            ]
+          }
+        },
+        {
+          "id": "receipt.sh::function::banner",
+          "kind": "function",
+          "change": "formattingOnly",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": true,
+          "breadcrumb": [
+            "receipt.sh",
+            "banner"
+          ],
+          "oldSpan": {
+            "startLine": 17,
+            "endLine": 21,
+            "startByte": 188,
+            "endByte": 228
+          },
+          "newSpan": {
+            "startLine": 17,
+            "endLine": 21,
+            "startByte": 199,
+            "endByte": 242
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

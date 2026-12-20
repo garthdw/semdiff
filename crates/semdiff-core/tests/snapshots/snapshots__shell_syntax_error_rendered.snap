@@ -1,0 +1,15 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+orders.sh · Shell · 2 entities
+
+  + module
+
+── module L9 added, syntax error, line diff
+
+── L5–8 syntax error, line diff
+  show_order() {
++   if [ -f "orders/$1" ]; then
+~   {+  +}cat "orders/$1"
+  }

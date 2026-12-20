@@ -1,0 +1,79 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "setup.sh",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "shell",
+      "entities": [
+        {
+          "id": "setup.sh::module::imports",
+          "kind": "module",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "setup.sh",
+            "module"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 16,
+            "startByte": 0,
+            "endByte": 222
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 18,
+            "startByte": 0,
+            "endByte": 296
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 84,
+                "endByte": 91,
+                "startLine": 6,
+                "startColumn": 27,
+                "endLine": 6,
+                "endColumn": 34
+              },
+              {
+                "startByte": 144,
+                "endByte": 169,
+                "startLine": 10,
+                "startColumn": 2,
+                "endLine": 10,
+                "endColumn": 27
+              },
+              {
+                "startByte": 201,
+                "endByte": 209,
+                "startLine": 13,
+                "startColumn": 27,
+                "endLine": 13,
+                "endColumn": 35
+              },
+              {
+                "startByte": 246,
+                "endByte": 272,
+                "startLine": 15,
+                "startColumn": 2,
+                "endLine": 15,
+                "endColumn": 28
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

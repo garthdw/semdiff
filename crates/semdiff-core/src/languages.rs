@@ -52,6 +52,8 @@ mod markdown;
 mod python;
 #[cfg(feature = "lang-rust")]
 mod rust;
+#[cfg(feature = "lang-shell")]
+mod shell;
 #[cfg(feature = "lang-swift")]
 mod swift;
 #[cfg(feature = "lang-toml")]
@@ -134,6 +136,8 @@ static PLUGINS: &[&[&dyn LanguagePlugin]] = &[
     html::PLUGINS,
     #[cfg(feature = "lang-swift")]
     swift::PLUGINS,
+    #[cfg(feature = "lang-shell")]
+    shell::PLUGINS,
 ];
 
 /// A language semdiff can diff structurally. Every method but the identity
@@ -251,6 +255,13 @@ pub(crate) trait LanguagePlugin: Sync {
     /// so that an edit inside a string marks only what it changed.
     fn string_text_kinds(&self) -> &'static [&'static str] {
         &[]
+    }
+
+    /// Where the value of the string text `node` starts, when the spaces at
+    /// the start and end of its lines are part of it (a shell heredoc's);
+    /// `None` takes them as layout.
+    fn verbatim_text_start(&self, _node: SyntaxNode) -> Option<usize> {
+        None
     }
 
     /// The kind of node whose statements' first tokens carry the block depth,

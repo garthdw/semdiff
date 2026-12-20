@@ -239,6 +239,8 @@ pub(crate) enum Spaces {
     Layout,
     /// Those inside a line; at its start or end they are layout (a string's).
     InLine,
+    /// Every one, a line's indentation too (a shell heredoc's).
+    All,
 }
 
 /// Leaves for the words and punctuation of `range`, a text node of `source`,
@@ -257,7 +259,8 @@ pub(crate) fn push_words(
     let mut found = Vec::new();
     let mut word_start: Option<usize> = None;
     let mut space_start: Option<usize> = None;
-    // Spaces at the start or end of a line inside the text are its layout.
+    // Spaces at the start or end of a line inside the text are its layout,
+    // unless all count.
     let mut line_start = range.start == 0
         || source
             .get(..range.start)
@@ -275,9 +278,11 @@ pub(crate) fn push_words(
             continue;
         }
         if let Some(start) = space_start.take()
-            && spaces == Spaces::InLine
-            && !line_start
-            && !line_break
+            && match spaces {
+                Spaces::Layout => false,
+                Spaces::InLine => !line_start && !line_break,
+                Spaces::All => true,
+            }
         {
             found.push((start..at, LeafKind::Named("space"), true));
         }

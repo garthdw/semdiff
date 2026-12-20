@@ -1,0 +1,22 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+cart.sh · Shell · 4 entities
+
+  ↕ total   → clear_cart⇢empty_cart
+
+── L1–3
+- add_item[-()-] {
++ {+function+} add_item {
+    echo "$1" >> "$CART_FILE"
+  }
+
+── total moved L13 → L5, unchanged
+── clear_cart → empty_cart L9–11 renamed, body unchanged
+
+── L13–15
+~ count_items() {+(+}[-{-]
+    wc -l < "$CART_FILE"
+- }
++ )
