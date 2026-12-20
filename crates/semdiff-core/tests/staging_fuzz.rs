@@ -2986,6 +2986,10 @@ replayed!(
         #[cfg(feature = "lang-go")]
         go_struct_type_group_added,
         #[cfg(feature = "lang-go")]
+        go_trailing_comment_own_unit,
+        #[cfg(feature = "lang-go")]
+        go_trailing_comment_removed,
+        #[cfg(feature = "lang-go")]
         go_type_group_unwrapped,
         #[cfg(feature = "lang-go")]
         go_type_group_wrapped,
@@ -3061,6 +3065,7 @@ replayed!(
         test_inserted_inside_test,
         test_with_semicolon_added,
         top_level_test_with_semicolon_added,
+        trailing_comment_own_unit,
         try_line_drawn_in_other_unit,
         twin_function_renamed_beside_import,
         twin_functions_reindented,
@@ -3109,8 +3114,6 @@ replayed!(
         go_item_added_on_shared_line,
         #[cfg(feature = "lang-go")]
         go_one_line_body_expanded,
-        #[cfg(feature = "lang-go")]
-        go_trailing_comment_own_unit,
         #[cfg(feature = "lang-json")]
         json_key_inserted_on_shared_line,
         jsx_line_moved_across_units,
@@ -3122,7 +3125,6 @@ replayed!(
         md_subheading_splits_section,
         object_tail_row_without_unit,
         reflow_row_other_unit,
-        trailing_comment_own_unit,
         type_renamed_to_its_twin,
         #[cfg(feature = "lang-yaml")]
         yaml_anchor_only_scalar_lines,

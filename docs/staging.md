@@ -30,6 +30,7 @@ u4 ─ ~     log("added "[- + item.name-]);
 
 - The first line of a function, its signature, is a unit of its own.
 - A statement is never split. The whole `if` above is one unit.
+- A comment at the end of a statement's line goes with the statement.
 - A block added around existing code, such as a new `if`, is one unit with the code inside it.
 - A statement that moved within a body is one unit with both of its ends, so staging it never leaves it twice or not at all. Statements that moved together are one unit. Statements outside every entity are the exception: each end is a unit. So are HTML tags, as a tag that moves nests the page anew.
 - An entity that moved and also changed has its move as a separate unit.
