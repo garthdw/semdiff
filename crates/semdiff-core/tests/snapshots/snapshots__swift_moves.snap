@@ -1,0 +1,75 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Sources/Shop/Checkout.swift",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "swift",
+      "entities": [
+        {
+          "id": "Sources/Shop/Checkout.swift::enum::CheckoutError",
+          "kind": "enum",
+          "change": "moved",
+          "renamed": false,
+          "moved": true,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "Sources/Shop/Checkout.swift",
+            "CheckoutError"
+          ],
+          "oldSpan": {
+            "startLine": 25,
+            "endLine": 27,
+            "startByte": 468,
+            "endByte": 516
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 3,
+            "startByte": 0,
+            "endByte": 48
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "Sources/Shop/Checkout.swift::actor::Checkout::receipt()",
+          "kind": "method",
+          "change": "moved",
+          "renamed": false,
+          "moved": true,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "Sources/Shop/Checkout.swift",
+            "Checkout",
+            "receipt()"
+          ],
+          "oldSpan": {
+            "startLine": 13,
+            "endLine": 15,
+            "startByte": 172,
+            "endByte": 235
+          },
+          "newSpan": {
+            "startLine": 24,
+            "endLine": 26,
+            "startByte": 451,
+            "endByte": 514
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

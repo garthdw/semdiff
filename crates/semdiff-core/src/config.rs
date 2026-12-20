@@ -37,7 +37,7 @@ impl Config {
 # syntax = "added"        # off | added | all (as --syntax): added highlights new files, added entities and context; all also highlights changed lines with red/green backgrounds
 
 [languages]               # turn off a compiled-in language: it is diffed as plain lines
-# python = false          # typescript, tsx, javascript, flow, rust, go, python, lua, json, yaml, markdown, ferric-content, toml, css, html
+# python = false          # typescript, tsx, javascript, flow, rust, go, python, lua, json, yaml, markdown, ferric-content, toml, css, html, swift
 
 [colors]                  # #rrggbb, replaces the theme's colour
 # removed_foreground = "#ff9999"   # tint of removed lines
@@ -480,7 +480,8 @@ mod tests {
         feature = "lang-ferric-content",
         feature = "lang-toml",
         feature = "lang-css",
-        feature = "lang-html"
+        feature = "lang-html",
+        feature = "lang-swift"
     ))]
     #[test]
     fn the_template_lists_the_languages() -> anyhow::Result<()> {

@@ -15,6 +15,7 @@ weight: 90
 | Go | `go` | `.go` | yes |
 | Python | `python` | `.py`, `.pyi` | yes |
 | Lua | `lua` | `.lua` | by name |
+| Swift | `swift` | `.swift` | no |
 | HTML | `html` | `.html`, `.htm` | no |
 | JSON | `json` | `.json`, `.jsonc` | no |
 | YAML | `yaml` | `.yml`, `.yaml` | no |
@@ -60,6 +61,19 @@ In every language, comments directly above an entity belong to it. A blank line 
 - Everything outside a named function appears under `module`, including `describe` and `it` blocks.
 - semdiff also searches by name for consumers, so every count includes possible ones.
 - A mention of the entity in a `*_spec.lua` or `*_test.lua` file counts as a test.
+
+## Swift
+
+- Classes, structs, enums, actors, protocols, extensions, functions, initialisers, subscripts, properties and type aliases are entities. Local variables are lines of their function.
+- A function's name includes its argument labels, as Swift spells it: `add(item:)` and `add(contentsOf:)` are different functions. A change to a label is a rename.
+- An extension takes the name of its type and conformances, such as `Cart: Codable`. A plain `extension Cart` is `Cart`.
+- Attributes such as `@MainActor` belong to the declaration below them.
+- `test*` methods of a class that inherits from `XCTestCase` directly, and functions marked `@Test`, are tests.
+
+Swift has these limits:
+
+- A new parameter renames the function, so when its body changed a lot too, it shows as deleted and added.
+- The parser reads an operator written without spaces, such as `price*percent`, as part of a name.
 
 ## HTML
 
@@ -114,4 +128,4 @@ The parser doesn't know all of the newest syntax. semdiff accepts what it doesn'
 
 ## Cargo features
 
-Each parser is a Cargo feature, and all are on by default: `lang-typescript` (which includes JavaScript), `lang-rust`, `lang-go`, `lang-python`, `lang-lua`, `lang-html`, `lang-json`, `lang-yaml`, `lang-toml`, `lang-css` and `lang-markdown`. [Installation](installation.md#install-with-cargo) shows how to build with fewer.
+Each parser is a Cargo feature, and all are on by default: `lang-typescript` (which includes JavaScript), `lang-rust`, `lang-go`, `lang-python`, `lang-lua`, `lang-swift`, `lang-html`, `lang-json`, `lang-yaml`, `lang-toml`, `lang-css` and `lang-markdown`. [Installation](installation.md#install-with-cargo) shows how to build with fewer.

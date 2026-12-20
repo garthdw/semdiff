@@ -1,0 +1,199 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Tests/ShopTests/CartTests.swift",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "swift",
+      "entities": [
+        {
+          "id": "Tests/ShopTests/CartTests.swift::class::CartTests::testAddAppendsItem()",
+          "kind": "method",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "Tests/ShopTests/CartTests.swift",
+            "CartTests",
+            "testAddAppendsItem()"
+          ],
+          "oldSpan": {
+            "startLine": 6,
+            "endLine": 10,
+            "startByte": 92,
+            "endByte": 247
+          },
+          "newSpan": {
+            "startLine": 6,
+            "endLine": 10,
+            "startByte": 92,
+            "endByte": 243
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 169,
+                "endByte": 173,
+                "startLine": 8,
+                "startColumn": 23,
+                "endLine": 8,
+                "endColumn": 27
+              },
+              {
+                "startByte": 174,
+                "endByte": 185,
+                "startLine": 8,
+                "startColumn": 28,
+                "endLine": 8,
+                "endColumn": 39
+              },
+              {
+                "startByte": 187,
+                "endByte": 192,
+                "startLine": 8,
+                "startColumn": 41,
+                "endLine": 8,
+                "endColumn": 46
+              },
+              {
+                "startByte": 194,
+                "endByte": 196,
+                "startLine": 8,
+                "startColumn": 48,
+                "endLine": 8,
+                "endColumn": 50
+              },
+              {
+                "startByte": 239,
+                "endByte": 240,
+                "startLine": 9,
+                "startColumn": 41,
+                "endLine": 9,
+                "endColumn": 42
+              }
+            ],
+            "new": [
+              {
+                "startByte": 169,
+                "endByte": 177,
+                "startLine": 8,
+                "startColumn": 23,
+                "endLine": 8,
+                "endColumn": 31
+              },
+              {
+                "startByte": 178,
+                "endByte": 179,
+                "startLine": 8,
+                "startColumn": 32,
+                "endLine": 8,
+                "endColumn": 33
+              },
+              {
+                "startByte": 181,
+                "endByte": 189,
+                "startLine": 8,
+                "startColumn": 35,
+                "endLine": 8,
+                "endColumn": 43
+              },
+              {
+                "startByte": 191,
+                "endByte": 192,
+                "startLine": 8,
+                "startColumn": 45,
+                "endLine": 8,
+                "endColumn": 46
+              },
+              {
+                "startByte": 235,
+                "endByte": 236,
+                "startLine": 9,
+                "startColumn": 41,
+                "endLine": 9,
+                "endColumn": 42
+              }
+            ]
+          }
+        },
+        {
+          "id": "Tests/ShopTests/CartTests.swift::function::totalSumsPrices()",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "Tests/ShopTests/CartTests.swift",
+            "totalSumsPrices()"
+          ],
+          "oldSpan": {
+            "startLine": 17,
+            "endLine": 20,
+            "startByte": 324,
+            "endByte": 443
+          },
+          "newSpan": {
+            "startLine": 17,
+            "endLine": 21,
+            "startByte": 320,
+            "endByte": 498
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 324,
+                "endByte": 329,
+                "startLine": 17,
+                "startColumn": 0,
+                "endLine": 17,
+                "endColumn": 5
+              },
+              {
+                "startByte": 439,
+                "endByte": 440,
+                "startLine": 19,
+                "startColumn": 26,
+                "endLine": 19,
+                "endColumn": 27
+              }
+            ],
+            "new": [
+              {
+                "startByte": 320,
+                "endByte": 355,
+                "startLine": 17,
+                "startColumn": 0,
+                "endLine": 17,
+                "endColumn": 35
+              },
+              {
+                "startByte": 436,
+                "endByte": 465,
+                "startLine": 19,
+                "startColumn": 55,
+                "endLine": 19,
+                "endColumn": 84
+              },
+              {
+                "startByte": 494,
+                "endByte": 495,
+                "startLine": 20,
+                "startColumn": 26,
+                "endLine": 20,
+                "endColumn": 27
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

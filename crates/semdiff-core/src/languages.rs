@@ -52,6 +52,8 @@ mod markdown;
 mod python;
 #[cfg(feature = "lang-rust")]
 mod rust;
+#[cfg(feature = "lang-swift")]
+mod swift;
 #[cfg(feature = "lang-toml")]
 mod toml;
 #[cfg(feature = "lang-typescript")]
@@ -130,6 +132,8 @@ static PLUGINS: &[&[&dyn LanguagePlugin]] = &[
     css::PLUGINS,
     #[cfg(feature = "lang-html")]
     html::PLUGINS,
+    #[cfg(feature = "lang-swift")]
+    swift::PLUGINS,
 ];
 
 /// A language semdiff can diff structurally. Every method but the identity

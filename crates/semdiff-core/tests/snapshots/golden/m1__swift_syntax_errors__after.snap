@@ -1,0 +1,67 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "Sources/Shop/Stock.swift": [
+    {
+      "id": "Sources/Shop/Stock.swift::struct::Stock",
+      "kind": "struct",
+      "name": "Stock",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 15,
+      "startByte": 0,
+      "endByte": 303,
+      "structuralHash": "d4b2af056dadd3b7"
+    },
+    {
+      "id": "Sources/Shop/Stock.swift::struct::Stock::counts",
+      "kind": "property",
+      "name": "counts",
+      "parent": "Sources/Shop/Stock.swift::struct::Stock",
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 2,
+      "startByte": 19,
+      "endByte": 50,
+      "structuralHash": "c98b6846f0590093"
+    },
+    {
+      "id": "Sources/Shop/Stock.swift::struct::Stock::count(of:)",
+      "kind": "method",
+      "name": "count(of:)",
+      "parent": "Sources/Shop/Stock.swift::struct::Stock",
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 6,
+      "startByte": 56,
+      "endByte": 131,
+      "structuralHash": "ff798246287a5df3"
+    },
+    {
+      "id": "Sources/Shop/Stock.swift::struct::Stock::reserve(_:)",
+      "kind": "method",
+      "name": "reserve(_:)",
+      "parent": "Sources/Shop/Stock.swift::struct::Stock",
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 10,
+      "startByte": 137,
+      "endByte": 219,
+      "structuralHash": "bacc0d7bda0170b4"
+    },
+    {
+      "id": "Sources/Shop/Stock.swift::struct::Stock::isAvailable(_:)",
+      "kind": "method",
+      "name": "isAvailable(_:)",
+      "parent": "Sources/Shop/Stock.swift::struct::Stock",
+      "receiver": null,
+      "startLine": 12,
+      "endLine": 14,
+      "startByte": 225,
+      "endByte": 301,
+      "structuralHash": "04f9f6a26d0a9eda"
+    }
+  ]
+}

@@ -1,0 +1,67 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "Sources/Shop/Cart.swift": [
+    {
+      "id": "Sources/Shop/Cart.swift::struct::Cart",
+      "kind": "struct",
+      "name": "Cart",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 17,
+      "startByte": 0,
+      "endByte": 319,
+      "structuralHash": "f92aafa3bdc937d6"
+    },
+    {
+      "id": "Sources/Shop/Cart.swift::struct::Cart::items",
+      "kind": "property",
+      "name": "items",
+      "parent": "Sources/Shop/Cart.swift::struct::Cart",
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 2,
+      "startByte": 18,
+      "endByte": 40,
+      "structuralHash": "ba92d007b451aade"
+    },
+    {
+      "id": "Sources/Shop/Cart.swift::struct::Cart::add(_:)",
+      "kind": "method",
+      "name": "add(_:)",
+      "parent": "Sources/Shop/Cart.swift::struct::Cart",
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 6,
+      "startByte": 46,
+      "endByte": 112,
+      "structuralHash": "4d60c14ccb99b33a"
+    },
+    {
+      "id": "Sources/Shop/Cart.swift::struct::Cart::add(contentsOf:)",
+      "kind": "method",
+      "name": "add(contentsOf:)",
+      "parent": "Sources/Shop/Cart.swift::struct::Cart",
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 12,
+      "startByte": 118,
+      "endByte": 229,
+      "structuralHash": "9cf5a8e0f9af8416"
+    },
+    {
+      "id": "Sources/Shop/Cart.swift::struct::Cart::count(of:)",
+      "kind": "method",
+      "name": "count(of:)",
+      "parent": "Sources/Shop/Cart.swift::struct::Cart",
+      "receiver": null,
+      "startLine": 14,
+      "endLine": 16,
+      "startByte": 235,
+      "endByte": 317,
+      "structuralHash": "5de2ae29b5dda55c"
+    }
+  ]
+}

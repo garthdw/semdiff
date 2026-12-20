@@ -35,6 +35,7 @@ default = [
   "lang-toml",
   "lang-css",
   "lang-html",
+  "lang-swift",
 ]
 lang-typescript = ["semdiff-core/lang-typescript"]
 lang-rust = ["semdiff-core/lang-rust"]
@@ -48,6 +49,7 @@ lang-ferric-content = ["semdiff-core/lang-ferric-content"]
 lang-toml = ["semdiff-core/lang-toml"]
 lang-css = ["semdiff-core/lang-css"]
 lang-html = ["semdiff-core/lang-html"]
+lang-swift = ["semdiff-core/lang-swift"]
 
 [dev-dependencies]
 git2.workspace = true
