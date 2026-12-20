@@ -446,19 +446,18 @@ fn shown_rows(rendered: &str) -> BTreeMap<(String, Vec<usize>), Shown> {
     rows
 }
 
-/// A line of closers alone (`}`, `})`, `],`, `</ul>`), which git may pair with
-/// a neighbour's alike line where no entity boundary can follow it.
+/// A line of closers alone (`}`, `})`, `],`, `</ul>`, `end)`, `fi`), which git
+/// may pair with a neighbour's alike line where no entity boundary can follow
+/// it.
 fn closes_alone(text: &str) -> bool {
+    let is_closer = |character: char| character.is_whitespace() || "})],;".contains(character);
     let text = text.trim();
     let is_end_tag = text
         .strip_prefix("</")
         .and_then(|text| text.strip_suffix('>'))
         .is_some_and(|name| !name.contains(['<', '>']));
-    !text.is_empty()
-        && text
-            .chars()
-            .all(|character| character.is_whitespace() || "})],;".contains(character))
-        || is_end_tag
+    let is_end_keyword = ["end", "fi", "done", "esac"].contains(&text.trim_end_matches(is_closer));
+    !text.is_empty() && text.chars().all(is_closer) || is_end_tag || is_end_keyword
 }
 
 /// Texts that can be compared between the lines shown and the lines a patch
@@ -3018,6 +3017,8 @@ replayed!(
         json_property_replaced_by_new_key,
         #[cfg(feature = "lang-lua")]
         lua_function_in_if_added,
+        #[cfg(feature = "lang-lua")]
+        lua_if_edited_beside_added_twin,
         #[cfg(feature = "lang-lua")]
         lua_return_moved_past_comment,
         #[cfg(feature = "lang-lua")]
