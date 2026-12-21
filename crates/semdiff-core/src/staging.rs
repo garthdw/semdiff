@@ -5178,6 +5178,9 @@ pub struct StagedPatch {
     /// The other entities whose changes it stages (or unstages) too, as the
     /// file would break without them.
     pub also: Vec<String>,
+    /// The file's text after the patch, `None` if it removes the file: what
+    /// `stage` writes to the index.
+    pub result: Option<String>,
 }
 
 /// A patch for `git apply` (`--cached` to stage or unstage): the text the
@@ -5189,6 +5192,7 @@ pub(crate) fn patch(file: &FileChange, request: &PatchRequest) -> Result<StagedP
         text: staged.patch_text()?,
         warnings: staged.warnings,
         also: staged.also,
+        result: staged.text,
     })
 }
 
