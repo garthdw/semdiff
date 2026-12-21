@@ -295,19 +295,34 @@ fn enabled(property: &str) -> bool {
         .not()
 }
 
+/// How poorgit renders a diff: with row records, without colour.
+fn plain() -> RenderOptions {
+    RenderOptions {
+        osc1717: true,
+        ..RenderOptions::default()
+    }
+}
+
 fn check(path: &str, old: &str, new: &str, choices: &Choices) -> Result<()> {
     let report = report(path, old, new);
     let file = &report.files[0];
+    let rendered = render(&report, &plain());
+    check_diffed(path, old, new, file, &rendered, &stageable(file)?, choices)
+}
+
+/// `check` on the diff of `old` and `new` that the caller has already made,
+/// rendered with `plain`.
+fn check_diffed(
+    path: &str,
+    old: &str,
+    new: &str,
+    file: &FileChange,
+    rendered: &str,
+    staging: &StagingFile,
+    choices: &Choices,
+) -> Result<()> {
     let joints = joints(path);
-    let rendered = render(
-        &report,
-        &RenderOptions {
-            osc1717: true,
-            ..RenderOptions::default()
-        },
-    );
-    let staging = stageable(file)?;
-    let rows = shown_rows(&rendered);
+    let rows = shown_rows(rendered);
     // An entity and its only unit stage the same text.
     let mut unstaged = BTreeSet::new();
 
@@ -392,7 +407,7 @@ fn check(path: &str, old: &str, new: &str, choices: &Choices) -> Result<()> {
         stage_in_order(path, old, new, staging.entities.len(), &choices.order)?;
     }
     if enabled("pair") {
-        stage_pair_both_ways(file, new, &staging, choices.pair)?;
+        stage_pair_both_ways(file, new, staging, choices.pair)?;
     }
     Ok(())
 }
@@ -2085,13 +2100,7 @@ fn check_records<'a>(
 fn replay_checks(path: &str, old: &str, new: &str) -> Vec<(&'static str, Result<()>)> {
     let report = report(path, old, new);
     let file = &report.files[0];
-    let rendered = render(
-        &report,
-        &RenderOptions {
-            osc1717: true,
-            ..RenderOptions::default()
-        },
-    );
+    let rendered = render(&report, &plain());
     let colored = render(
         &report,
         &RenderOptions {
@@ -2109,10 +2118,10 @@ fn replay_checks(path: &str, old: &str, new: &str) -> Vec<(&'static str, Result<
             Err(error) => vec![("records", Err(error))],
         };
     // Neither has entities to stage.
-    if file.minified || has_syntax_errors(path, old) || has_syntax_errors(path, new) {
+    if file.minified || file.parse_errors {
         return verdicts;
     }
-    let refusal = (|| {
+    let staging = (|| {
         if let Some(line) = rendered
             .lines()
             .find(|line| line.contains("no entity records"))
@@ -2135,16 +2144,24 @@ fn replay_checks(path: &str, old: &str, new: &str) -> Vec<(&'static str, Result<
                 entity.id
             );
         }
-        Ok(())
+        Ok(staging)
     })();
-    if let Err(error) = refusal {
-        verdicts.push(("refusal", Err(error)));
-    }
-    if !verdicts.iter().any(|(check, _)| *check == "refusal") && old.lines().count() < 1500 {
+    let staging = match staging {
+        Ok(staging) => staging,
+        Err(error) => {
+            verdicts.push(("refusal", Err(error)));
+            return verdicts;
+        }
+    };
+    if old.lines().count() < 1500 {
         let verdict = choices()
             .new_tree(&mut proptest::test_runner::TestRunner::deterministic())
             .map_err(|reason| anyhow::anyhow!(reason))
-            .and_then(|tree| applied_by_git(|| check(path, old, new, &tree.current())));
+            .and_then(|tree| {
+                applied_by_git(|| {
+                    check_diffed(path, old, new, file, &rendered, &staging, &tree.current())
+                })
+            });
         verdicts.push(("staging", verdict));
     }
     verdicts
