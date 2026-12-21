@@ -56,6 +56,7 @@ fn main() {
         .define("_DARWIN_C_SOURCE", None)
         .warnings(false)
         .file(src_path.join("lib.c"))
+        .file(src_path.join("semdiff.c"))
         .compile("tree-sitter");
 
     println!("cargo:include={}", include_path.display());

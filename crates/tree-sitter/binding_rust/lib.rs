@@ -3,7 +3,10 @@
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
 pub mod ffi;
+mod semdiff;
 mod util;
+
+pub use semdiff::FlatNode;
 
 #[cfg(any(
     not(feature = "std"),

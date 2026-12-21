@@ -19,7 +19,7 @@ use std::hash::Hasher;
 use std::ops::Range;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
-use tree_sitter::{Language as Grammar, Node, Tree};
+use tree_sitter::{FlatNode as Entry, Language as Grammar, Tree};
 use xxhash_rust::xxh3::Xxh3;
 
 /// The names of a grammar's kinds and fields by id.
@@ -75,19 +75,6 @@ impl Names {
 
 const NO_PARENT: u32 = u32::MAX;
 
-struct Entry {
-    start_byte: u32,
-    end_byte: u32,
-    parent: u32,
-    /// The index past the node's last descendant.
-    end: u32,
-    kind: u16,
-    /// The field the node fills in its parent, 0 for none.
-    field: u16,
-    is_named: bool,
-    is_missing: bool,
-}
-
 /// A parsed tree with its source and, once a pass asks for them, its visible
 /// nodes in document order (each node before its descendants, which come before
 /// its next sibling). Flattening waits for the first pass that steps through
@@ -96,8 +83,7 @@ pub(crate) struct Syntax {
     tree: Tree,
     source: Arc<str>,
     names: &'static Names,
-    /// `None` when an offset does not fit, which tree-sitter's own do.
-    entries: OnceLock<Option<Vec<Entry>>>,
+    entries: OnceLock<Vec<Entry>>,
 }
 
 impl Syntax {
@@ -114,7 +100,7 @@ impl Syntax {
     /// A `Syntax` to look for errors in: a node without any has no children.
     /// Staging asks once per change unit, and most of a file has no errors.
     pub(crate) fn of_errors(tree: Tree, source: &str, grammar: &'static Grammar) -> Self {
-        let entries = flatten(&tree, |node| node.has_error());
+        let entries = tree.flatten(true);
         Self {
             entries: OnceLock::from(entries),
             ..Self::new(tree, source, grammar)
@@ -177,13 +163,9 @@ impl Syntax {
     }
 
     fn entries(&self) -> &[Entry] {
-        self.entries
-            .get_or_init(|| flatten(&self.tree, |_| true))
-            .as_deref()
-            .unwrap_or_default()
+        self.entries.get_or_init(|| self.tree.flatten(false))
     }
 
-    /// `None` for a tree too large to flatten.
     pub(crate) fn root(&self) -> Option<SyntaxNode<'_>> {
         self.node(0)
     }
@@ -223,46 +205,6 @@ impl Syntax {
 pub(crate) struct DeferredHash {
     node: u32,
     excluded: Vec<Range<usize>>,
-}
-
-/// Leaves out the descendants of a node that `enters` refuses.
-fn flatten(tree: &Tree, enters: impl Fn(Node) -> bool) -> Option<Vec<Entry>> {
-    // Only a tree with an error can hold a MISSING node.
-    let has_error = tree.root_node().has_error();
-    let mut entries: Vec<Entry> = Vec::new();
-    let mut open: Vec<u32> = Vec::new();
-    let mut cursor = tree.walk();
-    'walk: loop {
-        let node = cursor.node();
-        let index = u32::try_from(entries.len()).ok()?;
-        entries.push(Entry {
-            start_byte: u32::try_from(node.start_byte()).ok()?,
-            end_byte: u32::try_from(node.end_byte()).ok()?,
-            parent: open.last().copied().unwrap_or(NO_PARENT),
-            end: index + 1,
-            kind: node.kind_id(),
-            field: cursor.field_id().map_or(0, u16::from),
-            is_named: node.is_named(),
-            is_missing: has_error && node.is_missing(),
-        });
-        if enters(node) && cursor.goto_first_child() {
-            open.push(index);
-            continue;
-        }
-        while !cursor.goto_next_sibling() {
-            if !cursor.goto_parent() {
-                break 'walk;
-            }
-            let past = u32::try_from(entries.len()).ok()?;
-            if let Some(parent) = open
-                .pop()
-                .and_then(|parent| entries.get_mut(parent as usize))
-            {
-                parent.end = past;
-            }
-        }
-    }
-    Some(entries)
 }
 
 #[derive(Clone, Copy)]
@@ -536,10 +478,101 @@ impl PartialEq for SyntaxNode<'_> {
 pub(crate) mod tests {
     use std::path::{Path, PathBuf};
 
+    use tree_sitter::Node;
+
     use super::*;
     use crate::extract::compute_hashes;
     use crate::languages::Languages;
     use crate::tokens::parse_tree;
+
+    /// The arena as a walk of tree-sitter's cursor builds it, to check
+    /// `Tree::flatten` against. Leaves out the descendants of a node that
+    /// `enters` refuses.
+    fn cursor_flatten(tree: &Tree, enters: impl Fn(Node) -> bool) -> Vec<Entry> {
+        let mut entries: Vec<Entry> = Vec::new();
+        let mut open: Vec<u32> = Vec::new();
+        let mut cursor = tree.walk();
+        'walk: loop {
+            let node = cursor.node();
+            let index = u32::try_from(entries.len()).expect("index");
+            let offset = |offset: usize| u32::try_from(offset).expect("offset");
+            entries.push(Entry {
+                start_byte: offset(node.start_byte()),
+                end_byte: offset(node.end_byte()),
+                parent: open.last().copied().unwrap_or(NO_PARENT),
+                end: index + 1,
+                kind: node.kind_id(),
+                field: cursor.field_id().map_or(0, u16::from),
+                is_named: node.is_named(),
+                is_missing: node.is_missing(),
+            });
+            if enters(node) && cursor.goto_first_child() {
+                open.push(index);
+                continue;
+            }
+            while !cursor.goto_next_sibling() {
+                if !cursor.goto_parent() {
+                    break 'walk;
+                }
+                let past = u32::try_from(entries.len()).expect("index");
+                if let Some(parent) = open
+                    .pop()
+                    .and_then(|parent| entries.get_mut(parent as usize))
+                {
+                    parent.end = past;
+                }
+            }
+        }
+        entries
+    }
+
+    /// Asserts that `Tree::flatten` builds the arena the cursor walk does,
+    /// for `source` and for it cut short at a few places, which leaves
+    /// ERROR and MISSING nodes.
+    fn assert_flattens_as_the_cursor_does(name: &str, source: &str) {
+        let Some(language) = Languages::default().for_file(name, source) else {
+            return;
+        };
+        let cuts = [source.len(), source.len() / 2, source.len() / 3, source.len() * 3 / 4];
+        for cut in cuts.into_iter().filter(|&cut| source.is_char_boundary(cut)) {
+            let text = &source[..cut];
+            let Some(tree) = parse_tree(language, text) else {
+                continue;
+            };
+            assert_eq!(tree.flatten(false), cursor_flatten(&tree, |_| true), "{name} cut at {cut}");
+            assert_eq!(
+                tree.flatten(true),
+                cursor_flatten(&tree, |node| node.has_error()),
+                "{name} cut at {cut}, errors only"
+            );
+        }
+    }
+
+    #[cfg(feature = "any-language")]
+    #[test]
+    fn the_arena_is_the_cursor_walks_for_every_fixture() {
+        for (path, source) in fixture_sources() {
+            assert_flattens_as_the_cursor_does(&path, &source);
+        }
+    }
+
+    /// `SEMDIFF_FLATTEN_DIR=<dir>`: every file of a known language in it.
+    #[test]
+    #[ignore = "reads the directory SEMDIFF_FLATTEN_DIR names"]
+    fn the_arena_is_the_cursor_walks_for_a_directory() {
+        let directory = std::env::var("SEMDIFF_FLATTEN_DIR").expect("set SEMDIFF_FLATTEN_DIR");
+        let mut checked = 0;
+        for entry in ignore::Walk::new(directory).flatten() {
+            let path = entry.path();
+            let Ok(source) = std::fs::read_to_string(path) else {
+                continue;
+            };
+            assert_flattens_as_the_cursor_does(&path.to_string_lossy(), &source);
+            checked += 1;
+        }
+        eprintln!("checked {checked} files");
+        assert!(checked > 0);
+    }
 
     /// `SyntaxNode::structural_hash` computed over tree-sitter's nodes, to check it against.
     fn tree_sitter_hash(node: Node, source: &str, excluded: &[Node]) -> String {
