@@ -37,14 +37,12 @@ typedef struct {
   const TSFieldMapEntry *field_map;
   const TSFieldMapEntry *field_map_end;
   // The index of the nearest visible node: this one, if it is visible.
+  // Its `end` is set as each frame below it closes, the last time by its own.
   uint32_t parent;
   // The field a hidden node fills or inherits, which a child that fills
   // none of its own takes, as the cursor's lookup walks up through hidden
   // nodes. 0 for a visible node.
   TSFieldId field;
-  // This node's index if it is visible, to set its `end` once its children
-  // are written; UINT32_MAX for a hidden node.
-  uint32_t index;
 } Frame;
 
 static Frame frame_of(
@@ -52,8 +50,7 @@ static Frame frame_of(
   Subtree subtree,
   uint32_t position,
   uint32_t parent,
-  TSFieldId field,
-  uint32_t index
+  TSFieldId field
 ) {
   uint32_t production_id = subtree.ptr->production_id;
   Frame frame = {
@@ -65,14 +62,39 @@ static Frame frame_of(
     .alias_sequence = ts_language_alias_sequence(language, production_id),
     .parent = parent,
     .field = field,
-    .index = index,
   };
   ts_language_field_map(language, production_id, &frame.field_map, &frame.field_map_end);
   return frame;
 }
 
-static bool has_error(TSSymbol kind, Subtree subtree) {
-  return kind == ts_builtin_sym_error || ts_subtree_error_cost(subtree) > 0;
+// Writes `subtree`, at `start`, as node `index`, and says whether to write
+// its children.
+static bool write_node(
+  const TSLanguage *language,
+  TSFlatNode *out,
+  uint32_t index,
+  Subtree subtree,
+  uint32_t start,
+  uint32_t parent,
+  TSFieldId field,
+  TSSymbol alias,
+  bool errors_only
+) {
+  TSSymbol kind = ts_language_public_symbol(language, alias ? alias : ts_subtree_symbol(subtree));
+  out[index] = (TSFlatNode) {
+    .start_byte = start,
+    .end_byte = start + ts_subtree_size(subtree).bytes,
+    .parent = parent,
+    .end = index + 1,
+    .kind = kind,
+    .field = field,
+    .is_named = alias
+      ? ts_language_symbol_metadata(language, alias).named
+      : ts_subtree_named(subtree),
+    .is_missing = ts_subtree_missing(subtree),
+  };
+  bool has_error = kind == ts_builtin_sym_error || ts_subtree_error_cost(subtree) > 0;
+  return ts_subtree_child_count(subtree) > 0 && (has_error || !errors_only);
 }
 
 // Writes the visible nodes of `tree` to `out` in document order, each node
@@ -92,28 +114,17 @@ uint32_t ts_semdiff_tree_flatten(
   const TSLanguage *language = tree->language;
   Subtree root = tree->root;
   uint32_t root_start = ts_subtree_padding(root).bytes;
-  TSSymbol root_kind = ts_language_public_symbol(language, ts_subtree_symbol(root));
-  out[0] = (TSFlatNode) {
-    .start_byte = root_start,
-    .end_byte = root_start + ts_subtree_size(root).bytes,
-    .parent = UINT32_MAX,
-    .end = 1,
-    .kind = root_kind,
-    .field = 0,
-    .is_named = ts_subtree_named(root),
-    .is_missing = ts_subtree_missing(root),
-  };
   uint32_t count = 1;
-  if (ts_subtree_child_count(root) == 0 || (errors_only && !has_error(root_kind, root))) {
+  if (!write_node(language, out, 0, root, root_start, UINT32_MAX, 0, 0, errors_only)) {
     return count;
   }
 
   Array(Frame) stack = array_new();
-  array_push(&stack, frame_of(language, root, root_start, 0, 0, 0));
+  array_push(&stack, frame_of(language, root, root_start, 0, 0));
   while (stack.size > 0) {
     Frame *frame = array_back(&stack);
     if (frame->child_index == frame->child_count) {
-      if (frame->index != UINT32_MAX) out[frame->index].end = count;
+      out[frame->parent].end = count;
       array_pop(&stack);
       continue;
     }
@@ -121,21 +132,11 @@ uint32_t ts_semdiff_tree_flatten(
     // The step the cursor's child iterator takes.
     Subtree child = frame->children[frame->child_index];
     uint32_t start = frame->position;
-    bool extra = ts_subtree_extra(child);
-    uint32_t structural_child_index = frame->structural_child_index;
     TSSymbol alias = 0;
-    if (!extra) {
-      if (frame->alias_sequence) alias = frame->alias_sequence[structural_child_index];
-      frame->structural_child_index++;
-    }
-    frame->position += ts_subtree_size(child).bytes;
-    frame->child_index++;
-    if (frame->child_index < frame->child_count) {
-      frame->position += ts_subtree_padding(frame->children[frame->child_index]).bytes;
-    }
-
     TSFieldId field = 0;
-    if (!extra) {
+    if (!ts_subtree_extra(child)) {
+      uint32_t structural_child_index = frame->structural_child_index++;
+      if (frame->alias_sequence) alias = frame->alias_sequence[structural_child_index];
       for (const TSFieldMapEntry *map = frame->field_map; map < frame->field_map_end; map++) {
         if (!map->inherited && map->child_index == structural_child_index) {
           field = map->field_id;
@@ -144,6 +145,11 @@ uint32_t ts_semdiff_tree_flatten(
       }
       if (!field) field = frame->field;
     }
+    frame->position += ts_subtree_size(child).bytes;
+    frame->child_index++;
+    if (frame->child_index < frame->child_count) {
+      frame->position += ts_subtree_padding(frame->children[frame->child_index]).bytes;
+    }
     uint32_t parent = frame->parent;
 
     if (ts_subtree_visible(child) || alias) {
@@ -151,28 +157,12 @@ uint32_t ts_semdiff_tree_flatten(
         array_delete(&stack);
         return UINT32_MAX;
       }
-      TSSymbol kind = ts_language_public_symbol(
-        language,
-        alias ? alias : ts_subtree_symbol(child)
-      );
       uint32_t index = count++;
-      out[index] = (TSFlatNode) {
-        .start_byte = start,
-        .end_byte = start + ts_subtree_size(child).bytes,
-        .parent = parent,
-        .end = index + 1,
-        .kind = kind,
-        .field = field,
-        .is_named = alias
-          ? ts_language_symbol_metadata(language, alias).named
-          : ts_subtree_named(child),
-        .is_missing = ts_subtree_missing(child),
-      };
-      if (ts_subtree_child_count(child) > 0 && !(errors_only && !has_error(kind, child))) {
-        array_push(&stack, frame_of(language, child, start, index, 0, index));
+      if (write_node(language, out, index, child, start, parent, field, alias, errors_only)) {
+        array_push(&stack, frame_of(language, child, start, index, 0));
       }
     } else if (ts_subtree_visible_child_count(child) > 0) {
-      array_push(&stack, frame_of(language, child, start, parent, field, UINT32_MAX));
+      array_push(&stack, frame_of(language, child, start, parent, field));
     }
   }
   array_delete(&stack);

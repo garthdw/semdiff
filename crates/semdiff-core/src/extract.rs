@@ -151,6 +151,21 @@ impl LineIndex {
     }
 }
 
+/// Where the line holding `byte` starts.
+pub(crate) fn line_start(source: &str, byte: usize) -> usize {
+    source
+        .get(..byte)
+        .map_or(0, |before| before.rfind('\n').map_or(0, |at| at + 1))
+}
+
+/// The whitespace before `start` on its line, `None` when other text comes
+/// first.
+pub(crate) fn indent_before(source: &str, start: usize) -> Option<&str> {
+    source
+        .get(line_start(source, start)..start)
+        .filter(|indent| indent.trim().is_empty())
+}
+
 /// What `walk`'s classifier says of an entity node.
 pub(crate) struct Found<'t> {
     pub kind: &'static str,
@@ -668,11 +683,7 @@ pub(crate) fn without_comments_below(
     range: Range<usize>,
     line_comment: &str,
 ) -> Range<usize> {
-    let line_start = |end: usize| {
-        source
-            .get(..end)
-            .map_or(0, |text| text.rfind('\n').map_or(0, |at| at + 1))
-    };
+    let line_start = |end: usize| line_start(source, end);
     let column = range.start - line_start(range.start);
     let mut end = range.end;
     loop {
@@ -696,11 +707,7 @@ pub(crate) fn without_comments_below(
 /// out of its span, they would count as top-level text and stretch the module
 /// entity over the whole file.
 pub(crate) fn comment_start(source: &str, start: usize, comments: Comments) -> usize {
-    let line_start = |end: usize| {
-        source
-            .get(..end)
-            .map_or(0, |text| text.rfind('\n').map_or(0, |at| at + 1))
-    };
+    let line_start = |end: usize| line_start(source, end);
     let mut begin = line_start(start);
     if source
         .get(begin..start)

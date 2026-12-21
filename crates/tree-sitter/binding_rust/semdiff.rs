@@ -8,7 +8,7 @@ use crate::{Tree, ffi};
 pub struct FlatNode {
     pub start_byte: u32,
     pub end_byte: u32,
-    /// The index of the nearest visible ancestor, `u32::MAX` for the root.
+    /// The index of the nearest visible ancestor, `NO_PARENT` for the root.
     pub parent: u32,
     /// The index past the node's last descendant.
     pub end: u32,
@@ -18,6 +18,10 @@ pub struct FlatNode {
     pub field: u16,
     pub is_named: bool,
     pub is_missing: bool,
+}
+
+impl FlatNode {
+    pub const NO_PARENT: u32 = u32::MAX;
 }
 
 unsafe extern "C" {
@@ -33,7 +37,8 @@ impl Tree {
     /// The visible nodes in document order (each node before its
     /// descendants, which come before its next sibling), as a `TreeCursor`
     /// visits them, in one pass over the tree. With `errors_only`, a node
-    /// without an error is kept but its descendants are not.
+    /// without an error is kept but its descendants are not: the vector
+    /// keeps room for the whole tree, so it is for short-lived use.
     #[must_use]
     pub fn flatten(&self, errors_only: bool) -> Vec<FlatNode> {
         // Exact for a whole tree, and an upper bound for errors only.
@@ -50,14 +55,11 @@ impl Tree {
             if written != u32::MAX {
                 // SAFETY: the first `written` nodes are initialised.
                 unsafe { nodes.set_len(written as usize) };
-                if errors_only {
-                    nodes.shrink_to_fit();
-                }
                 return nodes;
             }
             // The count tree-sitter keeps leaves out an alias of a zero
             // symbol, which the cursor still visits.
-            capacity = capacity.saturating_mul(2).max(1);
+            capacity = capacity.saturating_mul(2);
         }
     }
 }

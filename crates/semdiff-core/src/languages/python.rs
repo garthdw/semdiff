@@ -9,7 +9,7 @@ use super::{
     dotted_path as shared_path, is_async, relative, returned_values, same_line, statements,
     walk_scoped,
 };
-use crate::extract::{Entity, Extractor, Found};
+use crate::extract::{Entity, Extractor, Found, indent_before};
 use crate::syntax::{Syntax, SyntaxNode as Node};
 use crate::tokens::LeafKind;
 
@@ -561,32 +561,22 @@ fn is_docstring(content: Node) -> bool {
 /// Statements sharing a block start at one column, and a block is indented
 /// further than the statement that owns it.
 fn uneven_indentation(syntax: &Syntax) -> bool {
-    let source = syntax.source();
-    let line_start = |byte: usize| {
-        source
-            .get(..byte)
-            .map_or(0, |before| before.rfind('\n').map_or(0, |at| at + 1))
-    };
-    let column = |node: Node| node.start_byte() - line_start(node.start_byte());
-    let starts_line = |node: Node| {
-        source
-            .get(line_start(node.start_byte())..node.start_byte())
-            .is_some_and(|indent| indent.trim().is_empty())
-    };
+    let column = |node: Node| indent_before(syntax.source(), node.start_byte()).map(str::len);
     syntax
         .nodes()
         .filter(|node| matches!(node.kind(), "module" | "block"))
         .any(|node| {
             let mut columns = node
                 .named_children()
-                .filter(|child| child.kind() != "comment" && starts_line(*child))
-                .map(column);
+                .filter(|child| child.kind() != "comment")
+                .filter_map(column);
             columns.next().is_some_and(|first| {
                 columns.any(|column| column != first)
                     || node.kind() == "block"
                         && node
                             .parent()
-                            .is_some_and(|owner| starts_line(owner) && column(owner) >= first)
+                            .and_then(column)
+                            .is_some_and(|owner| owner >= first)
             })
         })
 }
