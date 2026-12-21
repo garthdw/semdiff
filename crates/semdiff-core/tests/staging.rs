@@ -10,7 +10,7 @@ use std::path::Path;
 use anyhow::{Context, Result, bail, ensure};
 use semdiff_core::{
     DiffSource, Languages, PatchRequest, RenderOptions, StagingWarning, WarningKind, diff,
-    diff_contents, entities, patch, render,
+    diff_contents, entities, patch, render, stage,
 };
 use tempfile::TempDir;
 
@@ -34,6 +34,32 @@ fn copy_repo(repo: &Path) -> Result<TempDir> {
     let copy = TempDir::new()?;
     copy_tree(repo, copy.path())?;
     Ok(copy)
+}
+
+/// The index as git reads it: every entry, and what status makes of them.
+fn index_state(repo: &Path) -> Result<String> {
+    Ok(git(repo, &["ls-files", "-s"])? + &git(repo, &["status", "--porcelain=v2"])?)
+}
+
+/// `stage` leaves the index as `git apply --cached` leaves it with `text`,
+/// the patch `patch` gives for the same request.
+fn ensure_stage_matches_apply(
+    repo: &Path,
+    staged: bool,
+    request: &PatchRequest,
+    paths: &[String],
+    text: &str,
+) -> Result<()> {
+    let applied = copy_repo(repo)?;
+    git_with_input(applied.path(), &["apply", "--cached"], text)?;
+    let written = copy_repo(repo)?;
+    stage(written.path(), staged, request, paths).context("stage")?;
+    let (expected, actual) = (index_state(applied.path())?, index_state(written.path())?);
+    ensure!(
+        expected == actual,
+        "stage differs from git apply --cached\n{text}\n--- git apply\n{expected}\n--- stage\n{actual}"
+    );
+    Ok(())
 }
 
 fn request(entity: &str, units: &[usize], reverse: bool) -> PatchRequest {
@@ -140,6 +166,14 @@ fn check_patches(case: &str) -> Result<usize> {
                     ensure!(!refused, "{label}: a refused entity gave a patch");
                     git_with_input(repo, &["apply", "--cached", "--check"], &text)
                         .with_context(|| label.clone())?;
+                    ensure_stage_matches_apply(
+                        repo,
+                        false,
+                        &request(&entity.id, &units, false),
+                        &paths,
+                        &text,
+                    )
+                    .with_context(|| label.clone())?;
 
                     let trial = copy_repo(repo)?;
                     let trial = trial.path();
@@ -182,6 +216,14 @@ fn check_patches(case: &str) -> Result<usize> {
                         let unstage = patch(trial, true, &request(&staged_id, &[], true), &paths)
                             .with_context(|| format!("{label}: unstaging"))?
                             .text;
+                        ensure_stage_matches_apply(
+                            trial,
+                            true,
+                            &request(&staged_id, &[], true),
+                            &paths,
+                            &unstage,
+                        )
+                        .with_context(|| format!("{label}: unstaging"))?;
                         git_with_input(trial, &["apply", "--cached"], &unstage)
                             .with_context(|| format!("{label}: unstaging {unstage}"))?;
                     }

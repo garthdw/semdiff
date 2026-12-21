@@ -227,6 +227,43 @@ pub fn patch(
     request: &PatchRequest,
     pathspecs: &[String],
 ) -> Result<StagedPatch> {
+    patch_contents(
+        &changed_file(directory, staged, request, pathspecs)?,
+        request,
+    )
+}
+
+/// What `stage` did besides the requested entity.
+pub struct StageReport {
+    pub warnings: Vec<StagingWarning>,
+    pub also: Vec<String>,
+}
+
+/// Makes the index change that applying `patch`'s patch with
+/// `git apply --cached` would, by writing the index directly.
+pub fn stage(
+    directory: &Path,
+    staged: bool,
+    request: &PatchRequest,
+    pathspecs: &[String],
+) -> Result<StageReport> {
+    let file = changed_file(directory, staged, request, pathspecs)?;
+    ensure_changed_entity(&file, request)?;
+    let staged = staging::staged(&file, request)?;
+    git::write_index(directory, staged.base, staged.result())?;
+    Ok(StageReport {
+        warnings: staged.warnings,
+        also: staged.also,
+    })
+}
+
+/// The file in the unstaged (or staged) diff that holds `request`'s entity.
+fn changed_file(
+    directory: &Path,
+    staged: bool,
+    request: &PatchRequest,
+    pathspecs: &[String],
+) -> Result<FileChange> {
     let input = git::read_changes(directory, &staging_source(staged), pathspecs, None)?
         .0
         .into_iter()
@@ -242,7 +279,18 @@ pub fn patch(
                 })
         })
         .with_context(|| format!("no changed entity {}", request.entity))?;
-    patch_contents(&diff::diff_file(input, true), request)
+    Ok(diff::diff_file(input, true))
+}
+
+fn ensure_changed_entity(file: &FileChange, request: &PatchRequest) -> Result<()> {
+    if !file
+        .entities
+        .iter()
+        .any(|entity| entity.id == request.entity)
+    {
+        bail!("no changed entity {}", request.entity);
+    }
+    Ok(())
 }
 
 /// The entities of a diffed file and their change units, as `entities` lists
@@ -255,12 +303,6 @@ pub fn staging_contents(file: &FileChange) -> StagingFile {
 /// The patch `patch` gives for a diffed file, without a repository.
 #[doc(hidden)]
 pub fn patch_contents(file: &FileChange, request: &PatchRequest) -> Result<StagedPatch> {
-    if !file
-        .entities
-        .iter()
-        .any(|entity| entity.id == request.entity)
-    {
-        bail!("no changed entity {}", request.entity);
-    }
+    ensure_changed_entity(file, request)?;
     staging::patch(file, request)
 }

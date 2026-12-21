@@ -14,7 +14,7 @@ use gix::diff::blob::pipeline::{Mode as Conversion, WorktreeRoots};
 use gix::diff::blob::{Algorithm, Diff, InternedInput, diff_with_slider_heuristics};
 use gix::diff::rewrites::Tracker;
 use gix::diff::rewrites::tracker::{self, ChangeKind};
-use gix::index::entry::{Mode, Stage};
+use gix::index::entry::{Flags, Mode, Stage};
 use gix::object::tree::diff::ChangeDetached;
 use gix::object::tree::{EntryKind, EntryMode};
 use gix::pathspec::MagicSignature;
@@ -28,6 +28,7 @@ use gix::{ObjectId, Repository};
 use crate::images;
 use crate::languages::Languages;
 use crate::model::FileStatus;
+use crate::staging::FileSide;
 
 /// What to compare, mirroring the `git diff` invocations.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -799,6 +800,60 @@ pub fn read_changes(
         !same_content || input.old_path != input.new_path || input.old_mode != input.new_mode
     });
     Ok((inputs, unmerged))
+}
+
+/// Puts `result` in the index in place of `base`: what `git apply --cached`
+/// does with a patch from one to the other, without the patch.
+pub(crate) fn write_index(directory: &Path, base: FileSide, result: FileSide) -> Result<()> {
+    let (repo, _) = open_repository(directory)?;
+    let mut index = repo.open_index()?;
+    let blob_id = |text: &str| {
+        gix::objs::compute_hash(repo.object_hash(), gix::objs::Kind::Blob, text.as_bytes())
+    };
+    // An intent-to-add entry stands for a file the index doesn't hold yet.
+    let held = |path: &str| {
+        index
+            .entry_by_path_and_stage(BStr::new(path), Stage::Unconflicted)
+            .filter(|entry| !entry.flags.contains(Flags::INTENT_TO_ADD))
+            .map(|entry| entry.id)
+    };
+    // `git apply --cached` refuses when its context no longer matches, so
+    // refuse when the index moved since semdiff read it.
+    ensure!(
+        held(base.path) == base.text.map(blob_id).transpose()?,
+        "{} changed in the index since semdiff read it",
+        base.path
+    );
+    ensure!(
+        result.path == base.path || held(result.path).is_none(),
+        "{} already exists in the index",
+        result.path
+    );
+    index.remove_entries(|_, path, _| path == base.path || path == result.path);
+    if let Some(text) = result.text {
+        let id = repo.write_blob(text.as_bytes())?.detach();
+        index.dangerously_push_entry(
+            gix::index::entry::Stat::default(),
+            id,
+            Flags::empty(),
+            Mode::from_bits_retain(result.mode.unwrap_or(0o100644)),
+            BStr::new(result.path),
+        );
+        index.sort_entries();
+    }
+    let options = gix::index::write::Options {
+        skip_hash: repo
+            .config_snapshot()
+            .boolean("index.skipHash")
+            .unwrap_or_default(),
+        ..Default::default()
+    };
+    #[expect(
+        clippy::default_trait_access,
+        reason = "gix keeps `SharedPermissions` in its unstable `fs` module; the default is the umask, as gix doesn't expose `core.sharedRepository`"
+    )]
+    index.write(options, Default::default())?;
+    Ok(())
 }
 
 /// The lines of both sides, and what `git diff` changes by default: the line

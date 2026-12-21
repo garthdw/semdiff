@@ -148,6 +148,10 @@ enum Command {
         #[arg(long)]
         staged: bool,
 
+        /// Write the index instead of printing the patch (spike, #122)
+        #[arg(long)]
+        write_index: bool,
+
         /// The file (both paths of a staged rename)
         #[arg(last = true, required = true)]
         pathspecs: Vec<String>,
@@ -254,6 +258,7 @@ fn main() -> Result<()> {
             units,
             reverse,
             staged,
+            write_index,
             pathspecs,
         }) => {
             let request = PatchRequest {
@@ -261,17 +266,24 @@ fn main() -> Result<()> {
                 units,
                 reverse,
             };
-            let staged_patch = semdiff_core::patch(Path::new("."), staged, &request, &pathspecs)?;
-            for warning in &staged_patch.warnings {
+            let (warnings, also, text) = if write_index {
+                let report = semdiff_core::stage(Path::new("."), staged, &request, &pathspecs)?;
+                (report.warnings, report.also, String::new())
+            } else {
+                let staged_patch =
+                    semdiff_core::patch(Path::new("."), staged, &request, &pathspecs)?;
+                (staged_patch.warnings, staged_patch.also, staged_patch.text)
+            };
+            for warning in &warnings {
                 eprintln!("{warning}");
             }
-            for entity in &staged_patch.also {
+            for entity in &also {
                 eprintln!(
                     "also {}: {entity}",
                     if reverse { "unstages" } else { "stages" }
                 );
             }
-            staged_patch.text
+            text
         }
         Some(Command::Impact {
             entity,
