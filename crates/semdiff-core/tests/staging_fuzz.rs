@@ -1,6 +1,7 @@
 //! Property tests for staging TypeScript by entity and change unit: generated
 //! before/after pairs go through the same checks as the fixtures in
-//! `staging.rs`, in-process (libgit2 applies the patches).
+//! `staging.rs`. `git apply` applies the patches, which must leave the
+//! text that `semdiff stage` writes.
 //!
 //! Longer runs: `PROPTEST_CASES=20000 cargo test --profile profiling
 //! -p semdiff-core --test staging_fuzz`; `SEMDIFF_FUZZ_CORPUS=<dir>:<dir>`
@@ -23,7 +24,7 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use anyhow::{Context, Result, bail, ensure};
-use git2::{Diff, Odb, Repository};
+use git2::Repository;
 use proptest::prelude::*;
 use proptest::sample::Index;
 use proptest::strategy::ValueTree;
@@ -35,25 +36,110 @@ use semdiff_core::{
 
 #[path = "support/harness.rs"]
 mod harness;
-use harness::strip_colors;
+use harness::{git_with_input, strip_colors};
 
-/// Applies `patch` to `base`, in a repository that lives in memory.
-fn apply(path: &str, base: &str, patch: &str) -> Result<String> {
-    let objects = Odb::new()?;
-    objects.add_new_mempack_backend(1)?;
-    let repo = Repository::from_odb(objects)?;
-    let mut builder = repo.treebuilder(None)?;
-    builder.insert(path, repo.blob(base.as_bytes())?, 0o100644)?;
-    let tree = repo.find_tree(builder.write()?)?;
-    let index = repo
-        .apply_to_tree(&tree, &Diff::from_buffer(patch.as_bytes())?, None)
-        .context("libgit2 rejects the patch")?;
-    let entry = index
-        .get_path(Path::new(path), 0)
-        .context("the patch removes the file")?;
-    Ok(String::from_utf8(
-        repo.find_blob(entry.id)?.content().to_vec(),
-    )?)
+/// A patch to check with `git apply`: applied to `base`, it must leave
+/// `result`, the text that `semdiff stage` writes.
+struct Applied {
+    path: String,
+    base: Option<std::sync::Arc<str>>,
+    patch: String,
+    result: Option<String>,
+}
+
+thread_local! {
+    /// The patches of the open `applied_by_git` batch, if one is open.
+    static BATCH: RefCell<Option<Vec<Applied>>> = const { RefCell::new(None) };
+}
+
+/// Runs `check` with the patches it stages applied by git in one process at
+/// the end, as one `git apply` per patch costs more than the rest of a check.
+/// A patch git rejects, or applies to another text, is the first failure.
+fn applied_by_git(check: impl FnOnce() -> Result<()>) -> Result<()> {
+    BATCH.set(Some(Vec::new()));
+    let verdict = check();
+    let batch = BATCH.take().unwrap_or_default();
+    ensure_applies(&batch)?;
+    verdict
+}
+
+/// The text `git apply` leaves at `directory/path`, `None` if it removed it.
+fn file_in(directory: &Path, path: &str) -> Result<Option<String>> {
+    match fs::read_to_string(directory.join(path)) {
+        Ok(text) => Ok(Some(text)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// Applies each patch to its base with `git apply`, as poorgit's
+/// `git apply --cached` does to the index, each under a directory of its own
+/// so that one process applies them all.
+fn ensure_applies(batch: &[Applied]) -> Result<()> {
+    let directory = tempfile::TempDir::new()?;
+    let mut patches = String::new();
+    let (mut together, mut alone) = (Vec::new(), Vec::new());
+    for (number, applied) in batch.iter().enumerate() {
+        let header_end = applied.patch.find("\n@@").unwrap_or(applied.patch.len());
+        let (header, hunks) = applied.patch.split_at(header_end);
+        // Only an unquoted name moves by a plain replacement.
+        if header.contains('"') {
+            alone.push(applied);
+            continue;
+        }
+        let path = format!("{number}/{}", applied.path);
+        write_base(directory.path(), &path, applied)?;
+        patches += &header
+            .replace(&format!("a/{}", applied.path), &format!("a/{path}"))
+            .replace(&format!("b/{}", applied.path), &format!("b/{path}"));
+        patches += hunks;
+        together.push((path, applied));
+    }
+    if together.is_empty() || git_apply(directory.path(), &patches).is_ok() {
+        for (path, applied) in together {
+            ensure_result(applied, file_in(directory.path(), &path)?)?;
+        }
+    } else {
+        // git applies all or nothing: find the patch it rejects.
+        alone = batch.iter().collect();
+    }
+    for applied in alone {
+        let directory = tempfile::TempDir::new()?;
+        write_base(directory.path(), &applied.path, applied)?;
+        git_apply(directory.path(), &applied.patch)
+            .with_context(|| format!("applying\n{}", applied.patch))?;
+        ensure_result(applied, file_in(directory.path(), &applied.path)?)?;
+    }
+    Ok(())
+}
+
+fn write_base(directory: &Path, path: &str, applied: &Applied) -> Result<()> {
+    if let Some(base) = &applied.base {
+        let file = directory.join(path);
+        fs::create_dir_all(file.parent().context("a path without a parent")?)?;
+        fs::write(&file, base.as_bytes())?;
+    }
+    Ok(())
+}
+
+fn git_apply(directory: &Path, patch: &str) -> Result<()> {
+    git_with_input(
+        directory,
+        &["-c", "apply.whitespace=nowarn", "apply"],
+        patch,
+    )
+    .context("git rejects the patch")?;
+    Ok(())
+}
+
+fn ensure_result(applied: &Applied, by_git: Option<String>) -> Result<()> {
+    ensure!(
+        by_git == applied.result,
+        "git applies the patch as\n{by_git:?}\nbut stage writes\n{:?}\n{}",
+        applied.result,
+        applied.patch
+    );
+    Ok(())
 }
 
 thread_local! {
@@ -117,12 +203,23 @@ fn stage(file: &FileChange, entity: &str, units: &[usize], reverse: bool) -> Res
     } else {
         &file.old_text
     };
-    let text = apply(
-        &file.path,
-        index.as_deref().unwrap_or_default(),
-        &staged.text,
-    )
-    .with_context(|| format!("applying\n{}", staged.text))?;
+    let applied = Applied {
+        path: file.path.clone(),
+        base: index.clone(),
+        patch: staged.text.clone(),
+        result: staged.result.clone(),
+    };
+    let unbatched = BATCH.with_borrow_mut(|batch| match batch {
+        Some(batch) => {
+            batch.push(applied);
+            None
+        }
+        None => Some(applied),
+    });
+    if let Some(applied) = unbatched {
+        ensure_applies(&[applied])?;
+    }
+    let text = staged.result.context("the patch removes the file")?;
     Ok(Staged {
         text,
         syntax_warning: staged
@@ -679,7 +776,7 @@ fn stage_pair_both_ways(
 
 fn run(path: &str, old: &str, new: &str, choices: &Choices) -> Result<(), TestCaseError> {
     prop_assume!(old != new);
-    check(path, old, new, choices).map_err(|error| {
+    applied_by_git(|| check(path, old, new, choices)).map_err(|error| {
         TestCaseError::fail(format!(
             "{error:#}\n=== {path} before\n{old}\n=== after\n{new}\n==="
         ))
@@ -2047,7 +2144,7 @@ fn replay_checks(path: &str, old: &str, new: &str) -> Vec<(&'static str, Result<
         let verdict = choices()
             .new_tree(&mut proptest::test_runner::TestRunner::deterministic())
             .map_err(|reason| anyhow::anyhow!(reason))
-            .and_then(|tree| check(path, old, new, &tree.current()));
+            .and_then(|tree| applied_by_git(|| check(path, old, new, &tree.current())));
         verdicts.push(("staging", verdict));
     }
     verdicts
