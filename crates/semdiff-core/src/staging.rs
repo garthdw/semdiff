@@ -3,7 +3,7 @@ use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::ops::{Range, RangeInclusive};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use anyhow::{Context, Result, anyhow, bail};
 use gix::diff::blob::UnifiedDiff;
@@ -1336,6 +1336,9 @@ pub(crate) struct StagePlan {
     /// The text of each syntax error of the sides, with the most times a side
     /// has it.
     side_errors: FastMap<String, usize>,
+    /// `leaves_error`'s answer for each selection, sorted: warnings and
+    /// staging compose the same selections again.
+    checked: Mutex<FastMap<Vec<EditId>, bool>>,
 }
 
 /// How often each text in `errors`, ranges of `source`, occurs.
@@ -4430,6 +4433,7 @@ impl StagePlan {
             carriers,
             refused,
             side_errors,
+            checked: Mutex::default(),
         };
         let nothing = FastSet::default();
         let mut checkpoints = Checkpoints::default();
@@ -4928,12 +4932,12 @@ impl StagePlan {
             return warnings;
         };
         for (position, unit) in container.units.iter().enumerate() {
-            if self.leaves_error(self.with_required(FastSet::from_iter([unit.edit]), false)) {
+            if self.leaves_error(&self.with_required(FastSet::from_iter([unit.edit]), false)) {
                 warnings.push(StagingWarning::syntax_error(Some(position + 1)));
             }
         }
         if let Ok(edits) = self.selection(entity, &[])
-            && self.leaves_error(self.with_required(edits, false))
+            && self.leaves_error(&self.with_required(edits, false))
         {
             warnings.push(StagingWarning::syntax_error(None));
         }
@@ -5064,8 +5068,19 @@ impl StagePlan {
             .collect()
     }
 
-    fn leaves_error(&self, selected: FastSet<EditId>) -> bool {
-        self.has_error(&self.compose(&selected))
+    fn leaves_error(&self, selected: &FastSet<EditId>) -> bool {
+        let mut key: Vec<EditId> = selected.iter().copied().collect();
+        key.sort_unstable();
+        if let Some(&checked) = self.checked().get(&key) {
+            return checked;
+        }
+        let leaves_error = self.has_error(&self.compose(selected));
+        self.checked().insert(key, leaves_error);
+        leaves_error
+    }
+
+    fn checked(&self) -> MutexGuard<'_, FastMap<Vec<EditId>, bool>> {
+        self.checked.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Whether `text` has a syntax error that neither side has as often.
@@ -5242,17 +5257,17 @@ pub(crate) fn staged<'a>(file: &'a FileChange, request: &PatchRequest) -> Result
         .collect();
     also.sort();
     also.dedup();
-    let result = if request.reverse {
-        let remaining = (0..plan.owners.len())
+    let composed = if request.reverse {
+        (0..plan.owners.len())
             .filter(|edit| !selected.contains(edit))
-            .collect();
-        plan.compose(&remaining)
+            .collect()
     } else {
-        plan.compose(&selected)
+        selected
     };
+    let result = plan.compose(&composed);
 
     let mut warnings = plan.applicable_warnings(&request.entity, &request.units, request.reverse);
-    if plan.has_error(&result) {
+    if plan.leaves_error(&composed) {
         warnings.push(StagingWarning::syntax_error(
             (!request.reverse && request.units.len() == 1)
                 .then(|| request.units.first().copied())
