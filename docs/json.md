@@ -58,8 +58,8 @@ Each file in `files` has `path`, `oldPath?` and `status` as before, and:
 
 | Field | Description |
 |-------|-------------|
-| `stageable` | Whether `semdiff patch` works on this file. |
-| `warnings` | Why the file isn't stageable, or that `semdiff patch` refuses the entities that syntax errors touch. |
+| `stageable` | Whether `semdiff stage` works on this file. |
+| `warnings` | Why the file isn't stageable, or that `semdiff stage` refuses the entities that syntax errors touch. |
 | `entities` | The changed entities. |
 
 Each entity has `id`, `kind`, `change`, `breadcrumb`, `oldSpan?` and `newSpan?` as before, and:
@@ -74,7 +74,7 @@ Each unit has:
 
 | Field | Description |
 |-------|-------------|
-| `index` | The number to pass to `semdiff patch --unit`. |
+| `index` | The number to pass to `semdiff stage --unit`. |
 | `kind` | `header` for a signature, or `statements`. |
 | `oldLines?`, `newLines?` | The `startLine` and `endLine` in each version. |
 | `statementKinds` | The kinds of statement, as tree-sitter names them. |

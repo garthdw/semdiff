@@ -52,14 +52,14 @@ An `e` record stands for changes that the row covers together, such as `24-26`. 
 - A `~` row covers its old and its new line.
 - A heading covers every changed line of its entity. Whole-added and whole-deleted entities use their own line range (minus separately shown members); other entities use one record per run of changes in git's diff.
 
-For modified entities, the line numbers are git's. Git can match the closing brace of one function with that of another, so staging the lines of an `e` record can leave a stray brace. To stage an entity or a unit, use the `s` record and `semdiff patch` instead.
+For modified entities, the line numbers are git's. Git can match the closing brace of one function with that of another, so staging the lines of an `e` record can leave a stray brace. To stage an entity or a unit, use the `s` record and `semdiff stage` instead.
 
 ### Entities and units
 
 An `s` record comes first among the records of its row. It appears on every row of an entity's block, except `⋯` rows.
 
 - The unit is empty for a row outside every unit. On a heading, a number means that the heading stands for that unit, such as a move.
-- The entity ID is percent-encoded. Decode it before you pass it to `semdiff patch --entity`.
+- The entity ID is percent-encoded. Decode it before you pass it to `semdiff stage --entity`.
 - A file that doesn't support staging by entity has no `s` records.
 
 ### Breadcrumbs
@@ -69,8 +69,7 @@ A `b` record follows the `s` record of a heading. It also follows the one of a b
 ## Staging a selection
 
 1. Find the `s` record of the selected row, and decode the entity ID.
-2. Run [`semdiff patch`](../command-line.md#semdiff-patch) with the ID, and with the units if the user selected units.
-3. Pipe the patch to `git apply --cached`.
-4. Render again. IDs and unit numbers can differ after each patch.
+2. Run [`semdiff stage`](../command-line.md#semdiff-stage) with the ID, and with the units if the user selected units.
+3. Render again. IDs and unit numbers can differ after each change you stage.
 
-If `semdiff patch` fails, show its message instead of staging something else.
+If `semdiff stage` fails, show its message: it has staged nothing.

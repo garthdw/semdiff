@@ -130,7 +130,8 @@ enum Command {
         pathspecs: Vec<String>,
     },
     /// Print a patch for `git apply --cached` that stages one entity, or some
-    /// of its change units; with --staged --reverse it unstages them
+    /// of its change units; with --staged --reverse it unstages them. For
+    /// staging, deprecated in favour of `stage`
     Patch(EntityChange),
     /// Stage one entity, or some of its change units, by writing the index;
     /// with --staged --reverse it unstages them

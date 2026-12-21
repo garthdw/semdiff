@@ -9,7 +9,7 @@ weight: 30
 
 Git stages hunks, which are runs of nearby changed lines. One hunk can hold the end of one function and the start of the next. semdiff stages by meaning instead: a whole entity, or one change unit inside it.
 
-[poorgit](poorgit.md) stages this way with a key press. The [`semdiff stage`](command-line.md#semdiff-stage) command does the same for scripts and other tools, and [`semdiff patch`](command-line.md#semdiff-patch) prints the patch instead.
+[poorgit](poorgit.md) stages this way with a key press. The [`semdiff stage`](command-line.md#semdiff-stage) command does the same for scripts and other tools, and the deprecated [`semdiff patch`](command-line.md#semdiff-patch) prints the patch instead.
 
 ## Change units
 

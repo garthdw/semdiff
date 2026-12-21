@@ -3,23 +3,27 @@
 #
 #   scripts/poorgit-config <semdiff binary> > <dir>/config.yml
 #   poorgit --use-config-dir <dir>
+#
+# A poorgit before 0.3.1 has only entityPatchCommand, and stages with it.
 set -euo pipefail
 
 semdiff="$1"
 consumers="$semdiff impact --entity {{ entity }} --depth {{ depth }} --json"
-entity_patch="$semdiff patch --entity {{ entity }} {% if units %}--unit {{ units }}{% endif %} {% if staged %}--staged --reverse{% endif %} -- {{ path }} {{ oldPath }}"
+entity="--entity {{ entity }} {% if units %}--unit {{ units }}{% endif %} {% if staged %}--staged --reverse{% endif %} -- {{ path }} {{ oldPath }}"
 cat <<YAML
 git:
   diffRenderers:
     - name: semdiff
       colorArg: never
       command: '$semdiff --pager --color=always --theme={{ colorScheme }} --width={{ width }}'
-      entityPatchCommand: '$entity_patch'
+      entityStageCommand: '$semdiff stage $entity'
+      entityPatchCommand: '$semdiff patch $entity'
       consumersCommand: '$consumers'
     - name: semdiff-ext
       type: extDiff
       command: '$semdiff --color=always --theme={{ colorScheme }} --width={{ width }} --context={{ diffContext }}'
-      entityPatchCommand: '$entity_patch'
+      entityStageCommand: '$semdiff stage $entity'
+      entityPatchCommand: '$semdiff patch $entity'
       consumersCommand: '$consumers'
     - name: delta
       command: delta --{{ colorScheme }} --paging=never --tabs=2 -n
