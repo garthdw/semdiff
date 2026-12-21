@@ -35,7 +35,7 @@ pub(crate) const LONE: &str = "lone";
 /// much of it there is (between two words of an HTML page).
 pub(crate) const SEPARATOR: &str = "separator";
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Leaf {
     pub kind: LeafKind,
     pub bytes: Range<usize>,
@@ -227,6 +227,7 @@ pub(crate) struct Tokens {
 /// have. Apart from that, its leaves depend on the subtree alone: the token
 /// rules of a language that defers look up from a token no further than the
 /// declaration around it, and a deferred subtree is a whole declaration.
+#[derive(Clone)]
 pub(crate) struct Deferred {
     pub(crate) bytes: Range<usize>,
     /// Its root, as `SyntaxNode::id`.

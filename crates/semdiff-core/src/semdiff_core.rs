@@ -32,6 +32,7 @@ use std::sync::{Mutex, PoisonError};
 use anyhow::{Context, Result, bail, ensure};
 
 pub use config::Config;
+pub use diff::ParsedSide;
 use extract::StructuralHash;
 pub use git::DiffSource;
 pub use images::ImageMode;
@@ -116,6 +117,30 @@ pub fn diff_contents(
     diff::diff_file(
         git::FileInput::from_contents(languages.clone(), old, new),
         true,
+    )
+}
+
+/// `text` at `path`, parsed once for `diff_contents_reusing`; `None` when
+/// semdiff wouldn't parse it.
+#[doc(hidden)]
+pub fn parse_contents(languages: &Languages, path: &str, text: &str) -> Option<ParsedSide> {
+    diff::parse_once(languages, path, text)
+}
+
+/// `diff_contents`, taking either side from `parsed` (made by
+/// `parse_contents`) when one of them is that text at that path, instead
+/// of parsing it again.
+#[doc(hidden)]
+pub fn diff_contents_reusing(
+    languages: &Languages,
+    old: Option<(String, Vec<u8>)>,
+    new: Option<(String, Vec<u8>)>,
+    parsed: &[&ParsedSide],
+) -> FileChange {
+    diff::diff_file_against(
+        git::FileInput::from_contents(languages.clone(), old, new),
+        true,
+        parsed,
     )
 }
 

@@ -30,8 +30,9 @@ use proptest::sample::Index;
 use proptest::strategy::ValueTree;
 use proptest::test_runner::TestCaseError;
 use semdiff_core::{
-    FileChange, Languages, PatchRequest, RenderOptions, Report, StagingFile, WarningKind,
-    diff_contents, patch_contents, render, staging_contents,
+    FileChange, Languages, ParsedSide, PatchRequest, RenderOptions, Report, StagingFile,
+    WarningKind, diff_contents, diff_contents_reusing, parse_contents, patch_contents, render,
+    staging_contents,
 };
 
 #[path = "support/harness.rs"]
@@ -47,20 +48,133 @@ struct Applied {
     result: Option<String>,
 }
 
+/// How `stage` checks its patches with git, besides `apply_exactly`.
+enum GitCheck {
+    /// One `git apply` per patch, at once.
+    Each,
+    /// The patches of an `applied_by_git` check, applied together at its end.
+    Batch(Vec<Applied>),
+    /// Not with git: `apply_exactly` alone, which the other modes keep in
+    /// step with git.
+    Off,
+}
+
 thread_local! {
-    /// The patches of the open `applied_by_git` batch, if one is open.
-    static BATCH: RefCell<Option<Vec<Applied>>> = const { RefCell::new(None) };
+    static GIT_CHECK: RefCell<GitCheck> = const { RefCell::new(GitCheck::Each) };
 }
 
 /// Runs `check` with the patches it stages applied by git in one process at
 /// the end, as one `git apply` per patch costs more than the rest of a check.
 /// A patch git rejects, or applies to another text, is the first failure.
 fn applied_by_git(check: impl FnOnce() -> Result<()>) -> Result<()> {
-    BATCH.set(Some(Vec::new()));
+    GIT_CHECK.set(GitCheck::Batch(Vec::new()));
     let verdict = check();
-    let batch = BATCH.take().unwrap_or_default();
+    let batch = match GIT_CHECK.replace(GitCheck::Each) {
+        GitCheck::Batch(batch) => batch,
+        GitCheck::Each | GitCheck::Off => Vec::new(),
+    };
     ensure_applies(&batch)?;
     verdict
+}
+
+/// Runs `check` with its patches applied by `apply_exactly` alone: replay
+/// stages too many for git, and the fuzz properties check that the two agree.
+fn without_git<T>(check: impl FnOnce() -> T) -> T {
+    GIT_CHECK.set(GitCheck::Off);
+    let result = check();
+    GIT_CHECK.set(GitCheck::Each);
+    result
+}
+
+/// Applies a patch as semdiff writes them to `base`: each hunk exactly where
+/// its header says, its context and removed lines as they are there, with no
+/// offset or fuzz. `None` when it deletes the file.
+fn apply_exactly(base: Option<&str>, patch: &str) -> Result<Option<String>> {
+    let base_lines: Vec<&str> = base.unwrap_or_default().split_inclusive('\n').collect();
+    let mut lines = patch.split_inclusive('\n').peekable();
+    let mut deletes = false;
+    while let Some(line) = lines.next_if(|line| !line.starts_with("@@ ")) {
+        deletes |= line.trim_end() == "+++ /dev/null";
+    }
+    let mut out = String::new();
+    let mut next = 0;
+    while let Some(header) = lines.next() {
+        let (old, new) = header
+            .strip_prefix("@@ -")
+            .and_then(|rest| rest.split(" @@").next())
+            .and_then(|ranges| ranges.split_once(" +"))
+            .with_context(|| format!("not a hunk header: {header:?}"))?;
+        let range = |range: &str| -> Result<(usize, usize)> {
+            let (start, count) = range.split_once(',').unwrap_or((range, "1"));
+            Ok((start.parse()?, count.parse()?))
+        };
+        let ((old_start, old_count), (_, new_count)) = (range(old)?, range(new)?);
+        // git numbers a side without lines by the line before it.
+        let at = if old_count == 0 {
+            old_start
+        } else {
+            old_start - 1
+        };
+        ensure!(
+            at >= next,
+            "hunk at line {old_start} overlaps the one before"
+        );
+        out.extend(
+            base_lines
+                .get(next..at)
+                .context("hunk past the end")?
+                .iter()
+                .copied(),
+        );
+        next = at;
+        let mut body: Vec<(char, String)> = Vec::new();
+        while let Some(line) = lines.next_if(|line| !line.starts_with("@@ ")) {
+            if line.starts_with('\\') {
+                let (_, last) = body
+                    .last_mut()
+                    .context("no line before a no-newline mark")?;
+                last.pop();
+                continue;
+            }
+            let mut chars = line.chars();
+            let kind = chars.next().context("empty patch line")?;
+            body.push((kind, chars.as_str().to_owned()));
+        }
+        let (mut old_seen, mut new_seen) = (0, 0);
+        for (kind, text) in body {
+            if kind != '+' {
+                let found = base_lines.get(next).copied();
+                ensure!(
+                    found == Some(text.as_str()),
+                    "line {} is {found:?}, the patch expects {text:?}",
+                    next + 1
+                );
+                next += 1;
+                old_seen += 1;
+            }
+            if kind != '-' {
+                out += &text;
+                new_seen += 1;
+            }
+            ensure!(
+                matches!(kind, ' ' | '-' | '+'),
+                "unknown patch line {kind:?}"
+            );
+        }
+        ensure!(
+            (old_seen, new_seen) == (old_count, new_count),
+            "hunk {header:?} has {old_seen} old and {new_seen} new lines"
+        );
+    }
+    out.extend(base_lines.get(next..).unwrap_or_default().iter().copied());
+    if deletes {
+        ensure!(
+            out.is_empty(),
+            "a patch that deletes the file leaves {out:?}"
+        );
+        return Ok(None);
+    }
+    Ok(Some(out))
 }
 
 /// The text `git apply` leaves at `directory/path`, `None` if it removed it.
@@ -152,12 +266,53 @@ fn languages() -> Languages {
     LANGUAGES.with_borrow(Clone::clone)
 }
 
+/// A text a check diffs many others against (the file's old or new
+/// version), parsed when a diff first needs it.
+struct FixedSide {
+    path: String,
+    text: String,
+    parsed: std::cell::OnceCell<Option<ParsedSide>>,
+}
+
+thread_local! {
+    static FIXED_SIDES: RefCell<Vec<FixedSide>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Runs `check` with `texts` of the file at `path` parsed at most once.
+fn with_fixed_sides<T>(path: &str, texts: &[&str], check: impl FnOnce() -> T) -> T {
+    FIXED_SIDES.set(
+        texts
+            .iter()
+            .map(|text| FixedSide {
+                path: path.to_owned(),
+                text: (*text).to_owned(),
+                parsed: std::cell::OnceCell::new(),
+            })
+            .collect(),
+    );
+    let result = check();
+    FIXED_SIDES.take();
+    result
+}
+
 fn file_change(path: &str, old: &str, new: &str) -> FileChange {
-    diff_contents(
-        &languages(),
-        Some((path.to_owned(), old.as_bytes().to_vec())),
-        Some((path.to_owned(), new.as_bytes().to_vec())),
-    )
+    FIXED_SIDES.with_borrow(|fixed| {
+        let parsed: Vec<&ParsedSide> = fixed
+            .iter()
+            .filter(|side| side.path == path && (side.text == old || side.text == new))
+            .filter_map(|side| {
+                side.parsed
+                    .get_or_init(|| parse_contents(&languages(), path, &side.text))
+                    .as_ref()
+            })
+            .collect();
+        diff_contents_reusing(
+            &languages(),
+            Some((path.to_owned(), old.as_bytes().to_vec())),
+            Some((path.to_owned(), new.as_bytes().to_vec())),
+            &parsed,
+        )
+    })
 }
 
 /// A report of one file.
@@ -209,12 +364,16 @@ fn stage(file: &FileChange, entity: &str, units: &[usize], reverse: bool) -> Res
         patch: staged.text.clone(),
         result: staged.result.clone(),
     };
-    let unbatched = BATCH.with_borrow_mut(|batch| match batch {
-        Some(batch) => {
+    let exactly = apply_exactly(applied.base.as_deref(), &applied.patch)
+        .with_context(|| format!("applying\n{}", applied.patch))?;
+    ensure_result(&applied, exactly)?;
+    let unbatched = GIT_CHECK.with_borrow_mut(|check| match check {
+        GitCheck::Each => Some(applied),
+        GitCheck::Batch(batch) => {
             batch.push(applied);
             None
         }
-        None => Some(applied),
+        GitCheck::Off => None,
     });
     if let Some(applied) = unbatched {
         ensure_applies(&[applied])?;
@@ -295,19 +454,34 @@ fn enabled(property: &str) -> bool {
         .not()
 }
 
+/// How poorgit renders a diff: with row records, without colour.
+fn plain() -> RenderOptions {
+    RenderOptions {
+        osc1717: true,
+        ..RenderOptions::default()
+    }
+}
+
 fn check(path: &str, old: &str, new: &str, choices: &Choices) -> Result<()> {
     let report = report(path, old, new);
     let file = &report.files[0];
+    let rendered = render(&report, &plain());
+    check_diffed(path, old, new, file, &rendered, &stageable(file)?, choices)
+}
+
+/// `check` on the diff of `old` and `new` that the caller has already made,
+/// rendered with `plain`.
+fn check_diffed(
+    path: &str,
+    old: &str,
+    new: &str,
+    file: &FileChange,
+    rendered: &str,
+    staging: &StagingFile,
+    choices: &Choices,
+) -> Result<()> {
     let joints = joints(path);
-    let rendered = render(
-        &report,
-        &RenderOptions {
-            osc1717: true,
-            ..RenderOptions::default()
-        },
-    );
-    let staging = stageable(file)?;
-    let rows = shown_rows(&rendered);
+    let rows = shown_rows(rendered);
     // An entity and its only unit stage the same text.
     let mut unstaged = BTreeSet::new();
 
@@ -392,7 +566,7 @@ fn check(path: &str, old: &str, new: &str, choices: &Choices) -> Result<()> {
         stage_in_order(path, old, new, staging.entities.len(), &choices.order)?;
     }
     if enabled("pair") {
-        stage_pair_both_ways(file, new, &staging, choices.pair)?;
+        stage_pair_both_ways(file, new, staging, choices.pair)?;
     }
     Ok(())
 }
@@ -776,7 +950,10 @@ fn stage_pair_both_ways(
 
 fn run(path: &str, old: &str, new: &str, choices: &Choices) -> Result<(), TestCaseError> {
     prop_assume!(old != new);
-    applied_by_git(|| check(path, old, new, choices)).map_err(|error| {
+    with_fixed_sides(path, &[old, new], || {
+        applied_by_git(|| check(path, old, new, choices))
+    })
+    .map_err(|error| {
         TestCaseError::fail(format!(
             "{error:#}\n=== {path} before\n{old}\n=== after\n{new}\n==="
         ))
@@ -2085,13 +2262,7 @@ fn check_records<'a>(
 fn replay_checks(path: &str, old: &str, new: &str) -> Vec<(&'static str, Result<()>)> {
     let report = report(path, old, new);
     let file = &report.files[0];
-    let rendered = render(
-        &report,
-        &RenderOptions {
-            osc1717: true,
-            ..RenderOptions::default()
-        },
-    );
+    let rendered = render(&report, &plain());
     let colored = render(
         &report,
         &RenderOptions {
@@ -2109,10 +2280,10 @@ fn replay_checks(path: &str, old: &str, new: &str) -> Vec<(&'static str, Result<
             Err(error) => vec![("records", Err(error))],
         };
     // Neither has entities to stage.
-    if file.minified || has_syntax_errors(path, old) || has_syntax_errors(path, new) {
+    if file.minified || file.parse_errors {
         return verdicts;
     }
-    let refusal = (|| {
+    let staging = (|| {
         if let Some(line) = rendered
             .lines()
             .find(|line| line.contains("no entity records"))
@@ -2135,16 +2306,24 @@ fn replay_checks(path: &str, old: &str, new: &str) -> Vec<(&'static str, Result<
                 entity.id
             );
         }
-        Ok(())
+        Ok(staging)
     })();
-    if let Err(error) = refusal {
-        verdicts.push(("refusal", Err(error)));
-    }
-    if !verdicts.iter().any(|(check, _)| *check == "refusal") && old.lines().count() < 1500 {
+    let staging = match staging {
+        Ok(staging) => staging,
+        Err(error) => {
+            verdicts.push(("refusal", Err(error)));
+            return verdicts;
+        }
+    };
+    if old.lines().count() < 1500 {
         let verdict = choices()
             .new_tree(&mut proptest::test_runner::TestRunner::deterministic())
             .map_err(|reason| anyhow::anyhow!(reason))
-            .and_then(|tree| applied_by_git(|| check(path, old, new, &tree.current())));
+            .and_then(|tree| {
+                without_git(|| {
+                    check_diffed(path, old, new, file, &rendered, &staging, &tree.current())
+                })
+            });
         verdicts.push(("staging", verdict));
     }
     verdicts
@@ -2298,7 +2477,7 @@ fn replay_verdicts(case: &ReplayCase) -> Verdicts {
 fn checked_pair(languages: &Languages, name: &str, old: &str, new: &str) -> Verdicts {
     std::panic::catch_unwind(AssertUnwindSafe(|| {
         LANGUAGES.set(languages.clone());
-        let checks = replay_checks(name, old, new);
+        let checks = with_fixed_sides(name, &[old, new], || replay_checks(name, old, new));
         LANGUAGES.take();
         checks
             .into_iter()
@@ -3274,3 +3453,98 @@ replayed!(
         yaml_item_paired_past_deleted_sibling,
     ],
 );
+
+/// `diff_contents_reusing` gives what `diff_contents` gives: the report, its
+/// rendering, the staging entities and every entity's patch, also when the
+/// parsed side is reused.
+fn ensure_same_as_full_diff(path: &str, old: &str, new: &str) -> Result<()> {
+    let languages = Languages::default();
+    let side = |text: &str| Some((path.to_owned(), text.as_bytes().to_vec()));
+    let Some(parsed) = parse_contents(&languages, path, old) else {
+        return Ok(());
+    };
+    let outputs = |file: FileChange| -> Result<String> {
+        let staging = staging_contents(&file);
+        let mut out = serde_json::to_string_pretty(&file)?;
+        out += &serde_json::to_string_pretty(&staging)?;
+        for entity in &staging.entities {
+            match patch_contents(&file, &request(&entity.id, &[], false)) {
+                Ok(patch) => out += &format!("{}{:?}", patch.text, patch.result),
+                Err(error) => out += &format!("{error:#}"),
+            }
+        }
+        out += &render(
+            &Report {
+                schema_version: 1,
+                files: vec![file],
+                unmerged: Vec::new(),
+            },
+            &plain(),
+        );
+        Ok(out)
+    };
+    let full = outputs(diff_contents(&languages, side(old), side(new)))?;
+    let new_parsed = parse_contents(&languages, path, new);
+    let reuses = [
+        vec![&parsed],
+        new_parsed.iter().collect(),
+        new_parsed.iter().chain([&parsed]).collect(),
+    ];
+    for (round, reused) in reuses.iter().chain(reuses.iter()).enumerate() {
+        let against = outputs(diff_contents_reusing(
+            &languages,
+            side(old),
+            side(new),
+            reused,
+        ))?;
+        ensure!(
+            full == against,
+            "{path}: diff_contents_reusing differs (round {round})\n--- full\n{full}\n--- reusing\n{against}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn a_parsed_side_diffs_as_a_full_diff_does() -> Result<()> {
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures");
+    let mut checked = 0;
+    for suite in ["m1", "m4"] {
+        for case in fs::read_dir(fixtures.join(suite))? {
+            let case = case?.path();
+            let mut befores = Vec::new();
+            files_under(&case.join("before"), &mut befores)?;
+            for before in befores {
+                let relative = before.strip_prefix(case.join("before"))?;
+                let Ok(new) = fs::read_to_string(case.join("after").join(relative)) else {
+                    continue;
+                };
+                let Ok(old) = fs::read_to_string(&before) else {
+                    continue;
+                };
+                let path = relative.to_string_lossy();
+                ensure_same_as_full_diff(&path, &old, &new)?;
+                ensure_same_as_full_diff(&path, &new, &old)?;
+                checked += 1;
+            }
+        }
+    }
+    ensure!(checked > 200, "only {checked} fixture files");
+    Ok(())
+}
+
+/// Every file under `directory`.
+fn files_under(directory: &Path, found: &mut Vec<PathBuf>) -> Result<()> {
+    let Ok(entries) = fs::read_dir(directory) else {
+        return Ok(());
+    };
+    for entry in entries {
+        let path = entry?.path();
+        if path.is_dir() {
+            files_under(&path, found)?;
+        } else {
+            found.push(path);
+        }
+    }
+    Ok(())
+}

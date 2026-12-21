@@ -19,7 +19,7 @@ use crate::syntax::{DeferredHash, Syntax, SyntaxNode};
 use crate::languages::Comments;
 use crate::model::Span;
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Entity {
     pub id: String,
     pub kind: String,
@@ -38,7 +38,7 @@ pub struct Entity {
 
 /// A hash of an entity's structure: kinds and leaf text without its name,
 /// layout and comments, so that a renamed or reformatted entity keeps it.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) enum StructuralHash {
     Computed(String),
     /// A code entity's, which walks its whole subtree: pairing reads few
@@ -113,6 +113,7 @@ pub(crate) fn words_hash(text: &str) -> String {
 }
 
 /// Where each line of a source starts.
+#[derive(Clone)]
 pub(crate) struct LineIndex {
     starts: Vec<usize>,
     len: usize,

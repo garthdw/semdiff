@@ -75,7 +75,7 @@ For a pull request that changes what semdiff shows, `scripts/screenshot` capture
 
 These tests look for bugs in generated edits and in the history of real repositories. Run them after a change to pairing, staging or rendering.
 
-They stage and unstage each entity and unit of every file. Each patch must apply with `git apply` and leave the text that `semdiff stage` writes. To save a process per patch, one `git apply` applies all the patches of a file at the end.
+They stage and unstage each entity and unit of every file. Each patch must apply and leave the text that `semdiff stage` writes. Replay applies patches in-process, strictly: each hunk where its header says, with no offset. The generated edits apply them that way and with `git apply` too, one process per file, so the two stay in step.
 
 Try more generated edits than the default:
 

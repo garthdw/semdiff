@@ -3,7 +3,7 @@ use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::ops::{Range, RangeInclusive};
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use anyhow::{Context, Result, anyhow, bail};
 use gix::diff::blob::UnifiedDiff;
@@ -44,10 +44,9 @@ struct SideTree {
     innermost: Spans<Option<usize>>,
     /// `(start, entity)` of each staged span, ascending.
     starts: Vec<(usize, usize)>,
-    /// Byte ranges of the identifier leaves, in document order. Only warnings
-    /// read them, so they are collected when those first ask, and from the
-    /// whole side: `Parsed::leaves` has only those of changed entities.
-    identifier_leaves: OnceLock<Vec<Range<usize>>>,
+    /// `Parsed::identifier_leaves`, from the whole side: `Parsed::leaves`
+    /// has only those of changed entities.
+    identifier_leaves: Arc<OnceLock<Vec<Range<usize>>>>,
     /// `\r\n` when the side has one anywhere, else `\n`.
     line_break: &'static str,
 }
@@ -142,13 +141,16 @@ impl SideTree {
         } else {
             "\n"
         };
+        let identifier_leaves = parsed
+            .as_ref()
+            .map_or_default(|parsed| Arc::clone(&parsed.identifier_leaves));
         Self {
             language,
             parsed,
             staged_spans,
             innermost,
             starts,
-            identifier_leaves: OnceLock::new(),
+            identifier_leaves,
             line_break,
         }
     }
