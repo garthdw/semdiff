@@ -14,7 +14,7 @@ use gix::diff::blob::pipeline::{Mode as Conversion, WorktreeRoots};
 use gix::diff::blob::{Algorithm, Diff, InternedInput, diff_with_slider_heuristics};
 use gix::diff::rewrites::Tracker;
 use gix::diff::rewrites::tracker::{self, ChangeKind};
-use gix::index::entry::{Mode, Stage};
+use gix::index::entry::{Flags, Mode, Stage};
 use gix::object::tree::diff::ChangeDetached;
 use gix::object::tree::{EntryKind, EntryMode};
 use gix::pathspec::MagicSignature;
@@ -28,6 +28,7 @@ use gix::{ObjectId, Repository};
 use crate::images;
 use crate::languages::Languages;
 use crate::model::FileStatus;
+use crate::staging::FileSide;
 
 /// What to compare, mirroring the `git diff` invocations.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -801,6 +802,120 @@ pub fn read_changes(
     Ok((inputs, unmerged))
 }
 
+/// Puts `result` in the index in place of `base`: what `git apply --cached`
+/// does with the patch from one to the other. gix can't write a V4 index or
+/// resolve-undo data, so those go to `git apply --cached` with `patch`.
+pub(crate) fn write_index(
+    directory: &Path,
+    base: FileSide,
+    result: FileSide,
+    patch: impl FnOnce() -> Result<String>,
+) -> Result<()> {
+    let (repo, _) = open_repository(directory)?;
+    let config = repo.config_snapshot();
+    // `core.sharedRepository`, read as gix reads it for the files it writes
+    // itself: it doesn't expose it.
+    let shared_repository = config
+        .plumbing()
+        .sections_by_name_and_filter("core", gix::config::section::is_trusted)
+        .and_then(|sections| {
+            sections
+                .filter(|section| section.header().subsection_name().is_none())
+                .filter_map(|section| section.value_implicit("sharedRepository"))
+                .last()
+        })
+        .map(|value| gix::config::tree::Core::SHARED_REPOSITORY.try_into_shared_repository(value))
+        .transpose()?
+        .unwrap_or_default();
+    // Like git, lock before reading, so the check below still holds when
+    // the index is written.
+    let lock = gix::lock::File::acquire_to_update_resource(
+        repo.index_path(),
+        gix::lock::acquire::Fail::Immediately,
+        None,
+        shared_repository,
+    )
+    .with_context(|| format!("locking {}", repo.index_path().display()))?;
+    let mut index = repo.open_index()?;
+    if index.version() == gix::index::Version::V4 || index.resolve_undo().is_some() {
+        drop(lock);
+        return apply_cached(&repo, &patch()?);
+    }
+    let blob_id = |text: &str| {
+        gix::objs::compute_hash(repo.object_hash(), gix::objs::Kind::Blob, text.as_bytes())
+    };
+    // An intent-to-add entry stands for a file the index doesn't hold yet.
+    let held = |path: &str| {
+        index
+            .entry_by_path_and_stage(BStr::new(path), Stage::Unconflicted)
+            .filter(|entry| !entry.flags.contains(Flags::INTENT_TO_ADD))
+            .map(|entry| entry.id)
+    };
+    // `git apply --cached` refuses when its context no longer matches.
+    ensure!(
+        held(base.path) == base.text.map(blob_id).transpose()?,
+        "{} changed in the index since semdiff read it",
+        base.path
+    );
+    ensure!(
+        result.path == base.path || held(result.path).is_none(),
+        "{} already exists in the index",
+        result.path
+    );
+    index.remove_entries(|_, path, _| path == base.path || path == result.path);
+    if let Some(text) = result.text {
+        let id = repo.write_blob(text.as_bytes())?.detach();
+        index.dangerously_push_entry(
+            gix::index::entry::Stat::default(),
+            id,
+            Flags::empty(),
+            Mode::from_bits_retain(result.mode.unwrap_or(0o100644)),
+            BStr::new(result.path),
+        );
+        index.sort_entries();
+    }
+    let options = gix::index::write::Options {
+        // git's `feature.manyFiles` implies `index.skipHash`; gix's doesn't.
+        skip_hash: config
+            .boolean("index.skipHash")
+            .or_else(|| config.boolean("feature.manyFiles"))
+            .unwrap_or_default(),
+        ..Default::default()
+    };
+    let mut out = std::io::BufWriter::new(lock);
+    index.write_to(&mut out, options)?;
+    out.into_inner()
+        .map_err(std::io::IntoInnerError::into_error)?
+        .commit()
+        .map_err(|error| error.error)?;
+    Ok(())
+}
+
+fn apply_cached(repo: &Repository, patch: &str) -> Result<()> {
+    use std::io::Write as _;
+    use std::process::Stdio;
+
+    let mut child = git_command(repo)?
+        .args(["apply", "--cached"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .context("running git apply --cached")?;
+    child
+        .stdin
+        .take()
+        .context("git apply --cached has no stdin")?
+        .write_all(patch.as_bytes())?;
+    let output = child.wait_with_output()?;
+    ensure!(
+        output.status.success(),
+        "git apply --cached: {}",
+        String::from_utf8_lossy(&output.stderr).trim_end()
+    );
+    Ok(())
+}
+
 /// The lines of both sides, and what `git diff` changes by default: the line
 /// identities that poorgit's patches use.
 pub(crate) fn line_diff<'a>(old: &'a str, new: &'a str) -> (InternedInput<&'a [u8]>, Diff) {
@@ -910,4 +1025,44 @@ fn content_of<E>(
     } else {
         FileContent::Opaque
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn git(directory: &Path, args: &[&str]) -> Result<()> {
+        let status = Command::new("git")
+            .args(args)
+            .current_dir(directory)
+            .status()?;
+        ensure!(status.success(), "git {args:?}");
+        Ok(())
+    }
+
+    /// As `git apply --cached` refuses a patch whose context no longer
+    /// matches the index.
+    #[test]
+    fn write_index_refuses_an_index_that_moved() -> Result<()> {
+        let directory = tempfile::TempDir::new()?;
+        let directory = directory.path();
+        git(directory, &["init", "-q"])?;
+        std::fs::write(directory.join("file.txt"), "now\n")?;
+        git(directory, &["add", "file.txt"])?;
+        let side = |text| FileSide {
+            path: "file.txt",
+            text: Some(text),
+            mode: Some(0o100644),
+        };
+        let error = write_index(directory, side("then\n"), side("next\n"), || {
+            bail!("no fallback")
+        })
+        .err()
+        .context("wrote over an index that moved")?;
+        ensure!(
+            error.to_string().contains("changed in the index"),
+            "{error:#}"
+        );
+        Ok(())
+    }
 }

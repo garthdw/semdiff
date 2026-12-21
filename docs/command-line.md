@@ -69,7 +69,23 @@ printf '%s' '{"path": "a.py", "old": "x = 1\n", "new": "x = 2\n"}' | semdiff --s
 semdiff entities --json [--staged] -- <path> [<old-path>]
 ```
 
-Lists the changed entities of a file with their [change units](staging.md#change-units), as a [JSON report](json.md#entities-report). Use it to find the IDs and numbers that `semdiff patch` takes. For a staged rename, give both paths.
+Lists the changed entities of a file with their [change units](staging.md#change-units), as a [JSON report](json.md#entities-report). Use it to find the IDs and numbers that `semdiff stage` and `semdiff patch` take. For a staged rename, give both paths.
+
+## semdiff stage
+
+```text
+semdiff stage --entity <id> [--unit <n>...] [--staged --reverse] -- <path> [<old-path>]
+```
+
+Stages one entity, or some of its change units, by writing the index. With `--staged --reverse`, it unstages them:
+
+```sh
+semdiff stage --entity 'src/cart.ts::class::Cart::addItem' --unit 2 -- src/cart.ts
+```
+
+The index ends up as `git apply --cached` would leave it with the patch from `semdiff patch`. Like `git apply`, `stage` fails when another process holds `index.lock`, or when the file changed in the index since semdiff read it. For an index in version 4, or one that holds resolve-undo data from a resolved conflict, it runs `git apply --cached` itself, as semdiff can't yet write those.
+
+It prints nothing on success. [Warnings](staging.md#warnings) and `also stages:` lines go to stderr. IDs and unit numbers can change after each change you stage, so list them again before the next one.
 
 ## semdiff patch
 

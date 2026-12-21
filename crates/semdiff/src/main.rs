@@ -13,7 +13,7 @@ use clap::{CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 use semdiff_core::repository::Repository;
 use semdiff_core::{
     Config, ContentsDiff, DiffSource, ExternalDiff, Icons, ImageMode, PatchRequest, RenderOptions,
-    SyntaxMode, Theme,
+    StagingWarning, SyntaxMode, Theme,
 };
 use serde::Serialize;
 
@@ -131,27 +131,10 @@ enum Command {
     },
     /// Print a patch for `git apply --cached` that stages one entity, or some
     /// of its change units; with --staged --reverse it unstages them
-    Patch {
-        /// Entity id, from `semdiff entities`
-        #[arg(long)]
-        entity: String,
-
-        /// Change unit numbers (1-based) instead of the whole entity
-        #[arg(long = "unit", num_args = 1.., value_name = "N")]
-        units: Vec<usize>,
-
-        /// Print the patch that takes the change away from the side it is on
-        #[arg(long)]
-        reverse: bool,
-
-        /// Work on the staged diff (HEAD to index) instead of the unstaged one
-        #[arg(long)]
-        staged: bool,
-
-        /// The file (both paths of a staged rename)
-        #[arg(last = true, required = true)]
-        pathspecs: Vec<String>,
-    },
+    Patch(EntityChange),
+    /// Stage one entity, or some of its change units, by writing the index;
+    /// with --staged --reverse it unstages them
+    Stage(EntityChange),
     /// Who consumes an entity, or each entity a diff changes
     #[command(group(clap::ArgGroup::new("target").required(true).args(["entity", "diff", "warm"])))]
     Impact {
@@ -188,6 +171,52 @@ enum Command {
         #[command(subcommand)]
         command: ConfigCommand,
     },
+}
+
+/// The entity change that `patch` and `stage` work on.
+#[derive(clap::Args)]
+struct EntityChange {
+    /// Entity id, from `semdiff entities`
+    #[arg(long)]
+    entity: String,
+
+    /// Change unit numbers (1-based) instead of the whole entity
+    #[arg(long = "unit", num_args = 1.., value_name = "N")]
+    units: Vec<usize>,
+
+    /// Take the change away from the side it is on
+    #[arg(long)]
+    reverse: bool,
+
+    /// Work on the staged diff (HEAD to index) instead of the unstaged one
+    #[arg(long)]
+    staged: bool,
+
+    /// The file (both paths of a staged rename)
+    #[arg(last = true, required = true)]
+    pathspecs: Vec<String>,
+}
+
+impl EntityChange {
+    fn request(&self) -> PatchRequest {
+        PatchRequest {
+            entity: self.entity.clone(),
+            units: self.units.clone(),
+            reverse: self.reverse,
+        }
+    }
+
+    fn report(&self, warnings: &[StagingWarning], also: &[String]) {
+        for warning in warnings {
+            eprintln!("{warning}");
+        }
+        for entity in also {
+            eprintln!(
+                "also {}: {entity}",
+                if self.reverse { "unstages" } else { "stages" }
+            );
+        }
+    }
 }
 
 #[derive(Subcommand)]
@@ -249,29 +278,25 @@ fn main() -> Result<()> {
         Some(Command::Entities {
             staged, pathspecs, ..
         }) => to_json(&semdiff_core::entities(Path::new("."), staged, &pathspecs)?)?,
-        Some(Command::Patch {
-            entity,
-            units,
-            reverse,
-            staged,
-            pathspecs,
-        }) => {
-            let request = PatchRequest {
-                entity,
-                units,
-                reverse,
-            };
-            let staged_patch = semdiff_core::patch(Path::new("."), staged, &request, &pathspecs)?;
-            for warning in &staged_patch.warnings {
-                eprintln!("{warning}");
-            }
-            for entity in &staged_patch.also {
-                eprintln!(
-                    "also {}: {entity}",
-                    if reverse { "unstages" } else { "stages" }
-                );
-            }
+        Some(Command::Patch(change)) => {
+            let staged_patch = semdiff_core::patch(
+                Path::new("."),
+                change.staged,
+                &change.request(),
+                &change.pathspecs,
+            )?;
+            change.report(&staged_patch.warnings, &staged_patch.also);
             staged_patch.text
+        }
+        Some(Command::Stage(change)) => {
+            let report = semdiff_core::stage(
+                Path::new("."),
+                change.staged,
+                &change.request(),
+                &change.pathspecs,
+            )?;
+            change.report(&report.warnings, &report.also);
+            String::new()
         }
         Some(Command::Impact {
             entity,

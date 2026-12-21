@@ -39,7 +39,7 @@ Each test that parses a language sits behind that language's `lang-*` feature, s
 
 ## What the staging tests prove
 
-`crates/semdiff-core/tests/staging.rs` runs on every fixture. For each entity and change unit, it checks that the patch applies with `git apply --cached`, and that unstaging restores the index exactly.
+`crates/semdiff-core/tests/staging.rs` runs on every fixture. For each entity and change unit, it checks that the patch applies with `git apply --cached`, that `semdiff stage` leaves the same index as that patch does, and that unstaging restores the index exactly. Its `stage_*` tests run `semdiff stage` on indexes with each feature git can write: version 4, a split index, the untracked cache, `index.skipHash`, resolve-undo data, a sparse index and `core.sharedRepository`.
 
 ## Try a change
 

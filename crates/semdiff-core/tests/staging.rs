@@ -10,7 +10,7 @@ use std::path::Path;
 use anyhow::{Context, Result, bail, ensure};
 use semdiff_core::{
     DiffSource, Languages, PatchRequest, RenderOptions, StagingWarning, WarningKind, diff,
-    diff_contents, entities, patch, render,
+    diff_contents, entities, patch, render, stage,
 };
 use tempfile::TempDir;
 
@@ -34,6 +34,71 @@ fn copy_repo(repo: &Path) -> Result<TempDir> {
     let copy = TempDir::new()?;
     copy_tree(repo, copy.path())?;
     Ok(copy)
+}
+
+/// The index as git reads it: every entry, and what status makes of them.
+fn index_state(repo: &Path) -> Result<String> {
+    Ok(git(repo, &["ls-files", "-s"])? + &git(repo, &["status", "--porcelain=v2"])?)
+}
+
+/// What an index file holds besides its entries.
+#[derive(Debug, PartialEq)]
+struct IndexShape {
+    version: u32,
+    split: bool,
+    resolve_undo: bool,
+    untracked_cache: bool,
+    sparse: bool,
+    hashed: bool,
+    #[cfg(unix)]
+    mode: u32,
+}
+
+fn index_shape(repo: &Path) -> Result<IndexShape> {
+    let path = repo.join(".git/index");
+    let bytes = fs::read(&path)?;
+    let index = gix::index::File::at(
+        &path,
+        gix::hash::Kind::Sha1,
+        true,
+        gix::index::decode::Options::default(),
+    )?;
+    Ok(IndexShape {
+        version: u32::from_be_bytes(bytes.get(4..8).context("short index")?.try_into()?),
+        // gix merges a split index as it reads it, dropping `link`; no path
+        // in the fixtures holds the signature.
+        split: bytes.windows(4).any(|window| window == b"link"),
+        resolve_undo: index.resolve_undo().is_some(),
+        untracked_cache: index.untracked().is_some(),
+        sparse: index.is_sparse(),
+        hashed: !bytes.ends_with(&[0; 20]),
+        #[cfg(unix)]
+        mode: std::os::unix::fs::PermissionsExt::mode(&fs::metadata(&path)?.permissions()) & 0o777,
+    })
+}
+
+/// `stage` leaves the index as `git apply --cached` leaves it with `text`,
+/// the patch `patch` gives for the same request. Returns the index files
+/// each leaves, git's first.
+fn ensure_stage_matches_apply(
+    repo: &Path,
+    staged: bool,
+    request: &PatchRequest,
+    paths: &[String],
+    text: &str,
+) -> Result<(IndexShape, IndexShape)> {
+    let applied = copy_repo(repo)?;
+    git_with_input(applied.path(), &["apply", "--cached"], text)?;
+    let written = copy_repo(repo)?;
+    stage(written.path(), staged, request, paths).context("stage")?;
+    // `git status` below may write the index, so read the files first.
+    let shapes = (index_shape(applied.path())?, index_shape(written.path())?);
+    let (expected, actual) = (index_state(applied.path())?, index_state(written.path())?);
+    ensure!(
+        expected == actual,
+        "stage differs from git apply --cached\n{text}\n--- git apply\n{expected}\n--- stage\n{actual}"
+    );
+    Ok(shapes)
 }
 
 fn request(entity: &str, units: &[usize], reverse: bool) -> PatchRequest {
@@ -140,6 +205,14 @@ fn check_patches(case: &str) -> Result<usize> {
                     ensure!(!refused, "{label}: a refused entity gave a patch");
                     git_with_input(repo, &["apply", "--cached", "--check"], &text)
                         .with_context(|| label.clone())?;
+                    ensure_stage_matches_apply(
+                        repo,
+                        false,
+                        &request(&entity.id, &units, false),
+                        &paths,
+                        &text,
+                    )
+                    .with_context(|| label.clone())?;
 
                     let trial = copy_repo(repo)?;
                     let trial = trial.path();
@@ -182,6 +255,14 @@ fn check_patches(case: &str) -> Result<usize> {
                         let unstage = patch(trial, true, &request(&staged_id, &[], true), &paths)
                             .with_context(|| format!("{label}: unstaging"))?
                             .text;
+                        ensure_stage_matches_apply(
+                            trial,
+                            true,
+                            &request(&staged_id, &[], true),
+                            &paths,
+                            &unstage,
+                        )
+                        .with_context(|| format!("{label}: unstaging"))?;
                         git_with_input(trial, &["apply", "--cached"], &unstage)
                             .with_context(|| format!("{label}: unstaging {unstage}"))?;
                     }
@@ -1616,5 +1697,180 @@ fn staging_every_entity_stages_a_mode_change() -> Result<()> {
         ensure!(rounds < 60, "{path} does not converge back");
     }
     git(repo, &["diff", "--cached", "--quiet"])?;
+    Ok(())
+}
+
+/// `cart` after `setup`, with its first entity staged by `stage` and by
+/// `git apply --cached`: the index files each leaves, git's first.
+#[cfg(feature = "lang-typescript")]
+fn stage_with(setup: impl FnOnce(&Path) -> Result<()>) -> Result<(IndexShape, IndexShape)> {
+    let test_repo = TestRepo::unstaged("cart")?;
+    let repo = test_repo.path();
+    let paths = [changed_paths(repo)?
+        .into_iter()
+        .next()
+        .context("no change")?];
+    setup(repo)?;
+    let id = first_entity(repo, &DiffSource::WorkingTreeVsIndex, &paths)?.context("no entity")?;
+    let text = patch(repo, false, &request(&id, &[], false), &paths)?.text;
+    ensure_stage_matches_apply(repo, false, &request(&id, &[], false), &paths, &text)
+}
+
+/// `stage_with` a setup of git commands.
+#[cfg(feature = "lang-typescript")]
+fn stage_after(commands: &[&[&str]]) -> Result<(IndexShape, IndexShape)> {
+    stage_with(|repo| {
+        for args in commands {
+            git(repo, args)?;
+        }
+        Ok(())
+    })
+}
+
+#[cfg(feature = "lang-typescript")]
+#[test]
+fn stage_writes_the_index_git_does() -> Result<()> {
+    let (applied, staged) = stage_after(&[])?;
+    assert_eq!(staged, applied);
+    Ok(())
+}
+
+#[cfg(feature = "lang-typescript")]
+#[test]
+fn stage_keeps_a_v4_index() -> Result<()> {
+    let (applied, staged) = stage_after(&[&["update-index", "--index-version", "4"]])?;
+    assert_eq!(applied.version, 4);
+    assert_eq!(staged, applied);
+    Ok(())
+}
+
+/// gix can't write the `link` extension, so a split index comes back whole,
+/// and git splits it again on its next write.
+#[cfg(feature = "lang-typescript")]
+#[test]
+fn stage_writes_a_split_index_whole() -> Result<()> {
+    let (applied, staged) = stage_after(&[&["update-index", "--split-index"]])?;
+    assert!(applied.split);
+    assert_eq!(
+        IndexShape {
+            split: true,
+            ..staged
+        },
+        applied
+    );
+    Ok(())
+}
+
+#[cfg(feature = "lang-typescript")]
+#[test]
+fn stage_keeps_the_untracked_cache() -> Result<()> {
+    let (applied, staged) = stage_after(&[
+        &["config", "core.untrackedCache", "true"],
+        &["update-index", "--untracked-cache"],
+        &["status"],
+    ])?;
+    assert!(applied.untracked_cache);
+    assert_eq!(staged, applied);
+    Ok(())
+}
+
+#[cfg(feature = "lang-typescript")]
+#[test]
+fn stage_skips_the_hash_as_configured() -> Result<()> {
+    let (applied, staged) = stage_after(&[&["config", "index.skipHash", "true"]])?;
+    assert!(!applied.hashed);
+    assert_eq!(staged, applied);
+    // `feature.manyFiles` also turns on `core.untrackedCache`, for which git
+    // adds an empty untracked cache to the index it writes; gix doesn't, and
+    // git adds it on its next write.
+    let (applied, staged) = stage_after(&[&["config", "feature.manyFiles", "true"]])?;
+    assert!(!applied.hashed);
+    assert_eq!(
+        IndexShape {
+            untracked_cache: true,
+            ..staged
+        },
+        applied
+    );
+    Ok(())
+}
+
+#[cfg(feature = "lang-typescript")]
+#[test]
+fn stage_keeps_resolve_undo_data() -> Result<()> {
+    let (applied, staged) = stage_with(|repo| {
+        let mut conflict = String::new();
+        for (stage, text) in [(1, "base\n"), (2, "ours\n"), (3, "theirs\n")] {
+            let id = git_with_input(repo, &["hash-object", "-w", "--stdin"], text)?;
+            conflict += &format!("100644 {} {stage}\tresolved.txt\n", id.trim());
+        }
+        git_with_input(repo, &["update-index", "--index-info"], &conflict)?;
+        fs::write(repo.join("resolved.txt"), "resolved\n")?;
+        git(repo, &["add", "resolved.txt"])?;
+        Ok(())
+    })?;
+    assert!(applied.resolve_undo);
+    assert_eq!(staged, applied);
+    Ok(())
+}
+
+#[cfg(feature = "lang-typescript")]
+#[test]
+fn stage_keeps_a_sparse_index() -> Result<()> {
+    let (applied, staged) = stage_with(|repo| {
+        fs::create_dir(repo.join("outside"))?;
+        fs::write(repo.join("outside/file.txt"), "outside\n")?;
+        git(repo, &["add", "outside"])?;
+        git(
+            repo,
+            &[
+                "-c",
+                "user.name=test",
+                "-c",
+                "user.email=test@example.com",
+                "commit",
+                "-m",
+                "outside",
+            ],
+        )?;
+        git(
+            repo,
+            &["sparse-checkout", "set", "--cone", "--sparse-index", "src"],
+        )?;
+        Ok(())
+    })?;
+    assert!(applied.sparse);
+    assert_eq!(staged, applied);
+    Ok(())
+}
+
+#[cfg(all(unix, feature = "lang-typescript"))]
+#[test]
+fn stage_writes_the_index_with_shared_permissions() -> Result<()> {
+    let (applied, staged) = stage_after(&[&["config", "core.sharedRepository", "0666"]])?;
+    assert_eq!(applied.mode, 0o666);
+    assert_eq!(staged, applied);
+    Ok(())
+}
+
+/// Like `git apply --cached`, `stage` waits for no one: another process
+/// holding `index.lock` makes it fail, and leaves the index as it was.
+#[cfg(feature = "lang-typescript")]
+#[test]
+fn stage_refuses_a_locked_index() -> Result<()> {
+    let test_repo = TestRepo::unstaged("cart")?;
+    let repo = test_repo.path();
+    let paths = [changed_paths(repo)?
+        .into_iter()
+        .next()
+        .context("no change")?];
+    let id = first_entity(repo, &DiffSource::WorkingTreeVsIndex, &paths)?.context("no entity")?;
+    let before = fs::read(repo.join(".git/index"))?;
+    fs::write(repo.join(".git/index.lock"), "")?;
+    let error = stage(repo, false, &request(&id, &[], false), &paths)
+        .err()
+        .context("stage wrote a locked index")?;
+    assert!(format!("{error:#}").contains("index.lock"), "{error:#}");
+    assert_eq!(fs::read(repo.join(".git/index"))?, before);
     Ok(())
 }
