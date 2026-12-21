@@ -4,7 +4,7 @@
 #   scripts/poorgit-config <semdiff binary> > <dir>/config.yml
 #   poorgit --use-config-dir <dir>
 #
-# A poorgit before 0.3.1 has only entityPatchCommand, and stages with it.
+# A poorgit before 0.4.0 has only entityPatchCommand, and stages with it.
 set -euo pipefail
 
 semdiff="$1"

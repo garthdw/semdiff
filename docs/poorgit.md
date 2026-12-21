@@ -75,7 +75,7 @@ Press `|` in poorgit to switch between renderers.
 | `colorArg: never` | Git's colours hide the lines that semdiff reads to find each file. |
 | `--color=always` | poorgit reads semdiff's output through a pipe or a pseudo-terminal, where `auto` can turn colours off. |
 | `--theme`, `--context` | They follow poorgit, and win over semdiff's config file. Remove them to use the [config file](configuration.md) instead. |
-| `entityStageCommand` | Staging by entity and by unit needs it. A poorgit older than 0.3.1 has only `entityPatchCommand`: give it the same command with `semdiff patch` in place of `semdiff stage`. |
+| `entityStageCommand` | Staging by entity and by unit needs it. A poorgit older than 0.4.0 has only `entityPatchCommand`: give it the same command with `semdiff patch` in place of `semdiff stage`. |
 | `consumersCommand` | The list of consumers needs it. |
 
 poorgit's [diff renderer guide](https://github.com/garthdw/poorgit/blob/main/docs/diff-renderers.md) describes every setting and template value.
