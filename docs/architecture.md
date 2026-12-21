@@ -1,6 +1,6 @@
 ---
 title: Architecture
-description: How semdiff turns two versions of a file into an entity diff, a patch and a list of consumers, and why it works that way.
+description: How semdiff turns two versions of a file into an entity diff, a staged change and a list of consumers, and why it works that way.
 page_type: concept
 weight: 100
 ---
@@ -17,6 +17,7 @@ flowchart LR
   diff --> staging[Stage plan]
   staging --> render
   staging --> patch[Patch]
+  staging --> index[Index]
   impact[Impact graph] -- cached counts --> render
 ```
 
@@ -73,7 +74,7 @@ For programs that stage from the rendered text, it adds an invisible record to e
 
 `staging.rs` aligns the two versions by entity and statement, and turns the differences into independent edits. Each edit belongs to one entity, and the edits of an entity are its change units.
 
-To build a patch, semdiff applies the chosen edits to the old text and diffs the result against it. This has two benefits over filtering git's hunks:
+To stage, semdiff applies the chosen edits to the old text and writes the result into the index through gix, after checking that the index still holds the old text. A patch is that result diffed against the old text. Building the text has two benefits over filtering git's hunks:
 
 - A hunk can match the closing brace of one function with that of another. Edits follow the syntax, so a patch for one function never carries the brace of its neighbour.
 - semdiff can check the result. Applying no edits has to give the old file and applying all of them the new one, or semdiff refuses to stage the file by entity.

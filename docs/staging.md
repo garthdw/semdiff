@@ -9,7 +9,7 @@ weight: 30
 
 Git stages hunks, which are runs of nearby changed lines. One hunk can hold the end of one function and the start of the next. semdiff stages by meaning instead: a whole entity, or one change unit inside it.
 
-[poorgit](poorgit.md) stages this way with a key press. The [`semdiff patch`](command-line.md#semdiff-patch) command does the same for scripts and other tools.
+[poorgit](poorgit.md) stages this way with a key press. The [`semdiff stage`](command-line.md#semdiff-stage) command does the same for scripts and other tools, and [`semdiff patch`](command-line.md#semdiff-patch) prints the patch instead.
 
 ## Change units
 
@@ -85,7 +85,7 @@ A warning never blocks staging. It compares names inside the file only, so it ca
 
 ## Files without entities
 
-semdiff can't stage by entity in a minified file, a binary file or a language without a parser. `semdiff patch` then fails and says why. Stage such a file by line or by hunk instead.
+semdiff can't stage by entity in a minified file, a binary file or a language without a parser. `semdiff stage` then fails and says why. Stage such a file by line or by hunk instead.
 
 ## Syntax errors
 
@@ -96,7 +96,7 @@ A syntax error can make the edges of entities unreliable, so semdiff refuses to 
 - The module entity, when a syntax error is outside every entity.
 - An entity whose staging takes along the changes of a refused one.
 
-`semdiff patch` fails on a refused entity and says why. Its `unstageable` warning in `semdiff entities --json` says the same. You can still stage the other entities of the file.
+`semdiff stage` fails on a refused entity and says why. Its `unstageable` warning in `semdiff entities --json` says the same. You can still stage the other entities of the file.
 
 semdiff refuses the whole file when it can't tell where the error leaves the edges:
 

@@ -5186,7 +5186,7 @@ pub struct StagedPatch {
 pub(crate) fn patch(file: &FileChange, request: &PatchRequest) -> Result<StagedPatch> {
     let staged = staged(file, request)?;
     Ok(StagedPatch {
-        text: unified_diff(&staged.base, &staged.result())?,
+        text: staged.patch_text()?,
         warnings: staged.warnings,
         also: staged.also,
     })
@@ -5209,6 +5209,10 @@ impl Staged<'_> {
             text: self.text.as_deref(),
             mode: self.mode,
         }
+    }
+
+    pub fn patch_text(&self) -> Result<String> {
+        unified_diff(&self.base, &self.result())
     }
 }
 

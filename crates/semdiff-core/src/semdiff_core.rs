@@ -29,7 +29,7 @@ mod work;
 use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 
 pub use config::Config;
 use extract::StructuralHash;
@@ -231,6 +231,42 @@ pub fn patch(
         &changed_file(directory, staged, request, pathspecs)?,
         request,
     )
+}
+
+/// What `stage` changed besides the requested entity.
+pub struct StageReport {
+    /// The hazards of the change it made to the index.
+    pub warnings: Vec<StagingWarning>,
+    /// The other entities whose changes it staged (or unstaged) too, as the
+    /// file would break without them.
+    pub also: Vec<String>,
+}
+
+/// Stages (or, with `staged` and `reverse`, unstages) one entity or some of
+/// its change units, leaving the index as `git apply --cached` would with
+/// `patch`'s patch.
+pub fn stage(
+    directory: &Path,
+    staged: bool,
+    request: &PatchRequest,
+    pathspecs: &[String],
+) -> Result<StageReport> {
+    // The other two take a change out of the working tree, or add a staged
+    // one to HEAD: neither is an index write.
+    ensure!(
+        staged == request.reverse,
+        "stage unstages with --staged and --reverse together, and stages with neither"
+    );
+    let file = changed_file(directory, staged, request, pathspecs)?;
+    ensure_changed_entity(&file, request)?;
+    let staged = staging::staged(&file, request)?;
+    git::write_index(directory, staged.base, staged.result(), || {
+        staged.patch_text()
+    })?;
+    Ok(StageReport {
+        warnings: staged.warnings,
+        also: staged.also,
+    })
 }
 
 /// The file in the unstaged (or staged) diff that holds `request`'s entity.
