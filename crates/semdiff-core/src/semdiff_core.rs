@@ -227,6 +227,19 @@ pub fn patch(
     request: &PatchRequest,
     pathspecs: &[String],
 ) -> Result<StagedPatch> {
+    patch_contents(
+        &changed_file(directory, staged, request, pathspecs)?,
+        request,
+    )
+}
+
+/// The file in the unstaged (or staged) diff that holds `request`'s entity.
+fn changed_file(
+    directory: &Path,
+    staged: bool,
+    request: &PatchRequest,
+    pathspecs: &[String],
+) -> Result<FileChange> {
     let input = git::read_changes(directory, &staging_source(staged), pathspecs, None)?
         .0
         .into_iter()
@@ -242,7 +255,18 @@ pub fn patch(
                 })
         })
         .with_context(|| format!("no changed entity {}", request.entity))?;
-    patch_contents(&diff::diff_file(input, true), request)
+    Ok(diff::diff_file(input, true))
+}
+
+fn ensure_changed_entity(file: &FileChange, request: &PatchRequest) -> Result<()> {
+    if !file
+        .entities
+        .iter()
+        .any(|entity| entity.id == request.entity)
+    {
+        bail!("no changed entity {}", request.entity);
+    }
+    Ok(())
 }
 
 /// The entities of a diffed file and their change units, as `entities` lists
@@ -255,12 +279,6 @@ pub fn staging_contents(file: &FileChange) -> StagingFile {
 /// The patch `patch` gives for a diffed file, without a repository.
 #[doc(hidden)]
 pub fn patch_contents(file: &FileChange, request: &PatchRequest) -> Result<StagedPatch> {
-    if !file
-        .entities
-        .iter()
-        .any(|entity| entity.id == request.entity)
-    {
-        bail!("no changed entity {}", request.entity);
-    }
+    ensure_changed_entity(file, request)?;
     staging::patch(file, request)
 }

@@ -5184,6 +5184,35 @@ pub struct StagedPatch {
 /// file has now (the old side, or the new one when reversing) against that
 /// text with the chosen changes applied or removed.
 pub(crate) fn patch(file: &FileChange, request: &PatchRequest) -> Result<StagedPatch> {
+    let staged = staged(file, request)?;
+    Ok(StagedPatch {
+        text: unified_diff(&staged.base, &staged.result())?,
+        warnings: staged.warnings,
+        also: staged.also,
+    })
+}
+
+/// The file as the index has it now (`base`), and as the request leaves it.
+pub(crate) struct Staged<'a> {
+    pub base: FileSide<'a>,
+    pub path: &'a str,
+    pub text: Option<String>,
+    pub mode: Option<u32>,
+    pub warnings: Vec<StagingWarning>,
+    pub also: Vec<String>,
+}
+
+impl Staged<'_> {
+    pub fn result(&self) -> FileSide<'_> {
+        FileSide {
+            path: self.path,
+            text: self.text.as_deref(),
+            mode: self.mode,
+        }
+    }
+}
+
+pub(crate) fn staged<'a>(file: &'a FileChange, request: &PatchRequest) -> Result<Staged<'a>> {
     let plan = file
         .plan
         .as_ref()
@@ -5240,15 +5269,19 @@ pub(crate) fn patch(file: &FileChange, request: &PatchRequest) -> Result<StagedP
     // mode, or its absence (a deleted file).
     let finished = result == target.text.unwrap_or_default();
     let exists = target.text.is_some() || !finished;
-    let result = FileSide {
+    let staged = Staged {
         path: if finished { target.path } else { base.path },
-        text: exists.then_some(result.as_str()),
         mode: if finished || base.text.is_none() {
             target.mode
         } else {
             base.mode
         },
+        text: exists.then_some(result),
+        base,
+        warnings,
+        also,
     };
+    let result = staged.result();
     if base.text.is_some() == result.text.is_some()
         && base.path == result.path
         && base.mode == result.mode
@@ -5256,17 +5289,14 @@ pub(crate) fn patch(file: &FileChange, request: &PatchRequest) -> Result<StagedP
     {
         bail!("{} changes nothing", request.entity);
     }
-    Ok(StagedPatch {
-        text: unified_diff(&base, &result)?,
-        warnings,
-        also,
-    })
+    Ok(staged)
 }
 
-struct FileSide<'a> {
-    path: &'a str,
-    text: Option<&'a str>,
-    mode: Option<u32>,
+#[derive(Clone, Copy)]
+pub(crate) struct FileSide<'a> {
+    pub path: &'a str,
+    pub text: Option<&'a str>,
+    pub mode: Option<u32>,
 }
 
 /// Hunks as git writes them.
