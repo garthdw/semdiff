@@ -83,6 +83,6 @@ Where colour matters, show a screenshot instead of a `text` block. `scripts/docs
 ## Check a change
 
 1. Run `scripts/docs`. It lints the pages, checks the links and diagrams, and builds the site. The docs have no warnings, so fix any that it prints.
-2. Run `scripts/docs serve`, and read the page at `http://localhost:1313`.
+2. Run `scripts/docs serve`, and read the page at `http://localhost:1313/semdiff/`.
 
-`docs-site/` holds the [Hugo](https://gohugo.io) project that builds the site, with the [Hextra](https://imfing.github.io/hextra/) theme. The `docs` workflow publishes the site to GitHub Pages when a release is published, so the site describes the latest release and a change on `main` waits for the next one. To fix a page sooner, run the workflow by hand on a branch or tag that has the fix.
+`docs-site/` holds the [Hugo](https://gohugo.io) project that builds the site, on the [Hextra](https://imfing.github.io/hextra/) theme. Its layouts, the checks and the Vale rules come from [docs-kit](https://github.com/garthdw/docs-kit), which `docs-site/go.mod` pins. The `docs` workflow checks the docs on each pull request that changes them, and publishes the site to GitHub Pages when a release is published. The site describes the latest release, so a change on `main` waits for the next one. To fix a page sooner, run the workflow by hand on a branch or tag that has the fix.
