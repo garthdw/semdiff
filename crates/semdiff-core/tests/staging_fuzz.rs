@@ -31,7 +31,7 @@ use proptest::strategy::ValueTree;
 use proptest::test_runner::TestCaseError;
 use semdiff_core::{
     FileChange, Languages, ParsedSide, PatchRequest, RenderOptions, Report, StagingFile,
-    WarningKind, diff_contents, diff_contents_against, parse_contents, patch_contents, render,
+    WarningKind, diff_contents, diff_contents_reusing, parse_contents, patch_contents, render,
     staging_contents,
 };
 
@@ -153,34 +153,52 @@ fn languages() -> Languages {
     LANGUAGES.with_borrow(Clone::clone)
 }
 
+/// A text a check diffs many others against (the file's old or new
+/// version), parsed when a diff first needs it.
+struct FixedSide {
+    path: String,
+    text: String,
+    parsed: std::cell::OnceCell<Option<ParsedSide>>,
+}
+
 thread_local! {
-    /// The old side that `file_change` last parsed, by path and text: a check
-    /// diffs many texts against one, after each piece it stages or unstages.
-    static OLD_SIDE: RefCell<Option<(String, String, Option<ParsedSide>)>> =
-        const { RefCell::new(None) };
+    static FIXED_SIDES: RefCell<Vec<FixedSide>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Runs `check` with `texts` of the file at `path` parsed at most once.
+fn with_fixed_sides<T>(path: &str, texts: &[&str], check: impl FnOnce() -> T) -> T {
+    FIXED_SIDES.set(
+        texts
+            .iter()
+            .map(|text| FixedSide {
+                path: path.to_owned(),
+                text: (*text).to_owned(),
+                parsed: std::cell::OnceCell::new(),
+            })
+            .collect(),
+    );
+    let result = check();
+    FIXED_SIDES.take();
+    result
 }
 
 fn file_change(path: &str, old: &str, new: &str) -> FileChange {
-    let new = Some((path.to_owned(), new.as_bytes().to_vec()));
-    OLD_SIDE.with_borrow_mut(|cached| {
-        if !cached
-            .as_ref()
-            .is_some_and(|(cached_path, cached_old, _)| cached_path == path && cached_old == old)
-        {
-            *cached = Some((
-                path.to_owned(),
-                old.to_owned(),
-                parse_contents(&languages(), path, old),
-            ));
-        }
-        match cached {
-            Some((_, _, Some(side))) => diff_contents_against(&languages(), side, new),
-            _ => diff_contents(
-                &languages(),
-                Some((path.to_owned(), old.as_bytes().to_vec())),
-                new,
-            ),
-        }
+    FIXED_SIDES.with_borrow(|fixed| {
+        let parsed: Vec<&ParsedSide> = fixed
+            .iter()
+            .filter(|side| side.path == path && (side.text == old || side.text == new))
+            .filter_map(|side| {
+                side.parsed
+                    .get_or_init(|| parse_contents(&languages(), path, &side.text))
+                    .as_ref()
+            })
+            .collect();
+        diff_contents_reusing(
+            &languages(),
+            Some((path.to_owned(), old.as_bytes().to_vec())),
+            Some((path.to_owned(), new.as_bytes().to_vec())),
+            &parsed,
+        )
     })
 }
 
@@ -815,7 +833,10 @@ fn stage_pair_both_ways(
 
 fn run(path: &str, old: &str, new: &str, choices: &Choices) -> Result<(), TestCaseError> {
     prop_assume!(old != new);
-    applied_by_git(|| check(path, old, new, choices)).map_err(|error| {
+    with_fixed_sides(path, &[old, new], || {
+        applied_by_git(|| check(path, old, new, choices))
+    })
+    .map_err(|error| {
         TestCaseError::fail(format!(
             "{error:#}\n=== {path} before\n{old}\n=== after\n{new}\n==="
         ))
@@ -2339,10 +2360,8 @@ fn replay_verdicts(case: &ReplayCase) -> Verdicts {
 fn checked_pair(languages: &Languages, name: &str, old: &str, new: &str) -> Verdicts {
     std::panic::catch_unwind(AssertUnwindSafe(|| {
         LANGUAGES.set(languages.clone());
-        OLD_SIDE.take();
-        let checks = replay_checks(name, old, new);
+        let checks = with_fixed_sides(name, &[old, new], || replay_checks(name, old, new));
         LANGUAGES.take();
-        OLD_SIDE.take();
         checks
             .into_iter()
             .filter_map(|(check, verdict)| {
@@ -3318,7 +3337,7 @@ replayed!(
     ],
 );
 
-/// `diff_contents_against` gives what `diff_contents` gives: the report, its
+/// `diff_contents_reusing` gives what `diff_contents` gives: the report, its
 /// rendering, the staging entities and every entity's patch, also when the
 /// parsed side is reused.
 fn ensure_same_as_full_diff(path: &str, old: &str, new: &str) -> Result<()> {
@@ -3348,11 +3367,22 @@ fn ensure_same_as_full_diff(path: &str, old: &str, new: &str) -> Result<()> {
         Ok(out)
     };
     let full = outputs(diff_contents(&languages, side(old), side(new)))?;
-    for round in 0..2 {
-        let against = outputs(diff_contents_against(&languages, &parsed, side(new)))?;
+    let new_parsed = parse_contents(&languages, path, new);
+    let reuses = [
+        vec![&parsed],
+        new_parsed.iter().collect(),
+        new_parsed.iter().chain([&parsed]).collect(),
+    ];
+    for (round, reused) in reuses.iter().chain(reuses.iter()).enumerate() {
+        let against = outputs(diff_contents_reusing(
+            &languages,
+            side(old),
+            side(new),
+            reused,
+        ))?;
         ensure!(
             full == against,
-            "{path}: diff_contents_against differs (round {round})\n--- full\n{full}\n--- against\n{against}"
+            "{path}: diff_contents_reusing differs (round {round})\n--- full\n{full}\n--- reusing\n{against}"
         );
     }
     Ok(())
