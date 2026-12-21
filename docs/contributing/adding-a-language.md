@@ -11,7 +11,7 @@ A language is one file that implements the `LanguagePlugin` trait. `lua.rs` is a
 
 ## Prerequisites
 
-- A tree-sitter grammar for the language, as a Rust crate that works with the `tree-sitter` version in the root `Cargo.toml`.
+- A tree-sitter grammar for the language, as a Rust crate that works with the upstream `tree-sitter` release that `crates/tree-sitter` forks.
 - A working setup, as described in [CONTRIBUTING.md](https://github.com/garthdw/semdiff/blob/main/CONTRIBUTING.md).
 
 ## Write the plugin

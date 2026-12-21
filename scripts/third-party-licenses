@@ -2,26 +2,21 @@
 # Write THIRD-PARTY-LICENSES: the licences of the code that the released
 # binaries link statically, most of which ask for a copy.
 #
-# Needs cargo-about (`cargo install cargo-about --features cli`) and jq.
+# Needs cargo-about (`cargo install cargo-about --features cli`).
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-
-crate_directory() {
-  cargo metadata --format-version 1 --locked |
-    jq -er --arg name "$1" '[.packages[] | select(.name == $name) | .manifest_path] | if length == 1 then .[0] else error("\($name): \(length) versions") end | rtrimstr("/Cargo.toml")'
-}
 
 section() {
   printf '\n================================================================================\n%s\n%s\n%s\n\n' "$1" "$2" "$3"
   cat "$4"
 }
 
-unicode="$(crate_directory tree-sitter)/src/unicode/LICENSE"
-
 cargo about generate --locked --fail about.hbs -o THIRD-PARTY-LICENSES
-# cargo-about knows the licence of a crate, not of other projects' code inside it.
+# cargo-about knows the licence of a crate, not of other projects' code inside
+# it, and leaves out the workspace's own crates, the tree-sitter fork among them.
 {
-  section ICU https://github.com/unicode-org/icu "headers built into tree-sitter" "$unicode"
+  section tree-sitter https://github.com/tree-sitter/tree-sitter "0.27.3, forked in crates/tree-sitter (MIT)" crates/tree-sitter/LICENSE
+  section ICU https://github.com/unicode-org/icu "headers built into tree-sitter" crates/tree-sitter/src/unicode/LICENSE
   section sem https://github.com/Ataraxy-Labs/sem "parts adapted in semdiff-core (MIT OR Apache-2.0, used under MIT)" crates/semdiff-core/third-party/sem-cli-LICENSE-MIT
 } >>THIRD-PARTY-LICENSES
