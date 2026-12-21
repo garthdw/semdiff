@@ -69,7 +69,7 @@ printf '%s' '{"path": "a.py", "old": "x = 1\n", "new": "x = 2\n"}' | semdiff --s
 semdiff entities --json [--staged] -- <path> [<old-path>]
 ```
 
-Lists the changed entities of a file with their [change units](staging.md#change-units), as a [JSON report](json.md#entities-report). Use it to find the IDs and numbers that `semdiff stage` and `semdiff patch` take. For a staged rename, give both paths.
+Lists the changed entities of a file with their [change units](staging.md#change-units), as a [JSON report](json.md#entities-report). Use it to find the IDs and numbers that `semdiff stage` takes. For a staged rename, give both paths.
 
 ## semdiff stage
 
@@ -92,6 +92,8 @@ It prints nothing on success. [Warnings](staging.md#warnings) and `also stages:`
 ```text
 semdiff patch --entity <id> [--unit <n>...] [--staged] [--reverse] -- <path> [<old-path>]
 ```
+
+Deprecated for staging: use [`semdiff stage`](#semdiff-stage), which writes the index without a patch. A later release removes `patch`.
 
 Prints a patch that stages one entity, or some of its change units. Apply it with `git apply --cached`:
 

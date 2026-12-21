@@ -32,7 +32,7 @@ weight: 50
        - name: semdiff
          colorArg: never
          command: semdiff --pager --color=always --theme={{ colorScheme }} --width={{ width }}
-         entityPatchCommand: semdiff patch --entity {{ entity }} {% if units %}--unit {{ units }}{% endif %} {% if staged %}--staged --reverse{% endif %} -- {{ path }} {{ oldPath }}
+         entityStageCommand: semdiff stage --entity {{ entity }} {% if units %}--unit {{ units }}{% endif %} {% if staged %}--staged --reverse{% endif %} -- {{ path }} {{ oldPath }}
          consumersCommand: semdiff impact --entity {{ entity }} --depth {{ depth }} --json
    ```
 
@@ -62,7 +62,7 @@ In the setup above, poorgit's `{` and `}` keys have no effect on how many unchan
     - name: semdiff-ext
       type: extDiff
       command: semdiff --color=always --theme={{ colorScheme }} --width={{ width }} --context={{ diffContext }}
-      entityPatchCommand: semdiff patch --entity {{ entity }} {% if units %}--unit {{ units }}{% endif %} {% if staged %}--staged --reverse{% endif %} -- {{ path }} {{ oldPath }}
+      entityStageCommand: semdiff stage --entity {{ entity }} {% if units %}--unit {{ units }}{% endif %} {% if staged %}--staged --reverse{% endif %} -- {{ path }} {{ oldPath }}
       consumersCommand: semdiff impact --entity {{ entity }} --depth {{ depth }} --json
 ```
 
@@ -75,7 +75,7 @@ Press `|` in poorgit to switch between renderers.
 | `colorArg: never` | Git's colours hide the lines that semdiff reads to find each file. |
 | `--color=always` | poorgit reads semdiff's output through a pipe or a pseudo-terminal, where `auto` can turn colours off. |
 | `--theme`, `--context` | They follow poorgit, and win over semdiff's config file. Remove them to use the [config file](configuration.md) instead. |
-| `entityPatchCommand` | Staging by entity and by unit needs it. |
+| `entityStageCommand` | Staging by entity and by unit needs it. A poorgit older than 0.4.0 has only `entityPatchCommand`: give it the same command with `semdiff patch` in place of `semdiff stage`. |
 | `consumersCommand` | The list of consumers needs it. |
 
 poorgit's [diff renderer guide](https://github.com/garthdw/poorgit/blob/main/docs/diff-renderers.md) describes every setting and template value.
