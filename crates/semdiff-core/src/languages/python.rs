@@ -200,7 +200,8 @@ impl LanguagePlugin for Python {
     /// shallower `b = 2` that matches no enclosing level), and staging half of
     /// a reindent makes exactly that.
     fn has_syntax_error(&self, tree: &Tree, source: &str) -> bool {
-        tree.root_node().has_error() || uneven_indentation(tree, source)
+        tree.root_node().has_error()
+            || uneven_indentation(&Syntax::new(tree.clone(), source, self.grammar()))
     }
 }
 
@@ -559,37 +560,35 @@ fn is_docstring(content: Node) -> bool {
 
 /// Statements sharing a block start at one column, and a block is indented
 /// further than the statement that owns it.
-fn uneven_indentation(tree: &Tree, source: &str) -> bool {
-    let starts_line = |node: &tree_sitter::Node| {
-        source.get(..node.start_byte()).is_some_and(|before| {
-            before
-                .rsplit('\n')
-                .next()
-                .is_some_and(|line| line.trim().is_empty())
-        })
+fn uneven_indentation(syntax: &Syntax) -> bool {
+    let source = syntax.source();
+    let line_start = |byte: usize| {
+        source
+            .get(..byte)
+            .map_or(0, |before| before.rfind('\n').map_or(0, |at| at + 1))
     };
-    let mut pending = vec![tree.root_node()];
-    while let Some(node) = pending.pop() {
-        let mut cursor = node.walk();
-        let children: Vec<tree_sitter::Node> = node.named_children(&mut cursor).collect();
-        if matches!(node.kind(), "module" | "block") {
-            let mut columns = children
-                .iter()
-                .filter(|child| child.kind() != "comment" && starts_line(child))
-                .map(|child| child.start_position().column);
-            if let Some(first) = columns.next()
-                && (columns.any(|column| column != first)
+    let column = |node: Node| node.start_byte() - line_start(node.start_byte());
+    let starts_line = |node: Node| {
+        source
+            .get(line_start(node.start_byte())..node.start_byte())
+            .is_some_and(|indent| indent.trim().is_empty())
+    };
+    syntax
+        .nodes()
+        .filter(|node| matches!(node.kind(), "module" | "block"))
+        .any(|node| {
+            let mut columns = node
+                .named_children()
+                .filter(|child| child.kind() != "comment" && starts_line(*child))
+                .map(column);
+            columns.next().is_some_and(|first| {
+                columns.any(|column| column != first)
                     || node.kind() == "block"
-                        && node.parent().is_some_and(|owner| {
-                            starts_line(&owner) && owner.start_position().column >= first
-                        }))
-            {
-                return true;
-            }
-        }
-        pending.extend(children);
-    }
-    false
+                        && node
+                            .parent()
+                            .is_some_and(|owner| starts_line(owner) && column(owner) >= first)
+            })
+        })
 }
 
 #[cfg(test)]
