@@ -131,27 +131,7 @@ enum Command {
     },
     /// Print a patch for `git apply --cached` that stages one entity, or some
     /// of its change units; with --staged --reverse it unstages them
-    Patch {
-        /// Entity id, from `semdiff entities`
-        #[arg(long)]
-        entity: String,
-
-        /// Change unit numbers (1-based) instead of the whole entity
-        #[arg(long = "unit", num_args = 1.., value_name = "N")]
-        units: Vec<usize>,
-
-        /// Print the patch that takes the change away from the side it is on
-        #[arg(long)]
-        reverse: bool,
-
-        /// Work on the staged diff (HEAD to index) instead of the unstaged one
-        #[arg(long)]
-        staged: bool,
-
-        /// The file (both paths of a staged rename)
-        #[arg(last = true, required = true)]
-        pathspecs: Vec<String>,
-    },
+    Patch(EntityChange),
     /// Who consumes an entity, or each entity a diff changes
     #[command(group(clap::ArgGroup::new("target").required(true).args(["entity", "diff", "warm"])))]
     Impact {
@@ -188,6 +168,30 @@ enum Command {
         #[command(subcommand)]
         command: ConfigCommand,
     },
+}
+
+/// The entity change that `patch` works on.
+#[derive(clap::Args)]
+struct EntityChange {
+    /// Entity id, from `semdiff entities`
+    #[arg(long)]
+    entity: String,
+
+    /// Change unit numbers (1-based) instead of the whole entity
+    #[arg(long = "unit", num_args = 1.., value_name = "N")]
+    units: Vec<usize>,
+
+    /// Print the patch that takes the change away from the side it is on
+    #[arg(long)]
+    reverse: bool,
+
+    /// Work on the staged diff (HEAD to index) instead of the unstaged one
+    #[arg(long)]
+    staged: bool,
+
+    /// The file (both paths of a staged rename)
+    #[arg(last = true, required = true)]
+    pathspecs: Vec<String>,
 }
 
 #[derive(Subcommand)]
@@ -249,13 +253,13 @@ fn main() -> Result<()> {
         Some(Command::Entities {
             staged, pathspecs, ..
         }) => to_json(&semdiff_core::entities(Path::new("."), staged, &pathspecs)?)?,
-        Some(Command::Patch {
+        Some(Command::Patch(EntityChange {
             entity,
             units,
             reverse,
             staged,
             pathspecs,
-        }) => {
+        })) => {
             let request = PatchRequest {
                 entity,
                 units,
