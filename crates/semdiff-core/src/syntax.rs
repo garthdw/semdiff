@@ -164,8 +164,24 @@ impl Syntax {
         self.entries.get_or_init(|| self.tree.flatten(false))
     }
 
-    pub(crate) fn root(&self) -> Option<SyntaxNode<'_>> {
-        self.node(0)
+    /// `Tree::flatten` writes the root first, so the empty node only stands
+    /// in for an arena that cannot be empty, rather than a panic.
+    pub(crate) fn root(&self) -> SyntaxNode<'_> {
+        const EMPTY: Entry = Entry {
+            start_byte: 0,
+            end_byte: 0,
+            parent: Entry::NO_PARENT,
+            end: 1,
+            kind: 0,
+            field: 0,
+            is_named: false,
+            is_missing: false,
+        };
+        self.node(0).unwrap_or(SyntaxNode {
+            syntax: self,
+            index: 0,
+            entry: &EMPTY,
+        })
     }
 
     /// Every node, in document order.
@@ -730,12 +746,7 @@ pub(crate) mod tests {
                 "{name}: {start}..{end}"
             );
         }
-        assert_same(
-            tree.root_node(),
-            syntax.root().expect("root"),
-            source,
-            &fields,
-        );
+        assert_same(tree.root_node(), syntax.root(), source, &fields);
         syntax
     }
 
@@ -749,7 +760,6 @@ pub(crate) mod tests {
             let tree = parse_tree(language, source).expect("parse");
             Syntax::new(tree, source, language.grammar())
                 .root()
-                .expect("root")
                 .structural_hash(&[])
         };
         assert_ne!(hash("x = 'one\\n'"), hash("x = 'two\\n'"));
@@ -766,7 +776,6 @@ pub(crate) mod tests {
             let named = 5..5 + name.len();
             Syntax::new(tree, source.as_str(), language.grammar())
                 .root()
-                .expect("root")
                 .structural_hash(std::slice::from_ref(&named))
         };
         assert_eq!(hash("Cart"), hash("Cart<Vec<u8>>"));
@@ -889,9 +898,7 @@ pub(crate) mod tests {
         let syntax = assert_matches_tree_sitter(name, source);
         let flat = path
             .iter()
-            .try_fold(syntax.root().expect("root"), |node, &index| {
-                node.named_child(index)
-            })
+            .try_fold(syntax.root(), |node, &index| node.named_child(index))
             .expect("arena node");
         assert_eq!(
             flat.child_by_field_name(field).map(SyntaxNode::byte_range),

@@ -48,7 +48,7 @@ impl LanguagePlugin for Toml {
     fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {
         let mut extractor = Extractor::data(path, syntax.source(), self.comments());
         let mut elements: HashMap<String, usize> = HashMap::new();
-        for node in named_children(syntax.root()?) {
+        for node in named_children(syntax.root()) {
             match node.kind() {
                 "pair" => push_entries(
                     &mut extractor,
@@ -100,16 +100,12 @@ impl LanguagePlugin for Toml {
     fn file_body(&self, syntax: &Syntax) -> Body {
         let root = syntax.root();
         Body {
-            collection: root.map(Node::kind_id),
+            collection: Some(root.kind_id()),
             head_end: 0,
-            statements: root.map_or_else(Vec::new, |root| {
-                statements(root)
-                    .into_iter()
-                    .map(|(range, kind)| {
-                        (without_comments_below(syntax.source(), range, "#"), kind)
-                    })
-                    .collect()
-            }),
+            statements: statements(root)
+                .into_iter()
+                .map(|(range, kind)| (without_comments_below(syntax.source(), range, "#"), kind))
+                .collect(),
         }
     }
 

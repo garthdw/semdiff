@@ -49,7 +49,7 @@ impl LanguagePlugin for Markdown {
 
     fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {
         let mut extractor = Extractor::new(path, syntax.source());
-        sections(&mut extractor, syntax.root()?, None);
+        sections(&mut extractor, syntax.root(), None);
         Some(extractor.finish())
     }
 
@@ -78,9 +78,7 @@ impl LanguagePlugin for Markdown {
         Body {
             collection: None,
             head_end: 0,
-            statements: syntax
-                .root()
-                .map_or_default(named_children)
+            statements: named_children(syntax.root())
                 .into_iter()
                 .filter(|section| {
                     section.kind() == "section" && markdown_heading(*section).is_none()

@@ -42,7 +42,7 @@ impl LanguagePlugin for Css {
 
     fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {
         let mut extractor = Extractor::code(path, syntax.source(), self.comments());
-        extractor.walk(syntax.root()?, rule);
+        extractor.walk(syntax.root(), rule);
         Some(extractor.finish())
     }
 
@@ -323,12 +323,7 @@ mod tests {
 
     #[test]
     fn no_comment_counts_in_the_hash() {
-        let hash = |source: &str| {
-            syntax(&Css, source)
-                .root()
-                .expect("root")
-                .structural_hash(&[])
-        };
+        let hash = |source: &str| syntax(&Css, source).root().structural_hash(&[]);
         assert_eq!(
             hash(".a {\n  // one\n  top: 0; /* one */\n}"),
             hash(".a {\n  // two\n  top: 0; /* two */\n}")

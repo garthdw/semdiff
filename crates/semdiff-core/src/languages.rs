@@ -363,7 +363,7 @@ pub(crate) trait LanguagePlugin: Sync {
         Body {
             collection: None,
             head_end: 0,
-            statements: syntax.root().map_or_default(statements),
+            statements: statements(syntax.root()),
         }
     }
 

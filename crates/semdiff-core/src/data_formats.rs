@@ -140,9 +140,7 @@ pub(crate) fn leaves_of<R: DataRules + ?Sized>(rules: &R, syntax: &Syntax) -> To
         errors: Vec::new(),
         inline: false,
     };
-    if let Some(root) = syntax.root() {
-        collector.walk(root);
-    }
+    collector.walk(syntax.root());
     Tokens {
         leaves: collector.leaves,
         errors: collector.errors,

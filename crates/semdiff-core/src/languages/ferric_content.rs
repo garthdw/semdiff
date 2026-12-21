@@ -48,7 +48,7 @@ impl LanguagePlugin for FerricContent {
 
     fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {
         let mut extractor = Extractor::data(path, syntax.source(), self.comments());
-        push_statements(&mut extractor, syntax.root()?, None);
+        push_statements(&mut extractor, syntax.root(), None);
         Some(extractor.finish())
     }
 
@@ -81,13 +81,7 @@ impl LanguagePlugin for FerricContent {
     }
 
     fn file_body(&self, syntax: &Syntax) -> Body {
-        let Some(root) = syntax.root() else {
-            return Body {
-                collection: None,
-                head_end: 0,
-                statements: Vec::new(),
-            };
-        };
+        let root = syntax.root();
         Body {
             collection: Some(root.kind_id()),
             head_end: 0,

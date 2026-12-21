@@ -50,7 +50,7 @@ impl LanguagePlugin for Python {
     fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {
         let mut extractor =
             Extractor::code(path, syntax.source(), self.comments()).methods_in(&["class"]);
-        extractor.walk(syntax.root()?, python_definition);
+        extractor.walk(syntax.root(), python_definition);
         Some(extractor.finish())
     }
 
@@ -140,21 +140,19 @@ impl LanguagePlugin for Python {
 
     fn references(&self, syntax: &Syntax) -> References {
         let mut found = References::default();
-        if let Some(root) = syntax.root() {
-            walk_scoped(
-                (root, None),
-                &mut found,
-                FUNCTIONS,
-                walk,
-                |(function, _), locals| bound_names(function, locals),
-                |function, _| {
-                    let name = function
-                        .child_by_field_name("name")
-                        .filter(|_| function.child_by_field_name("return_type").is_none())?;
-                    returned_values(function, name, FUNCTIONS, |value| chain(value, &CHAIN))
-                },
-            );
-        }
+        walk_scoped(
+            (syntax.root(), None),
+            &mut found,
+            FUNCTIONS,
+            walk,
+            |(function, _), locals| bound_names(function, locals),
+            |function, _| {
+                let name = function
+                    .child_by_field_name("name")
+                    .filter(|_| function.child_by_field_name("return_type").is_none())?;
+                returned_values(function, name, FUNCTIONS, |value| chain(value, &CHAIN))
+            },
+        );
         found
     }
 

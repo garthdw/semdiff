@@ -50,7 +50,7 @@ impl LanguagePlugin for Lua {
 
     fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {
         let mut extractor = Extractor::code(path, syntax.source(), self.comments());
-        extractor.walk(syntax.root()?, lua_function);
+        extractor.walk(syntax.root(), lua_function);
         Some(extractor.finish())
     }
 
@@ -135,35 +135,33 @@ impl LanguagePlugin for Lua {
 
     fn references(&self, syntax: &Syntax) -> References {
         let mut found = References::default();
-        if let Some(root) = syntax.root() {
-            walk_scoped(
-                (root, None),
-                &mut found,
-                FUNCTIONS,
-                walk,
-                |(function, _), locals| {
-                    bound_names(function, locals);
-                    // `function T:m` declares `self`, unless a local of its own does.
-                    if is_method(function) {
-                        locals
-                            .entry("self")
-                            .or_insert((Some(Chain::from(Start::Own)), 0));
-                    }
-                },
-                |function, _| {
-                    let name = function.child_by_field_name("name")?;
-                    returned_values(function, name, FUNCTIONS, |returned| {
-                        let value = match returned.kind() {
-                            "expression_list" => returned
-                                .named_child(0)
-                                .filter(|_| returned.named_children().count() == 1)?,
-                            _ => returned,
-                        };
-                        value_chain(value)
-                    })
-                },
-            );
-        }
+        walk_scoped(
+            (syntax.root(), None),
+            &mut found,
+            FUNCTIONS,
+            walk,
+            |(function, _), locals| {
+                bound_names(function, locals);
+                // `function T:m` declares `self`, unless a local of its own does.
+                if is_method(function) {
+                    locals
+                        .entry("self")
+                        .or_insert((Some(Chain::from(Start::Own)), 0));
+                }
+            },
+            |function, _| {
+                let name = function.child_by_field_name("name")?;
+                returned_values(function, name, FUNCTIONS, |returned| {
+                    let value = match returned.kind() {
+                        "expression_list" => returned
+                            .named_child(0)
+                            .filter(|_| returned.named_children().count() == 1)?,
+                        _ => returned,
+                    };
+                    value_chain(value)
+                })
+            },
+        );
         found
     }
 

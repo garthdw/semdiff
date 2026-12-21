@@ -43,7 +43,7 @@ impl LanguagePlugin for Yaml {
 
     fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {
         let mut extractor = Extractor::data(path, syntax.source(), self.comments());
-        yaml_stream(&mut extractor, syntax.root()?);
+        yaml_stream(&mut extractor, syntax.root());
         Some(extractor.finish())
     }
 
@@ -91,13 +91,7 @@ impl LanguagePlugin for Yaml {
     }
 
     fn file_body(&self, syntax: &Syntax) -> Body {
-        let Some(root) = syntax.root() else {
-            return Body {
-                collection: None,
-                head_end: 0,
-                statements: Vec::new(),
-            };
-        };
+        let root = syntax.root();
         let documents: Vec<Node> = named_children(root)
             .into_iter()
             .filter(|node| node.kind() == "document")

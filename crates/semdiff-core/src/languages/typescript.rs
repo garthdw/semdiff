@@ -167,7 +167,7 @@ impl LanguagePlugin for Script {
         let mut classifier = Classifier {
             implementations: HashMap::new(),
         };
-        extractor.walk(syntax.root()?, |node| classifier.classify(node));
+        extractor.walk(syntax.root(), |node| classifier.classify(node));
         Some(extractor.finish())
     }
 
@@ -210,16 +210,14 @@ impl LanguagePlugin for Script {
 
     fn references(&self, syntax: &Syntax) -> References {
         let mut found = References::default();
-        if let Some(root) = syntax.root() {
-            walk_scoped(
-                (root, Slot::default()),
-                &mut found,
-                FUNCTIONS,
-                walk,
-                |(function, _), locals| bound_names(function, locals),
-                |function, _| returned_in(function),
-            );
-        }
+        walk_scoped(
+            (syntax.root(), Slot::default()),
+            &mut found,
+            FUNCTIONS,
+            walk,
+            |(function, _), locals| bound_names(function, locals),
+            |function, _| returned_in(function),
+        );
         default_uses(syntax, &mut found);
         found
     }

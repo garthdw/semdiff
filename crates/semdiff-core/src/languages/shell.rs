@@ -49,7 +49,7 @@ impl LanguagePlugin for Shell {
     /// of many scripts) is module-level code.
     fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {
         let mut extractor = Extractor::code(path, syntax.source(), self.comments());
-        extractor.walk(syntax.root()?, shell_function);
+        extractor.walk(syntax.root(), shell_function);
         Some(extractor.finish())
     }
 
@@ -98,7 +98,7 @@ impl LanguagePlugin for Shell {
         Body {
             collection: None,
             head_end: 0,
-            statements: syntax.root().map_or_default(terminated_statements),
+            statements: terminated_statements(syntax.root()),
         }
     }
 

@@ -49,7 +49,7 @@ impl LanguagePlugin for Swift {
     fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {
         let mut extractor =
             Extractor::code(path, syntax.source(), self.comments()).methods_in(TYPES);
-        extractor.walk(syntax.root()?, swift_entity);
+        extractor.walk(syntax.root(), swift_entity);
         Some(extractor.finish())
     }
 
@@ -109,16 +109,14 @@ impl LanguagePlugin for Swift {
     fn references(&self, syntax: &Syntax) -> References {
         let mut found = References::default();
         let mut in_types = HashSet::new();
-        if let Some(root) = syntax.root() {
-            walk_scoped(
-                (root, Context::default()),
-                &mut found,
-                FUNCTIONS,
-                |visit, found, children| walk(visit, found, children, &mut in_types),
-                |(function, _), bound| bind_locals(function, bound),
-                |_, _| None,
-            );
-        }
+        walk_scoped(
+            (syntax.root(), Context::default()),
+            &mut found,
+            FUNCTIONS,
+            |visit, found, children| walk(visit, found, children, &mut in_types),
+            |(function, _), bound| bind_locals(function, bound),
+            |_, _| None,
+        );
         // A name in a type that no local binds can be a member of the type,
         // used without `self`.
         let implicit: Vec<(usize, String)> = found

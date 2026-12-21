@@ -262,9 +262,7 @@ pub(crate) fn code_leaves<L: LanguagePlugin + ?Sized>(
 ) -> Tokens {
     let mut collector = Collector::new(language, syntax.source(), deferrable);
     collector.has_errors = syntax.tree().root_node().has_error();
-    if let Some(root) = syntax.root() {
-        collector.collect(root, (false, None), Nesting::default());
-    }
+    collector.collect(syntax.root(), (false, None), Nesting::default());
     Tokens {
         leaves: collector.leaves,
         errors: collector.errors,
