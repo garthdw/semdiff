@@ -52,7 +52,7 @@ impl LanguagePlugin for Rust {
     fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {
         let mut extractor =
             Extractor::code(path, syntax.source(), self.comments()).methods_in(&["impl", "trait"]);
-        extractor.walk(syntax.root()?, rust_item);
+        extractor.walk(syntax.root(), rust_item);
         Some(extractor.finish())
     }
 
@@ -85,20 +85,18 @@ impl LanguagePlugin for Rust {
 
     fn references(&self, syntax: &Syntax) -> References {
         let mut found = References::default();
-        if let Some(root) = syntax.root() {
-            walk_scoped(
-                (root, Context::default()),
-                &mut found,
-                &["function_item"],
-                walk,
-                |(function, context), bound| {
-                    let context = context.inside(function);
-                    let bounds = generic_bounds(&context);
-                    bind_locals(function, &bounds, inline_depth(&context), bound);
-                },
-                |_, _| None,
-            );
-        }
+        walk_scoped(
+            (syntax.root(), Context::default()),
+            &mut found,
+            &["function_item"],
+            walk,
+            |(function, context), bound| {
+                let context = context.inside(function);
+                let bounds = generic_bounds(&context);
+                bind_locals(function, &bounds, inline_depth(&context), bound);
+            },
+            |_, _| None,
+        );
         found
     }
 
@@ -157,7 +155,7 @@ impl LanguagePlugin for Rust {
         Body {
             collection: None,
             head_end: 0,
-            statements: syntax.root().map_or_default(rust_statements),
+            statements: rust_statements(syntax.root()),
         }
     }
 

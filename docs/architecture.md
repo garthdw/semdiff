@@ -31,7 +31,7 @@ All paths below are in `crates/semdiff-core/src`.
 
 ## Extraction
 
-[tree-sitter](https://tree-sitter.github.io) parses both versions. `extract.rs` walks each tree and collects **entities**: the functions, classes, keys or sections that the language plugin recognises. Each gets an ID, a name, a parent, a range of text and a hash of its structure. The hash ignores the entity's own name, so a renamed entity keeps it.
+[tree-sitter](https://tree-sitter.github.io) parses both versions. `crates/tree-sitter` holds a fork of its runtime, which flattens each tree into an array in one pass; the grammars are upstream's. `extract.rs` walks each tree and collects **entities**: the functions, classes, keys or sections that the language plugin recognises. Each gets an ID, a name, a parent, a range of text and a hash of its structure. The hash ignores the entity's own name, so a renamed entity keeps it.
 
 Text outside every entity, such as imports, belongs to one synthetic entity for the file, called `module` in code. Every changed line therefore has an owner, which staging depends on.
 

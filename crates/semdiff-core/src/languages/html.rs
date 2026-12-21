@@ -147,7 +147,7 @@ impl LanguagePlugin for Html {
         // `comments_above` finds the comments: by its text, the end of a
         // line such as `</div> <!-- /.page -->` would be one.
         let mut extractor = Extractor::code(path, source, None);
-        extractor.walk(syntax.root()?, |node| {
+        extractor.walk(syntax.root(), |node| {
             let Naming { name, nodes } = naming(node)?;
             Some(Found {
                 start: comments_above(node),
@@ -221,10 +221,7 @@ impl LanguagePlugin for Html {
     /// parent, so no subtree is deferred.
     fn leaves(&self, syntax: &Syntax, _deferrable: &[Range<usize>]) -> Tokens {
         let Tokens { leaves, errors, .. } = tokens::code_leaves(self, syntax, &[]);
-        let mut leaves = match syntax.root() {
-            Some(root) => with_whitespace(leaves, root),
-            None => leaves,
-        };
+        let mut leaves = with_whitespace(leaves, syntax.root());
         let mut names: Vec<Range<usize>> = syntax
             .nodes()
             .filter_map(|node| naming(node))
@@ -284,9 +281,7 @@ impl LanguagePlugin for Html {
 
     fn file_body(&self, syntax: &Syntax) -> Body {
         let mut statements = Vec::new();
-        if let Some(root) = syntax.root() {
-            push_statements(root.named_children().collect(), &mut statements);
-        }
+        push_statements(syntax.root().named_children().collect(), &mut statements);
         Body {
             collection: None,
             head_end: 0,

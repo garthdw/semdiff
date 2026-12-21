@@ -1,0 +1,60 @@
+[package]
+name = "tree-sitter"
+version = "0.27.3"
+edition = "2024"
+license = "MIT"
+description = "tree-sitter's runtime and Rust bindings, with semdiff's additions"
+publish = false
+build = "binding_rust/build.rs"
+links = "tree-sitter"
+
+[lib]
+name = "tree_sitter"
+path = "binding_rust/lib.rs"
+
+[features]
+default = ["std"]
+std = []
+
+[dependencies]
+regex.workspace = true
+streaming-iterator.workspace = true
+tree-sitter-language.workspace = true
+
+[build-dependencies]
+cc.workspace = true
+
+# Upstream's own, so that its code lints as upstream keeps it.
+[lints.clippy]
+cast_possible_truncation = "allow"
+cast_possible_wrap = "allow"
+cast_precision_loss = "allow"
+cast_sign_loss = "allow"
+dbg_macro = "deny"
+disallowed_methods = "deny"
+if_not_else = "allow"
+items_after_statements = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+multiple_crate_versions = "allow"
+option_if_let_else = "allow"
+similar_names = "allow"
+string_lit_as_bytes = "allow"
+struct_excessive_bools = "allow"
+todo = "deny"
+too_many_lines = "allow"
+tuple_array_conversions = "allow"
+# Raised by a newer clippy than upstream's, in code kept as upstream wrote it.
+needless_pass_by_ref_mut = "allow"
+struct_field_names = "allow"
+wrong_self_convention = "allow"
+pedantic = { level = "warn", priority = -1 }
+nursery = { level = "warn", priority = -1 }
+
+[lints.rust]
+mismatched_lifetime_syntaxes = "allow"
+# The Wasm runtime and bindgen are left out, and with them their features;
+# upstream's code still names them.
+unexpected_cfgs = { level = "warn", check-cfg = [
+  'cfg(feature, values("wasm", "bindgen"))',
+] }

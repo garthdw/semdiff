@@ -43,7 +43,7 @@ impl LanguagePlugin for Json {
 
     fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {
         let mut extractor = Extractor::data(path, syntax.source(), self.comments());
-        if let Some(value) = json_root(syntax.root()?) {
+        if let Some(value) = json_root(syntax.root()) {
             push_entries(&mut extractor, None, json_entries(value), json_entries);
         }
         Some(extractor.finish())
@@ -78,10 +78,8 @@ impl LanguagePlugin for Json {
     }
 
     fn file_body(&self, syntax: &Syntax) -> Body {
-        let value = syntax
-            .root()
-            .and_then(json_root)
-            .filter(|value| matches!(value.kind(), "object" | "array"));
+        let value =
+            json_root(syntax.root()).filter(|value| matches!(value.kind(), "object" | "array"));
         Body {
             collection: value.map(Node::kind_id),
             head_end: value.map_or(0, |value| value.start_byte() + 1),

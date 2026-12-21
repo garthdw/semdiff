@@ -9,7 +9,7 @@ use super::{
     dotted_path as shared_path, is_async, relative, returned_values, same_line, statements,
     walk_scoped,
 };
-use crate::extract::{Entity, Extractor, Found};
+use crate::extract::{Entity, Extractor, Found, indent_before};
 use crate::syntax::{Syntax, SyntaxNode as Node};
 use crate::tokens::LeafKind;
 
@@ -50,7 +50,7 @@ impl LanguagePlugin for Python {
     fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {
         let mut extractor =
             Extractor::code(path, syntax.source(), self.comments()).methods_in(&["class"]);
-        extractor.walk(syntax.root()?, python_definition);
+        extractor.walk(syntax.root(), python_definition);
         Some(extractor.finish())
     }
 
@@ -140,21 +140,19 @@ impl LanguagePlugin for Python {
 
     fn references(&self, syntax: &Syntax) -> References {
         let mut found = References::default();
-        if let Some(root) = syntax.root() {
-            walk_scoped(
-                (root, None),
-                &mut found,
-                FUNCTIONS,
-                walk,
-                |(function, _), locals| bound_names(function, locals),
-                |function, _| {
-                    let name = function
-                        .child_by_field_name("name")
-                        .filter(|_| function.child_by_field_name("return_type").is_none())?;
-                    returned_values(function, name, FUNCTIONS, |value| chain(value, &CHAIN))
-                },
-            );
-        }
+        walk_scoped(
+            (syntax.root(), None),
+            &mut found,
+            FUNCTIONS,
+            walk,
+            |(function, _), locals| bound_names(function, locals),
+            |function, _| {
+                let name = function
+                    .child_by_field_name("name")
+                    .filter(|_| function.child_by_field_name("return_type").is_none())?;
+                returned_values(function, name, FUNCTIONS, |value| chain(value, &CHAIN))
+            },
+        );
         found
     }
 
@@ -200,7 +198,8 @@ impl LanguagePlugin for Python {
     /// shallower `b = 2` that matches no enclosing level), and staging half of
     /// a reindent makes exactly that.
     fn has_syntax_error(&self, tree: &Tree, source: &str) -> bool {
-        tree.root_node().has_error() || uneven_indentation(tree, source)
+        tree.root_node().has_error()
+            || uneven_indentation(&Syntax::new(tree.clone(), source, self.grammar()))
     }
 }
 
@@ -559,37 +558,25 @@ fn is_docstring(content: Node) -> bool {
 
 /// Statements sharing a block start at one column, and a block is indented
 /// further than the statement that owns it.
-fn uneven_indentation(tree: &Tree, source: &str) -> bool {
-    let starts_line = |node: &tree_sitter::Node| {
-        source.get(..node.start_byte()).is_some_and(|before| {
-            before
-                .rsplit('\n')
-                .next()
-                .is_some_and(|line| line.trim().is_empty())
-        })
-    };
-    let mut pending = vec![tree.root_node()];
-    while let Some(node) = pending.pop() {
-        let mut cursor = node.walk();
-        let children: Vec<tree_sitter::Node> = node.named_children(&mut cursor).collect();
-        if matches!(node.kind(), "module" | "block") {
-            let mut columns = children
-                .iter()
-                .filter(|child| child.kind() != "comment" && starts_line(child))
-                .map(|child| child.start_position().column);
-            if let Some(first) = columns.next()
-                && (columns.any(|column| column != first)
+fn uneven_indentation(syntax: &Syntax) -> bool {
+    let column = |node: Node| indent_before(syntax.source(), node.start_byte()).map(str::len);
+    syntax
+        .nodes()
+        .filter(|node| matches!(node.kind(), "module" | "block"))
+        .any(|node| {
+            let mut columns = node
+                .named_children()
+                .filter(|child| child.kind() != "comment")
+                .filter_map(column);
+            columns.next().is_some_and(|first| {
+                columns.any(|column| column != first)
                     || node.kind() == "block"
-                        && node.parent().is_some_and(|owner| {
-                            starts_line(&owner) && owner.start_position().column >= first
-                        }))
-            {
-                return true;
-            }
-        }
-        pending.extend(children);
-    }
-    false
+                        && node
+                            .parent()
+                            .and_then(column)
+                            .is_some_and(|owner| owner >= first)
+            })
+        })
 }
 
 #[cfg(test)]

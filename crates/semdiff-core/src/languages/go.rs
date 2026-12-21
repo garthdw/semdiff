@@ -48,7 +48,7 @@ impl LanguagePlugin for Go {
 
     fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {
         let mut extractor = Extractor::code(path, syntax.source(), self.comments());
-        extractor.walk(syntax.root()?, go_entity);
+        extractor.walk(syntax.root(), go_entity);
         Some(extractor.finish())
     }
 
@@ -103,16 +103,14 @@ impl LanguagePlugin for Go {
 
     fn references(&self, syntax: &Syntax) -> References {
         let mut found = References::default();
-        if let Some(root) = syntax.root() {
-            walk_scoped(
-                (root, (Slot::default(), Role::default())),
-                &mut found,
-                &["function_declaration", "method_declaration", "func_literal"],
-                walk,
-                |(function, _), bound| bind_locals(function, bound),
-                |_, _| None,
-            );
-        }
+        walk_scoped(
+            (syntax.root(), (Slot::default(), Role::default())),
+            &mut found,
+            &["function_declaration", "method_declaration", "func_literal"],
+            walk,
+            |(function, _), bound| bind_locals(function, bound),
+            |_, _| None,
+        );
         found
     }
 
@@ -140,7 +138,7 @@ impl LanguagePlugin for Go {
     /// not (`/v2`, `gopkg.in/yaml.v3`).
     fn declared_name(&self, syntax: &Syntax) -> Option<String> {
         let clause = syntax
-            .root()?
+            .root()
             .named_children()
             .find(|child| child.kind() == "package_clause")?;
         Some(clause.named_child(0)?.text().to_owned())

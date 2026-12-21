@@ -8,7 +8,7 @@ use similar::{Algorithm, DiffOp, capture_diff_slices};
 use tree_sitter::Tree;
 
 use crate::data_formats::Layout;
-use crate::extract::{Entity, LineIndex, scope, trimmed};
+use crate::extract::{Entity, LineIndex, indent_before, scope, trimmed};
 use crate::git::{FileContent, FileInput, ImageSource};
 use crate::images;
 use crate::languages::{Language, Languages};
@@ -1741,14 +1741,7 @@ fn reordered_parent(
 
 /// The whitespace an entity's first line starts with, before the entity.
 fn indentation(source: &str, start: usize) -> &str {
-    let line_start = source
-        .get(..start)
-        .and_then(|before| before.rfind('\n'))
-        .map_or(0, |newline| newline + 1);
-    source
-        .get(line_start..start)
-        .filter(|indent| indent.trim().is_empty())
-        .unwrap_or_default()
+    indent_before(source, start).unwrap_or_default()
 }
 
 struct PairDiff {
