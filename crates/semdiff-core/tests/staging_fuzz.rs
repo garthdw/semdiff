@@ -48,20 +48,133 @@ struct Applied {
     result: Option<String>,
 }
 
+/// How `stage` checks its patches with git, besides `apply_exactly`.
+enum GitCheck {
+    /// One `git apply` per patch, at once.
+    Each,
+    /// The patches of an `applied_by_git` check, applied together at its end.
+    Batch(Vec<Applied>),
+    /// Not with git: `apply_exactly` alone, which the other modes keep in
+    /// step with git.
+    Off,
+}
+
 thread_local! {
-    /// The patches of the open `applied_by_git` batch, if one is open.
-    static BATCH: RefCell<Option<Vec<Applied>>> = const { RefCell::new(None) };
+    static GIT_CHECK: RefCell<GitCheck> = const { RefCell::new(GitCheck::Each) };
 }
 
 /// Runs `check` with the patches it stages applied by git in one process at
 /// the end, as one `git apply` per patch costs more than the rest of a check.
 /// A patch git rejects, or applies to another text, is the first failure.
 fn applied_by_git(check: impl FnOnce() -> Result<()>) -> Result<()> {
-    BATCH.set(Some(Vec::new()));
+    GIT_CHECK.set(GitCheck::Batch(Vec::new()));
     let verdict = check();
-    let batch = BATCH.take().unwrap_or_default();
+    let batch = match GIT_CHECK.replace(GitCheck::Each) {
+        GitCheck::Batch(batch) => batch,
+        GitCheck::Each | GitCheck::Off => Vec::new(),
+    };
     ensure_applies(&batch)?;
     verdict
+}
+
+/// Runs `check` with its patches applied by `apply_exactly` alone: replay
+/// stages too many for git, and the fuzz properties check that the two agree.
+fn without_git<T>(check: impl FnOnce() -> T) -> T {
+    GIT_CHECK.set(GitCheck::Off);
+    let result = check();
+    GIT_CHECK.set(GitCheck::Each);
+    result
+}
+
+/// Applies a patch as semdiff writes them to `base`: each hunk exactly where
+/// its header says, its context and removed lines as they are there, with no
+/// offset or fuzz. `None` when it deletes the file.
+fn apply_exactly(base: Option<&str>, patch: &str) -> Result<Option<String>> {
+    let base_lines: Vec<&str> = base.unwrap_or_default().split_inclusive('\n').collect();
+    let mut lines = patch.split_inclusive('\n').peekable();
+    let mut deletes = false;
+    while let Some(line) = lines.next_if(|line| !line.starts_with("@@ ")) {
+        deletes |= line.trim_end() == "+++ /dev/null";
+    }
+    let mut out = String::new();
+    let mut next = 0;
+    while let Some(header) = lines.next() {
+        let (old, new) = header
+            .strip_prefix("@@ -")
+            .and_then(|rest| rest.split(" @@").next())
+            .and_then(|ranges| ranges.split_once(" +"))
+            .with_context(|| format!("not a hunk header: {header:?}"))?;
+        let range = |range: &str| -> Result<(usize, usize)> {
+            let (start, count) = range.split_once(',').unwrap_or((range, "1"));
+            Ok((start.parse()?, count.parse()?))
+        };
+        let ((old_start, old_count), (_, new_count)) = (range(old)?, range(new)?);
+        // git numbers a side without lines by the line before it.
+        let at = if old_count == 0 {
+            old_start
+        } else {
+            old_start - 1
+        };
+        ensure!(
+            at >= next,
+            "hunk at line {old_start} overlaps the one before"
+        );
+        out.extend(
+            base_lines
+                .get(next..at)
+                .context("hunk past the end")?
+                .iter()
+                .copied(),
+        );
+        next = at;
+        let mut body: Vec<(char, String)> = Vec::new();
+        while let Some(line) = lines.next_if(|line| !line.starts_with("@@ ")) {
+            if line.starts_with('\\') {
+                let (_, last) = body
+                    .last_mut()
+                    .context("no line before a no-newline mark")?;
+                last.pop();
+                continue;
+            }
+            let mut chars = line.chars();
+            let kind = chars.next().context("empty patch line")?;
+            body.push((kind, chars.as_str().to_owned()));
+        }
+        let (mut old_seen, mut new_seen) = (0, 0);
+        for (kind, text) in body {
+            if kind != '+' {
+                let found = base_lines.get(next).copied();
+                ensure!(
+                    found == Some(text.as_str()),
+                    "line {} is {found:?}, the patch expects {text:?}",
+                    next + 1
+                );
+                next += 1;
+                old_seen += 1;
+            }
+            if kind != '-' {
+                out += &text;
+                new_seen += 1;
+            }
+            ensure!(
+                matches!(kind, ' ' | '-' | '+'),
+                "unknown patch line {kind:?}"
+            );
+        }
+        ensure!(
+            (old_seen, new_seen) == (old_count, new_count),
+            "hunk {header:?} has {old_seen} old and {new_seen} new lines"
+        );
+    }
+    out.extend(base_lines.get(next..).unwrap_or_default().iter().copied());
+    if deletes {
+        ensure!(
+            out.is_empty(),
+            "a patch that deletes the file leaves {out:?}"
+        );
+        return Ok(None);
+    }
+    Ok(Some(out))
 }
 
 /// The text `git apply` leaves at `directory/path`, `None` if it removed it.
@@ -251,12 +364,16 @@ fn stage(file: &FileChange, entity: &str, units: &[usize], reverse: bool) -> Res
         patch: staged.text.clone(),
         result: staged.result.clone(),
     };
-    let unbatched = BATCH.with_borrow_mut(|batch| match batch {
-        Some(batch) => {
+    let exactly = apply_exactly(applied.base.as_deref(), &applied.patch)
+        .with_context(|| format!("applying\n{}", applied.patch))?;
+    ensure_result(&applied, exactly)?;
+    let unbatched = GIT_CHECK.with_borrow_mut(|check| match check {
+        GitCheck::Each => Some(applied),
+        GitCheck::Batch(batch) => {
             batch.push(applied);
             None
         }
-        None => Some(applied),
+        GitCheck::Off => None,
     });
     if let Some(applied) = unbatched {
         ensure_applies(&[applied])?;
@@ -2203,7 +2320,7 @@ fn replay_checks(path: &str, old: &str, new: &str) -> Vec<(&'static str, Result<
             .new_tree(&mut proptest::test_runner::TestRunner::deterministic())
             .map_err(|reason| anyhow::anyhow!(reason))
             .and_then(|tree| {
-                applied_by_git(|| {
+                without_git(|| {
                     check_diffed(path, old, new, file, &rendered, &staging, &tree.current())
                 })
             });
