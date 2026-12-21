@@ -1,7 +1,7 @@
 use std::cell::OnceCell;
 use std::iter::once;
 use std::ops::{Range, RangeInclusive};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::thread;
 
 use similar::{Algorithm, DiffOp, capture_diff_slices};
@@ -49,6 +49,10 @@ pub(crate) struct Parsed {
     pub(crate) errors: Vec<Range<usize>>,
     /// Entity indices by parent index, in document order.
     pub(crate) children: Vec<Vec<usize>>,
+    /// Byte ranges of the identifier leaves of the whole side, which
+    /// staging warnings collect when they first ask. Clones share them: a
+    /// side reused across diffs collects them once.
+    pub(crate) identifier_leaves: Arc<OnceLock<Vec<Range<usize>>>>,
 }
 
 impl Parsed {
@@ -509,6 +513,7 @@ pub(crate) fn parse(
         gaps: Vec::new(),
         errors: Vec::new(),
         children,
+        identifier_leaves: Arc::default(),
     };
     // Which entities changed is known once they are paired.
     let roots = disjoint(
