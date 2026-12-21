@@ -77,6 +77,7 @@ impl Names {
 /// nodes in document order (each node before its descendants, which come before
 /// its next sibling). Flattening waits for the first pass that steps through
 /// the arena, so a language that still walks the tree does not pay for it.
+#[derive(Clone)]
 pub(crate) struct Syntax {
     tree: Tree,
     source: Arc<str>,
@@ -215,7 +216,7 @@ impl Syntax {
 
 /// A `SyntaxNode::structural_hash` not computed yet: arena indices are the
 /// same each time a tree is flattened, so it outlives a `release`.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct DeferredHash {
     node: u32,
     excluded: Vec<Range<usize>>,

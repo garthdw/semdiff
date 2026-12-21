@@ -30,8 +30,9 @@ use proptest::sample::Index;
 use proptest::strategy::ValueTree;
 use proptest::test_runner::TestCaseError;
 use semdiff_core::{
-    FileChange, Languages, PatchRequest, RenderOptions, Report, StagingFile, WarningKind,
-    diff_contents, patch_contents, render, staging_contents,
+    FileChange, Languages, ParsedSide, PatchRequest, RenderOptions, Report, StagingFile,
+    WarningKind, diff_contents, diff_contents_against, parse_contents, patch_contents, render,
+    staging_contents,
 };
 
 #[path = "support/harness.rs"]
@@ -152,12 +153,35 @@ fn languages() -> Languages {
     LANGUAGES.with_borrow(Clone::clone)
 }
 
+thread_local! {
+    /// The old side that `file_change` last parsed, by path and text: a check
+    /// diffs many texts against one, after each piece it stages or unstages.
+    static OLD_SIDE: RefCell<Option<(String, String, Option<ParsedSide>)>> =
+        const { RefCell::new(None) };
+}
+
 fn file_change(path: &str, old: &str, new: &str) -> FileChange {
-    diff_contents(
-        &languages(),
-        Some((path.to_owned(), old.as_bytes().to_vec())),
-        Some((path.to_owned(), new.as_bytes().to_vec())),
-    )
+    let new = Some((path.to_owned(), new.as_bytes().to_vec()));
+    OLD_SIDE.with_borrow_mut(|cached| {
+        if !cached
+            .as_ref()
+            .is_some_and(|(cached_path, cached_old, _)| cached_path == path && cached_old == old)
+        {
+            *cached = Some((
+                path.to_owned(),
+                old.to_owned(),
+                parse_contents(&languages(), path, old),
+            ));
+        }
+        match cached {
+            Some((_, _, Some(side))) => diff_contents_against(&languages(), side, new),
+            _ => diff_contents(
+                &languages(),
+                Some((path.to_owned(), old.as_bytes().to_vec())),
+                new,
+            ),
+        }
+    })
 }
 
 /// A report of one file.
@@ -2315,8 +2339,10 @@ fn replay_verdicts(case: &ReplayCase) -> Verdicts {
 fn checked_pair(languages: &Languages, name: &str, old: &str, new: &str) -> Verdicts {
     std::panic::catch_unwind(AssertUnwindSafe(|| {
         LANGUAGES.set(languages.clone());
+        OLD_SIDE.take();
         let checks = replay_checks(name, old, new);
         LANGUAGES.take();
+        OLD_SIDE.take();
         checks
             .into_iter()
             .filter_map(|(check, verdict)| {
@@ -3291,3 +3317,87 @@ replayed!(
         yaml_item_paired_past_deleted_sibling,
     ],
 );
+
+/// `diff_contents_against` gives what `diff_contents` gives: the report, its
+/// rendering, the staging entities and every entity's patch, also when the
+/// parsed side is reused.
+fn ensure_same_as_full_diff(path: &str, old: &str, new: &str) -> Result<()> {
+    let languages = Languages::default();
+    let side = |text: &str| Some((path.to_owned(), text.as_bytes().to_vec()));
+    let Some(parsed) = parse_contents(&languages, path, old) else {
+        return Ok(());
+    };
+    let outputs = |file: FileChange| -> Result<String> {
+        let staging = staging_contents(&file);
+        let mut out = serde_json::to_string_pretty(&file)?;
+        out += &serde_json::to_string_pretty(&staging)?;
+        for entity in &staging.entities {
+            match patch_contents(&file, &request(&entity.id, &[], false)) {
+                Ok(patch) => out += &format!("{}{:?}", patch.text, patch.result),
+                Err(error) => out += &format!("{error:#}"),
+            }
+        }
+        out += &render(
+            &Report {
+                schema_version: 1,
+                files: vec![file],
+                unmerged: Vec::new(),
+            },
+            &plain(),
+        );
+        Ok(out)
+    };
+    let full = outputs(diff_contents(&languages, side(old), side(new)))?;
+    for round in 0..2 {
+        let against = outputs(diff_contents_against(&languages, &parsed, side(new)))?;
+        ensure!(
+            full == against,
+            "{path}: diff_contents_against differs (round {round})\n--- full\n{full}\n--- against\n{against}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn a_parsed_side_diffs_as_a_full_diff_does() -> Result<()> {
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures");
+    let mut checked = 0;
+    for suite in ["m1", "m4"] {
+        for case in fs::read_dir(fixtures.join(suite))? {
+            let case = case?.path();
+            let mut befores = Vec::new();
+            files_under(&case.join("before"), &mut befores)?;
+            for before in befores {
+                let relative = before.strip_prefix(case.join("before"))?;
+                let Ok(new) = fs::read_to_string(case.join("after").join(relative)) else {
+                    continue;
+                };
+                let Ok(old) = fs::read_to_string(&before) else {
+                    continue;
+                };
+                let path = relative.to_string_lossy();
+                ensure_same_as_full_diff(&path, &old, &new)?;
+                ensure_same_as_full_diff(&path, &new, &old)?;
+                checked += 1;
+            }
+        }
+    }
+    ensure!(checked > 200, "only {checked} fixture files");
+    Ok(())
+}
+
+/// Every file under `directory`.
+fn files_under(directory: &Path, found: &mut Vec<PathBuf>) -> Result<()> {
+    let Ok(entries) = fs::read_dir(directory) else {
+        return Ok(());
+    };
+    for entry in entries {
+        let path = entry?.path();
+        if path.is_dir() {
+            files_under(&path, found)?;
+        } else {
+            found.push(path);
+        }
+    }
+    Ok(())
+}

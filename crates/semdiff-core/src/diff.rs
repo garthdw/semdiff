@@ -27,6 +27,7 @@ use crate::tokens::{
 };
 use crate::{FastMap, FastSet};
 
+#[derive(Clone)]
 pub(crate) struct Parsed {
     path: String,
     pub(crate) language: Language,
@@ -598,7 +599,47 @@ pub(crate) fn reads_contents(languages: &Languages, path: &str, head: &[u8]) -> 
 /// `split_sides` extracts the old side on its own thread: it shortens a single
 /// file's diff, but slows a pool that already diffs files in parallel.
 pub fn diff_file(input: FileInput, split_sides: bool) -> FileChange {
-    let (mut change, paired) = pair_sides(input, split_sides);
+    diff_file_against(input, split_sides, None)
+}
+
+/// A text parsed and its entities extracted once, so that diffs of it
+/// against many others (as staging one piece after another makes) parse only
+/// the other side.
+pub struct ParsedSide {
+    tree: Tree,
+    parsed: Parsed,
+}
+
+/// `text` at `path` parsed as `diff_file` parses an old side; `None` when
+/// it wouldn't parse one (no language, minified, over the parse budget).
+pub(crate) fn parse_once(languages: &Languages, path: &str, text: &str) -> Option<ParsedSide> {
+    let language = languages.for_file(path, text)?;
+    if is_minified(text) {
+        return None;
+    }
+    let tree = parse_tree(language, text)?;
+    let parsed = parse(path.to_owned(), Arc::from(text), language, tree.clone())?;
+    Some(ParsedSide { tree, parsed })
+}
+
+impl ParsedSide {
+    pub fn path(&self) -> &str {
+        &self.parsed.path
+    }
+
+    pub fn text(&self) -> &str {
+        self.parsed.syntax.source()
+    }
+}
+
+/// `diff_file`, taking the old side from `old_parsed` when it is that text
+/// at that path in that language, instead of parsing it again.
+pub(crate) fn diff_file_against(
+    input: FileInput,
+    split_sides: bool,
+    old_parsed: Option<&ParsedSide>,
+) -> FileChange {
+    let (mut change, paired) = pair_sides(input, split_sides, old_parsed);
     let Some(PairedFile {
         language,
         old,
@@ -823,7 +864,7 @@ pub(crate) fn changed_entity_ids(input: FileInput, split_sides: bool) -> Vec<Str
             unchanged,
             ..
         }),
-    ) = pair_sides(input, split_sides)
+    ) = pair_sides(input, split_sides, None)
     else {
         return Vec::new();
     };
@@ -852,7 +893,11 @@ fn is_minified(text: &str) -> bool {
 
 /// The file's change without its entities, and both sides paired when its
 /// language takes it and they parse.
-fn pair_sides(input: FileInput, split_sides: bool) -> (FileChange, Option<PairedFile>) {
+fn pair_sides(
+    input: FileInput,
+    split_sides: bool,
+    old_parsed: Option<&ParsedSide>,
+) -> (FileChange, Option<PairedFile>) {
     let path = input.path().to_owned();
     let FileInput {
         status,
@@ -939,9 +984,21 @@ fn pair_sides(input: FileInput, split_sides: bool) -> (FileChange, Option<Paired
         change.plan = Err("a side is too slow to parse".to_owned());
         (change, None)
     };
-    let old_tree = match old_text.as_deref().map(|text| parse_tree(language, text)) {
-        Some(None) => return timed_out(change),
-        tree => tree.flatten(),
+    let reused = old_parsed.filter(|side| {
+        side.parsed.language.name() == language.name()
+            && old_path.as_deref() == Some(side.path())
+            && old_text.as_deref() == Some(side.text())
+    });
+    let old_tree = match reused {
+        Some(side) => Some(side.tree.clone()),
+        None => match old_text.as_deref().map(|text| parse_tree(language, text)) {
+            Some(None) => return timed_out(change),
+            tree => tree.flatten(),
+        },
+    };
+    let parse_old = move |old_path, old_text, old_tree| match reused {
+        Some(side) => Some(Some(side.parsed.clone())),
+        None => parse_side(old_path, old_text, language, old_tree),
     };
     let new_tree = match new_text
         .as_deref()
@@ -954,7 +1011,7 @@ fn pair_sides(input: FileInput, split_sides: bool) -> (FileChange, Option<Paired
     };
     let sides = if split_sides {
         thread::scope(|scope| {
-            let old = scope.spawn(move || parse_side(old_path, old_text, language, old_tree));
+            let old = scope.spawn(move || parse_old(old_path, old_text, old_tree));
             let new = parse_side(new_path, new_text, language, new_tree);
             let old = old
                 .join()
@@ -963,7 +1020,7 @@ fn pair_sides(input: FileInput, split_sides: bool) -> (FileChange, Option<Paired
         })
     } else {
         (
-            parse_side(old_path, old_text, language, old_tree),
+            parse_old(old_path, old_text, old_tree),
             parse_side(new_path, new_text, language, new_tree),
         )
     };
@@ -2351,7 +2408,7 @@ mod deferred_tests {
                     unchanged,
                     ..
                 }),
-            ) = pair_sides(input, false)
+            ) = pair_sides(input, false, None)
             else {
                 continue;
             };
