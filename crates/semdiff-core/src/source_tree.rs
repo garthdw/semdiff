@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
 use anyhow::{Context, Result};
+use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use ignore::{WalkBuilder, WalkState};
 
 use crate::languages::{Languages, Registry, is_manifest, map_in_parallel};
@@ -81,13 +82,26 @@ impl SourceTree {
             .collect()
     }
 
+    /// Not `WalkBuilder::add_ignore`, which matches a pattern with a slash
+    /// from the current directory instead of the top of the tree.
+    fn semignore(&self) -> Result<Gitignore> {
+        let mut builder = GitignoreBuilder::new("");
+        let text = self.read(".semignore").context("cannot read .semignore")?;
+        for line in String::from_utf8_lossy(&text.unwrap_or_default()).lines() {
+            builder
+                .add_line(None, line)
+                .context("cannot read .semignore")?;
+        }
+        Ok(builder.build()?)
+    }
+
     /// The files that git and `.semignore` do not ignore, minus hidden and
     /// generated paths, sorted. With `languages`: the files one of those
     /// languages or a manifest takes (not config and prose). Without: every
     /// text file.
     pub(crate) fn files(&self, languages: Option<&Languages>) -> Result<Vec<String>> {
         let mut files = match self {
-            Self::Worktree(root) => self.walk(root, languages)?,
+            Self::Worktree(root) => self.walk(root, self.semignore()?, languages)?,
         };
         files.sort();
         Ok(files)
@@ -95,7 +109,12 @@ impl SourceTree {
 
     /// `files` of the working tree at `root`. Symlinks are followed with
     /// `languages`, and left out without.
-    fn walk(&self, root: &Path, languages: Option<&Languages>) -> Result<Vec<String>> {
+    fn walk(
+        &self,
+        root: &Path,
+        semignore: Gitignore,
+        languages: Option<&Languages>,
+    ) -> Result<Vec<String>> {
         let mut builder = WalkBuilder::new(root);
         builder
             .hidden(true)
@@ -104,16 +123,12 @@ impl SourceTree {
             .require_git(false)
             .git_global(true)
             .git_exclude(true);
-        let semignore = root.join(".semignore");
-        if semignore.exists()
-            && let Some(error) = builder.add_ignore(&semignore)
-        {
-            return Err(error).with_context(|| format!("cannot read {}", semignore.display()));
-        }
         let filter_root = root.to_path_buf();
         builder.filter_entry(move |entry| {
-            !entry.file_type().is_some_and(|kind| kind.is_dir())
-                || !is_excluded(&relative_path(&filter_root, entry.path()))
+            let relative = relative_path(&filter_root, entry.path());
+            let is_directory = entry.file_type().is_some_and(|kind| kind.is_dir());
+            let ignored = semignore.matched(&relative, is_directory).is_ignore();
+            !(ignored || is_directory && is_excluded(&relative))
         });
         let files = Mutex::new(Vec::new());
         let failure = Mutex::new(None);
@@ -385,4 +400,31 @@ pub(crate) fn relative_path(root: &Path, path: &Path) -> String {
         .unwrap_or(path)
         .to_string_lossy()
         .replace('\\', "/")
+}
+
+#[cfg(test)]
+mod tests {
+    use tempfile::TempDir;
+
+    use super::*;
+
+    #[test]
+    fn semignore_patterns_match_from_the_top_of_the_tree() -> Result<()> {
+        let directory = TempDir::new()?;
+        for (path, text) in [
+            (".semignore", "/skipped/\nsrc/generated/\n*.skip.txt\n"),
+            ("a.skip.txt", ""),
+            ("notes.txt", ""),
+            ("skipped/a.txt", ""),
+            ("src/generated/a.txt", ""),
+            ("src/skipped/a.txt", ""),
+        ] {
+            let file = directory.path().join(path);
+            fs::create_dir_all(file.parent().context("a parent")?)?;
+            fs::write(file, text)?;
+        }
+        let tree = SourceTree::Worktree(directory.path().to_owned());
+        assert_eq!(tree.files(None)?, ["notes.txt", "src/skipped/a.txt"]);
+        Ok(())
+    }
 }
