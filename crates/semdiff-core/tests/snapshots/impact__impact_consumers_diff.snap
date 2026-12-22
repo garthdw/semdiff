@@ -130,7 +130,7 @@ expression: report
       "incompleteReasons": [
         {
           "code": "textual",
-          "detail": "the entity is not in the working tree; matched by name"
+          "detail": "the entity no longer exists; matched by name"
         }
       ],
       "dependents": [

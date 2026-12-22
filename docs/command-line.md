@@ -125,7 +125,7 @@ Lists the [consumers](consumers.md) of an entity as a [JSON report](json.md#impa
 | `--depth <n>` | `1` | Follows consumers of consumers up to `n` steps. `0` sets no limit. |
 | `--warm` | off | Prepares the counts that appear in headings, and prints nothing. |
 
-Consumers come from your working tree, whatever range you compare.
+For a range such as `main...feature`, consumers come from the last commit of the range, so you don't need to check it out. Otherwise they come from your working tree, also with `--staged` or a single commit.
 
 ## semdiff config
 

@@ -1,4 +1,4 @@
-//! Who depends on an entity of a working tree, which tests reach it, and
+//! Who depends on an entity of a source tree, which tests reach it, and
 //! whether that caller set is complete; plus a regex search over the tree's
 //! text files. Ported from sem-cli 0.30.1 (Ataraxy Labs, MIT OR Apache-2.0,
 //! licences in `third-party/`): `sem impact --entity-id ID --json --depth N`
@@ -20,10 +20,10 @@ use crate::completeness::{
     decorators, dynamic_prefixes, is_identifier, scan_file,
 };
 pub use crate::completeness::{Kind, PossibleCaller, Reason, Site, Verdict};
-use crate::git::open_repository;
+use crate::git::{DiffSource, end_tree, open_repository};
 use crate::graph::{Graph, Node};
 use crate::languages::{LanguagePlugin, Languages, map_in_parallel};
-use crate::source_tree::SourceTree;
+use crate::source_tree::{CommitTree, SourceTree};
 
 /// More files than this mentioning a name are not all classified.
 const MAX_SCANNED_FILES: usize = 4000;
@@ -85,9 +85,9 @@ struct Built {
     dynamic: Vec<DynamicPrefix>,
 }
 
-/// The working tree at a root. Built lazily and once: the entity graph on the
-/// first `impact`, the list of text files on the first `grep`. Later edits to
-/// the tree are not seen.
+/// The files of a working tree or of a commit. Built lazily and once: the
+/// entity graph on the first `impact`, the list of text files on the first
+/// `grep`. Later edits to the tree are not seen.
 pub struct Repository {
     tree: SourceTree,
     languages: Languages,
@@ -118,6 +118,19 @@ impl Repository {
     pub fn discover(directory: &Path) -> Result<Self> {
         let (repository, root) = open_repository(directory)?;
         Ok(Self::of_git(&repository, root))
+    }
+
+    /// The files that `source` ends at: those of its last commit, or else of
+    /// the working tree that `directory` is in, also for what is staged.
+    pub fn of_diff(directory: &Path, source: &DiffSource) -> Result<Self> {
+        let (repository, root) = open_repository(directory)?;
+        let Some(tree) = end_tree(&repository, source)? else {
+            return Ok(Self::of_git(&repository, root));
+        };
+        Ok(Self::with_languages(
+            SourceTree::Commit(CommitTree::new(&repository, root.clone(), tree)?),
+            Languages::of_repository(&repository, root),
+        ))
     }
 
     /// The working tree `root` of the opened `repository`.
@@ -160,7 +173,7 @@ impl Repository {
         Ok(self.built()?.graph.tree_reads())
     }
 
-    /// Every entity of the working tree, by file then in document order.
+    /// Every entity of the tree, by file then in document order.
     pub fn entities(&self) -> Result<Vec<Entity>> {
         let built = self.built()?;
         Ok(built
@@ -172,8 +185,8 @@ impl Repository {
             .collect())
     }
 
-    /// The impact of entity `entity_id`, `None` when the working tree has no
-    /// such entity. `depth` limits `dependents`; 0 is unlimited.
+    /// The impact of entity `entity_id`, `None` when the tree has no such
+    /// entity. `depth` limits `dependents`; 0 is unlimited.
     pub fn impact(&self, entity_id: &str, depth: usize) -> Result<Option<Impact>> {
         let built = self.built()?;
         let graph = &built.graph;

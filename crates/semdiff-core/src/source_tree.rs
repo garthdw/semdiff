@@ -7,9 +7,11 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
 use anyhow::{Context, Result};
+use gix::ObjectId;
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use ignore::{WalkBuilder, WalkState};
 
+use crate::git::blobs_of;
 use crate::languages::{Languages, Registry, is_manifest, map_in_parallel};
 
 /// More than any `#!` line needs.
@@ -18,6 +20,44 @@ const HASHBANG_LIMIT: u64 = 256;
 pub(crate) enum SourceTree {
     /// The working tree at a root.
     Worktree(PathBuf),
+    Commit(CommitTree),
+}
+
+/// The tree of a commit, checked out or not.
+pub(crate) struct CommitTree {
+    /// The top of the working tree of `repository`.
+    root: PathBuf,
+    repository: Box<gix::ThreadSafeRepository>,
+    /// The blob of each regular file.
+    blobs: BTreeMap<String, ObjectId>,
+}
+
+impl CommitTree {
+    pub(crate) fn new(repository: &gix::Repository, root: PathBuf, tree: ObjectId) -> Result<Self> {
+        Ok(Self {
+            root,
+            blobs: blobs_of(repository, tree)?,
+            repository: Box::new(repository.clone().into_sync()),
+        })
+    }
+
+    fn read(&self, path: &str) -> io::Result<Option<Vec<u8>>> {
+        let Some(id) = self.blobs.get(path) else {
+            return Ok(None);
+        };
+        let repository = self.repository.to_thread_local();
+        let blob = repository.find_blob(*id).map_err(io::Error::other)?;
+        Ok(Some(blob.detach().data))
+    }
+}
+
+/// Whether `ignored` leaves out the file at `path` or a directory it is in,
+/// below which no pattern brings a file back.
+fn is_ignored(ignored: &Gitignore, path: &str) -> bool {
+    path.match_indices('/')
+        .filter_map(|(slash, _)| path.get(..slash))
+        .any(|directory| ignored.matched(directory, true).is_ignore())
+        || ignored.matched(path, false).is_ignore()
 }
 
 impl SourceTree {
@@ -25,6 +65,7 @@ impl SourceTree {
     pub(crate) fn root(&self) -> &Path {
         match self {
             Self::Worktree(root) => root,
+            Self::Commit(commit) => &commit.root,
         }
     }
 
@@ -32,6 +73,7 @@ impl SourceTree {
     pub(crate) fn read(&self, path: &str) -> io::Result<Option<Vec<u8>>> {
         match self {
             Self::Worktree(root) => read_regular_file(&root.join(path)),
+            Self::Commit(commit) => commit.read(path),
         }
     }
 
@@ -40,6 +82,7 @@ impl SourceTree {
     pub(crate) fn read_head(&self, path: &str) -> io::Result<Vec<u8>> {
         match self {
             Self::Worktree(root) => read_head(&root.join(path)),
+            Self::Commit(commit) => Ok(commit.read(path)?.unwrap_or_default()),
         }
     }
 
@@ -96,12 +139,20 @@ impl SourceTree {
     }
 
     /// The files that git and `.semignore` do not ignore, minus hidden and
-    /// generated paths, sorted. With `languages`: the files one of those
-    /// languages or a manifest takes (not config and prose). Without: every
-    /// text file.
+    /// generated paths, sorted. Git ignores no file that a commit has. With
+    /// `languages`: the files one of those languages or a manifest takes (not
+    /// config and prose). Without: every text file.
     pub(crate) fn files(&self, languages: Option<&Languages>) -> Result<Vec<String>> {
+        let semignore = self.semignore()?;
         let mut files = match self {
-            Self::Worktree(root) => self.walk(root, self.semignore()?, languages)?,
+            Self::Worktree(root) => self.walk(root, semignore, languages)?,
+            Self::Commit(commit) => commit
+                .blobs
+                .keys()
+                .filter(|path| !path.split('/').any(|name| name.starts_with('.')))
+                .filter(|path| !is_ignored(&semignore, path) && self.is_wanted(path, languages))
+                .cloned()
+                .collect(),
         };
         files.sort();
         Ok(files)
@@ -404,9 +455,28 @@ pub(crate) fn relative_path(root: &Path, path: &Path) -> String {
 
 #[cfg(test)]
 mod tests {
+    #![cfg_attr(
+        not(all(feature = "lang-typescript", feature = "lang-shell")),
+        allow(dead_code, unused_imports)
+    )]
+
+    use std::process::Command;
+
+    use anyhow::ensure;
     use tempfile::TempDir;
 
     use super::*;
+    use crate::git::open_repository;
+
+    fn git(directory: &Path, arguments: &[&str]) -> Result<()> {
+        let status = Command::new("git")
+            .args(["-c", "user.name=test", "-c", "user.email=test@example.com"])
+            .args(arguments)
+            .current_dir(directory)
+            .status()?;
+        ensure!(status.success(), "git {arguments:?}");
+        Ok(())
+    }
 
     #[test]
     fn semignore_patterns_match_from_the_top_of_the_tree() -> Result<()> {
@@ -425,6 +495,65 @@ mod tests {
         }
         let tree = SourceTree::Worktree(directory.path().to_owned());
         assert_eq!(tree.files(None)?, ["notes.txt", "src/skipped/a.txt"]);
+        Ok(())
+    }
+
+    #[cfg(all(feature = "lang-typescript", feature = "lang-shell"))]
+    #[test]
+    fn a_commit_has_the_files_of_its_checkout() -> Result<()> {
+        let directory = TempDir::new()?;
+        let root = directory.path();
+        git(root, &["init", "--quiet"])?;
+        for (path, text) in [
+            (".config/hidden.ts", "export const hidden = 1;\n"),
+            (
+                ".semignore",
+                "# generated\n/skipped/\n!skipped/kept.ts\n*.skip.ts\n",
+            ),
+            (".semrc", "test-dirs = checks, acceptance\n"),
+            ("deploy", "#!/bin/sh\nrun() { :; }\n"),
+            ("node_modules/lib.ts", "export const lib = 1;\n"),
+            ("notes", "not a script\n"),
+            ("notes.txt", "text\n"),
+            ("skipped/deep/a.ts", "export const a = 1;\n"),
+            ("skipped/kept.ts", "export const kept = 1;\n"),
+            ("src/b.skip.ts", "export const b = 1;\n"),
+            ("src/cart.ts", "export const cart = 1;\n"),
+            ("src/logo.png", "png"),
+        ] {
+            let file = root.join(path);
+            fs::create_dir_all(file.parent().context("a parent")?)?;
+            fs::write(file, text)?;
+        }
+        std::os::unix::fs::symlink("notes.txt", root.join("link.txt"))?;
+        git(root, &["add", "--all", "--force"])?;
+        git(root, &["commit", "--quiet", "--message", "base"])?;
+
+        let (repository, root) = open_repository(root)?;
+        let languages = Languages::of_repository(&repository, root.clone());
+        let head = repository.head_tree_id()?.detach();
+        let commit = SourceTree::Commit(CommitTree::new(&repository, root.clone(), head)?);
+        let worktree = SourceTree::Worktree(root.clone());
+
+        let sources = worktree.sources(&languages)?;
+        let texts = worktree.files(None)?;
+        assert_eq!(
+            sources.keys().collect::<Vec<_>>(),
+            ["deploy", "src/cart.ts"]
+        );
+        assert_eq!(texts, ["deploy", "notes", "notes.txt", "src/cart.ts"]);
+
+        for path in ["deploy", "src/cart.ts", ".semrc", ".semignore"] {
+            fs::remove_file(root.join(path))?;
+        }
+        assert_eq!(commit.sources(&languages)?, sources);
+        assert_eq!(commit.files(None)?, texts);
+        assert_eq!(commit.test_dirs(), ["checks", "acceptance"]);
+        assert_eq!(
+            commit.read(".config/hidden.ts")?,
+            Some(b"export const hidden = 1;\n".to_vec())
+        );
+        assert_eq!(commit.read("gone.ts")?, None);
         Ok(())
     }
 }

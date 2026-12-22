@@ -1,6 +1,6 @@
 //! Who consumes an entity. Graph answers come from `Repository`; an entity
-//! that no longer exists in the working tree (deleted) is answered by what
-//! still mentions its name.
+//! that no longer exists in its files (deleted) is answered by what still
+//! mentions its name.
 
 use std::collections::HashSet;
 use std::path::Path;
@@ -39,7 +39,7 @@ pub enum ImpactBasis {
     /// The impact graph.
     Graph,
     /// Whole-word text matches mapped to the entity holding them (the target
-    /// is not in the working tree, so the graph cannot answer).
+    /// is not in the files, so the graph cannot answer).
     Textual,
 }
 
@@ -358,7 +358,7 @@ fn name_in_segment(segment: &str) -> &str {
     }
 }
 
-/// Entities of the working tree that mention the target's name.
+/// Entities of `repository` that mention the target's name.
 fn textual_report(repository: &Repository, id: &str, depth: usize) -> Result<ImpactReport> {
     let (file, kind_in_id, names) = split_id(id);
     // Only a top-level id says its own kind; a nested one names its root's.
@@ -395,7 +395,7 @@ fn textual_report(repository: &Repository, id: &str, depth: usize) -> Result<Imp
         complete: false,
         incomplete_reasons: vec![Reason {
             code: "textual",
-            detail: "the entity is not in the working tree; matched by name".to_owned(),
+            detail: "the entity no longer exists; matched by name".to_owned(),
         }],
         dependents,
         tests: Vec::new(),
@@ -430,16 +430,14 @@ pub(crate) fn report_in(repository: &Repository, id: &str, depth: usize) -> Resu
     Ok(report)
 }
 
-/// Consumers of one entity in the working tree of `repository`. `depth` 0
-/// is unlimited.
+/// Consumers of one entity in `repository`. `depth` 0 is unlimited.
 pub fn impact_entity(repository: &Repository, id: &str, depth: usize) -> Result<ImpactReport> {
     report_in(repository, id, depth)
 }
 
 /// One report per changed entity of the diff of `directory`, in diff order.
-/// The graph is always the working tree's, whatever the diff compares.
-/// `directory` is in `repository`'s working tree, whose attributes choose
-/// the languages of both.
+/// `repository` is `Repository::of_diff` of the same `directory` and
+/// `source`; the attributes of its working tree choose the languages of both.
 pub fn impact_diff(
     repository: &Repository,
     directory: &Path,

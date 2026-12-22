@@ -12,7 +12,7 @@ use semdiff_core::{
 
 #[path = "support/harness.rs"]
 mod harness;
-use harness::TestRepo;
+use harness::{TestRepo, git};
 
 const FORMAT_PRICE: &str = "src/cart.ts::function::formatPrice";
 const ADD_ITEM: &str = "src/cart.ts::class::Cart::addItem";
@@ -129,6 +129,39 @@ fn diff_gives_one_report_per_changed_entity() -> Result<()> {
         .collect();
     assert_eq!(targets, [FORMAT_PRICE, LEGACY_TOTAL, ADD_ITEM]);
     insta::assert_json_snapshot!("impact_consumers_diff", report);
+    Ok(())
+}
+
+/// The reports on `source`, as JSON so that they can be compared.
+fn diff_reports(case: &TestRepo, source: &DiffSource) -> Result<serde_json::Value> {
+    let repository = Repository::of_diff(case.path(), source)?;
+    let report = impact_diff(&repository, case.path(), source, 0)?;
+    Ok(serde_json::to_value(report)?)
+}
+
+#[cfg(feature = "lang-typescript")]
+#[test]
+fn a_range_has_the_consumers_of_its_last_commit_whatever_is_checked_out() -> Result<()> {
+    let case = TestRepo::with_changes("consumers", true)?;
+    let expected = diff_reports(&case, &DiffSource::Staged(None))?;
+    case.commit("after")?;
+    git(case.path(), &["branch", "after"])?;
+    git(case.path(), &["checkout", "--quiet", "HEAD~1"])?;
+    std::fs::write(
+        case.path().join("src/untracked.ts"),
+        "import { formatPrice } from \"./cart\";\nexport const shown = () => formatPrice(1);\n",
+    )?;
+
+    let (from, to) = ("after~1".to_owned(), "after".to_owned());
+    for source in [
+        DiffSource::Range {
+            from: from.clone(),
+            to: to.clone(),
+        },
+        DiffSource::MergeBase { from, to },
+    ] {
+        assert_eq!(diff_reports(&case, &source)?, expected, "{source:?}");
+    }
     Ok(())
 }
 
