@@ -70,7 +70,7 @@ semdiff looks for consumers in TypeScript, JavaScript, Rust, Go, Python and Lua.
 - Generated and third-party code, such as `node_modules`, `vendor` and minified files.
 - Test fixtures and benchmarks.
 
-To skip more files, list them in a `.semignore` file at the root of the repository, in the format of a `.gitignore`.
+To skip more files, list them in a `.semignore` file at the root of the repository, in the format of a `.gitignore`. For a range of commits, semdiff reads the `.semignore` and `.semrc` of the last commit.
 
 semdiff recognises tests by the conventions of each language, such as `#[test]` in Rust and `_test.go` files in Go. If your tests live in a folder with an unusual name, add it to a `.semrc` file at the root:
 

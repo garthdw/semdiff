@@ -29,8 +29,9 @@ use xxhash_rust::xxh3::xxh3_64;
 use crate::changed_files::ChangedFiles;
 use crate::git::{DiffSource, open_repository};
 use crate::impact::{ImpactSummary, changed_entity_ids_building, report_in};
-use crate::languages::{self, Registry, map_in_parallel, read_regular_file};
+use crate::languages::{self, Registry, map_in_parallel};
 use crate::repository::Repository as ImpactRepository;
+use crate::source_tree::read_regular_file;
 
 const KEYS_KEPT: usize = 3;
 const STALE_LOCK: Duration = Duration::from_secs(600);
@@ -42,7 +43,7 @@ const FORMAT: u32 = 34;
 #[serde(rename_all = "camelCase")]
 struct CacheFile {
     entities: HashMap<String, Result<ImpactSummary, String>>,
-    /// `Graph::worktree_reads`: files the key need not cover (git ignores
+    /// `Graph::tree_reads`: files the key need not cover (git ignores
     /// them), so the file is stale when one of them changed.
     worktree_reads: BTreeMap<String, Option<u64>>,
 }
@@ -249,7 +250,7 @@ pub fn warm(directory: &Path) -> Result<()> {
             // A graph that failed to build read nothing, and every entity
             // keeps its error.
             worktree_reads: repository
-                .worktree_reads()
+                .tree_reads()
                 .map_or_else(|_| BTreeMap::new(), Clone::clone),
         })?,
     )?;

@@ -313,6 +313,43 @@ fn resolve(repo: &Repository, revision: &str) -> Result<ObjectId> {
     }
 }
 
+fn object_of<'repo>(repo: &'repo Repository, revision: &str) -> Result<gix::Object<'repo>> {
+    Ok(repo.find_object(resolve(repo, revision)?)?)
+}
+
+fn tree_of(repo: &Repository, revision: &str) -> Result<ObjectId> {
+    Ok(object_of(repo, revision)?
+        .peel_to_tree()
+        .with_context(|| format!("{revision} has no tree"))?
+        .id)
+}
+
+/// The tree of the commit that `source` ends at, `None` when it ends at the
+/// index or the working tree.
+pub(crate) fn end_tree(repo: &Repository, source: &DiffSource) -> Result<Option<ObjectId>> {
+    match source {
+        DiffSource::Range { to, .. } | DiffSource::MergeBase { to, .. } => {
+            tree_of(repo, to).map(Some)
+        }
+        DiffSource::WorkingTreeVsIndex
+        | DiffSource::Staged(_)
+        | DiffSource::WorkingTreeVsCommit(_) => Ok(None),
+    }
+}
+
+/// The blob of each regular file in `tree`, by path.
+pub(crate) fn blobs_of(repo: &Repository, tree: ObjectId) -> Result<BTreeMap<String, ObjectId>> {
+    Ok(repo
+        .find_tree(tree)?
+        .traverse()
+        .breadthfirst
+        .files()?
+        .into_iter()
+        .filter(|entry| entry.mode.is_blob())
+        .map(|entry| (entry.filepath.to_string(), entry.oid))
+        .collect())
+}
+
 /// The commit that is checked out, `None` before the first one.
 pub(crate) fn head(repo: &Repository) -> Result<Option<ObjectId>> {
     if has_readable_refs(repo) {
@@ -682,15 +719,6 @@ pub fn read_changes(
     let index = repo.index_or_empty()?;
     let mut selected = repo.pathspec(false, &pathspecs, false, &index, Source::IdMapping)?;
 
-    let object_of = |revision: &str| -> Result<gix::Object<'_>> {
-        Ok(repo.find_object(resolve(&repo, revision)?)?)
-    };
-    let tree_of = |revision: &str| -> Result<ObjectId> {
-        Ok(object_of(revision)?
-            .peel_to_tree()
-            .with_context(|| format!("{revision} has no tree"))?
-            .id)
-    };
     let worktree = matches!(
         source,
         DiffSource::WorkingTreeVsIndex | DiffSource::WorkingTreeVsCommit(_)
@@ -699,11 +727,11 @@ pub fn read_changes(
     let mut changes = match source {
         DiffSource::WorkingTreeVsIndex => worktree_changes(&repo, None, pathspecs)?,
         DiffSource::WorkingTreeVsCommit(revision) => {
-            worktree_changes(&repo, Some(tree_of(revision)?), pathspecs)?
+            worktree_changes(&repo, Some(tree_of(&repo, revision)?), pathspecs)?
         }
         DiffSource::Staged(revision) => {
             let tree = match revision {
-                Some(revision) => tree_of(revision)?,
+                Some(revision) => tree_of(&repo, revision)?,
                 // Unborn HEAD: everything in the index is new.
                 None => head_tree(&repo)?,
             };
@@ -720,16 +748,18 @@ pub fn read_changes(
             )?;
             changes
         }
-        DiffSource::Range { from, to } => tree_changes(&repo, tree_of(from)?, tree_of(to)?)?,
+        DiffSource::Range { from, to } => {
+            tree_changes(&repo, tree_of(&repo, from)?, tree_of(&repo, to)?)?
+        }
         DiffSource::MergeBase { from, to } => {
             let commit_of = |revision: &str| -> Result<ObjectId> {
-                Ok(object_of(revision)?.peel_to_commit()?.id)
+                Ok(object_of(&repo, revision)?.peel_to_commit()?.id)
             };
             let base = repo
                 .merge_base(commit_of(from)?, commit_of(to)?)?
                 .with_context(|| format!("{from} and {to} have no merge base"))?;
             let base = repo.find_commit(base)?.tree_id()?.detach();
-            tree_changes(&repo, base, tree_of(to)?)?
+            tree_changes(&repo, base, tree_of(&repo, to)?)?
         }
     };
     changes.retain(|path, change| {

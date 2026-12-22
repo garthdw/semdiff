@@ -317,8 +317,8 @@ fn main() -> Result<()> {
                 output
             }
             (_, true, _) => {
-                let repository = Repository::discover(Path::new("."))?;
                 let source = DiffSource::from_args(staged, range.as_deref())?;
+                let repository = Repository::of_diff(Path::new("."), &source)?;
                 let report =
                     semdiff_core::impact_diff(&repository, Path::new("."), &source, depth)?;
                 std::mem::forget(repository);

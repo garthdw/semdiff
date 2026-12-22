@@ -13,7 +13,6 @@
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::io::Read;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -32,6 +31,7 @@ use xxhash_rust::xxh3::xxh3_64;
 
 use crate::extract::{Entity, compute_hashes};
 use crate::git::open_options;
+use crate::source_tree::SourceTree;
 use crate::syntax::{Syntax, SyntaxNode};
 use crate::tokens::{self, LeafKind, Tokens};
 
@@ -1075,10 +1075,10 @@ pub(crate) struct FileIndex<'a> {
     /// name it declares, `None` when several declare it.
     packages: HashMap<&'a str, HashMap<String, Option<&'a str>>>,
     sources: &'a BTreeMap<String, String>,
-    /// The worktree the sources come from, if any.
-    root: Option<&'a Path>,
-    /// What `text` read from the worktree, by path.
-    worktree_reads: Mutex<BTreeMap<String, Option<Vec<u8>>>>,
+    /// The tree the sources come from, if any.
+    tree: Option<&'a SourceTree>,
+    /// What `text` read from the tree, by path.
+    tree_reads: Mutex<BTreeMap<String, Option<Vec<u8>>>>,
     /// Each file by every tail of its path that starts after a `/`.
     tails: HashMap<&'a str, Vec<&'a str>>,
 }
@@ -1089,7 +1089,7 @@ impl<'a> FileIndex<'a> {
     pub(crate) fn new(
         files: impl Iterator<Item = (&'a str, &'a str)>,
         sources: &'a BTreeMap<String, String>,
-        root: Option<&'a Path>,
+        tree: Option<&'a SourceTree>,
     ) -> Self {
         let mut index = Self {
             files: HashMap::new(),
@@ -1097,8 +1097,8 @@ impl<'a> FileIndex<'a> {
             manifests: HashMap::new(),
             packages: HashMap::new(),
             sources,
-            root,
-            worktree_reads: Mutex::default(),
+            tree,
+            tree_reads: Mutex::default(),
             tails: HashMap::new(),
         };
         let manifests = sources
@@ -1175,19 +1175,19 @@ impl<'a> FileIndex<'a> {
 
     /// The text of the file at the tree path `path`. A manifest may name any
     /// file (a config it extends), also one the sources leave out (hidden,
-    /// ignored, or of a language turned off): that is read from the worktree,
-    /// once, so that what `into_worktree_reads` records is what was used.
+    /// ignored, or of a language turned off): that is read from the tree,
+    /// once, so that what `into_tree_reads` records is what was used.
     pub(crate) fn text(&self, path: &str) -> Option<Cow<'a, str>> {
         if let Some(text) = self.sources.get(path) {
             return Some(Cow::Borrowed(text));
         }
-        let root = self.root?;
+        let tree = self.tree?;
         let mut reads = self
-            .worktree_reads
+            .tree_reads
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
         let bytes = reads.entry(path.to_owned()).or_insert_with(|| {
-            read_regular_file(&root.join(path))
+            tree.read(path)
                 .inspect_err(|error| eprintln!("semdiff: cannot read {path}: {error}"))
                 .ok()
                 .flatten()
@@ -1195,10 +1195,10 @@ impl<'a> FileIndex<'a> {
         String::from_utf8(bytes.clone()?).ok().map(Cow::Owned)
     }
 
-    /// The files `text` read from the worktree, each with the hash of its
+    /// The files `text` read from the tree, each with the hash of its
     /// bytes, `None` when there was none to read.
-    pub(crate) fn into_worktree_reads(self) -> BTreeMap<String, Option<u64>> {
-        self.worktree_reads
+    pub(crate) fn into_tree_reads(self) -> BTreeMap<String, Option<u64>> {
+        self.tree_reads
             .into_inner()
             .unwrap_or_else(PoisonError::into_inner)
             .into_iter()
@@ -1490,24 +1490,6 @@ pub(crate) fn unwrap_generic<'t>(
     wrappers
         .contains(&base.text())
         .then(|| node.child_by_field_name(arguments_field)?.named_child(0))?
-}
-
-/// The bytes of `file` when it is a regular file, `None` when there is none:
-/// a pipe or a device could block or never end.
-pub(crate) fn read_regular_file(file: &Path) -> io::Result<Option<Vec<u8>>> {
-    match fs::metadata(file) {
-        Ok(metadata) if metadata.is_file() => fs::read(file).map(Some),
-        Ok(_) => Ok(None),
-        Err(error)
-            if matches!(
-                error.kind(),
-                io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
-            ) =>
-        {
-            Ok(None)
-        }
-        Err(error) => Err(error),
-    }
 }
 
 /// The directory of a path, `""` at the root.
@@ -1880,18 +1862,18 @@ impl Languages {
             .or_else(|| has_no_extension(path).then(|| by_hashbang(text))?)
     }
 
-    /// The language of the file at `path` below `root`, enabled or not, by
+    /// The language of the file at `path` in `tree`, enabled or not, by
     /// `lookup_text`: its `#!` line is read only when `needs_hashbang`. A
     /// file that is not there has none.
-    pub(crate) fn lookup_file(&self, root: &Path, path: &str) -> io::Result<Option<Language>> {
+    pub(crate) fn lookup_file(
+        &self,
+        tree: &SourceTree,
+        path: &str,
+    ) -> io::Result<Option<Language>> {
         if !self.needs_hashbang(path) {
             return Ok(self.lookup(path));
         }
-        match read_head(&root.join(path)) {
-            Ok(head) => Ok(by_hashbang(&head)),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-            Err(error) => Err(error),
-        }
+        Ok(by_hashbang(&tree.read_head(path)?))
     }
 
     /// The enabled language of a file, by `lookup_text`.
@@ -2146,21 +2128,6 @@ fn by_hashbang(text: &[u8]) -> Option<Language> {
         program.trim_end_matches(|character: char| character.is_ascii_digit() || character == '.');
     find(|plugin| plugin.interpreters().contains(&program))
 }
-
-/// The start of the regular file `file`, which holds its `#!` line if it has
-/// one; nothing for any other kind of file, which could block or never end.
-fn read_head(file: &Path) -> io::Result<Vec<u8>> {
-    let mut head = Vec::new();
-    if fs::metadata(file)?.is_file() {
-        fs::File::open(file)?
-            .take(HASHBANG_LIMIT)
-            .read_to_end(&mut head)?;
-    }
-    Ok(head)
-}
-
-/// More than any `#!` line needs.
-const HASHBANG_LIMIT: u64 = 256;
 
 /// A language by `LanguagePlugin::name`, enabled or not.
 pub(crate) fn by_name(name: &str) -> Option<Language> {

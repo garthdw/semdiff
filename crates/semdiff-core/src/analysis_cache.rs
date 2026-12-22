@@ -291,8 +291,9 @@ fn remove(file: &Path) {
     }
 }
 
-/// `analyse_all` with the cache of the worktree at `root`.
-pub(crate) fn analyse_worktree(
+/// `analyse_all` with the cache of the repository whose working tree is at
+/// `root`.
+pub(crate) fn analyse_cached(
     root: &Path,
     sources: &BTreeMap<String, String>,
     test_dirs: &[String],

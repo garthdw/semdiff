@@ -83,13 +83,15 @@ The plan also finds names that one unit introduces and another uses, which becom
 
 ## Consumers
 
-`graph.rs` builds a graph of the working tree, with an edge from each entity to each entity that it uses. It resolves a use through the file's declarations, its imports, declared types and module paths. It never links two entities only because they share a name.
+`graph.rs` builds a graph of the working tree, or of the last commit of a range, with an edge from each entity to each entity that it uses. It resolves a use through the file's declarations, its imports, declared types and module paths. It never links two entities only because they share a name.
 
 A name that holds a signature, such as Swift's `add(item:count:)`, is also found by its base name. A call that spells `add(item:)` uses the functions called `add` of the type it reaches, when none has its full name.
 
 Never linking by a shared name alone means some real uses have no edge. `completeness.rs` covers the gap: it scans for every mention of the base name, and reports the ones that no edge explains as possible callers. An answer is either complete or says what is missing.
 
-`impact.rs` combines the two into a report. For a deleted entity, which the working tree no longer has, it matches by name instead.
+`impact.rs` combines the two into a report. For a deleted entity, which those files no longer have, it matches by name instead.
+
+`source_tree.rs` chooses and reads the files of the graph, so the rest doesn't know whether they come from disk or from a commit. The `.gitattributes` that choose languages are always the working tree's, as in a diff.
 
 The completeness scan and the dependents query began as ports from [sem](https://github.com/Ataraxy-Labs/sem) by Ataraxy Labs, the project that inspired semdiff. `crates/semdiff-core/third-party` holds its licences.
 
