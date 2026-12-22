@@ -20,6 +20,7 @@ mod pairing;
 mod render;
 #[doc(hidden)]
 pub mod repository;
+mod source_tree;
 mod staging;
 mod syntax;
 mod tokens;

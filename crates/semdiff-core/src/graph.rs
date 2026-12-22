@@ -7,26 +7,22 @@
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
-use std::fs;
 use std::hash::Hash;
-use std::io;
 use std::ops::{Deref, Range};
 use std::path::Path;
-use std::sync::{Mutex, PoisonError};
 
-use anyhow::{Context, Result};
-use ignore::{DirEntry, WalkBuilder, WalkState};
+use anyhow::Result;
 
 use crate::FastMap;
 use crate::analysis::{Analysed, analyse};
-use crate::analysis_cache::analyse_worktree;
+use crate::analysis_cache::analyse_cached;
 use crate::completeness::Words;
 use crate::extract::Entity;
 use crate::languages::{
     Chain, Export, FileIndex, Implements, Import, Language, LanguagePlugin, Languages, Name, Names,
-    Qualifier, Reference, Registry, Returned, Start, Step, TypeElement, is_manifest,
-    map_in_parallel,
+    Qualifier, Reference, Returned, Start, Step, TypeElement, map_in_parallel,
 };
+use crate::source_tree::SourceTree;
 
 /// The most entities `Graph::impact_bounded` returns.
 const IMPACT_CAP: usize = 10_000;
@@ -75,7 +71,7 @@ pub struct Graph {
     /// callers through `super` still reach none of them, since the receiver
     /// is theirs.
     recursive: Vec<usize>,
-    worktree_reads: BTreeMap<String, Option<u64>>,
+    tree_reads: BTreeMap<String, Option<u64>>,
 }
 
 /// The edges between entities, by entity index, as `Graph` keeps them.
@@ -106,25 +102,24 @@ struct Parsed {
 }
 
 impl Graph {
-    /// The entities of the files under `root` that `.gitignore` and
-    /// `.semignore` do not exclude, minus hidden and generated paths. See
-    /// `read_sources` for the files it reads.
+    /// The graph of the working tree at `root`. See `SourceTree::sources` for
+    /// the files it reads.
     pub fn build(root: &Path) -> Result<Self> {
-        Ok(Self::of_worktree(root, &Languages::of_root(root))?.0)
+        let tree = SourceTree::Worktree(root.to_path_buf());
+        Ok(Self::of_tree(&tree, &Languages::of_root(root))?.0)
     }
 
-    /// `build`'s graph, with the sources it read and the words of each.
-    pub(crate) fn of_worktree(
-        root: &Path,
+    /// The graph of `tree`, with the sources it read and the words of each.
+    pub(crate) fn of_tree(
+        tree: &SourceTree,
         languages: &Languages,
     ) -> Result<(Self, BTreeMap<String, String>, Vec<Words>)> {
-        let sources = read_sources(root, languages)?;
-        let (analysed, words) =
-            analyse_worktree(root, &sources, &custom_test_dirs(root), languages)
-                .into_iter()
-                .map(|facts| (facts.analysed, facts.words))
-                .unzip();
-        let graph = Self::from_analysed(&sources, analysed, Some(root), languages);
+        let sources = tree.sources(languages)?;
+        let (analysed, words) = analyse_cached(tree.root(), &sources, &tree.test_dirs(), languages)
+            .into_iter()
+            .map(|facts| (facts.analysed, facts.words))
+            .unzip();
+        let graph = Self::from_analysed(&sources, analysed, Some(tree), languages);
         Ok((graph, sources, words))
     }
 
@@ -141,11 +136,11 @@ impl Graph {
     }
 
     /// The graph of `sources` from what `analyse` found in each, in order;
-    /// `root` is the worktree they come from, if any.
+    /// `tree` is where they come from, if anywhere.
     pub(crate) fn from_analysed(
         sources: &BTreeMap<String, String>,
         analysed: Vec<Option<Analysed>>,
-        root: Option<&Path>,
+        tree: Option<&SourceTree>,
         languages: &Languages,
     ) -> Self {
         let mut nodes = Vec::new();
@@ -301,7 +296,7 @@ impl Graph {
                 .iter()
                 .map(|file| (file.path.as_str(), file.language.scope_of(&file.path))),
             sources,
-            root,
+            tree,
         );
         let keys = keys(&nodes, &parsed, &types.owners);
         let resolver = Resolver::new(&nodes, &parsed, &keys, &types, &files);
@@ -317,7 +312,7 @@ impl Graph {
         for (node, owner) in nodes.iter_mut().zip(owners) {
             node.owner = owner;
         }
-        let worktree_reads = files.into_worktree_reads();
+        let tree_reads = files.into_tree_reads();
         let files = parsed
             .into_iter()
             .map(|file| (file.path, file.range))
@@ -334,15 +329,15 @@ impl Graph {
             dispatchers,
             statics,
             recursive,
-            worktree_reads,
+            tree_reads,
         }
     }
 
-    /// The files besides the sources that the graph read from the worktree
+    /// The files besides the sources that the graph read from its tree
     /// (a config a manifest extends), each with the hash of its bytes,
     /// `None` when there was none to read.
-    pub(crate) fn worktree_reads(&self) -> &BTreeMap<String, Option<u64>> {
-        &self.worktree_reads
+    pub(crate) fn tree_reads(&self) -> &BTreeMap<String, Option<u64>> {
+        &self.tree_reads
     }
 
     /// Every entity, by file then in document order.
@@ -2691,301 +2686,6 @@ fn through_modules<'a, 'p>(
     })
 }
 
-/// The text of the files a language takes under `root`. Files that are not
-/// UTF-8 text are skipped, and so are those that cannot be read (said on
-/// stderr): one of them must not fail every answer.
-pub(crate) fn read_sources(root: &Path, languages: &Languages) -> Result<BTreeMap<String, String>> {
-    let files = find_files(root, Some(languages))?;
-    let read = map_in_parallel(&files, |file| match fs::read_to_string(root.join(file)) {
-        Ok(source) => Some(source),
-        Err(error) if error.kind() == io::ErrorKind::InvalidData => None,
-        Err(error) => {
-            eprintln!("semdiff: cannot read {file}: {error}");
-            None
-        }
-    });
-    Ok(files
-        .into_iter()
-        .zip(read)
-        .filter_map(|(file, source)| Some((file, source?)))
-        .collect())
-}
-
-// File selection, adapted from sem-core (Ataraxy Labs, MIT OR Apache-2.0,
-// licences in `third-party/`).
-
-const EXCLUDED_FILES: &[&str] = &[
-    "cargo.lock",
-    "package-lock.json",
-    "yarn.lock",
-    "pnpm-lock.yaml",
-    "gemfile.lock",
-    "pipfile.lock",
-    "poetry.lock",
-    "composer.lock",
-    "go.sum",
-    "flake.lock",
-];
-
-const EXCLUDED_DIRECTORIES: &[&str] = &[
-    "__generated__",
-    "_generated",
-    "generated",
-    "fixtures",
-    "fixture",
-    "benchmarks",
-    "vendor",
-    "node_modules",
-    "test-harness",
-    ".next",
-    ".turbo",
-    ".cache",
-    "coverage",
-];
-
-const EXCLUDED_ROOT_DIRECTORIES: &[&str] = &["out", "dist", "build", "target"];
-
-const EXCLUDED_SUFFIXES: &[&str] = &[
-    ".min.js",
-    ".min.css",
-    ".generated.ts",
-    ".generated.tsx",
-    ".generated.js",
-    ".generated.jsx",
-    ".generated.mts",
-    ".generated.cts",
-    ".generated.mjs",
-    ".generated.cjs",
-    ".generated.d.ts",
-    ".gen.ts",
-    ".gen.tsx",
-    ".gen.js",
-    ".gen.jsx",
-    ".gen.mts",
-    ".gen.cts",
-    ".gen.mjs",
-    ".gen.cjs",
-    ".gen.d.ts",
-    ".module.css.d.ts",
-    ".module.scss.d.ts",
-    ".module.sass.d.ts",
-    ".module.less.d.ts",
-    ".svg.d.ts",
-    ".png.d.ts",
-    ".jpg.d.ts",
-    ".jpeg.d.ts",
-    ".webp.d.ts",
-    ".gif.d.ts",
-    ".avif.d.ts",
-    ".ico.d.ts",
-];
-
-/// Files that are not text.
-const BINARY_FILE_SUFFIXES: &[&str] = &[
-    ".png",
-    ".jpg",
-    ".jpeg",
-    ".gif",
-    ".webp",
-    ".ico",
-    ".tiff",
-    ".tif",
-    ".bmp",
-    ".heic",
-    ".heif",
-    ".avif",
-    ".woff",
-    ".woff2",
-    ".ttf",
-    ".otf",
-    ".eot",
-    ".mp3",
-    ".mp4",
-    ".mov",
-    ".avi",
-    ".webm",
-    ".ogg",
-    ".wav",
-    ".flac",
-    ".m4a",
-    ".m4v",
-    ".mkv",
-    ".zip",
-    ".tar",
-    ".tar.gz",
-    ".tgz",
-    ".bz2",
-    ".gz",
-    ".xz",
-    ".7z",
-    ".rar",
-    ".so",
-    ".dylib",
-    ".dll",
-    ".a",
-    ".lib",
-    ".o",
-    ".obj",
-    ".class",
-    ".jar",
-    ".pyc",
-    ".pyo",
-    ".pdb",
-    ".exe",
-    ".app",
-    ".apk",
-    ".ipa",
-    ".aar",
-    ".swiftmodule",
-    ".swiftdoc",
-    ".swiftsourceinfo",
-    ".wasm",
-    ".car",
-    ".icns",
-    ".riv",
-    ".pdf",
-    ".nib",
-    ".storyboardc",
-    ".db",
-    ".sqlite",
-    ".sqlite3",
-    ".realm",
-    ".profdata",
-];
-
-/// Compiled bundles: a directory with such a name holds no source.
-const BINARY_DIRECTORY_SUFFIXES: &[&str] = &[".framework", ".xcframework", ".dsym", ".app"];
-
-fn is_excluded(path: &str) -> bool {
-    let lower = path.to_ascii_lowercase();
-    let components: Vec<&str> = lower.split('/').collect();
-    components
-        .last()
-        .is_some_and(|name| EXCLUDED_FILES.contains(name))
-        || EXCLUDED_SUFFIXES
-            .iter()
-            .any(|suffix| lower.ends_with(suffix))
-        || components
-            .iter()
-            .any(|component| EXCLUDED_DIRECTORIES.contains(component))
-        || components
-            .first()
-            .is_some_and(|component| EXCLUDED_ROOT_DIRECTORIES.contains(component))
-        || components
-            .windows(3)
-            .any(|window| window == ["_next", "static", "chunks"])
-        || components.iter().any(|component| {
-            BINARY_DIRECTORY_SUFFIXES
-                .iter()
-                .any(|suffix| component.ends_with(suffix))
-        })
-}
-
-pub(crate) fn relative_path(root: &Path, path: &Path) -> String {
-    path.strip_prefix(root)
-        .ok()
-        .filter(|relative| !relative.as_os_str().is_empty())
-        .unwrap_or(path)
-        .to_string_lossy()
-        .replace('\\', "/")
-}
-
-/// The `test-dirs = a, b` line of `.semrc`.
-pub(crate) fn custom_test_dirs(root: &Path) -> Vec<String> {
-    let Ok(text) = fs::read_to_string(root.join(".semrc")) else {
-        return Vec::new();
-    };
-    text.lines()
-        .filter_map(|line| line.split_once('='))
-        .filter(|(key, _)| key.trim() == "test-dirs")
-        .flat_map(|(_, value)| value.split(','))
-        .map(|dir| dir.trim().to_owned())
-        .filter(|dir| !dir.is_empty())
-        .collect()
-}
-
-/// Files under `root` that git and `.semignore` do not ignore, minus hidden
-/// and generated paths, sorted. With `languages`: the files one of those
-/// languages or a manifest takes (not config and prose), symlinks followed.
-/// Without: every text file, symlinks left out.
-pub(crate) fn find_files(root: &Path, languages: Option<&Languages>) -> Result<Vec<String>> {
-    let mut builder = WalkBuilder::new(root);
-    builder
-        .hidden(true)
-        .git_ignore(true)
-        // Source snapshots may not include .git.
-        .require_git(false)
-        .git_global(true)
-        .git_exclude(true);
-    let semignore = root.join(".semignore");
-    if semignore.exists()
-        && let Some(error) = builder.add_ignore(&semignore)
-    {
-        return Err(error).with_context(|| format!("cannot read {}", semignore.display()));
-    }
-    let filter_root = root.to_path_buf();
-    builder.filter_entry(move |entry| {
-        !entry.file_type().is_some_and(|kind| kind.is_dir())
-            || !is_excluded(&relative_path(&filter_root, entry.path()))
-    });
-    let files = Mutex::new(Vec::new());
-    let failure = Mutex::new(None);
-    builder.build_parallel().run(|| {
-        Box::new(|entry| match entry {
-            Ok(entry) => {
-                if let Some(relative) = wanted_file(root, &entry, languages) {
-                    files
-                        .lock()
-                        .unwrap_or_else(PoisonError::into_inner)
-                        .push(relative);
-                }
-                WalkState::Continue
-            }
-            Err(error) => {
-                failure
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .get_or_insert(error);
-                WalkState::Quit
-            }
-        })
-    });
-    if let Some(error) = failure.into_inner().unwrap_or_else(PoisonError::into_inner) {
-        return Err(error).with_context(|| format!("cannot walk {}", root.display()));
-    }
-    let mut files = files.into_inner().unwrap_or_else(PoisonError::into_inner);
-    files.sort();
-    Ok(files)
-}
-
-/// The path of `entry` relative to `root`, when `find_files` lists it.
-fn wanted_file(root: &Path, entry: &DirEntry, languages: Option<&Languages>) -> Option<String> {
-    if !entry.path().is_file() {
-        return None;
-    }
-    let relative = relative_path(root, entry.path());
-    let wanted = if let Some(languages) = languages {
-        languages
-            .lookup_file(root, &relative)
-            .inspect_err(|error| eprintln!("semdiff: cannot read {relative}: {error}"))
-            .ok()
-            .flatten()
-            .filter(|language| Registry::is_enabled(language.name()))
-            // Config can name code.
-            .is_some_and(|language| {
-                language.has_consumers() || language.is_data() && !language.is_prose()
-            })
-            || is_manifest(&relative)
-    } else {
-        let lower = relative.to_ascii_lowercase();
-        entry.file_type().is_some_and(|kind| kind.is_file())
-            && !BINARY_FILE_SUFFIXES
-                .iter()
-                .any(|suffix| lower.ends_with(suffix))
-    };
-    (!is_excluded(&relative) && wanted).then_some(relative)
-}
-
 #[cfg(test)]
 mod tests {
     // Tests are gated by the languages they parse; a build without all of
@@ -3000,6 +2700,8 @@ mod tests {
         )),
         allow(dead_code, unused_imports)
     )]
+
+    use std::fs;
 
     use super::*;
     use crate::analysis::PATHOLOGICAL_LIMIT;
@@ -8197,7 +7899,7 @@ mod tests {
             ["use.ts::function::u"]
         );
         assert_eq!(
-            graph.worktree_reads().keys().collect::<Vec<_>>(),
+            graph.tree_reads().keys().collect::<Vec<_>>(),
             [".config/base.json", ".config/missing.json"]
         );
         Ok(())
@@ -8216,7 +7918,7 @@ mod tests {
         fs::write(root.join("tsconfig.json"), "{\"extends\": \"./pipe.json\"}")?;
         fs::write(root.join("a.ts"), "import { x } from 'x';\n")?;
         let graph = Graph::build(root)?;
-        assert_eq!(graph.worktree_reads().get("pipe.json"), Some(&None));
+        assert_eq!(graph.tree_reads().get("pipe.json"), Some(&None));
         Ok(())
     }
 

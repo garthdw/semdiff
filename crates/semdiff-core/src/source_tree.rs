@@ -1,0 +1,388 @@
+//! Where the files of the impact graph come from.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::io::{self, Read};
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
+
+use anyhow::{Context, Result};
+use ignore::{WalkBuilder, WalkState};
+
+use crate::languages::{Languages, Registry, is_manifest, map_in_parallel};
+
+/// More than any `#!` line needs.
+const HASHBANG_LIMIT: u64 = 256;
+
+pub(crate) enum SourceTree {
+    /// The working tree at a root.
+    Worktree(PathBuf),
+}
+
+impl SourceTree {
+    /// The top of the working tree.
+    pub(crate) fn root(&self) -> &Path {
+        match self {
+            Self::Worktree(root) => root,
+        }
+    }
+
+    /// The bytes of the regular file at `path`, `None` when there is none.
+    pub(crate) fn read(&self, path: &str) -> io::Result<Option<Vec<u8>>> {
+        match self {
+            Self::Worktree(root) => read_regular_file(&root.join(path)),
+        }
+    }
+
+    /// The start of the regular file at `path`, which holds its `#!` line if
+    /// it has one; empty when there is no such file.
+    pub(crate) fn read_head(&self, path: &str) -> io::Result<Vec<u8>> {
+        match self {
+            Self::Worktree(root) => read_head(&root.join(path)),
+        }
+    }
+
+    /// The text of the files a language takes. Files that are not UTF-8 text
+    /// are skipped, and so are those that cannot be read (said on stderr):
+    /// one of them must not fail every answer.
+    pub(crate) fn sources(&self, languages: &Languages) -> Result<BTreeMap<String, String>> {
+        let files = self.files(Some(languages))?;
+        let read = map_in_parallel(&files, |file| {
+            let bytes = self
+                .read(file)
+                .inspect_err(|error| eprintln!("semdiff: cannot read {file}: {error}"))
+                .ok()
+                .flatten()?;
+            String::from_utf8(bytes).ok()
+        });
+        Ok(files
+            .into_iter()
+            .zip(read)
+            .filter_map(|(file, source)| Some((file, source?)))
+            .collect())
+    }
+
+    /// The `test-dirs = a, b` line of `.semrc`.
+    pub(crate) fn test_dirs(&self) -> Vec<String> {
+        let Some(text) = self
+            .read(".semrc")
+            .ok()
+            .flatten()
+            .and_then(|bytes| String::from_utf8(bytes).ok())
+        else {
+            return Vec::new();
+        };
+        text.lines()
+            .filter_map(|line| line.split_once('='))
+            .filter(|(key, _)| key.trim() == "test-dirs")
+            .flat_map(|(_, value)| value.split(','))
+            .map(|dir| dir.trim().to_owned())
+            .filter(|dir| !dir.is_empty())
+            .collect()
+    }
+
+    /// The files that git and `.semignore` do not ignore, minus hidden and
+    /// generated paths, sorted. With `languages`: the files one of those
+    /// languages or a manifest takes (not config and prose). Without: every
+    /// text file.
+    pub(crate) fn files(&self, languages: Option<&Languages>) -> Result<Vec<String>> {
+        let mut files = match self {
+            Self::Worktree(root) => self.walk(root, languages)?,
+        };
+        files.sort();
+        Ok(files)
+    }
+
+    /// `files` of the working tree at `root`. Symlinks are followed with
+    /// `languages`, and left out without.
+    fn walk(&self, root: &Path, languages: Option<&Languages>) -> Result<Vec<String>> {
+        let mut builder = WalkBuilder::new(root);
+        builder
+            .hidden(true)
+            .git_ignore(true)
+            // Source snapshots may not include .git.
+            .require_git(false)
+            .git_global(true)
+            .git_exclude(true);
+        let semignore = root.join(".semignore");
+        if semignore.exists()
+            && let Some(error) = builder.add_ignore(&semignore)
+        {
+            return Err(error).with_context(|| format!("cannot read {}", semignore.display()));
+        }
+        let filter_root = root.to_path_buf();
+        builder.filter_entry(move |entry| {
+            !entry.file_type().is_some_and(|kind| kind.is_dir())
+                || !is_excluded(&relative_path(&filter_root, entry.path()))
+        });
+        let files = Mutex::new(Vec::new());
+        let failure = Mutex::new(None);
+        builder.build_parallel().run(|| {
+            Box::new(|entry| match entry {
+                Ok(entry) => {
+                    let is_file = if languages.is_some() {
+                        entry.path().is_file()
+                    } else {
+                        entry.file_type().is_some_and(|kind| kind.is_file())
+                    };
+                    let relative = relative_path(root, entry.path());
+                    if is_file && self.is_wanted(&relative, languages) {
+                        files
+                            .lock()
+                            .unwrap_or_else(PoisonError::into_inner)
+                            .push(relative);
+                    }
+                    WalkState::Continue
+                }
+                Err(error) => {
+                    failure
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .get_or_insert(error);
+                    WalkState::Quit
+                }
+            })
+        });
+        if let Some(error) = failure.into_inner().unwrap_or_else(PoisonError::into_inner) {
+            return Err(error).with_context(|| format!("cannot walk {}", root.display()));
+        }
+        Ok(files.into_inner().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// Whether `files` lists the file at `path`, if nothing ignores it.
+    fn is_wanted(&self, path: &str, languages: Option<&Languages>) -> bool {
+        if is_excluded(path) {
+            return false;
+        }
+        let Some(languages) = languages else {
+            let lower = path.to_ascii_lowercase();
+            return !BINARY_FILE_SUFFIXES
+                .iter()
+                .any(|suffix| lower.ends_with(suffix));
+        };
+        languages
+            .lookup_file(self, path)
+            .inspect_err(|error| eprintln!("semdiff: cannot read {path}: {error}"))
+            .ok()
+            .flatten()
+            .filter(|language| Registry::is_enabled(language.name()))
+            // Config can name code.
+            .is_some_and(|language| {
+                language.has_consumers() || language.is_data() && !language.is_prose()
+            })
+            || is_manifest(path)
+    }
+}
+
+/// The bytes of `file` when it is a regular file, `None` when there is none:
+/// a pipe or a device could block or never end.
+pub(crate) fn read_regular_file(file: &Path) -> io::Result<Option<Vec<u8>>> {
+    match fs::metadata(file) {
+        Ok(metadata) if metadata.is_file() => fs::read(file).map(Some),
+        Ok(_) => Ok(None),
+        Err(error)
+            if matches!(
+                error.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+            ) =>
+        {
+            Ok(None)
+        }
+        Err(error) => Err(error),
+    }
+}
+
+/// Empty for anything but a regular file: another kind could block or never
+/// end.
+fn read_head(file: &Path) -> io::Result<Vec<u8>> {
+    let mut head = Vec::new();
+    match fs::metadata(file) {
+        Ok(metadata) if metadata.is_file() => {
+            fs::File::open(file)?
+                .take(HASHBANG_LIMIT)
+                .read_to_end(&mut head)?;
+        }
+        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
+    Ok(head)
+}
+
+// File selection, adapted from sem-core (Ataraxy Labs, MIT OR Apache-2.0,
+// licences in `third-party/`).
+
+const EXCLUDED_FILES: &[&str] = &[
+    "cargo.lock",
+    "package-lock.json",
+    "yarn.lock",
+    "pnpm-lock.yaml",
+    "gemfile.lock",
+    "pipfile.lock",
+    "poetry.lock",
+    "composer.lock",
+    "go.sum",
+    "flake.lock",
+];
+
+const EXCLUDED_DIRECTORIES: &[&str] = &[
+    "__generated__",
+    "_generated",
+    "generated",
+    "fixtures",
+    "fixture",
+    "benchmarks",
+    "vendor",
+    "node_modules",
+    "test-harness",
+    ".next",
+    ".turbo",
+    ".cache",
+    "coverage",
+];
+
+const EXCLUDED_ROOT_DIRECTORIES: &[&str] = &["out", "dist", "build", "target"];
+
+const EXCLUDED_SUFFIXES: &[&str] = &[
+    ".min.js",
+    ".min.css",
+    ".generated.ts",
+    ".generated.tsx",
+    ".generated.js",
+    ".generated.jsx",
+    ".generated.mts",
+    ".generated.cts",
+    ".generated.mjs",
+    ".generated.cjs",
+    ".generated.d.ts",
+    ".gen.ts",
+    ".gen.tsx",
+    ".gen.js",
+    ".gen.jsx",
+    ".gen.mts",
+    ".gen.cts",
+    ".gen.mjs",
+    ".gen.cjs",
+    ".gen.d.ts",
+    ".module.css.d.ts",
+    ".module.scss.d.ts",
+    ".module.sass.d.ts",
+    ".module.less.d.ts",
+    ".svg.d.ts",
+    ".png.d.ts",
+    ".jpg.d.ts",
+    ".jpeg.d.ts",
+    ".webp.d.ts",
+    ".gif.d.ts",
+    ".avif.d.ts",
+    ".ico.d.ts",
+];
+
+/// Files that are not text.
+const BINARY_FILE_SUFFIXES: &[&str] = &[
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".gif",
+    ".webp",
+    ".ico",
+    ".tiff",
+    ".tif",
+    ".bmp",
+    ".heic",
+    ".heif",
+    ".avif",
+    ".woff",
+    ".woff2",
+    ".ttf",
+    ".otf",
+    ".eot",
+    ".mp3",
+    ".mp4",
+    ".mov",
+    ".avi",
+    ".webm",
+    ".ogg",
+    ".wav",
+    ".flac",
+    ".m4a",
+    ".m4v",
+    ".mkv",
+    ".zip",
+    ".tar",
+    ".tar.gz",
+    ".tgz",
+    ".bz2",
+    ".gz",
+    ".xz",
+    ".7z",
+    ".rar",
+    ".so",
+    ".dylib",
+    ".dll",
+    ".a",
+    ".lib",
+    ".o",
+    ".obj",
+    ".class",
+    ".jar",
+    ".pyc",
+    ".pyo",
+    ".pdb",
+    ".exe",
+    ".app",
+    ".apk",
+    ".ipa",
+    ".aar",
+    ".swiftmodule",
+    ".swiftdoc",
+    ".swiftsourceinfo",
+    ".wasm",
+    ".car",
+    ".icns",
+    ".riv",
+    ".pdf",
+    ".nib",
+    ".storyboardc",
+    ".db",
+    ".sqlite",
+    ".sqlite3",
+    ".realm",
+    ".profdata",
+];
+
+/// Compiled bundles: a directory with such a name holds no source.
+const BINARY_DIRECTORY_SUFFIXES: &[&str] = &[".framework", ".xcframework", ".dsym", ".app"];
+
+fn is_excluded(path: &str) -> bool {
+    let lower = path.to_ascii_lowercase();
+    let components: Vec<&str> = lower.split('/').collect();
+    components
+        .last()
+        .is_some_and(|name| EXCLUDED_FILES.contains(name))
+        || EXCLUDED_SUFFIXES
+            .iter()
+            .any(|suffix| lower.ends_with(suffix))
+        || components
+            .iter()
+            .any(|component| EXCLUDED_DIRECTORIES.contains(component))
+        || components
+            .first()
+            .is_some_and(|component| EXCLUDED_ROOT_DIRECTORIES.contains(component))
+        || components
+            .windows(3)
+            .any(|window| window == ["_next", "static", "chunks"])
+        || components.iter().any(|component| {
+            BINARY_DIRECTORY_SUFFIXES
+                .iter()
+                .any(|suffix| component.ends_with(suffix))
+        })
+}
+
+pub(crate) fn relative_path(root: &Path, path: &Path) -> String {
+    path.strip_prefix(root)
+        .ok()
+        .filter(|relative| !relative.as_os_str().is_empty())
+        .unwrap_or(path)
+        .to_string_lossy()
+        .replace('\\', "/")
+}

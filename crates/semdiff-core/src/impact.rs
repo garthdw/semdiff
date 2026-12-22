@@ -407,7 +407,7 @@ pub(crate) fn report_in(repository: &Repository, id: &str, depth: usize) -> Resu
     let (file, _, _) = split_id(id);
     let language = repository
         .languages()
-        .lookup_file(repository.root(), file)?;
+        .lookup_file(repository.tree(), file)?;
     if let Some(language) = language {
         if !Registry::is_enabled(language.name()) {
             bail!("language {} is disabled", language.name());
