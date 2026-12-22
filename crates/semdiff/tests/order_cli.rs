@@ -7,7 +7,7 @@ use anyhow::{Context, Result};
 
 #[path = "../../semdiff-core/tests/support/harness.rs"]
 mod harness;
-use harness::{TestRepo, git};
+use harness::{TestRepo, git, git_with_input};
 
 #[path = "support/cli.rs"]
 mod cli;
@@ -148,24 +148,13 @@ fn the_rendered_diff_has_the_order_and_the_config_sets_it() -> Result<()> {
 #[test]
 fn conflicts_come_before_files_in_dependency_order() -> Result<()> {
     let repo = layered()?;
-    let conflicted = repo.path().join("zebra.txt");
-    git(repo.path(), &["checkout", "--quiet", "-b", "ours"])?;
-    std::fs::write(&conflicted, "ours\n")?;
-    repo.commit("ours")?;
-    git(
-        repo.path(),
-        &["checkout", "--quiet", "-b", "theirs", "HEAD~1"],
-    )?;
-    std::fs::write(&conflicted, "theirs\n")?;
-    repo.commit("theirs")?;
-    // Without an identity, git refuses to merge before it finds the conflict.
-    let identity = ["-c", "user.name=test", "-c", "user.email=test@example.com"];
-    let merge = [&identity[..], &["merge", "--quiet", "ours"]].concat();
-    assert!(git(repo.path(), &merge).is_err());
-    assert_eq!(
-        git(repo.path(), &["diff", "--name-only", "--diff-filter=U"])?,
-        "zebra.txt\n"
-    );
+    let mut conflict = String::new();
+    for (stage, text) in [(2, "ours\n"), (3, "theirs\n")] {
+        let id = git_with_input(repo.path(), &["hash-object", "-w", "--stdin"], text)?;
+        conflict += &format!("100644 {} {stage}\tzebra.txt\n", id.trim());
+    }
+    git_with_input(repo.path(), &["update-index", "--index-info"], &conflict)?;
+    std::fs::write(repo.path().join("zebra.txt"), "both\n")?;
     std::fs::write(
         repo.path().join("lib/zone.ts"),
         "export function zone() { return 3; }\n",

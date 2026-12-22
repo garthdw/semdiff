@@ -1,7 +1,7 @@
 //! The order that a diff shows its files in.
 
 use std::cmp::Reverse;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::str::FromStr;
 
 use anyhow::{Result, bail};
@@ -44,11 +44,8 @@ enum Group {
 
 /// Puts the code that the rest of the diff builds on first, then the tests,
 /// then prose and generated files. `repository` is `Repository::of_diff` of
-/// the diff that `report` is of.
+/// the diff that `report` is of, whose files are in path order.
 pub fn order_by_dependency(repository: &Repository, report: &mut Report) -> Result<()> {
-    if report.files.len() < 2 {
-        return Ok(());
-    }
     let test_dirs = repository.tree().test_dirs();
     let group_of = |path: &str| {
         if is_test_path(path, &test_dirs) {
@@ -70,27 +67,32 @@ pub fn order_by_dependency(repository: &Repository, report: &mut Report) -> Resu
         .map(|file| (file.path.as_str(), group_of(&file.path)))
         .collect();
 
-    let mut users: HashMap<&str, BTreeSet<&str>> = HashMap::new();
+    // The first question to `repository` builds the graph, which takes a while.
+    let has_several = |group| groups.values().filter(|it| **it == group).count() > 1;
+    let needs_users = has_several(Group::Code) || has_several(Group::Tests);
+    let may_have_users = |path: &str| {
+        let language = repository.languages().lookup(path);
+        language.is_none_or(LanguagePlugin::has_consumers)
+    };
+    let mut users: HashMap<&str, HashSet<&str>> = HashMap::new();
     for file in &report.files {
-        let changed = file
-            .entities
-            .iter()
-            .filter(|entity| entity.change != ChangeKind::Deleted && !entity.formatting_only);
-        let mut using = BTreeSet::new();
-        for entity in changed {
-            using.extend(
-                repository
-                    .files_using(&entity.id)?
-                    .into_iter()
-                    .filter_map(|path| Some(*groups.get_key_value(path)?.0)),
-            );
+        if !needs_users || !may_have_users(&file.path) {
+            continue;
         }
+        let mut using = HashSet::new();
+        for entity in &file.entities {
+            if entity.change != ChangeKind::Deleted && !entity.formatting_only {
+                using.extend(repository.files_using(&entity.id)?);
+            }
+        }
+        using.retain(|path| groups.contains_key(path));
         users.insert(&file.path, using);
     }
 
     // A file reaches all that its users reach and those users too, so a
     // higher count comes before every file that builds on it. Files that use
-    // each other reach the same ones, and stay in path order.
+    // each other reach the same ones, and stay in path order, as the sort is
+    // stable.
     let ranks: HashMap<String, (Group, Reverse<usize>)> = groups
         .iter()
         .map(|(path, group)| {
@@ -103,12 +105,12 @@ pub fn order_by_dependency(repository: &Repository, report: &mut Report) -> Resu
         .collect();
     report
         .files
-        .sort_by_cached_key(|file| (ranks.get(&file.path).copied(), file.path.clone()));
+        .sort_by_key(|file| ranks.get(&file.path).copied());
     Ok(())
 }
 
 /// The files that use the one at `path`, or that use one of those.
-fn reached<'a>(path: &str, users: &HashMap<&'a str, BTreeSet<&'a str>>) -> HashSet<&'a str> {
+fn reached<'a>(path: &str, users: &HashMap<&'a str, HashSet<&'a str>>) -> HashSet<&'a str> {
     let mut reached = HashSet::new();
     let mut pending: Vec<&str> = vec![path];
     while let Some(file) = pending.pop() {

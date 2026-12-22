@@ -7,7 +7,7 @@
 //! every entity from it. Unlike the CLI, tests are innermost and not among
 //! the dependents.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -237,7 +237,7 @@ impl Repository {
 
     /// The files with an entity that uses entity `entity_id`, directly or
     /// through others.
-    pub(crate) fn files_using(&self, entity_id: &str) -> Result<BTreeSet<&str>> {
+    pub(crate) fn files_using(&self, entity_id: &str) -> Result<HashSet<&str>> {
         let users = self.built()?.graph.impact_bounded(entity_id, 0);
         Ok(users
             .into_iter()
