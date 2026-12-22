@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result};
 
 #[path = "../../semdiff-core/tests/support/harness.rs"]
 mod harness;
@@ -16,12 +16,7 @@ fn semdiff(repo: &Path, arguments: &[&str]) -> Result<String> {
     let output = cli::isolated(env!("CARGO_BIN_EXE_semdiff"), repo)
         .args(arguments)
         .output()?;
-    ensure!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    Ok(String::from_utf8(output.stdout)?)
+    cli::stdout_of(output)
 }
 
 fn paths(repo: &Path, arguments: &[&str]) -> Result<Vec<String>> {
