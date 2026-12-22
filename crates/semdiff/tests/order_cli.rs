@@ -163,7 +163,14 @@ fn conflicts_come_before_files_in_dependency_order() -> Result<()> {
     )?;
     std::fs::write(&conflicted, "theirs\n")?;
     repo.commit("theirs")?;
-    assert!(git(repo.path(), &["merge", "--quiet", "ours"]).is_err());
+    // Without an identity, git refuses to merge before it finds the conflict.
+    let identity = ["-c", "user.name=test", "-c", "user.email=test@example.com"];
+    let merge = [&identity[..], &["merge", "--quiet", "ours"]].concat();
+    assert!(git(repo.path(), &merge).is_err());
+    assert_eq!(
+        git(repo.path(), &["diff", "--name-only", "--diff-filter=U"])?,
+        "zebra.txt\n"
+    );
     std::fs::write(
         repo.path().join("lib/zone.ts"),
         "export function zone() { return 3; }\n",
