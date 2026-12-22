@@ -16,6 +16,7 @@ use xxhash_rust::xxh3::Xxh3;
 const UNHASHED: &[&str] = &[
     "changed_files.rs",
     "diff.rs",
+    "file_order.rs",
     "graph.rs",
     "impact.rs",
     "images.rs",

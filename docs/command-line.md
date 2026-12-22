@@ -20,6 +20,7 @@ Without a command, semdiff shows a diff. Like git, it compares the working tree 
 | `semdiff HEAD~3` | Everything since that commit, with changes you haven't committed. |
 | `semdiff main..feature` | The differences between two branches. |
 | `semdiff main...feature` | What `feature` changed since it branched off `main`. |
+| `semdiff --order=dependency main...feature` | The same, with the code that the other changes use first. |
 | `semdiff -- src/` | Unstaged changes under `src/`. |
 
 semdiff exits with 0 when it succeeds, whether or not there are changes. It exits with a different code and a message on stderr when it fails.
@@ -36,6 +37,7 @@ semdiff exits with 0 when it succeeds, whether or not there are changes. It exit
 | `--syntax <mode>`, `--no-syntax` | `added` | Syntax-highlights `added` (new files, added entities and context), `all` (also changed lines with red/green backgrounds) or `off`. |
 | `--icons <set>` | `plain` | Uses `plain` symbols, or `nerd` for Nerd Font icons. |
 | `--images <mode>` | `auto` | Draws images with `kitty` graphics, as coloured `blocks` or `never`. |
+| `--order <order>` | `path` | Orders files by `path`, or by [`dependency`](reading-a-diff.md#the-order-of-files). Not with `--pager` or `--stdin`. |
 | `--width <n>` | `$COLUMNS`, or `120` | Wraps the list of entities at the top of a file to `n` columns. |
 | `--no-header` | off | Leaves out the line that names each file, and its list of entities. |
 | `--config <path>` | see [Configuration](configuration.md#file-location) | Reads this config file. |

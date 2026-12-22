@@ -162,7 +162,7 @@ const TEST_MARKERS: &[&str] = &[
     "test(",
 ];
 
-fn is_test_path(path: &str, test_dirs: &[String]) -> bool {
+pub(crate) fn is_test_path(path: &str, test_dirs: &[String]) -> bool {
     let lower = path.to_lowercase();
     let file_name = lower.rsplit('/').next().unwrap_or_default();
     if TEST_FILE_PATTERNS
