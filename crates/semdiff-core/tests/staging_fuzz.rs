@@ -2138,7 +2138,8 @@ fn check_records<'a>(
         });
         let staged_by_row = records
             .iter()
-            .any(|record| matches!(record.first(), Some(&("a" | "d" | "e"))));
+            // A `b` record names the other entity that stages a blank line.
+            .any(|record| matches!(record.first(), Some(&("a" | "d" | "e" | "b"))));
         if !records.is_empty()
             && !has_unit
             && !whole_row
@@ -3341,7 +3342,11 @@ replayed!(
         #[cfg(feature = "lang-lua")]
         lua_statement_after_return,
         #[cfg(feature = "lang-markdown")]
+        md_blank_line_above_added_section,
+        #[cfg(feature = "lang-markdown")]
         md_blank_line_paired_below_quote,
+        #[cfg(feature = "lang-markdown")]
+        md_blank_line_slid_past_item,
         method_moved_out_of_deleted_class,
         method_moved_out_of_emptied_object,
         moved_call_arguments_interleave_units,
