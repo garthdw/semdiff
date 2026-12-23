@@ -1648,19 +1648,19 @@ impl<'a> Resolver<'a> {
             holders.push(Holder::Type(scope, Cow::Borrowed(key)));
         }
         if let Some(spelled) = self.types.holds.get(&entity) {
-            holders.extend(self.type_holders(&node.file, spelled, 0));
+            holders.extend(self.type_holders(entity, spelled, 0));
         }
         holders
     }
 
-    /// The owners the type `spelled` names in `file`: as spelled, or through
-    /// its imports or the modules of the tree.
-    fn type_holders(&self, file: &str, spelled: &str, offset: usize) -> Vec<Holder<'a>> {
+    /// The owners the type `spelled` names where `from` is: as spelled, or
+    /// through the imports of its file or the modules of the tree.
+    fn type_holders(&self, from: usize, spelled: &str, offset: usize) -> Vec<Holder<'a>> {
         // An array of a type is a holder of its own, whose members are not
         // the type's; its elements are.
         if let Some(element) = spelled.strip_suffix("[]") {
             return self
-                .type_holders(file, element, offset)
+                .type_holders(from, element, offset)
                 .into_iter()
                 .filter_map(|holder| match holder {
                     Holder::Type(scope, key) => {
@@ -1670,6 +1670,9 @@ impl<'a> Resolver<'a> {
                 })
                 .collect();
         }
+        let Some(file) = self.nodes.get(from).map(|node| node.file.as_str()) else {
+            return Vec::new();
+        };
         let scope = self.scope(file);
         let mut holders = vec![Holder::Type(scope, Cow::Owned(spelled.to_owned()))];
         if let Some(target) = self
@@ -1687,7 +1690,7 @@ impl<'a> Resolver<'a> {
     fn declared_holders(&self, callee: usize) -> Option<Vec<Holder<'a>>> {
         let node = self.nodes.get(callee)?;
         if let Some(spelled) = self.types.returns.get(&callee) {
-            return Some(self.type_holders(&node.file, spelled, 0));
+            return Some(self.type_holders(callee, spelled, 0));
         }
         self.is_kind_of(node, LanguagePlugin::constructor_kinds)
             .then(|| self.entity_holders(callee))
@@ -1735,9 +1738,7 @@ impl<'a> Resolver<'a> {
             next.extend(self.entity_holders(entity));
         }
         for field in hits.fields {
-            if let Some(owner) = self.nodes.get(field.owner) {
-                next.extend(self.type_holders(&owner.file, &field.declared, 0));
-            }
+            next.extend(self.type_holders(field.owner, &field.declared, 0));
         }
         (next, Vec::new())
     }
@@ -1854,10 +1855,7 @@ impl<'a> Resolver<'a> {
                     .into_iter()
                     .flatten()
                 {
-                    let Some(owner) = self.nodes.get(field.owner) else {
-                        continue;
-                    };
-                    let named = self.type_holders(&owner.file, &field.declared, 0);
+                    let named = self.type_holders(field.owner, &field.declared, 0);
                     complete &= named.iter().any(|named| match named {
                         Holder::Type(scope, key) => declared.contains(&(*scope, key.as_ref())),
                         Holder::Module(..) | Holder::Promise(_) | Holder::Super(..) => false,
@@ -1986,40 +1984,33 @@ impl<'a> Resolver<'a> {
 
     /// The type each declared type is defined as, past the declared types
     /// that is defined as in turn (Go's `type Total Count` and
-    /// `type Count int` as `int`), with the file that spells it.
-    fn underlying_types(&self) -> FastMap<Holder<'a>, (&'a str, &'a str)> {
-        let defined: FastMap<Holder<'a>, (&'a str, &'a str)> = self
+    /// `type Count int` as `int`), with the entity that spells it.
+    fn underlying_types(&self) -> FastMap<Holder<'a>, (usize, &'a str)> {
+        let defined: FastMap<Holder<'a>, (usize, &'a str)> = self
             .types
             .underlying
             .iter()
-            .filter_map(|(&entity, spelled)| {
-                Some((
-                    entity,
-                    self.nodes.get(entity)?.file.as_str(),
-                    spelled.as_str(),
-                ))
-            })
-            .flat_map(|(entity, file, spelled)| {
+            .flat_map(|(&entity, spelled)| {
                 self.entity_holders(entity)
                     .into_iter()
-                    .map(move |holder| (holder, (file, spelled)))
+                    .map(move |holder| (holder, (entity, spelled.as_str())))
             })
             .collect();
         defined
             .iter()
-            .map(|(holder, &(mut file, mut spelled))| {
+            .map(|(holder, &(mut entity, mut spelled))| {
                 // Bounded, as a cycle of definitions would never end.
                 for _ in 0..defined.len() {
                     let Some(&next) = self
-                        .type_holders(file, spelled, 0)
+                        .type_holders(entity, spelled, 0)
                         .iter()
                         .find_map(|named| defined.get(named))
                     else {
                         break;
                     };
-                    (file, spelled) = next;
+                    (entity, spelled) = next;
                 }
-                (holder.clone(), (file, spelled))
+                (holder.clone(), (entity, spelled))
             })
             .collect()
     }
@@ -2030,25 +2021,22 @@ impl<'a> Resolver<'a> {
     /// interface, which would let in more.
     fn restricting_elements(
         &self,
-        underlying: &FastMap<Holder<'a>, (&'a str, &'a str)>,
+        underlying: &FastMap<Holder<'a>, (usize, &'a str)>,
     ) -> FastMap<Holder<'a>, Vec<Admitted<'a>>> {
         let is_interface = |holder: &Holder<'a>| {
             self.interface_types.contains(holder)
-                || underlying.get(holder).is_some_and(|&(file, spelled)| {
-                    self.type_holders(file, spelled, 0)
+                || underlying.get(holder).is_some_and(|&(entity, spelled)| {
+                    self.type_holders(entity, spelled, 0)
                         .iter()
                         .any(|named| self.interface_types.contains(named))
                 })
         };
         let mut restricting: FastMap<Holder<'a>, Vec<Admitted<'a>>> = FastMap::default();
         for (owner, element) in &self.types.type_elements {
-            let Some(node) = self.nodes.get(*owner) else {
-                continue;
-            };
             let named: Vec<Holder<'a>> = element
                 .terms
                 .iter()
-                .flat_map(|term| self.type_holders(&node.file, term, 0))
+                .flat_map(|term| self.type_holders(*owner, term, 0))
                 .collect();
             if named.iter().any(is_interface) {
                 continue;
@@ -2530,7 +2518,7 @@ impl<'a> Session<'_, 'a> {
                     let skipped = match after {
                         None => 0,
                         Some(spelled) => {
-                            let named = self.type_holders(file, spelled, offset);
+                            let named = self.type_holders(from, spelled, offset);
                             if named.contains(&own) {
                                 0
                             } else {
@@ -2544,7 +2532,7 @@ impl<'a> Session<'_, 'a> {
                 });
                 (holder.into_iter().collect(), Vec::new())
             }
-            Start::Type(spelled) => (self.type_holders(file, spelled, offset), Vec::new()),
+            Start::Type(spelled) => (self.type_holders(from, spelled, offset), Vec::new()),
             Start::Returned(callee) => {
                 let callees = self.entities_named(from, callee, offset);
                 (self.returned_holders(&callees), Vec::new())
