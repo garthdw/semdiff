@@ -105,8 +105,21 @@
 .semdiff-settings label { display: inline-flex; align-items: center; gap: 0.5rem; }
 .semdiff-settings label:has(:disabled) { opacity: 0.5; }
 .semdiff-settings select,
-.semdiff-settings button { border: 1px solid; border-radius: 0.375rem; padding: 0.125rem 0.5rem; }
-.semdiff-settings select { background: transparent; }
+.semdiff-settings button[type="reset"] {
+  border: 1px solid rgb(128 128 128 / 0.5);
+  border-radius: 0.375rem;
+  padding: 0.125rem 0.75rem;
+  font-size: 0.9em;
+}
+/* Browsers put their own arrow against the border, whatever the padding. */
+.semdiff-settings select {
+  appearance: none;
+  padding-right: 2rem;
+  background: conic-gradient(from -45deg at 50% 100%, currentColor 90deg, transparent 0)
+    right 0.75rem center / 0.7rem 0.35rem no-repeat;
+}
+.semdiff-settings legend { margin-bottom: 0.5rem; }
 .semdiff-settings option { color: #1e1e1e; background: #ffffff; }
+.semdiff-settings select,
 .semdiff-settings button { cursor: pointer; }
 .semdiff-settings .hextra-code-block { flex-basis: 100%; min-width: 0; }
