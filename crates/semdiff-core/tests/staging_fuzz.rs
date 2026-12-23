@@ -3496,6 +3496,7 @@ replayed!(
         #[cfg(feature = "lang-json")]
         json_key_inserted_on_shared_line,
         jsx_line_moved_across_units,
+        line_joined_beside_edit,
         #[cfg(feature = "lang-markdown")]
         md_list_item_added_before_first,
         #[cfg(feature = "lang-markdown")]

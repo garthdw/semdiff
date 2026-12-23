@@ -651,6 +651,10 @@ snapshot_case!(empty_block_moved_up);
 #[cfg(feature = "lang-typescript")]
 snapshot_case!(edited_lines_swap);
 #[cfg(feature = "lang-typescript")]
+snapshot_case!(edited_beside_replaced);
+#[cfg(feature = "lang-typescript")]
+snapshot_case!(edited_beside_more_lines);
+#[cfg(feature = "lang-typescript")]
 snapshot_case!(reflow_join_comma);
 #[cfg(feature = "lang-typescript")]
 snapshot_case!(joined_without_argument);
