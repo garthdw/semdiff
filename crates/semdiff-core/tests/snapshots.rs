@@ -231,6 +231,8 @@ snapshot_case!(field_semicolon);
 snapshot_case!(multiline_string);
 #[cfg(feature = "lang-typescript")]
 snapshot_case!(whitespace_only);
+#[cfg(all(feature = "lang-typescript", feature = "lang-markdown"))]
+rendered_case!(dependency_order);
 #[cfg(feature = "lang-rust")]
 snapshot_case!(rust_impl_moves);
 #[cfg(feature = "lang-rust")]

@@ -126,6 +126,23 @@ fn files_that_others_use_come_first() -> Result<()> {
     Ok(())
 }
 
+/// `docs/reading-a-diff.md` shows this fixture.
+#[test]
+fn the_example_in_the_docs_starts_at_the_used_code() -> Result<()> {
+    let repo = TestRepo::with_changes("dependency_order", false)?;
+    assert_eq!(
+        paths(repo.path(), &["--order=dependency", "HEAD"])?,
+        [
+            "src/money.ts",
+            "src/cart.ts",
+            "src/app.ts",
+            "src/cart.test.ts",
+            "README.md",
+        ]
+    );
+    Ok(())
+}
+
 #[test]
 fn the_rendered_diff_has_the_order_and_the_config_sets_it() -> Result<()> {
     let repo = layered()?;

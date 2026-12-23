@@ -1725,6 +1725,8 @@ per_fixture! {
     whitespace_only: 2, 2;
     #[cfg(feature = "lang-typescript")]
     eof_line_diff: 1, 1;
+    #[cfg(all(feature = "lang-typescript", feature = "lang-markdown"))]
+    dependency_order: 5, 5;
 }
 
 fn warning_lines(

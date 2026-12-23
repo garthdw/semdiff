@@ -1,0 +1,75 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "README.md": [
+    {
+      "id": "README.md::section::Shop",
+      "kind": "section",
+      "name": "Shop",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 3,
+      "startByte": 0,
+      "endByte": 35,
+      "structuralHash": "c06bd2acbfe02951"
+    }
+  ],
+  "src/app.ts": [
+    {
+      "id": "src/app.ts::function::showCart",
+      "kind": "function",
+      "name": "showCart",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 5,
+      "startByte": 38,
+      "endByte": 153,
+      "structuralHash": "24d3beeac5303e35"
+    }
+  ],
+  "src/cart.test.ts": [
+    {
+      "id": "src/cart.test.ts::test::adds up the prices",
+      "kind": "test",
+      "name": "adds up the prices",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 5,
+      "startByte": 38,
+      "endByte": 133,
+      "structuralHash": "05e8e584cc1c9adc"
+    }
+  ],
+  "src/cart.ts": [
+    {
+      "id": "src/cart.ts::function::totalLabel",
+      "kind": "function",
+      "name": "totalLabel",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 6,
+      "startByte": 40,
+      "endByte": 216,
+      "structuralHash": "3c7bb7284e72f5b9"
+    }
+  ],
+  "src/money.ts": [
+    {
+      "id": "src/money.ts::function::formatPrice",
+      "kind": "function",
+      "name": "formatPrice",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 3,
+      "startByte": 0,
+      "endByte": 118,
+      "structuralHash": "0047437232f04007"
+    }
+  ]
+}
