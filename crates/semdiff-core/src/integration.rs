@@ -14,7 +14,7 @@ use gix::{Repository, ThreadSafeRepository};
 use serde::Deserialize;
 
 use crate::diff;
-use crate::git::open_repository;
+use crate::git::{WorktreeReader, open_repository};
 use crate::languages::{Languages, worker_limit};
 use crate::model::{FileChange, FileStatus};
 use crate::render::{Hunk, HunkFile, HunkLine, ItemWriter, Origin, RenderOptions, Renderer};
@@ -542,12 +542,14 @@ fn is_zero(id: &str) -> bool {
 }
 
 /// The blob whose id starts with `id`. A new side that is not in the object
-/// database is the worktree file, if its hash matches (an all-zero id is how
-/// git marks a worktree file whose hash it did not compute).
+/// database is the worktree file as git would store it, if its hash matches
+/// (an all-zero id is how git marks a worktree file whose hash it did not
+/// compute).
 fn read_blob(repository: &Repository, id: &str, worktree_path: Option<&str>) -> Option<Vec<u8>> {
     let worktree = || {
-        let path = repository.workdir()?.join(worktree_path?);
-        std::fs::read(path).ok()
+        let path = Path::new(worktree_path?);
+        let file = repository.workdir()?.join(path);
+        WorktreeReader::new(repository).ok()?.read(path, &file).ok()
     };
     if is_zero(id) {
         return worktree();

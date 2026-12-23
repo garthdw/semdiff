@@ -17,6 +17,8 @@ semdiff prints three reports. Each has a `schemaVersion`, currently `1`, which c
 
 A `?` after a field name means that semdiff leaves the field out when it doesn't apply. Lines count from 1, and bytes and columns count from 0. A range of lines includes its last line. A range of bytes stops before its last byte.
 
+For a file in the working tree, bytes count in the text that git would store. They differ from the bytes on disk when git converts the file, such as from CRLF to LF. Lines stay the same, unless a clean filter adds or removes some.
+
 ## Entity IDs
 
 An ID such as `src/cart.ts::class::Cart::addItem` names an entity in all three reports. It holds the path, the kind of the outermost entity and the names down to the entity itself. When two entities would get the same ID, each gets a number, such as `#1`. The numbers count by position, so a later entity can take the number of a deleted one. The deleted one then has a minus in front of its number, such as `#-1`.

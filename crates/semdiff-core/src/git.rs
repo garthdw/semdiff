@@ -2,6 +2,7 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 use std::convert::Infallible;
+use std::io::Read as _;
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -14,6 +15,7 @@ use gix::diff::blob::pipeline::{Mode as Conversion, WorktreeRoots};
 use gix::diff::blob::{Algorithm, Diff, InternedInput, diff_with_slider_heuristics};
 use gix::diff::rewrites::Tracker;
 use gix::diff::rewrites::tracker::{self, ChangeKind};
+use gix::filter::plumbing::pipeline::convert::ToGitOutcome;
 use gix::index::entry::{Flags, Mode, Stage};
 use gix::object::tree::diff::ChangeDetached;
 use gix::object::tree::{EntryKind, EntryMode};
@@ -22,6 +24,7 @@ use gix::status::Submodule;
 use gix::status::index_worktree::Item;
 use gix::status::plumbing::index_as_worktree::{Change, EntryStatus};
 use gix::status::tree_index::TrackRenames;
+use gix::worktree::IndexPersistedOrInMemory;
 use gix::worktree::stack::state::attributes::Source;
 use gix::{ObjectId, Repository};
 
@@ -178,7 +181,7 @@ enum Origin {
         repository: Arc<gix::ThreadSafeRepository>,
         id: ObjectId,
     },
-    /// A file of the working tree, and git's id of its bytes when read.
+    /// A file of the working tree, and the id of what git would store for it.
     File { path: PathBuf, id: ObjectId },
     /// Bytes held anyway: an SVG's text, or the one file of an input that
     /// renders it as soon as it is read.
@@ -243,7 +246,43 @@ pub(crate) fn open_repository(directory: &Path) -> Result<(Repository, PathBuf)>
 
 /// Like git, refuses another user's repository unless `safe.directory` has it.
 pub(crate) fn open_options() -> gix::open::Options {
-    gix::open::Options::default().bail_if_untrusted(true)
+    gix::open::Options::default()
+        .bail_if_untrusted(true)
+        // It makes `git add` refuse a file, but `git diff` only warns.
+        .config_overrides(["core.safecrlf=false"])
+}
+
+/// Reads files of the working tree as git would store them: with the line
+/// endings, encoding and clean filters that the configuration and the
+/// attributes ask for.
+pub(crate) struct WorktreeReader<'repo> {
+    filters: gix::filter::Pipeline<'repo>,
+    /// Whether git converts CRLF can depend on what the index holds.
+    index: IndexPersistedOrInMemory,
+}
+
+impl<'repo> WorktreeReader<'repo> {
+    pub(crate) fn new(repo: &'repo Repository) -> Result<Self> {
+        let (filters, index) = repo.filter_pipeline(None)?;
+        Ok(Self { filters, index })
+    }
+
+    /// `path` is relative to the top of the working tree, `file` its place on disk.
+    pub(crate) fn read(&mut self, path: &Path, file: &Path) -> Result<Vec<u8>> {
+        let mut read = || -> Result<Vec<u8>> {
+            let mut bytes = Vec::new();
+            match self
+                .filters
+                .convert_to_git(std::fs::File::open(file)?, path, &self.index)?
+            {
+                ToGitOutcome::Unchanged(mut source) => source.read_to_end(&mut bytes)?,
+                ToGitOutcome::Process(mut output) => output.read_to_end(&mut bytes)?,
+                ToGitOutcome::Buffer(converted) => return Ok(converted.to_vec()),
+            };
+            Ok(bytes)
+        };
+        read().with_context(|| format!("reading {}", file.display()))
+    }
 }
 
 /// gix opens a repository with reftables but cannot read them. Only git can
@@ -787,6 +826,9 @@ pub fn read_changes(
         None => Languages::of_repository(&repo, workdir.clone()),
     };
     let shared = Arc::new(repo.clone().into_sync());
+    let mut worktree_files = worktree
+        .map(|root| anyhow::Ok((root, WorktreeReader::new(&repo)?)))
+        .transpose()?;
     let mut inputs: Vec<FileInput> = with_renames(&repo, worktree, changes)?
         .into_iter()
         .map(|Delta { old, new }| {
@@ -809,8 +851,10 @@ pub fn read_changes(
                     .map(|(path, side)| read_blob(&repo, &shared, path.as_ref(), &side))
                     .transpose()?,
                 new: new
-                    .map(|(path, side)| match worktree {
-                        Some(root) => read_disk(&repo, &root.join(gix::path::from_bstr(path)?)),
+                    .map(|(path, side)| match &mut worktree_files {
+                        Some((root, reader)) => {
+                            read_disk(&repo, reader, root, &gix::path::from_bstr(path)?)
+                        }
                         None => read_blob(&repo, &shared, path.as_ref(), &side),
                     })
                     .transpose()?,
@@ -1024,17 +1068,19 @@ fn read_blob(
     })
 }
 
-fn read_disk(repo: &Repository, path: &Path) -> Result<FileContent> {
-    if !std::fs::symlink_metadata(path)?.is_file() {
+fn read_disk(
+    repo: &Repository,
+    reader: &mut WorktreeReader,
+    root: &Path,
+    path: &Path,
+) -> Result<FileContent> {
+    let file = root.join(path);
+    if !std::fs::symlink_metadata(&file)?.is_file() {
         return Ok(FileContent::Opaque);
     }
-    let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
-    content_of(bytes, path, |bytes| {
+    content_of(reader.read(path, &file)?, path, |bytes| {
         let id = gix::objs::compute_hash(repo.object_hash(), gix::objs::Kind::Blob, &bytes)?;
-        Ok(ImageSource(Origin::File {
-            path: path.to_owned(),
-            id,
-        }))
+        Ok(ImageSource(Origin::File { path: file, id }))
     })
 }
 

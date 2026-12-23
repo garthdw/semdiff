@@ -10,7 +10,7 @@ use std::path::Path;
 use anyhow::{Context, Result, bail, ensure};
 use semdiff_core::{
     DiffSource, Languages, PatchRequest, RenderOptions, StagingWarning, WarningKind, diff,
-    diff_contents, entities, patch, render, stage,
+    diff_contents, entities, patch, render, render_patch_stream, stage,
 };
 use tempfile::TempDir;
 
@@ -567,6 +567,155 @@ fn each_line_of_a_file_converted_to_crlf_stages_on_its_own() -> Result<()> {
     git_with_input(repo, &["apply", "--cached"], &text)?;
     ensure!(git(repo, &["diff", "--cached"])?.contains("+let b = 2;\r"));
     ensure!(!git(repo, &["diff", "--cached"])?.contains("+let a"));
+    Ok(())
+}
+
+#[cfg(feature = "lang-typescript")]
+const TWO_FUNCTIONS: &str = "function a() {\n  return 1;\n}\n\nfunction b() {\n  return 2;\n}\n";
+
+/// `committed` in `a.ts`, then `edited` in the working tree, with `settings`
+/// and `attributes` that say how git converts one to the other.
+#[cfg(feature = "lang-typescript")]
+fn converting_repo(
+    settings: &[[&str; 2]],
+    attributes: &str,
+    committed: &str,
+    edited: &str,
+) -> Result<TestRepo> {
+    let test_repo = TestRepo::new()?;
+    let repo = test_repo.path();
+    fs::write(repo.join("a.ts"), committed)?;
+    test_repo.commit("before")?;
+    for [name, value] in settings {
+        git(repo, &["config", name, value])?;
+    }
+    fs::write(repo.join(".git/info/attributes"), attributes)?;
+    fs::write(repo.join("a.ts"), edited)?;
+    Ok(test_repo)
+}
+
+/// The one changed entity of `a.ts` stages to what `git add` stores, and
+/// its patch discards it from the working tree.
+#[cfg(feature = "lang-typescript")]
+fn ensure_one_entity_stages_as_git_add(test_repo: &TestRepo) -> Result<()> {
+    let repo = test_repo.path();
+    let paths = ["a.ts".to_owned()];
+    let report = entities(repo, false, &paths)?;
+    let file = report.files.first().context("no file")?;
+    let [entity] = file.entities.as_slice() else {
+        bail!("expected one entity: {:?}", file.entities);
+    };
+
+    let added = copy_repo(repo)?;
+    git(added.path(), &["add", "a.ts"])?;
+    let whole = request(&entity.id, &[], false);
+    let text = patch(repo, false, &whole, &paths)?.text;
+    ensure_stage_matches_apply(repo, false, &whole, &paths, &text)?;
+
+    let discarded = copy_repo(repo)?;
+    let text = patch(repo, false, &request(&entity.id, &[], true), &paths)?.text;
+    git_with_input(discarded.path(), &["apply"], &text)?;
+    git(discarded.path(), &["diff", "--quiet"])?;
+
+    stage(repo, false, &whole, &paths)?;
+    let (expected, actual) = (
+        index_entry(added.path(), "a.ts")?,
+        index_entry(repo, "a.ts")?,
+    );
+    ensure!(expected == actual, "git add: {expected}stage: {actual}");
+    ensure!(entities(repo, false, &paths)?.files.is_empty());
+    Ok(())
+}
+
+/// Line endings that git converts are no change, and never get into the index.
+#[cfg(feature = "lang-typescript")]
+#[test]
+fn a_file_checked_out_with_crlf_stages_as_git_stores_it() -> Result<()> {
+    let edited = TWO_FUNCTIONS
+        .replace("return 2", "return 3")
+        .replace('\n', "\r\n");
+    let cases: [(&[[&str; 2]], &str); 2] = [
+        (&[["core.autocrlf", "true"]], ""),
+        (&[], "* text=auto eol=crlf\n"),
+    ];
+    for (settings, attributes) in cases {
+        let test_repo = converting_repo(settings, attributes, TWO_FUNCTIONS, &edited)?;
+        ensure_one_entity_stages_as_git_add(&test_repo)
+            .with_context(|| format!("{settings:?} {attributes:?}"))?;
+    }
+    Ok(())
+}
+
+/// `core.safecrlf` makes `git add` refuse the file, but not `git diff`.
+#[cfg(feature = "lang-typescript")]
+#[test]
+fn a_file_that_git_add_refuses_still_shows_its_changes() -> Result<()> {
+    let test_repo = converting_repo(
+        &[["core.autocrlf", "input"], ["core.safecrlf", "true"]],
+        "",
+        TWO_FUNCTIONS,
+        &TWO_FUNCTIONS
+            .replace("return 2", "return 3")
+            .replace('\n', "\r\n"),
+    )?;
+    ensure!(git(test_repo.path(), &["add", "a.ts"]).is_err());
+    let report = entities(test_repo.path(), false, &[])?;
+    let file = report.files.first().context("no file")?;
+    ensure!(file.entities.len() == 1, "{:?}", file.entities);
+    Ok(())
+}
+
+/// With `core.autocrlf`, git leaves the CRLFs of a file that is stored with them.
+#[cfg(feature = "lang-typescript")]
+#[test]
+fn a_file_stored_with_crlf_keeps_it() -> Result<()> {
+    let stored = TWO_FUNCTIONS.replace('\n', "\r\n");
+    let test_repo = converting_repo(
+        &[["core.autocrlf", "true"]],
+        "",
+        &stored,
+        &stored.replace("return 2", "return 3"),
+    )?;
+    ensure_one_entity_stages_as_git_add(&test_repo)
+}
+
+#[cfg(feature = "lang-typescript")]
+#[test]
+fn a_clean_filter_runs_before_the_diff() -> Result<()> {
+    let test_repo = converting_repo(
+        &[
+            ["filter.names.clean", "sed s/local/a/"],
+            ["filter.names.smudge", "sed 's/a()/local()/'"],
+        ],
+        "*.ts filter=names\n",
+        TWO_FUNCTIONS,
+        &TWO_FUNCTIONS
+            .replace("a()", "local()")
+            .replace("return 2", "return 3"),
+    )?;
+    ensure_one_entity_stages_as_git_add(&test_repo)
+}
+
+/// The pager finds the working-tree file by the id git gives for what it
+/// would store.
+#[cfg(feature = "lang-typescript")]
+#[test]
+fn the_pager_reads_a_file_checked_out_with_crlf() -> Result<()> {
+    let edited = TWO_FUNCTIONS.replace("return 2", "return 3");
+    let paged = |test_repo: &TestRepo| -> Result<String> {
+        let repo = test_repo.path();
+        let input = git(repo, &["diff"])?;
+        Ok(render_patch_stream(repo, &input, &RenderOptions::default()))
+    };
+    let plain = converting_repo(&[], "", TWO_FUNCTIONS, &edited)?;
+    let converted = converting_repo(
+        &[["core.autocrlf", "true"]],
+        "",
+        TWO_FUNCTIONS,
+        &edited.replace('\n', "\r\n"),
+    )?;
+    let (expected, actual) = (paged(&plain)?, paged(&converted)?);
+    ensure!(expected == actual, "--- LF\n{expected}\n--- CRLF\n{actual}");
     Ok(())
 }
 
