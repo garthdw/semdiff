@@ -326,12 +326,18 @@ fn changed_file(
     Ok(diff::diff_file(input, true))
 }
 
+/// The list leaves out an entity whose only change is the declarations inside
+/// one of its statements, but rows still name it as what stages that statement.
 fn ensure_changed_entity(file: &FileChange, request: &PatchRequest) -> Result<()> {
-    if !file
+    let listed = file
         .entities
         .iter()
-        .any(|entity| entity.id == request.entity)
-    {
+        .any(|entity| entity.id == request.entity);
+    let staged = file
+        .plan
+        .as_ref()
+        .is_ok_and(|plan| plan.owns_edits(&request.entity));
+    if !listed && !staged {
         bail!("no changed entity {}", request.entity);
     }
     Ok(())

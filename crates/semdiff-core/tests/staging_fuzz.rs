@@ -2270,6 +2270,20 @@ fn check_records<'a>(
     Ok(problems)
 }
 
+/// The entity and change unit of each `s` record: what a viewer stages from
+/// that row.
+fn named_by_rows(rendered: &str) -> BTreeSet<(String, Option<usize>)> {
+    rendered
+        .split("\x1b]1717;1;s;")
+        .skip(1)
+        .filter_map(|record| {
+            let mut fields = record.splitn(3, ';');
+            let unit = fields.next()?.parse().ok();
+            Some((percent_decode(fields.next()?), unit))
+        })
+        .collect()
+}
+
 /// The checks of one replayed file, by name, each with its own verdict.
 fn replay_checks(path: &str, old: &str, new: &str) -> Vec<(&'static str, Result<()>)> {
     let report = report(path, old, new);
@@ -2317,6 +2331,11 @@ fn replay_checks(path: &str, old: &str, new: &str) -> Vec<(&'static str, Result<
                 "{} gives an empty patch",
                 entity.id
             );
+        }
+        for (entity, unit) in named_by_rows(&colored) {
+            let units: Vec<usize> = unit.into_iter().collect();
+            patch_contents(file, &request(&entity, &units, false))
+                .with_context(|| format!("staging {entity} {units:?}, which a row names"))?;
         }
         Ok(staging)
     })();
