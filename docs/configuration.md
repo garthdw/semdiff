@@ -39,6 +39,61 @@ These settings go at the top of the file, before any `[table]`:
 | `syntax` | `"added"` | `--syntax`, `--no-syntax` | `"off"`, `"added"` (new files, added entities and context lines), or `"all"` (also changed lines with red/green backgrounds). |
 | `order` | `"path"` | `--order` | `"dependency"` puts the files that the other changes use first. See [The order of files](reading-a-diff.md#the-order-of-files). |
 
+## Try the settings
+
+On the site, change the settings below the example to see their effect, then copy the lines into your config file. If the file already has a `[colors]` table, add the colours to that one. The example is the change from the [home page](_index.md):
+
+```semdiff {settings=true}
+src/cart.ts · TypeScript · 9 entities
+
+  ↕ Cart › clear   → Cart › removeItem⇢deleteItem   ≡ Cart › total
+
+── module L1–2
+  import { Item } from "./item";
+~ import { log{+, warn+} } from "./log";
+
+── L4–6
+~ export function formatPrice(cents: number{+, currency = "$"+}): string {
+~   return {+currency+}[-"$"-] + (cents / 100).toFixed(2);
+  }
+
+── L8–10 deleted
+- export function legacyTotal(items: Item[]): number {
+-   return items.reduce((sum, item) => sum + item.price, 0);
+- }
+
+── Cart › clear moved L35 → L11, unchanged
+
+── Cart L15–22
+~   addItem(item: Item{+, quantity = 1+}): void {
+~     if ([-item.-]quantity <= 0) {
+-       throw new Error("invalid quantity");
++       warn("invalid quantity for " + item.name);
++       return;
+      }
+~     this.items.push({+{ ...+}item{+, quantity }+});
+~     log("added "[- + item.name-]);
+    }
+
+── Cart › removeItem → deleteItem L24–26 renamed, body unchanged
+── Cart › total L28–32 formatting only
+
+── Cart L34–40
+    summary(): string {
+‹     const names = this.items.map((item) => item.name);
+      if (this.items.length === 0) {
+        return "empty";
+      }
+›     const names = this.items.map((item) => item.name);
+      return names.join(", ");
+    }
+
+── Cart L42–44 added
++   isEmpty(): boolean {
++     return this.items.length === 0;
++   }
+```
+
 ## Languages
 
 In the `[languages]` table, set a language to `false` to show its files as plain line diffs:

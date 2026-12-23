@@ -1,0 +1,31 @@
+{{- /* Draws semdiff's output without colour in the colours it has in a terminal with `--syntax=off`. The marks become <ins> and <del>. There is no copy button, as a copy would lose them. */ -}}
+<div class="hextra-code-block hx:relative hx:mt-6 hx:first:mt-0">
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="semdiff">
+{{- range $index, $line := split (strings.TrimRight "\n" .Inner) "\n" -}}
+  {{- if $index }}{{ "\n" }}{{ end -}}
+  {{- $margin := index (findRE `^(u\d+|  ) +[─┌│└] ` $line 1) 0 | default "" -}}
+  {{- with $margin }}<span class="sd-dim">{{ . }}</span>{{ end -}}
+  {{- $row := strings.TrimPrefix $margin $line | htmlEscape -}}
+  {{- if hasPrefix $row "──" -}}
+    {{- $parts := index (findRESubmatch `^(──(?: \S*\.\w+(?: › )?)?)(.*?)((?: L\d+(?:–\d+)?)?)((?: (?:renamed|moved L|formatting|reordered|added|deleted).*?)?)((?:  ↳ .*)?)$` $row 1) 0 -}}
+    {{- $change := "sd-dim" -}}
+    {{- if hasPrefix (index $parts 4) " moved" }}{{ $change = "sd-moved" }}{{ end -}}
+    {{- if hasPrefix (index $parts 4) " renamed" }}{{ $change = "sd-renamed" }}{{ end -}}
+    <span class="sd-dim">{{ index $parts 1 | safeHTML }}</span><b>{{ index $parts 2 | safeHTML }}</b><span class="sd-dim">{{ index $parts 3 | safeHTML }}</span><span class="{{ $change }}">{{ index $parts 4 | safeHTML }}</span><span class="sd-dim">{{ index $parts 5 | safeHTML }}</span>
+  {{- else if findRE `^  [↕→≡] ` $row 1 -}}
+    {{- $row = $row | replaceRE `(↕ .*?)(   |$)` `<span class="sd-moved">$1</span>$2` -}}
+    {{- $row = $row | replaceRE `(→ .*?)(   |$)` `<span class="sd-renamed">$1</span>$2` -}}
+    {{- $row | replaceRE `(≡ .*?)(   |$)` `<span class="sd-dim">$1</span>$2` | safeHTML -}}
+  {{- else if hasPrefix $row "~ " -}}
+    {{- $class := "sd-mixed" -}}
+    {{- if not (in $row "[-") }}{{ $class = "sd-added" }}{{ end -}}
+    <span class="{{ $class }}">{{ $row | replaceRE `\{\+(.*?)\+\}` `<ins>$1</ins>` | replaceRE `\[-(.*?)-\]` `<del>$1</del>` | safeHTML }}</span>
+  {{- else if findRE `^[^ ].* · ` $row 1 -}}
+    {{- $row | replaceRE `^(.*?)( · .*)$` `<b>$1</b><span class="sd-dim">$2</span>` | safeHTML -}}
+  {{- else -}}
+    {{- $classes := dict "-" "sd-removed" "+" "sd-added" "›" "sd-moved" "‹" "sd-moved-from" -}}
+    <span class="{{ index $classes (substr $row 0 1) | default "sd-dim" }}">{{ $row | safeHTML }}</span>
+  {{- end -}}
+{{- end -}}
+</code></pre></div></div>
+{{- if .Attributes.settings }}{{ partial "semdiff-settings.html" . }}{{ end -}}

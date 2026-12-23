@@ -9,7 +9,7 @@ weight: 40
 
 A **consumer** is code that uses an entity, such as a function that calls it. semdiff shows how many consumers each changed entity has, so you can see what a change might affect:
 
-```text
+```semdiff
 ── L1–3  ↳ 3 consumers · 1 test · 1 possible
 ~ export function formatPrice(cents: number{+, currency = "$"+}): string {
 ```

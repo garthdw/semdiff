@@ -13,7 +13,7 @@ The snapshots in `crates/semdiff-core/tests/snapshots` hold the code to these ru
 
 ## File header
 
-```text
+```semdiff
 src/cart.ts · TypeScript · 9 entities
 
   ↕ Cart › clear   → Cart › removeItem⇢deleteItem   ≡ Cart › total
@@ -48,7 +48,7 @@ Each changed entity gets a block: a heading, then its changed rows with context.
 
 `semdiff patch` can stage a line outside an entity with it. When git deletes a stray `/**` along with the function above it, the `/**` goes with that function (`stray_doc_comment_opener`). The block of an added or deleted entity therefore also shows each line with code that it stages next to it, with the blank lines between:
 
-```text
+```semdiff
 ── L3–5 deleted
 - function clear(cart: string[]): void {
 -   cart.length = 0;
@@ -74,7 +74,7 @@ A renamed field is a `~` row with the change to its key marked, and doesn't coll
 
 ## Headings
 
-```text
+```semdiff
 ── Cart › removeItem → deleteItem L24–26 renamed, body unchanged
 ```
 
@@ -98,7 +98,7 @@ A heading holds the breadcrumb, the lines in the new file and what happened. For
 
 ### Counts of consumers
 
-```text
+```semdiff
 ── L1–3  ↳ 3 consumers · 1 test · 1 possible
 ```
 
@@ -118,7 +118,7 @@ An entity with only a new name, place or format collapses to its heading. The `[
 
 A heading isn't enough to show where such an entity went, so its block shows the place (`move_between_classes`):
 
-```text
+```semdiff
 ── Circle › scale → Square › scale moved L10 → L16, unchanged
   export class Square {
   ⋯ 3 unchanged lines
@@ -139,14 +139,14 @@ A heading isn't enough to show where such an entity went, so its block shows the
 
 When an entity is new or deleted, one of its members can come from elsewhere or survive elsewhere. The member has its own block, and one dim row stands in its place:
 
-```text
+```semdiff
   ⋯ area, moved to Circle
   ⋯ label, moved from Circle
 ```
 
 A line that the entity starts or ends on is always shown, also when a member shares it. The dim row then follows that line (`one_line_class_member_moved`):
 
-```text
+```semdiff
 - export class Tax { rate(): number { return 0.2; } }
   ⋯ rate, moved to Order
 ```
@@ -170,7 +170,7 @@ An error inside one entity turns only that block into a line diff. `--json` stil
 - A hunk that starts inside a block names the blocks around it, outermost first (`scoped_line_diff`). semdiff finds them by indentation, among lines that end in `{`, `[`, `(` or `:`.
 - A line whose only change is whitespace shows it: `␍` for a carriage return, and the spaces for indentation.
 
-```text
+```semdiff
 ── menu.conf › menu › main › items
               }
               quit {
@@ -181,7 +181,7 @@ An error inside one entity turns only that block into a line diff. `--json` stil
 
 ## Images
 
-```text
+```semdiff
 assets/shapes.png · PNG 160×120 → 160×120 · 1.7 KiB → 1.6 KiB
 ```
 
