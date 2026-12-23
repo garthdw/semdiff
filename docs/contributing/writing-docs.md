@@ -78,7 +78,7 @@ Take an example from a fixture, so that a reader can reproduce it with `scripts/
 
 On a page for users, follow an example of a change with the same change in `git diff`, as a [collapsed block](#formatting). Copy the lines from git's output, and explain any that belong to another change.
 
-To show the colours of the code itself, or colour on GitHub, use a screenshot instead of a `semdiff` block. `scripts/docs-images` draws every image in `docs/media/` from the fixtures. To add an image, add a line to the script. Run it again after a change to semdiff's output.
+Use a screenshot only for what a `semdiff` block can't show, such as an image preview, or colour in the README. `scripts/docs-images` draws every image in `docs/media/` from the fixtures. To add an image, add a line to the script. Run it again after a change to semdiff's output.
 
 ## Check a change
 

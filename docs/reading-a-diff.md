@@ -9,11 +9,15 @@ weight: 20
 
 semdiff groups a file's changes by **entity**: a function, class, method, configuration key, HTML element or Markdown section. Each changed entity gets a heading, and semdiff highlights only the words that changed.
 
-The screenshots here show semdiff's default [colours](#colours) in a dark terminal. Without colour, such as in a file, semdiff marks removed text as `[-this-]` and added text as `{+this+}`.
+The site shows the examples here in semdiff's [colours](#colours), without syntax highlighting. Without colour, such as on GitHub or in a file, removed text appears as `[-this-]` and added text as `{+this+}`.
 
 ## The top of a file
 
-![The top of src/cart.ts: TypeScript, 9 entities. Below it, Cart › clear in amber has moved, removeItem in cyan is now deleteItem, and Cart › total in grey has new formatting](media/file-header.png)
+```semdiff
+src/cart.ts · TypeScript · 9 entities
+
+  ↕ Cart › clear   → Cart › removeItem⇢deleteItem   ≡ Cart › total
+```
 
 `git diff` shows the moved, renamed and reformatted methods as removed and added lines, mixed with the changes to `addItem`:
 
@@ -219,7 +223,10 @@ A count such as `↳ 3 consumers · 1 test` after a heading tells you who uses t
 
 A `~` line saves you from comparing a `-` line and a `+` line by eye:
 
-![Two lines marked ~. In the first, the new parameter has a green background. In the second, currency has a green background, and the old dollar string after it a red one with a line through it](media/changed-in-part.png)
+```semdiff
+~ export function formatPrice(cents: number{+, currency = "$"+}): string {
+~   return {+currency+}[-"$"-] + (cents / 100).toFixed(2);
+```
 
 `git diff` shows whole lines, and mixes in `legacyTotal`, a deleted function that semdiff shows on its own:
 
@@ -239,7 +246,10 @@ In semdiff, the first line shows the new parameter. On the second, `currency` re
 
 When most of a line changed, a `~` line would be hard to read. semdiff then shows the old line and the new one, without highlights:
 
-![A red line marked - that throws an error, above a green line marked + that calls warn](media/replaced-line.png)
+```semdiff
+-       throw new Error("invalid quantity");
++       warn("invalid quantity for " + item.name);
+```
 
 `git diff` puts the two lines further apart, because `clear` moved to the place above `addItem`:
 
@@ -262,7 +272,17 @@ When most of a line changed, a `~` line would be hard to read. semdiff then show
 
 When lines move inside an entity, semdiff marks where they were and where they are now:
 
-![The line that declares names appears twice in amber: dimmed and marked ‹ above an if statement, and bright and marked › below it. The lines around it are grey](media/moved-line.png)
+```semdiff
+── Cart L34–40
+    summary(): string {
+‹     const names = this.items.map((item) => item.name);
+      if (this.items.length === 0) {
+        return "empty";
+      }
+›     const names = this.items.map((item) => item.name);
+      return names.join(", ");
+    }
+```
 
 ```diff {summary="The same change in git diff"}
    summary(): string {
@@ -287,7 +307,14 @@ semdiff shows three unchanged lines around each change and counts the rest. To s
 
 Putting an `if` around existing code indents every line inside it. semdiff shows only the lines that you added:
 
-![The first and last lines of an if statement are green and marked +. The line inside it is grey, without a marker](media/wrapped-code.png)
+```semdiff
+── L1–5
+  export function a() {
++   if (item) {
+      const a = 0;
++   }
+  }
+```
 
 ```diff {summary="The same change in git diff"}
  export function a() {
@@ -304,7 +331,24 @@ In Python, where indentation decides what a line belongs to, a line that leaves 
 
 A new wrapper around JSX works in the same way. Here, a `Card` now surrounds the whole section, which indents every line. `git diff` marks 20 lines, and semdiff marks three:
 
-![The opening and closing Card tags are green and marked +. Between them the section is grey, except for a line marked ~ where the new attribute size="large" has a green background](media/jsx-wrapper.png)
+```semdiff
+── L3–17
+  export function CartSummary({ items, total }: SummaryProps) {
+    return (
++     <Card shadow="small">
+        <section className="summary">
+          <h2>Your cart</h2>
+          <ul>
+            {items.map((item) => (
+              <li key={item.id}>{item.name}</li>
+            ))}
+          </ul>
+~         <Price amount={total} {+size="large"+} />
+        </section>
++     </Card>
+    );
+  }
+```
 
 ```diff {summary="The same change in git diff"}
  export function CartSummary({ items, total }: SummaryProps) {
@@ -337,7 +381,17 @@ The `~` line shows that `Price` also gained an attribute, which is easy to miss 
 
 A new attribute can make an element too long for one line, so that a formatter such as Prettier puts each attribute on its own line. semdiff marks only the new attribute:
 
-![The Quantity element has one attribute on each line. Only the max attribute is green and marked +. Below it, in a line marked ~, danger has a green background and the old value plain a red one](media/jsx-attributes.png)
+```semdiff
+        <Quantity
+          value={item.quantity}
++         max={item.product.stock}
+          onChange={onChange}
+        />
+        <Button
+~         variant="{+danger+}[-plain-]"
+          onClick={onRemove}
+          aria-label={`Remove ${item.name}`}
+```
 
 ```diff {summary="The same change in git diff"}
 -      <Quantity value={item.quantity} onChange={onChange} />
@@ -385,7 +439,15 @@ Some files appear as a plain line diff, without entities. The first line of the 
 
 In a plain line diff, semdiff still marks the words that changed. Where it can, it names the enclosing blocks from the indentation:
 
-![A heading reads menu › main › items. Below it, in a line marked ~, the new key x has a green background and the old key q a red one](media/line-diff.png)
+```semdiff
+── menu › main › items
+              }
+              quit {
+                  label: "Quit";
+~                 key: "{+x+}[-q-]";
+              }
+          }
+```
 
 ```diff {summary="The same change in git diff"}
 @@ -9,7 +9,7 @@ menu {
