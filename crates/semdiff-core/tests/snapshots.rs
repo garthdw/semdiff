@@ -335,6 +335,8 @@ snapshot_case!(rust_condition_edits);
 snapshot_case!(rust_one_line_body);
 #[cfg(feature = "lang-typescript")]
 snapshot_case!(one_line_body);
+#[cfg(feature = "lang-typescript")]
+snapshot_case!(one_line_class_member_moved);
 #[cfg(feature = "lang-go")]
 snapshot_case!(go_one_line_body);
 #[cfg(feature = "lang-go")]

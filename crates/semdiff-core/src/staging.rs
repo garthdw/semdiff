@@ -189,6 +189,18 @@ impl SideTree {
         self.text().get(range.clone()).unwrap_or_default()
     }
 
+    /// Whether `member` is on the line that the text of `item`, which holds
+    /// it, starts or ends on.
+    fn shares_end_line(&self, item: &Item, member: &Item) -> bool {
+        [
+            item.core.start..member.core.start,
+            member.core.end..item.core.end,
+        ]
+        .iter()
+        .map(|between| self.text_of(between))
+        .any(|text| !text.trim().is_empty() && !text.contains('\n'))
+    }
+
     /// Where the line that `shape`'s head ends on starts, when its first
     /// item starts right where the head ends.
     fn shared_line_start(&self, shape: &Shape) -> Option<usize> {
@@ -3483,6 +3495,14 @@ impl Builder<'_> {
                 if let Some(owner) = self.owners.get_mut(piece.edit()) {
                     owner.clone_from(&id);
                 }
+                pieces.push(piece);
+                continue;
+            }
+            // Without a member on its first or last line, that line of the
+            // entity is on neither side (`class Tax { }`).
+            if self.side(is_new).shares_end_line(item, &member) {
+                self.requires
+                    .extend([(edit, piece.edit()), (piece.edit(), edit)]);
                 pieces.push(piece);
                 continue;
             }

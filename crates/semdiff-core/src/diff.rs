@@ -1735,7 +1735,19 @@ impl LoneChange<'_> {
             .iter()
             .filter_map(|&member| side.entities.get(member))
             .collect();
-        let nested_lines = side.nested_lines(&[], members.iter().copied());
+        // A line that the entity starts or ends on is its own, also when a
+        // member shares it (`class Tax { rate() {} }`).
+        let range = side.leaf_range(entity);
+        let ends: Vec<usize> = [Some(range.start), range.end.checked_sub(1)]
+            .into_iter()
+            .flatten()
+            .filter(|leaf| {
+                !members
+                    .iter()
+                    .any(|member| side.leaf_range(member).contains(leaf))
+            })
+            .collect();
+        let nested_lines = side.nested_lines(&ends, members.iter().copied());
         let (old_span, new_span, old_nested_lines, nested_lines) = if kind == ChangeKind::Added {
             (
                 salvaged.clone(),

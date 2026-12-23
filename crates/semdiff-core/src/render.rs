@@ -2169,6 +2169,7 @@ impl<'a> Renderer<'a> {
                 old,
                 new,
                 ref hidden,
+                moved,
                 ..
             } => {
                 // A line the entity shares with a child (the first line of a
@@ -2182,8 +2183,19 @@ impl<'a> Renderer<'a> {
                 let outside_units = tags
                     .entity
                     .is_some_and(|entity| !entity.units.is_empty() && unit.is_none());
+                // A line that a moved member shares with the class it left or
+                // went to has a row of its own there.
+                let has_own_row = |old, new| {
+                    moved
+                        && tags.lines.zip(tags.entity).is_some_and(|(lines, entity)| {
+                            lines
+                                .row_owner(old, new)
+                                .is_some_and(|(owner, _)| owner != entity.id)
+                        })
+                };
                 let changed = |old, new| {
                     !childs
+                        && !has_own_row(old, new)
                         && !outside_units
                         && tags.lines.is_some_and(|lines| {
                             lines.is_changed(old, new) && !lines.is_stray(old, new)
@@ -4347,26 +4359,28 @@ impl<'a> Renderer<'a> {
         let placed = before.len();
         let mut rows = before;
         for (number, text) in (first..).zip(lines) {
-            if contains_line(nested, number) {
-                rows.extend(members.iter().filter(|(start, _)| *start == number).map(
-                    |(_, label)| Row::Member {
+            if !contains_line(nested, number) {
+                let (old, new) = match side {
+                    Side::Added => (None, Some(number)),
+                    Side::Removed => (Some(number), None),
+                };
+                rows.push(Row::Changed {
+                    change,
+                    text,
+                    spans: Vec::new(),
+                    old,
+                    new,
+                });
+            }
+            rows.extend(
+                members
+                    .iter()
+                    .filter(|(start, _)| *start == number)
+                    .map(|(_, label)| Row::Member {
                         label,
                         children: &[],
-                    },
-                ));
-                continue;
-            }
-            let (old, new) = match side {
-                Side::Added => (None, Some(number)),
-                Side::Removed => (Some(number), None),
-            };
-            rows.push(Row::Changed {
-                change,
-                text,
-                spans: Vec::new(),
-                old,
-                new,
-            });
+                    }),
+            );
         }
         rows.extend(after);
         Block {

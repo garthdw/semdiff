@@ -3283,6 +3283,8 @@ replayed!(
         commonjs_export_with_semicolon_added,
         commonjs_methods_edited,
         commonjs_object_added,
+        #[cfg(feature = "lang-css")]
+        css_rule_wrapped_in_one_line_media,
         declarators_edited_together,
         declare_function_added,
         declare_global_added,
@@ -3371,6 +3373,8 @@ replayed!(
         md_blank_line_slid_past_item,
         #[cfg(feature = "lang-markdown")]
         md_heading_added_above_first,
+        member_moved_into_one_line_class,
+        member_moved_out_of_one_line_class,
         method_moved_out_of_deleted_class,
         method_moved_out_of_emptied_object,
         moved_call_arguments_interleave_units,
@@ -3472,8 +3476,6 @@ replayed!(
     open: [
         const_moved_below_new_import,
         const_twin_function_renamed_above,
-        #[cfg(feature = "lang-css")]
-        css_rule_wrapped_in_one_line_media,
         field_moved_beside_its_twin,
         #[cfg(feature = "lang-json")]
         json_key_inserted_on_shared_line,

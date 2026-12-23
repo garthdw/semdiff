@@ -1,0 +1,93 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "into.ts": [
+    {
+      "id": "into.ts::class::Order",
+      "kind": "class",
+      "name": "Order",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 7,
+      "startByte": 0,
+      "endByte": 101,
+      "structuralHash": "dcf794d75751f5c7"
+    },
+    {
+      "id": "into.ts::class::Order::id",
+      "kind": "method",
+      "name": "id",
+      "parent": "into.ts::class::Order",
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 4,
+      "startByte": 23,
+      "endByte": 65,
+      "structuralHash": "c33e980866cbec84"
+    },
+    {
+      "id": "into.ts::class::Order::rate",
+      "kind": "method",
+      "name": "rate",
+      "parent": "into.ts::class::Order",
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 6,
+      "startByte": 69,
+      "endByte": 99,
+      "structuralHash": "16c5d32aa9e9ea52"
+    }
+  ],
+  "out.ts": [
+    {
+      "id": "out.ts::class::Tax",
+      "kind": "class",
+      "name": "Tax",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 1,
+      "startByte": 0,
+      "endByte": 51,
+      "structuralHash": "dc8f9973f1a9995a"
+    },
+    {
+      "id": "out.ts::class::Tax::rate",
+      "kind": "method",
+      "name": "rate",
+      "parent": "out.ts::class::Tax",
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 1,
+      "startByte": 19,
+      "endByte": 49,
+      "structuralHash": "16c5d32aa9e9ea52"
+    },
+    {
+      "id": "out.ts::class::Order",
+      "kind": "class",
+      "name": "Order",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 7,
+      "startByte": 53,
+      "endByte": 120,
+      "structuralHash": "79474e7e2db57c0c"
+    },
+    {
+      "id": "out.ts::class::Order::id",
+      "kind": "method",
+      "name": "id",
+      "parent": "out.ts::class::Order",
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 6,
+      "startByte": 76,
+      "endByte": 118,
+      "structuralHash": "c33e980866cbec84"
+    }
+  ]
+}

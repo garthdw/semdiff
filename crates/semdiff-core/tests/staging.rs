@@ -1151,6 +1151,8 @@ per_fixture! {
     rust_one_line_body: 6, 3;
     #[cfg(feature = "lang-typescript")]
     one_line_body: 2, 2;
+    #[cfg(feature = "lang-typescript")]
+    one_line_class_member_moved: 4, 0;
     #[cfg(feature = "lang-go")]
     go_one_line_body: 4, 2;
     #[cfg(feature = "lang-lua")]
