@@ -1101,10 +1101,16 @@ fn rust_item(node: Node<'_>) -> Option<Found<'_>> {
     })
 }
 
-/// Where the attributes that apply to `node` begin: the run of them above
-/// it, with any comments between them and `node` (not inner doc comments,
-/// which document the enclosing item).
+/// Where the attributes that apply to `node` begin, with any comments between
+/// them and `node`.
 fn attributes_start(node: Node) -> Option<usize> {
+    attributes(node).last().map(Node::start_byte)
+}
+
+/// The attributes that apply to `node`, the nearest first: the run of them
+/// above it, past any comments (not inner doc comments, which document the
+/// enclosing item).
+fn attributes(node: Node<'_>) -> impl Iterator<Item = Node<'_>> {
     let is_outer_comment = |sibling: &Node| {
         is_comment(sibling.kind())
             && !sibling
@@ -1114,10 +1120,8 @@ fn attributes_start(node: Node) -> Option<usize> {
     std::iter::successors(node.prev_named_sibling(), |sibling| {
         sibling.prev_named_sibling()
     })
-    .take_while(|sibling| sibling.kind() == "attribute_item" || is_outer_comment(sibling))
+    .take_while(move |sibling| sibling.kind() == "attribute_item" || is_outer_comment(sibling))
     .filter(|sibling| sibling.kind() == "attribute_item")
-    .last()
-    .map(Node::start_byte)
 }
 
 /// The statements of `container`, each with the attributes that apply to
