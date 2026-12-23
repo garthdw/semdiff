@@ -836,6 +836,9 @@ pub(crate) struct References<N = String> {
     /// The modules whose names the file takes all of (`use a::*`), each
     /// with the byte range it holds in, when not the whole file.
     pub globs: Vec<(String, Option<Range<usize>>)>,
+    /// The modules whose file the source names (Rust's `#[path = "..."]`),
+    /// each with that file's path from the directory of this one.
+    pub module_files: Vec<(String, String)>,
     /// The names this module offers that it does not declare under that name.
     pub exports: Vec<Export>,
     /// The type, as a path, whose members the owner holding the offset
@@ -949,6 +952,7 @@ impl<N> References<N> {
             references,
             imports,
             globs,
+            module_files,
             exports,
             owner_types,
             returns,
@@ -980,6 +984,7 @@ impl<N> References<N> {
             references,
             imports,
             globs,
+            module_files,
             exports,
             owner_types,
             returns,
@@ -1081,6 +1086,10 @@ pub(crate) struct FileIndex<'a> {
     tree_reads: Mutex<BTreeMap<String, Option<Vec<u8>>>>,
     /// Each file by every tail of its path that starts after a `/`.
     tails: HashMap<&'a str, Vec<&'a str>>,
+    /// By file and module name, the file it names for the module.
+    named_modules: HashMap<(&'a str, &'a str), &'a str>,
+    /// The file that names each of those files, `None` when several do.
+    naming_modules: HashMap<&'a str, Option<&'a str>>,
 }
 
 impl<'a> FileIndex<'a> {
@@ -1100,6 +1109,8 @@ impl<'a> FileIndex<'a> {
             tree,
             tree_reads: Mutex::default(),
             tails: HashMap::new(),
+            named_modules: HashMap::new(),
+            naming_modules: HashMap::new(),
         };
         let manifests = sources
             .iter()
@@ -1132,6 +1143,39 @@ impl<'a> FileIndex<'a> {
             }
         }
         index
+    }
+
+    /// Adds the `References::module_files` of the file at `path`, once the
+    /// index has every file.
+    pub(crate) fn name_modules(&mut self, path: &'a str, module_files: &'a [(String, String)]) {
+        for (name, spelled) in module_files {
+            let Some(target) =
+                relative(directory_of(path), spelled).and_then(|target| self.get(&target))
+            else {
+                continue;
+            };
+            self.named_modules.entry((path, name)).or_insert(target);
+            self.naming_modules
+                .entry(target)
+                .and_modify(|only| *only = only.filter(|naming| *naming == path))
+                .or_insert(Some(path));
+        }
+    }
+
+    /// The file that the one at `path` names for its module `name`.
+    pub(crate) fn named_module(&self, path: &str, name: &str) -> Option<&'a str> {
+        self.named_modules.get(&(path, name)).copied()
+    }
+
+    /// Whether a file names the one at `path` for a module.
+    pub(crate) fn is_named_module(&self, path: &str) -> bool {
+        self.naming_modules.contains_key(path)
+    }
+
+    /// The one file that names the one at `path` for a module; `None` when
+    /// none or several do.
+    pub(crate) fn naming_module(&self, path: &str) -> Option<&'a str> {
+        *self.naming_modules.get(path)?
     }
 
     /// The scope of the file at `path`.
