@@ -1464,6 +1464,10 @@ per_fixture! {
     #[cfg(feature = "lang-typescript")]
     edited_lines_swap: 1, 1;
     #[cfg(feature = "lang-typescript")]
+    edited_beside_replaced: 1, 1;
+    #[cfg(feature = "lang-typescript")]
+    edited_beside_more_lines: 1, 1;
+    #[cfg(feature = "lang-typescript")]
     joined_without_argument: 1, 1;
     #[cfg(feature = "lang-typescript")]
     reflow_join_comma: 1, 1;

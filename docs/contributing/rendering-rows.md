@@ -41,6 +41,14 @@ The comparison of kept and changed text counts characters other than whitespace.
 - When the first word of the line changed on both sides, such as `log(id);` to `if (id) {`, the two lines are separate statements, and become a `-` and a `+` row.
 - When each change replaces one name with another around the same punctuation, the line stays one `~` row: `~ {+s+}[-c-].{+Side+}[-Radius-] *= factor`.
 
+A line that keeps under half of its tokens has no partner when a line it shares them with has a better match (`edited_beside_replaced`). The added `log` line has a `2` too, but the old `pay` line belongs with the new one:
+
+```text
+~   pay({ id: 1, total: cart.total[-, retries: 2-] });
+-   close(cart);
++   log({ level: 2, size: cart.size });
+```
+
 Lines without a partner come in groups, removed lines before added lines. Siblings that now take more lines each keep their own group (`tsx_reflow_neighbours`).
 
 ### Smaller marks

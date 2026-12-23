@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/checkout.ts": [
+    {
+      "id": "src/checkout.ts::function::checkout",
+      "kind": "function",
+      "name": "checkout",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 4,
+      "startByte": 0,
+      "endByte": 115,
+      "structuralHash": "835c3c718c1c2854"
+    }
+  ]
+}

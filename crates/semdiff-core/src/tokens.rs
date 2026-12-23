@@ -1484,11 +1484,10 @@ fn diff_paired_lines(
 }
 
 /// Changed positions of a replaced region of code, diffed by token across
-/// its lines, so reflowed code keeps its tokens. Where one side has more
-/// lines, up to that surplus of its lines that keep under half of their
-/// tokens were added (or removed) beside the others: they are changed whole,
-/// and the rest is diffed again without them so that they lend the others
-/// none of their tokens.
+/// its lines, so reflowed code keeps its tokens. Lines that were added or
+/// removed beside the others are changed whole, and the rest is diffed again
+/// without them so that they lend the others none of their tokens. That can
+/// leave another line with the tokens they had, so it repeats.
 fn diff_across_lines<'k>(
     old_side: &Side,
     old: &Keyed<'k>,
@@ -1497,22 +1496,30 @@ fn diff_across_lines<'k>(
     new: &Keyed<'k>,
     new_lines: &[Range<usize>],
 ) -> (Vec<usize>, Vec<usize>) {
-    let changed = diff_lines(old_side, old, old_lines, new_side, new, new_lines);
-    let old_added = KeptLines::new(old_lines, &changed.0)
-        .sparsest(old_lines.len().saturating_sub(new_lines.len()));
-    let new_added = KeptLines::new(new_lines, &changed.1)
-        .sparsest(new_lines.len().saturating_sub(old_lines.len()));
-    if old_added.is_empty() && new_added.is_empty() {
-        return changed;
-    }
     let (mut old_rest, mut new_rest) = (old_lines.to_vec(), new_lines.to_vec());
-    let old_whole = take_lines(&mut old_rest, &old_added);
-    let new_whole = take_lines(&mut new_rest, &new_added);
-    let (mut old_changed, mut new_changed) =
-        diff_lines(old_side, old, &old_rest, new_side, new, &new_rest);
-    old_changed.extend(old_whole);
-    new_changed.extend(new_whole);
-    (old_changed, new_changed)
+    let (mut old_whole, mut new_whole) = (Vec::new(), Vec::new());
+    let mut old_surplus = old_lines.len().saturating_sub(new_lines.len());
+    let mut new_surplus = new_lines.len().saturating_sub(old_lines.len());
+    loop {
+        let (mut old_changed, mut new_changed) =
+            diff_lines(old_side, old, &old_rest, new_side, new, &new_rest);
+        let old_kept = KeptLines::new(&old_rest, &old_changed);
+        let new_kept = KeptLines::new(&new_rest, &new_changed);
+        let mut old_added = old_kept.sparsest(std::mem::take(&mut old_surplus));
+        let mut new_added = new_kept.sparsest(std::mem::take(&mut new_surplus));
+        // A line of the surplus is no better match for the tokens of another.
+        if old_added.is_empty() && new_added.is_empty() {
+            old_added = old_kept.strays(&new_kept);
+            new_added = new_kept.strays(&old_kept);
+        }
+        if old_added.is_empty() && new_added.is_empty() {
+            old_changed.extend(old_whole);
+            new_changed.extend(new_whole);
+            return (old_changed, new_changed);
+        }
+        old_whole.extend(take_lines(&mut old_rest, &old_added));
+        new_whole.extend(take_lines(&mut new_rest, &new_added));
+    }
 }
 
 /// Takes the lines at `taken` out of `lines`, and gives their positions.
@@ -1528,7 +1535,8 @@ fn take_lines(lines: &mut Vec<Range<usize>>, taken: &BTreeSet<usize>) -> Vec<usi
 /// The lines of one side of a diffed region, and the tokens they kept.
 struct KeptLines<'l> {
     lines: &'l [Range<usize>],
-    /// The line of each kept token.
+    /// The line of each kept token. Kept tokens pair up in order, so the same
+    /// place on the other side holds the line of its counterpart.
     line_of_kept: Vec<usize>,
 }
 
@@ -1572,6 +1580,29 @@ impl<'l> KeptLines<'l> {
         let mut sparse = self.sparse();
         sparse.sort_by(|left, right| (left.1 * right.2).cmp(&(right.1 * left.2)));
         sparse.into_iter().take(count).map(|(at, ..)| at).collect()
+    }
+
+    /// The lines that keep under half of their tokens, some of them from a
+    /// line of `other` that shares more with another line. An edited line also
+    /// keeps few tokens, but its counterpart has no better match.
+    fn strays(&self, other: &Self) -> BTreeSet<usize> {
+        let mut shared: BTreeMap<(usize, usize), usize> = BTreeMap::new();
+        for (&theirs, &ours) in other.line_of_kept.iter().zip(&self.line_of_kept) {
+            *shared.entry((theirs, ours)).or_default() += 1;
+        }
+        let mut most: BTreeMap<usize, usize> = BTreeMap::new();
+        for (&(theirs, _), &count) in &shared {
+            let most = most.entry(theirs).or_default();
+            *most = count.max(*most);
+        }
+        let sparse: BTreeSet<usize> = self.sparse().into_iter().map(|(at, ..)| at).collect();
+        shared
+            .iter()
+            .filter(|&((theirs, ours), count)| {
+                sparse.contains(ours) && most.get(theirs).is_some_and(|most| count < most)
+            })
+            .map(|(&(_, ours), _)| ours)
+            .collect()
     }
 }
 
