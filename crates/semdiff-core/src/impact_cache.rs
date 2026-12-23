@@ -35,7 +35,7 @@ use crate::source_tree::read_regular_file;
 
 const KEYS_KEPT: usize = 3;
 const STALE_LOCK: Duration = Duration::from_secs(600);
-const FORMAT: u32 = 35;
+const FORMAT: u32 = 36;
 
 /// One entry per changed entity; one that failed keeps its message and only
 /// loses its own badge.

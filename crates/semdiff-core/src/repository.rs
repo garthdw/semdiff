@@ -17,7 +17,7 @@ use regex::bytes::Regex as BytesRegex;
 
 use crate::completeness::{
     DYNAMIC_PATTERN, DynamicPrefix, Enclosing, Mention, Target, Words, alias_hop, assess,
-    decorators, dynamic_prefixes, is_identifier, scan_file,
+    decorators, dynamic_prefixes, is_identifier, occurrences, scan_file,
 };
 pub use crate::completeness::{Kind, PossibleCaller, Reason, Site, Verdict};
 use crate::git::{DiffSource, end_tree, open_repository};
@@ -410,6 +410,24 @@ impl Built {
             .is_some_and(|holder| holder.declared_only)
     }
 
+    /// Marks those of `mentions`, the ones of `name` in one file in order,
+    /// that declare another entity of the name: the first in the entity, when
+    /// its line has no other.
+    fn mark_declarations(&self, mentions: &mut [Mention], name: &str, languages: &Languages) {
+        let mut declared = HashSet::new();
+        for mention in mentions {
+            let Some(holder) = self.innermost(&mention.file, mention.line) else {
+                continue;
+            };
+            if mentioned(holder, languages) == name
+                && declared.insert(holder.id.as_str())
+                && occurrences(mention.text.as_bytes(), name).len() == 1
+            {
+                mention.kind = Kind::Definition;
+            }
+        }
+    }
+
     /// The display name (`Owner.name`), kind and first line of the innermost
     /// entity of `file` holding `line`.
     fn enclosing(&self, file: &str, line: usize) -> Option<Enclosing> {
@@ -431,13 +449,7 @@ impl Built {
         languages: &Languages,
     ) -> Verdict {
         let file = definition.file.as_str();
-        // Code spells a call of `add(item:)` as `add(item: x)`: the base name
-        // is the word it mentions.
-        let name = languages
-            .for_path(file)
-            .map_or(definition.name.as_str(), |language| {
-                language.base_name(&definition.name)
-            });
+        let name = mentioned(definition, languages);
         let target = Target {
             name,
             file,
@@ -448,8 +460,22 @@ impl Built {
                 .parent(definition)
                 .map(|owner| owner.name.as_str()),
         };
+        // A call of another function of the name and owner is no call of this
+        // one.
+        let of_overloads = self
+            .graph
+            .file_entities(file)
+            .iter()
+            .filter(|other| {
+                other.id != definition.id
+                    && other.owner == definition.owner
+                    && mentioned(other, languages) == name
+            })
+            .flat_map(|other| self.graph.dependents(&other.id));
         let resolved: Vec<(&str, usize, usize)> = resolved
             .iter()
+            .copied()
+            .chain(of_overloads)
             .map(|entity| (entity.file.as_str(), entity.start_line, entity.end_line))
             .collect();
         let mut containing = self.files_naming(name);
@@ -462,7 +488,9 @@ impl Built {
             containing.truncate(MAX_SCANNED_FILES);
         }
         let mentions: Vec<_> = map_in_parallel(&containing, |candidate| {
-            scan_file(candidate, self.source(candidate), name, languages)
+            let mut mentions = scan_file(candidate, self.source(candidate), name, languages);
+            self.mark_declarations(&mut mentions, name, languages);
+            mentions
         })
         .into_iter()
         .flatten()
@@ -481,6 +509,14 @@ impl Built {
             |file, line| self.enclosing(file, line),
         )
     }
+}
+
+/// The word code mentions `entity` by: it spells a call of `add(item:)` as
+/// `add(item: x)`.
+fn mentioned<'n>(entity: &'n Node, languages: &Languages) -> &'n str {
+    languages
+        .for_path(&entity.file)
+        .map_or(&entity.name, |language| language.base_name(&entity.name))
 }
 
 #[cfg(test)]
@@ -566,6 +602,35 @@ mod tests {
             .iter()
             .map(|reason| reason.code)
             .collect()
+    }
+
+    #[cfg(feature = "lang-rust")]
+    #[test]
+    fn the_declaration_of_another_entity_of_the_name_is_no_possible_caller() -> Result<()> {
+        let directory = TempDir::new()?;
+        for (file, source) in [
+            ("a.rs", "pub struct Total(u32);\n"),
+            ("b.rs", "/// A sum.\npub struct Total(u64);\n"),
+            ("c.rs", "pub struct Total(Box<Total>);\n"),
+        ] {
+            fs::write(directory.path().join(file), source)?;
+        }
+        let status = Command::new("git")
+            .args(["init", "-q"])
+            .current_dir(directory.path())
+            .status()?;
+        ensure!(status.success(), "git init failed");
+        let impact = Repository::open(directory.path())
+            .impact("a.rs::struct::Total", 1)?
+            .context("not found")?;
+        let possible: Vec<_> = impact
+            .verdict
+            .possible_callers
+            .iter()
+            .map(|caller| caller.file.as_str())
+            .collect();
+        assert_eq!(possible, ["c.rs"]);
+        Ok(())
     }
 
     #[cfg(feature = "lang-typescript")]
