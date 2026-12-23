@@ -360,6 +360,53 @@ fn swift_consumers_reach_across_targets_and_into_tests() -> Result<()> {
     Ok(())
 }
 
+#[cfg(feature = "lang-csharp")]
+#[test]
+fn csharp_consumers_reach_across_namespaces_and_partial_classes() -> Result<()> {
+    let case = TestRepo::unstaged("csharp_consumers")?;
+    let money = "src/Shop/Pricing/Money.cs::namespace::Shop.Pricing::Money";
+    let format = consumers(&case, &format!("{money}::Format(decimal)"), 1)?;
+    assert_eq!(
+        ids(&format.dependents),
+        BTreeSet::from([
+            "src/Checkout/Checkout.cs::namespace::Checkout::Till::Receipt(Cart)",
+            "src/Shop/Cart.cs::namespace::Shop::Cart::Label()",
+        ])
+    );
+    assert_eq!(
+        ids(&format.tests),
+        BTreeSet::from(["tests/Shop.Tests/CartTests.cs::class::CartTests::Formats()"])
+    );
+    assert!(
+        format.complete,
+        "the other overload, its declaration and its call are accounted for: {:?}",
+        format.possible_callers
+    );
+    let total = consumers(
+        &case,
+        "src/Shop/Cart.Totals.cs::namespace::Shop::Cart::Total()",
+        1,
+    )?;
+    assert_eq!(
+        ids(&total.dependents),
+        BTreeSet::from([
+            "src/Checkout/Checkout.cs::namespace::Checkout::Till::Export(Cart)",
+            "src/Checkout/Checkout.cs::namespace::Checkout::Till::Receipt(Cart)",
+            "src/Checkout/Checkout.cs::namespace::Checkout::Till::Sum(IPriced)",
+            "src/Shop/Cart.cs::namespace::Shop::Cart::Label()",
+        ])
+    );
+    assert!(total.complete, "{:?}", total.possible_callers);
+    let namespace = consumers(
+        &case,
+        "src/Shop/Pricing/Money.cs::namespace::Shop.Pricing",
+        1,
+    )?;
+    assert!(!namespace.complete);
+    assert!(namespace.possible_callers.is_empty());
+    Ok(())
+}
+
 #[cfg(feature = "lang-go")]
 #[test]
 fn go_interface_method_calls_are_resolved_through_the_interface() -> Result<()> {

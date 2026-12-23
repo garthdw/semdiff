@@ -516,7 +516,9 @@ pub(crate) fn scan_file(
                 let next = next_non_space(bytes, at + name.len());
                 let before = source.get(line_start..at).unwrap_or_default();
                 let before_trimmed = before.trim_end();
-                if is_import_line(trimmed) {
+                if is_import_line(trimmed)
+                    || language.is_some_and(|language| language.is_import_line(trimmed))
+                {
                     Kind::Import
                 } else if ["def", "class", "fn", "function", "func", "async def"]
                     .iter()

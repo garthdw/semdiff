@@ -64,7 +64,7 @@ In [poorgit](poorgit.md), press `i` on an entity to list its consumers, and then
 
 ## What semdiff reads
 
-semdiff looks for consumers in TypeScript, JavaScript, Rust, Go, Python and Lua. It skips:
+semdiff looks for consumers in the [languages that support them](languages.md). It skips:
 
 - Files that git ignores, and hidden files.
 - Generated and third-party code, such as `node_modules`, `vendor` and minified files.

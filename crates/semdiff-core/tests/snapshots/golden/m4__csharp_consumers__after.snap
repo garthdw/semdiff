@@ -1,0 +1,268 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/Checkout/Checkout.cs": [
+    {
+      "id": "src/Checkout/Checkout.cs::namespace::Checkout",
+      "kind": "namespace",
+      "name": "Checkout",
+      "parent": null,
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 18,
+      "startByte": 33,
+      "endByte": 360,
+      "structuralHash": "113678998f24d89f"
+    },
+    {
+      "id": "src/Checkout/Checkout.cs::namespace::Checkout::Till",
+      "kind": "class",
+      "name": "Till",
+      "parent": "src/Checkout/Checkout.cs::namespace::Checkout",
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 17,
+      "startByte": 58,
+      "endByte": 358,
+      "structuralHash": "87336c1aa4d09005"
+    },
+    {
+      "id": "src/Checkout/Checkout.cs::namespace::Checkout::Till::Receipt(Cart)",
+      "kind": "method",
+      "name": "Receipt(Cart)",
+      "parent": "src/Checkout/Checkout.cs::namespace::Checkout::Till",
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 12,
+      "startByte": 90,
+      "endByte": 214,
+      "structuralHash": "ba35c5ca09f49b41"
+    },
+    {
+      "id": "src/Checkout/Checkout.cs::namespace::Checkout::Till::Export(Cart)",
+      "kind": "method",
+      "name": "Export(Cart)",
+      "parent": "src/Checkout/Checkout.cs::namespace::Checkout::Till",
+      "receiver": null,
+      "startLine": 14,
+      "endLine": 14,
+      "startByte": 224,
+      "endByte": 293,
+      "structuralHash": "a96095a28dcd9b55"
+    },
+    {
+      "id": "src/Checkout/Checkout.cs::namespace::Checkout::Till::Sum(IPriced)",
+      "kind": "method",
+      "name": "Sum(IPriced)",
+      "parent": "src/Checkout/Checkout.cs::namespace::Checkout::Till",
+      "receiver": null,
+      "startLine": 16,
+      "endLine": 16,
+      "startByte": 303,
+      "endByte": 352,
+      "structuralHash": "f5bfd404f60142e2"
+    }
+  ],
+  "src/Shop/Cart.Totals.cs": [
+    {
+      "id": "src/Shop/Cart.Totals.cs::namespace::Shop",
+      "kind": "namespace",
+      "name": "Shop",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 14,
+      "startByte": 0,
+      "endByte": 230,
+      "structuralHash": "11dcf8348b6d3f7a"
+    },
+    {
+      "id": "src/Shop/Cart.Totals.cs::namespace::Shop::Cart",
+      "kind": "class",
+      "name": "Cart",
+      "parent": "src/Shop/Cart.Totals.cs::namespace::Shop",
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 14,
+      "startByte": 17,
+      "endByte": 230,
+      "structuralHash": "51e2eea90586bed6"
+    },
+    {
+      "id": "src/Shop/Cart.Totals.cs::namespace::Shop::Cart::Total()",
+      "kind": "method",
+      "name": "Total()",
+      "parent": "src/Shop/Cart.Totals.cs::namespace::Shop::Cart",
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 13,
+      "startByte": 49,
+      "endByte": 228,
+      "structuralHash": "adb0bb1ac11556b3"
+    }
+  ],
+  "src/Shop/Cart.cs": [
+    {
+      "id": "src/Shop/Cart.cs::namespace::Shop",
+      "kind": "namespace",
+      "name": "Shop",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 13,
+      "startByte": 0,
+      "endByte": 258,
+      "structuralHash": "351d45ae4ee55033"
+    },
+    {
+      "id": "src/Shop/Cart.cs::namespace::Shop::Cart",
+      "kind": "class",
+      "name": "Cart",
+      "parent": "src/Shop/Cart.cs::namespace::Shop",
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 13,
+      "startByte": 17,
+      "endByte": 258,
+      "structuralHash": "82391b2213a6afb3"
+    },
+    {
+      "id": "src/Shop/Cart.cs::namespace::Shop::Cart::prices",
+      "kind": "field",
+      "name": "prices",
+      "parent": "src/Shop/Cart.cs::namespace::Shop::Cart",
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 5,
+      "startByte": 59,
+      "endByte": 105,
+      "structuralHash": "72ee38dbb12eb1f5"
+    },
+    {
+      "id": "src/Shop/Cart.cs::namespace::Shop::Cart::Add(decimal,int)",
+      "kind": "method",
+      "name": "Add(decimal, int)",
+      "parent": "src/Shop/Cart.cs::namespace::Shop::Cart",
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 10,
+      "startByte": 111,
+      "endByte": 203,
+      "structuralHash": "b1e8d9078714962c"
+    },
+    {
+      "id": "src/Shop/Cart.cs::namespace::Shop::Cart::Label()",
+      "kind": "method",
+      "name": "Label()",
+      "parent": "src/Shop/Cart.cs::namespace::Shop::Cart",
+      "receiver": null,
+      "startLine": 12,
+      "endLine": 12,
+      "startByte": 209,
+      "endByte": 256,
+      "structuralHash": "0d972214a3c5016b"
+    }
+  ],
+  "src/Shop/Pricing/Money.cs": [
+    {
+      "id": "src/Shop/Pricing/Money.cs::namespace::Shop.Pricing",
+      "kind": "namespace",
+      "name": "Shop.Pricing",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 16,
+      "startByte": 0,
+      "endByte": 290,
+      "structuralHash": "15305c02c506ff5f"
+    },
+    {
+      "id": "src/Shop/Pricing/Money.cs::namespace::Shop.Pricing::IPriced",
+      "kind": "interface",
+      "name": "IPriced",
+      "parent": "src/Shop/Pricing/Money.cs::namespace::Shop.Pricing",
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 6,
+      "startByte": 25,
+      "endByte": 74,
+      "structuralHash": "0fa3bd465a5bd274"
+    },
+    {
+      "id": "src/Shop/Pricing/Money.cs::namespace::Shop.Pricing::IPriced::Total()",
+      "kind": "method",
+      "name": "Total()",
+      "parent": "src/Shop/Pricing/Money.cs::namespace::Shop.Pricing::IPriced",
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 5,
+      "startByte": 56,
+      "endByte": 72,
+      "structuralHash": "e2906e947f52896c"
+    },
+    {
+      "id": "src/Shop/Pricing/Money.cs::namespace::Shop.Pricing::Money",
+      "kind": "class",
+      "name": "Money",
+      "parent": "src/Shop/Pricing/Money.cs::namespace::Shop.Pricing",
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 16,
+      "startByte": 76,
+      "endByte": 290,
+      "structuralHash": "5095386d3c8202e9"
+    },
+    {
+      "id": "src/Shop/Pricing/Money.cs::namespace::Shop.Pricing::Money::Format(decimal)",
+      "kind": "method",
+      "name": "Format(decimal)",
+      "parent": "src/Shop/Pricing/Money.cs::namespace::Shop.Pricing::Money",
+      "receiver": null,
+      "startLine": 10,
+      "endLine": 13,
+      "startByte": 108,
+      "endByte": 194,
+      "structuralHash": "3a3a4394745564e2"
+    },
+    {
+      "id": "src/Shop/Pricing/Money.cs::namespace::Shop.Pricing::Money::Format(decimal,string)",
+      "kind": "method",
+      "name": "Format(decimal, string)",
+      "parent": "src/Shop/Pricing/Money.cs::namespace::Shop.Pricing::Money",
+      "receiver": null,
+      "startLine": 15,
+      "endLine": 15,
+      "startByte": 200,
+      "endByte": 288,
+      "structuralHash": "6c4e2a5010d1be86"
+    }
+  ],
+  "src/Shop/Shop.csproj": null,
+  "tests/Shop.Tests/CartTests.cs": [
+    {
+      "id": "tests/Shop.Tests/CartTests.cs::class::CartTests",
+      "kind": "class",
+      "name": "CartTests",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 12,
+      "startByte": 46,
+      "endByte": 168,
+      "structuralHash": "b8a5efaabcc44370"
+    },
+    {
+      "id": "tests/Shop.Tests/CartTests.cs::class::CartTests::Formats()",
+      "kind": "method",
+      "name": "Formats()",
+      "parent": "tests/Shop.Tests/CartTests.cs::class::CartTests",
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 11,
+      "startByte": 75,
+      "endByte": 166,
+      "structuralHash": "d0283f9fa0d19241"
+    }
+  ]
+}

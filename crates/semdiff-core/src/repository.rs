@@ -22,7 +22,7 @@ use crate::completeness::{
 pub use crate::completeness::{Kind, PossibleCaller, Reason, Site, Verdict};
 use crate::git::{DiffSource, end_tree, open_repository};
 use crate::graph::{Graph, Node};
-use crate::languages::{LanguagePlugin, Languages, map_in_parallel};
+use crate::languages::{LanguagePlugin, Languages, Mentioned, map_in_parallel};
 use crate::source_tree::{CommitTree, SourceTree};
 
 /// More files than this mentioning a name are not all classified.
@@ -419,7 +419,11 @@ impl Built {
             let Some(holder) = self.innermost(&mention.file, mention.line) else {
                 continue;
             };
-            if mentioned(holder, languages) == name
+            let is_of_name = matches!(
+                mentioned(holder, languages),
+                Mentioned::Anywhere(word) | Mentioned::Called(word) if word == name
+            );
+            if is_of_name
                 && declared.insert(holder.id.as_str())
                 && occurrences(mention.text.as_bytes(), name).len() == 1
             {
@@ -449,7 +453,23 @@ impl Built {
         languages: &Languages,
     ) -> Verdict {
         let file = definition.file.as_str();
-        let name = mentioned(definition, languages);
+        let mentioned = mentioned(definition, languages);
+        let name = match mentioned {
+            Mentioned::Anywhere(name) | Mentioned::Called(name) => name,
+            Mentioned::Unnamed => {
+                return Verdict {
+                    complete: false,
+                    incomplete_because: vec![Reason {
+                        code: "not_checked",
+                        detail: format!(
+                            "code uses `{}` without a word the scan could look for",
+                            definition.name
+                        ),
+                    }],
+                    possible_callers: Vec::new(),
+                };
+            }
+        };
         let target = Target {
             name,
             file,
@@ -469,7 +489,7 @@ impl Built {
             .filter(|other| {
                 other.id != definition.id
                     && other.owner == definition.owner
-                    && mentioned(other, languages) == name
+                    && self::mentioned(other, languages) == mentioned
             })
             .flat_map(|other| self.graph.dependents(&other.id));
         let resolved: Vec<(&str, usize, usize)> = resolved
@@ -494,7 +514,11 @@ impl Built {
         })
         .into_iter()
         .flatten()
-        .filter(|mention| !self.is_signature(mention))
+        .filter(|mention| {
+            !self.is_signature(mention)
+                && (matches!(mentioned, Mentioned::Anywhere(_))
+                    || matches!(mention.kind, Kind::Call | Kind::MemberCall))
+        })
         .collect();
         let alias_mentions = alias_hop(&mentions, name, |alias, scope| {
             scan_file(scope, self.source(scope), alias, languages)
@@ -511,12 +535,13 @@ impl Built {
     }
 }
 
-/// The word code mentions `entity` by: it spells a call of `add(item:)` as
-/// `add(item: x)`.
-fn mentioned<'n>(entity: &'n Node, languages: &Languages) -> &'n str {
+/// How code mentions `entity`.
+fn mentioned<'n>(entity: &'n Node, languages: &Languages) -> Mentioned<'n> {
     languages
         .for_path(&entity.file)
-        .map_or(&entity.name, |language| language.base_name(&entity.name))
+        .map_or(Mentioned::Anywhere(&entity.name), |language| {
+            language.mentioned(&entity.kind, &entity.name)
+        })
 }
 
 #[cfg(test)]

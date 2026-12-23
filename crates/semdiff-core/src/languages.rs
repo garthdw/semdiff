@@ -513,6 +513,23 @@ pub(crate) trait LanguagePlugin: Sync {
         signature_key(name).into_iter().collect()
     }
 
+    /// How many parameters the `name` of a function says it takes, in a
+    /// language whose calls say how many arguments they pass.
+    fn parameter_count(&self, _name: &str) -> Option<usize> {
+        None
+    }
+
+    /// How code mentions the entity `name` of `kind`.
+    fn mentioned<'n>(&self, _kind: &str, name: &'n str) -> Mentioned<'n> {
+        Mentioned::Anywhere(self.base_name(name))
+    }
+
+    /// Whether `line` only brings names in or says where they belong, in a
+    /// way of this language's own: a mention in it is no use.
+    fn is_import_line(&self, _line: &str) -> bool {
+        false
+    }
+
     /// Kinds of entity that a call builds a value of (a class called like a
     /// function).
     fn constructor_kinds(&self) -> &'static [&'static str] {
@@ -647,6 +664,18 @@ pub(crate) struct Reference<N = String> {
     pub offset: usize,
     pub name: N,
     pub qualifier: Qualifier<N>,
+    pub used_as: UsedAs,
+}
+
+/// What the syntax around a name says it is, in a language where that tells
+/// entities of one name apart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum UsedAs {
+    Any,
+    /// A function that takes this many arguments.
+    Call(usize),
+    /// A type, in a language of namespaces.
+    Type,
 }
 
 impl<N> Reference<N> {
@@ -655,8 +684,21 @@ impl<N> Reference<N> {
             offset: self.offset,
             name: change(self.name),
             qualifier: self.qualifier.map(change),
+            used_as: self.used_as,
         }
     }
+}
+
+/// How code mentions an entity.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Mentioned<'n> {
+    /// By the word, wherever it stands.
+    Anywhere(&'n str),
+    /// By the word before arguments. Elsewhere it names another entity: the
+    /// name of a C# constructor is that of its type.
+    Called(&'n str),
+    /// By no word of its own (an operator).
+    Unnamed,
 }
 
 /// A name of the `Names` of the file it was found in.
@@ -936,10 +978,21 @@ pub(crate) struct Field {
 
 impl References {
     pub(crate) fn push(&mut self, offset: usize, name: &str, qualifier: Qualifier) {
+        self.push_as(offset, name, qualifier, UsedAs::Any);
+    }
+
+    pub(crate) fn push_as(
+        &mut self,
+        offset: usize,
+        name: &str,
+        qualifier: Qualifier,
+        used_as: UsedAs,
+    ) {
         self.references.push(Reference {
             offset,
             name: name.to_owned(),
             qualifier,
+            used_as,
         });
     }
 
@@ -1043,6 +1096,12 @@ pub(crate) struct ModuleRules {
     /// A type has the members of an interface when it has a method of each of
     /// its names, without saying so.
     pub structural_interfaces: bool,
+    /// The kind of the owners that only group names (a C# namespace), in a
+    /// language that finds a name in the owners around its use, then in those
+    /// the file opens, whichever files declare them. A glob or an import then
+    /// spells an owner, a glob or alias that is exported holds in every file,
+    /// and what several files declare under one path is one owner.
+    pub namespace_kind: Option<&'static str>,
 }
 
 impl Default for ModuleRules {
@@ -1053,6 +1112,7 @@ impl Default for ModuleRules {
             star_exports_default: true,
             exports_by_receiver: false,
             structural_interfaces: false,
+            namespace_kind: None,
         }
     }
 }
@@ -1073,6 +1133,9 @@ pub(crate) struct Manifest {
     /// dependency renamed with `package = "..."` stands for, those of
     /// `[workspace.dependencies]` included.
     pub renamed: HashMap<String, String>,
+    /// The owners it opens for the files below its directory, in a language
+    /// of namespaces.
+    pub opened: Vec<OpenedOwner>,
 }
 
 /// The entry points of a `package.json`, as paths below its directory.
@@ -1083,6 +1146,14 @@ pub(crate) struct Package {
     pub exports: PathMap,
     /// `types`, `typings` and `main`, in that order.
     pub entries: Vec<String>,
+}
+
+/// An owner the files of a project name without its path, in a language of
+/// namespaces.
+pub(crate) struct OpenedOwner {
+    pub path: String,
+    /// The name it gets instead, if any.
+    pub alias: Option<String>,
 }
 
 /// What a `tsconfig.json` maps to tree paths (`*` kept in the targets).
@@ -1222,6 +1293,17 @@ impl<'a> FileIndex<'a> {
     ) -> Option<(&'f str, &'f Manifest)> {
         ancestors(directory_of(from))
             .find_map(|directory| Some((directory, self.manifests.get(directory)?.get(name)?)))
+    }
+
+    /// Every manifest in the directory of `from` and above it, nearest first.
+    pub(crate) fn manifests_above(&self, from: &str) -> impl Iterator<Item = &Manifest> {
+        ancestors(directory_of(from))
+            .filter_map(|directory| self.manifests.get(directory))
+            .flat_map(|manifests| {
+                let mut manifests: Vec<_> = manifests.iter().collect();
+                manifests.sort_unstable_by_key(|(name, _)| **name);
+                manifests.into_iter().map(|(_, manifest)| manifest)
+            })
     }
 
     /// The one `package.json` that declares the package `name`, with its
