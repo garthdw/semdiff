@@ -4855,6 +4855,34 @@ impl StagePlan {
         Some((owner, unit))
     }
 
+    /// The lines (old, new) of each statement that staging keeps while the
+    /// blank lines above it change, with the entity that stages those.
+    pub(crate) fn kept_statement_lines(&self) -> Vec<(&str, usize, usize)> {
+        let Some((old_parsed, new_parsed)) = self.old.parsed.as_ref().zip(self.new.parsed.as_ref())
+        else {
+            return Vec::new();
+        };
+        self.containers
+            .iter()
+            .flat_map(Container::statement_pieces)
+            .filter_map(|(old, new, edit)| {
+                let (old, new) = (old?, new?);
+                let (old_text, new_text) = (self.old.text_of(old), self.new.text_of(new));
+                let statement = old_text.trim();
+                (statement == new_text.trim()).then_some(())?;
+                let lines = statement.lines().count();
+                let first_line = |parsed: &Parsed, range: &Range<usize>, text: &str| {
+                    parsed.line_of(range.start + text.len() - text.trim_start().len())
+                };
+                let old = first_line(old_parsed, old, old_text);
+                let new = first_line(new_parsed, new, new_text);
+                let owner = self.owners.get(edit)?.as_str();
+                Some((0..lines).map(move |line| (owner, old + line, new + line)))
+            })
+            .flatten()
+            .collect()
+    }
+
     /// How a side's blank lines are staged.
     pub(crate) fn blank_lines(&self, is_new: bool) -> BlankLines<'_> {
         let mut blank_lines = BlankLines::default();

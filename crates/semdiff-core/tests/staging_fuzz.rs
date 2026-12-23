@@ -2136,6 +2136,17 @@ fn check_records<'a>(
         let whole_row = records.iter().any(|record| {
             matches!(record.as_slice(), ["s", _, id, _] if whole_ids.contains(percent_decode(id).as_str()))
         });
+        let staged_by_row = records
+            .iter()
+            .any(|record| matches!(record.first(), Some(&("a" | "d" | "e"))));
+        if !records.is_empty()
+            && !has_unit
+            && !whole_row
+            && !staged_by_row
+            && matches!(text.as_str(), "+" | "-")
+        {
+            problems.push(format!("a blank `{text}` row that nothing stages"));
+        }
         for record in &records {
             match record.as_slice() {
                 ["d", _, line, _] => {
@@ -3237,6 +3248,7 @@ replayed!(
         arrow_param_type_literal,
         arrow_return_type_literal,
         await_it_added,
+        blank_line_swaps_with_comment,
         blank_line_after_added_function,
         blank_line_after_deleted_function,
         blank_line_whitespace,
@@ -3425,7 +3437,6 @@ replayed!(
         yaml_trailing_spaces_after_key,
     ],
     open: [
-        blank_line_swaps_with_comment,
         comment_gets_added_neighbour_below,
         const_moved_below_new_import,
         const_twin_function_renamed_above,
