@@ -3366,6 +3366,8 @@ replayed!(
         md_blank_line_paired_below_quote,
         #[cfg(feature = "lang-markdown")]
         md_blank_line_slid_past_item,
+        member_moved_into_one_line_class,
+        member_moved_out_of_one_line_class,
         method_moved_out_of_deleted_class,
         method_moved_out_of_emptied_object,
         moved_call_arguments_interleave_units,

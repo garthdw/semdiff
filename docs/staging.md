@@ -65,7 +65,7 @@ u4 ─ ~     log("added "[- + item.name-]);
 
 An entity that is new or deleted has no units, so it stages as a whole. The same applies to one that only moved, changed its name or changed its formatting.
 
-Some changes only make sense together. When a method moves into a class that is also new, staging the method stages the class. semdiff then prints `also stages:` with the ID of the other entity.
+Some changes only make sense together. When a method moves into a class that is also new, staging the method stages the class. When a method moves out of a deleted class that was on one line with it, each stages the other. semdiff then prints `also stages:` with the ID of the other entity.
 
 ## Warnings
 

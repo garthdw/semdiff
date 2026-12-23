@@ -1,0 +1,25 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+into.ts · TypeScript · 2 entities
+
+── into.ts L1 added
++ export class Tax { rate(): number { return 0.2; } }
+  ⋯ rate, moved from Order
+
+── into.ts › Order › rate → Tax › rate moved L6 → L1, formatting only
+› export class Tax { rate(): number { return 0.2; } }
+
+out.ts · TypeScript · 2 entities
+
+── out.ts L1 deleted
+- export class Tax { rate(): number { return 0.2; } }
+  ⋯ rate, moved to Order
+
+── out.ts › Tax › rate → Order › rate moved L1 → L6, formatting only
+  export class Order {
+  ⋯ 3 unchanged lines
++ 
+›   rate(): number { return 0.2; }
+  }
