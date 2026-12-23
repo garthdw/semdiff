@@ -720,6 +720,8 @@ type LineOwners = FastMap<usize, (String, Option<usize>)>;
 /// slides an added or removed block as far down as it goes, so that the blank
 /// line above it counts as unchanged and the one below it as changed. Their
 /// order stays, so git's blank lines pair up with the ones staging changes.
+/// One that git keeps, since it moved past a line that git changes instead,
+/// has a changed row all the same.
 fn blank_line_owners(
     plan: &StagePlan,
     text: &str,
@@ -733,7 +735,19 @@ fn blank_line_owners(
             .is_some_and(|text| text.trim().is_empty())
     };
     let blank_lines = plan.blank_lines(is_new);
-    let mut owners = LineOwners::default();
+    let mut owners: LineOwners = blank_lines
+        .staged
+        .iter()
+        .filter(|(line, (owner, _))| {
+            !changes
+                .iter()
+                .any(|(old, new)| (if is_new { new } else { old }).contains(line))
+                // A refused entity is staged by git's lines, which leave
+                // this one out.
+                && plan.refusal(owner).is_none()
+        })
+        .map(|&(line, (owner, unit))| (line, (owner.to_owned(), unit)))
+        .collect();
     for (old, new) in changes {
         let changed = if is_new { new } else { old };
         let shown: Vec<usize> = changed
@@ -773,7 +787,8 @@ fn one_sided(old: Option<usize>, new: Option<usize>) -> Option<(bool, usize)> {
     }
 }
 
-/// git's blank changed lines of each side that one entity stages, ascending.
+/// git's changed lines of each side that one entity stages outside the lines of
+/// its units, ascending: blank lines, and what they moved past.
 #[derive(Default)]
 struct SlidLines {
     old: Vec<usize>,
@@ -935,7 +950,25 @@ impl FileLines {
                     .collect()
             }),
         };
-        lines.slid_owners = lines.line_owners.is_some().then(|| lines.slid_owners());
+        lines.slid_owners = plan.map(|plan| {
+            let mut owned = lines.slid_owners();
+            // A statement that only a blank line moved past is in no unit's
+            // lines, though git can change it and keep the blank line.
+            for (owner, old, new) in plan.kept_statement_lines() {
+                if lines.is_changed(Some(old), Some(new)) {
+                    let slid = owned.entry(owner.to_owned()).or_default();
+                    slid.old.push(old);
+                    slid.new.push(new);
+                }
+            }
+            for slid in owned.values_mut() {
+                for side in [&mut slid.old, &mut slid.new] {
+                    side.sort_unstable();
+                    side.dedup();
+                }
+            }
+            owned
+        });
         lines
     }
 

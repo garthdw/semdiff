@@ -147,5 +147,5 @@ u3 ─ ~     this.items.push({+{ ...+}item{+, quantity }+});
 - A block put around statements or taken away, such as an `if`, is one unit with the edits inside it and a new comment directly above it.
 - A statement that moved within a body is one unit: its `‹` and `›` rows, and those of the statements next to it that moved with it.
 - A move with other changes is a unit without rows. The heading stands for it.
-- Blank lines stage with the change below them. Git can show such a line below the change instead. It still gets the unit that stages it.
+- Blank lines stage with the change below them. Git can show such a line below the change instead, or keep it and change the line it moved past. It still gets the unit that stages it.
 - The rows of a unit show exactly what staging it changes.
