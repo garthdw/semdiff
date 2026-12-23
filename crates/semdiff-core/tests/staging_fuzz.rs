@@ -3340,6 +3340,8 @@ replayed!(
         lua_return_moved_past_comment,
         #[cfg(feature = "lang-lua")]
         lua_statement_after_return,
+        #[cfg(feature = "lang-markdown")]
+        md_blank_line_paired_below_quote,
         method_moved_out_of_deleted_class,
         method_moved_out_of_emptied_object,
         moved_call_arguments_interleave_units,

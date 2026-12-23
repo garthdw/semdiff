@@ -96,6 +96,7 @@ Lines that leave one place in an entity and appear in another are `‹` and `›
 - `⋯ 8 unchanged lines` replaces the rest, even when it hides only one line.
 - A line keeps its place as context when all its tokens matched, although its indentation or line breaks changed. Wrapping code in an `if` therefore marks only the new lines (`wrap_in_if`, `tsx_wrap`).
 - A line removed and added again with the same text is context when git keeps it.
+- A blank line that git keeps is context, and the lines on each side of it pair separately (`md_blank_line_paired_below_quote`). The exceptions are a blank line that a change unit stages, and one that lies between the two ends of a pair of code lines.
 
 ## Words
 
