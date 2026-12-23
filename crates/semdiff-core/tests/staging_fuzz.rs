@@ -3278,6 +3278,7 @@ replayed!(
         class_moved_and_member_reindented,
         class_reindented_method_deleted,
         comment_and_blank_deleted_with_const,
+        comment_gets_added_neighbour_below,
         commonjs_arrow_param_type_literal,
         commonjs_export_with_semicolon_added,
         commonjs_methods_edited,
@@ -3313,6 +3314,8 @@ replayed!(
         go_item_added_on_shared_line,
         #[cfg(feature = "lang-go")]
         go_local_var_in_block_added,
+        #[cfg(feature = "lang-go")]
+        go_one_line_body_expanded,
         #[cfg(feature = "lang-go")]
         go_single_spec_group_grows,
         #[cfg(feature = "lang-go")]
@@ -3368,6 +3371,8 @@ replayed!(
         md_blank_line_paired_below_quote,
         #[cfg(feature = "lang-markdown")]
         md_blank_line_slid_past_item,
+        #[cfg(feature = "lang-markdown")]
+        md_heading_added_above_first,
         member_moved_into_one_line_class,
         member_moved_out_of_one_line_class,
         method_moved_out_of_deleted_class,
@@ -3432,6 +3437,8 @@ replayed!(
         twin_functions_reindented,
         void_test_added,
         #[cfg(feature = "lang-yaml")]
+        yaml_anchor_only_scalar_lines,
+        #[cfg(feature = "lang-yaml")]
         yaml_blank_line_lead_after_added_key,
         #[cfg(feature = "lang-yaml")]
         yaml_block_scalar_item_deleted,
@@ -3467,17 +3474,12 @@ replayed!(
         yaml_trailing_spaces_after_key,
     ],
     open: [
-        comment_gets_added_neighbour_below,
         const_moved_below_new_import,
         const_twin_function_renamed_above,
         field_moved_beside_its_twin,
-        #[cfg(feature = "lang-go")]
-        go_one_line_body_expanded,
         #[cfg(feature = "lang-json")]
         json_key_inserted_on_shared_line,
         jsx_line_moved_across_units,
-        #[cfg(feature = "lang-markdown")]
-        md_heading_added_above_first,
         #[cfg(feature = "lang-markdown")]
         md_list_item_added_before_first,
         #[cfg(feature = "lang-markdown")]
@@ -3486,8 +3488,6 @@ replayed!(
         reflow_row_other_unit,
         statement_added_beside_variable_on_its_line,
         type_renamed_to_its_twin,
-        #[cfg(feature = "lang-yaml")]
-        yaml_anchor_only_scalar_lines,
         #[cfg(feature = "lang-yaml")]
         yaml_item_paired_past_deleted_sibling,
     ],
