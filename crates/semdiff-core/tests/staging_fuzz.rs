@@ -3282,6 +3282,8 @@ replayed!(
         commonjs_export_with_semicolon_added,
         commonjs_methods_edited,
         commonjs_object_added,
+        #[cfg(feature = "lang-css")]
+        css_rule_wrapped_in_one_line_media,
         declarators_edited_together,
         declare_function_added,
         declare_global_added,
@@ -3468,8 +3470,6 @@ replayed!(
         comment_gets_added_neighbour_below,
         const_moved_below_new_import,
         const_twin_function_renamed_above,
-        #[cfg(feature = "lang-css")]
-        css_rule_wrapped_in_one_line_media,
         field_moved_beside_its_twin,
         #[cfg(feature = "lang-go")]
         go_one_line_body_expanded,
