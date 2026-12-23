@@ -17,7 +17,7 @@ use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use xxhash_rust::xxh3::xxh3_64;
 
-use crate::languages::Languages;
+use crate::languages::{Language, Languages, is_manifest};
 
 /// How a line mentions the name. The order is the strength used to pick one
 /// mention per line and to sort possible callers.
@@ -138,11 +138,10 @@ enum Family {
     Other,
 }
 
-fn family(path: &str, source: &[u8], languages: &Languages) -> Family {
+fn family(path: &str, language: Option<Language>) -> Family {
     // A language of ours decides by its own extension, so that one chosen by
     // `.gitattributes` or a `#!` line counts; other files go by theirs.
-    let extension = languages
-        .lookup_text(path, source)
+    let extension = language
         .and_then(|language| language.extensions().first().copied())
         .or_else(|| path.rsplit_once('.').map(|(_, extension)| extension));
     match extension.unwrap_or_default() {
@@ -468,7 +467,12 @@ pub(crate) fn scan_file(
     if found.is_empty() {
         return Vec::new();
     }
-    let family = family(path, bytes, languages);
+    let language = languages.lookup_text(path, bytes);
+    // A manifest in no language of ours (`go.mod`) names no code.
+    if language.is_none() && is_manifest(path) {
+        return Vec::new();
+    }
+    let family = family(path, language);
     let lexed = lex(family, bytes);
     let mut by_line: BTreeMap<usize, Mention> = BTreeMap::new();
     let mut line_number = 1;
@@ -512,7 +516,9 @@ pub(crate) fn scan_file(
                 let next = next_non_space(bytes, at + name.len());
                 let before = source.get(line_start..at).unwrap_or_default();
                 let before_trimmed = before.trim_end();
-                if is_import_line(trimmed) {
+                if is_import_line(trimmed)
+                    || language.is_some_and(|language| language.is_import_line(trimmed))
+                {
                     Kind::Import
                 } else if ["def", "class", "fn", "function", "func", "async def"]
                     .iter()
@@ -1116,6 +1122,14 @@ REG = {'_af_new': Permutation._af_new}
             kinds(&scan_file("a.rs", source, "foo", &Languages::default())),
             [(1, Kind::Call)]
         );
+    }
+
+    #[cfg(feature = "lang-go")]
+    #[test]
+    fn a_manifest_that_is_no_code_mentions_nothing() {
+        let scan = |path| scan_file(path, "module foo\n", "foo", &Languages::default());
+        assert!(scan("go.mod").is_empty());
+        assert_eq!(kinds(&scan("notes.txt")).len(), 1);
     }
 
     #[test]

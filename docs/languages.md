@@ -16,7 +16,7 @@ weight: 90
 | Python | `python` | `.py`, `.pyi` | yes |
 | Lua | `lua` | `.lua` | by name |
 | Swift | `swift` | `.swift` | yes |
-| C# | `csharp` | `.cs` | no |
+| C# | `csharp` | `.cs` | yes |
 | Shell | `shell` | `.sh`, `.bash` | by name |
 | HTML | `html` | `.html`, `.htm` | no |
 | JSON | `json` | `.json`, `.jsonc` | no |
@@ -85,11 +85,18 @@ The parser reads an operator written without spaces, such as `price*percent`, as
 - Changing `namespace Shop { … }` to `namespace Shop;` changes only the namespace. The new indentation of the types inside is formatting.
 - Attributes belong to the declaration below them.
 - Methods marked `[Fact]`, `[Theory]`, `[Test]`, `[TestCase]`, `[TestCaseSource]`, `[TestMethod]` or `[DataTestMethod]` are tests.
+- semdiff looks a name up in the types and namespaces around it, then in the namespaces its file opens with `using`. A `global using`, and a `<Using>` in a `.csproj`, `Directory.Build.props` or `Directory.Build.targets`, open a namespace too.
+- A call is a consumer of the overloads that take its number of arguments. When none does, such as a call that leaves out a default, it's a consumer of every overload.
+- `new Cart(1)`, `new(1)`, `this(1)` and `base(1)` are consumers of the constructor. `cart[0]` is a consumer of the indexer.
+- Each part of a `partial` class is an entity of its own file. The parts share their members and base types, so a use of the class is a consumer of every part.
+- An extension method is a member of the type it extends.
 
 C# has these limits:
 
 - semdiff reads the first branch of an `#if` as code. Everything from `#else` or `#elif` to `#endif` is plain text, so a declaration there isn't an entity.
-- Each part of a `partial` class is a class of its own file.
+- All projects in the repository share their namespaces, and a `global using` applies to all of them. Two types with the same full name count as one.
+- semdiff doesn't infer the types of lambda parameters, or of `new(…)` passed as an argument. Calls on them show as possible consumers.
+- Code uses a namespace, an operator, an indexer or a finaliser without writing a name that semdiff can search for, so their answers are always incomplete.
 
 ## Shell
 

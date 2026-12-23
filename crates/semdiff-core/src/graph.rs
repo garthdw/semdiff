@@ -20,7 +20,8 @@ use crate::completeness::Words;
 use crate::extract::Entity;
 use crate::languages::{
     Chain, Export, FileIndex, Implements, Import, Language, LanguagePlugin, Languages, Name, Names,
-    Qualifier, Reference, Returned, Start, Step, TypeElement, map_in_parallel,
+    Qualifier, Reference, Returned, Start, Step, TypeElement, UsedAs, map_in_parallel,
+    signature_key,
 };
 use crate::source_tree::SourceTree;
 
@@ -880,16 +881,41 @@ impl Hits<'_> {
     }
 }
 
+/// The owners a file names without their path, in a language of namespaces.
+#[derive(Clone, Default)]
+struct Opened<'a> {
+    /// Those whose members it names so.
+    owners: Vec<&'a str>,
+    /// Those it gives another name, by that name.
+    renamed: FastMap<&'a str, &'a str>,
+}
+
 struct FileState<'a> {
     language: Language,
     scope: &'a str,
     imports: FileImports<'a>,
+    opened: Opened<'a>,
     names: &'a Names,
 }
 
 impl FileState<'_> {
     fn exports_by_receiver(&self) -> bool {
         self.language.module_rules().exports_by_receiver
+    }
+
+    fn has_namespaces(&self) -> bool {
+        self.language.module_rules().namespace_kind.is_some()
+    }
+
+    /// Whether `node` only groups names: naming what is in it is no use of it.
+    fn is_namespace(&self, node: &Node) -> bool {
+        self.language.module_rules().namespace_kind == Some(node.kind.as_str())
+    }
+
+    /// The keys an entity of the file is kept under.
+    fn names_of<'n>(&self, node: &'n Node) -> impl Iterator<Item = &'n str> {
+        std::iter::once(node.name.as_str())
+            .chain(self.language.names_in_uses(&node.kind, &node.name))
     }
 }
 
@@ -990,20 +1016,6 @@ impl<'a> FileImports<'a> {
     }
 }
 
-/// The key a name that holds a signature (Swift's `add(item:count:)`) is also
-/// kept under: its base name and the `(`, `add(`, which no entity is named. A
-/// call that leaves out a defaulted argument or passes a trailing closure
-/// spells no entity's name, so it names those of its base name.
-fn signature_key(name: &str) -> Option<&str> {
-    let at = name.find('(')?;
-    name.get(..=at).filter(|key| key.len() < name.len())
-}
-
-/// The keys an entity called `name` is kept under.
-fn names_of(name: &str) -> impl Iterator<Item = &str> {
-    std::iter::once(name).chain(signature_key(name))
-}
-
 /// What `map` keeps under the key of `name`, else under that of its
 /// signature key.
 fn by_name<'m, 'n, K: Eq + Hash>(
@@ -1021,6 +1033,71 @@ fn add(found: &mut Vec<usize>, indices: Option<impl AsRef<[usize]>>) -> bool {
     !indices.is_empty()
 }
 
+/// The owners that a file of a language of namespaces opens or renames for
+/// every file, by scope.
+fn opened_everywhere<'a>(
+    parsed: &'a [Parsed],
+    index: &FileIndex<'a>,
+) -> FastMap<&'a str, Opened<'a>> {
+    let mut opened: FastMap<&str, Opened> = FastMap::default();
+    for file in parsed
+        .iter()
+        .filter(|file| file.language.module_rules().namespace_kind.is_some())
+    {
+        let Some(scope) = index.get(&file.path) else {
+            continue;
+        };
+        let everywhere = opened.entry(scope).or_default();
+        for (export, _) in &file.exports {
+            match export {
+                Export::All { module } => everywhere.owners.push(module),
+                Export::Alias {
+                    name,
+                    module: Some(module),
+                    ..
+                } => {
+                    everywhere.renamed.insert(name, module);
+                }
+                _ => {}
+            }
+        }
+    }
+    opened
+}
+
+/// The owners `file` opens or renames, with those its project and
+/// `everywhere` do.
+fn opened_in<'a>(
+    file: &'a Parsed,
+    everywhere: Option<&Opened<'a>>,
+    index: &'a FileIndex<'a>,
+) -> Opened<'a> {
+    let Some(everywhere) = everywhere else {
+        return Opened::default();
+    };
+    let mut opened = everywhere.clone();
+    opened
+        .owners
+        .splice(0..0, file.globs.iter().map(|(module, _)| module.as_str()));
+    for owner in index
+        .manifests_above(&file.path)
+        .flat_map(|manifest| &manifest.opened)
+    {
+        match &owner.alias {
+            Some(alias) => {
+                opened.renamed.insert(alias, &owner.path);
+            }
+            None => opened.owners.push(&owner.path),
+        }
+    }
+    opened.renamed.extend(
+        file.imports
+            .iter()
+            .filter_map(|import| Some((import.local.as_deref()?, import.module.as_str()))),
+    );
+    opened
+}
+
 impl<'a> Resolver<'a> {
     fn new(
         nodes: &'a [Node],
@@ -1029,16 +1106,19 @@ impl<'a> Resolver<'a> {
         types: &'a Types,
         index: &'a FileIndex<'a>,
     ) -> Self {
+        let opened = opened_everywhere(parsed, index);
         let mut resolver = Self {
             nodes,
             index,
             files: parsed
                 .iter()
                 .filter_map(|file| {
+                    let scope = index.get(&file.path)?;
                     let state = FileState {
                         language: file.language,
-                        scope: index.get(&file.path)?,
+                        scope,
                         imports: FileImports::default(),
+                        opened: opened_in(file, opened.get(scope), index),
                         names: &file.names,
                     };
                     Some((file.path.as_str(), state))
@@ -1080,8 +1160,14 @@ impl<'a> Resolver<'a> {
             }
         }
         for (position, node) in nodes.iter().enumerate() {
-            let scope = resolver.scope(&node.file);
-            for name in names_of(&node.name) {
+            let Some(state) = resolver.files.get(node.file.as_str()) else {
+                continue;
+            };
+            if state.is_namespace(node) {
+                continue;
+            }
+            let scope = state.scope;
+            for name in state.names_of(node) {
                 match (node.parent, &node.receiver) {
                     (None, None) if alias_holders.contains(&position) => {}
                     (None, None) => resolver
@@ -1130,8 +1216,10 @@ impl<'a> Resolver<'a> {
             })
             .collect();
         for (position, node) in nodes.iter().enumerate() {
-            if let Some((scope, key)) = resolver.member_of(position) {
-                for name in names_of(&node.name) {
+            if let Some((scope, key)) = resolver.member_of(position)
+                && let Some(state) = resolver.files.get(node.file.as_str())
+            {
+                for name in state.names_of(node) {
                     resolver
                         .members
                         .entry((scope, key, name))
@@ -1140,6 +1228,7 @@ impl<'a> Resolver<'a> {
                 }
             }
         }
+        resolver.add_extensions();
         for field in &types.fields {
             if let Some((scope, key)) = resolver.owner_of(field.owner) {
                 resolver
@@ -1162,12 +1251,70 @@ impl<'a> Resolver<'a> {
         resolver
     }
 
+    /// Adds what is declared for a type outside of it to the members of that
+    /// type, in the languages of namespaces, where a type is found through the
+    /// members of the namespaces: the methods of an owner that extends the
+    /// type, or a method that does so itself.
+    fn add_extensions(&mut self) {
+        let mut extensions = Vec::new();
+        for (&extending, (offset, path)) in &self.types.owners {
+            let Some(node) = self.nodes.get(extending) else {
+                continue;
+            };
+            let Some(state) = self
+                .files
+                .get(node.file.as_str())
+                .filter(|state| state.has_namespaces())
+            else {
+                continue;
+            };
+            let extended: Vec<_> = self
+                .type_holders(extending, path, *offset)
+                .into_iter()
+                .filter_map(|holder| match holder {
+                    Holder::Type(scope, Cow::Borrowed(key)) => Some((scope, key)),
+                    _ => None,
+                })
+                .collect();
+            let (scope, key) = match extended.first() {
+                Some(&declared) => declared,
+                None => (state.scope, path.as_str()),
+            };
+            let members = if self.is_kind_of(node, LanguagePlugin::owner_kinds) {
+                (extending + 1..self.nodes.len())
+                    .take_while(|&index| self.ancestors(index).any(|outer| outer == extending))
+                    .filter(|&index| {
+                        self.nodes.get(index).and_then(|node| node.parent) == Some(extending)
+                    })
+                    .collect()
+            } else {
+                vec![extending]
+            };
+            for member in members {
+                if let Some(node) = self.nodes.get(member) {
+                    extensions.extend(
+                        state
+                            .names_of(node)
+                            .map(|name| ((scope, key, name), member)),
+                    );
+                }
+            }
+        }
+        for (key, member) in extensions {
+            self.members.entry(key).or_default().push(member);
+        }
+    }
+
     fn resolve_supertypes(&self) -> (Vec<(usize, usize)>, Tiers<'a>, HashSet<Holder<'a>>) {
         let mut session = Session::new(self);
         let mut supertypes = Vec::new();
         let mut bases: Lineages<'a> = FastMap::default();
         for (subtype, implements) in &self.types.implements {
-            let named = session.entities_named(*subtype, &implements.supertype, implements.offset);
+            let named = if self.has_namespaces(*subtype) {
+                self.entities_at(*subtype, &implements.supertype, true)
+            } else {
+                session.entities_named(*subtype, &implements.supertype, implements.offset)
+            };
             if implements.inherits
                 && let Some((scope, key)) = self.owner_of(*subtype)
             {
@@ -1648,19 +1795,19 @@ impl<'a> Resolver<'a> {
             holders.push(Holder::Type(scope, Cow::Borrowed(key)));
         }
         if let Some(spelled) = self.types.holds.get(&entity) {
-            holders.extend(self.type_holders(&node.file, spelled, 0));
+            holders.extend(self.type_holders(entity, spelled, 0));
         }
         holders
     }
 
-    /// The owners the type `spelled` names in `file`: as spelled, or through
-    /// its imports or the modules of the tree.
-    fn type_holders(&self, file: &str, spelled: &str, offset: usize) -> Vec<Holder<'a>> {
+    /// The owners the type `spelled` names where `from` is: as spelled, or
+    /// through the imports of its file or the modules of the tree.
+    fn type_holders(&self, from: usize, spelled: &str, offset: usize) -> Vec<Holder<'a>> {
         // An array of a type is a holder of its own, whose members are not
         // the type's; its elements are.
         if let Some(element) = spelled.strip_suffix("[]") {
             return self
-                .type_holders(file, element, offset)
+                .type_holders(from, element, offset)
                 .into_iter()
                 .filter_map(|holder| match holder {
                     Holder::Type(scope, key) => {
@@ -1670,7 +1817,20 @@ impl<'a> Resolver<'a> {
                 })
                 .collect();
         }
+        let Some(file) = self.nodes.get(from).map(|node| node.file.as_str()) else {
+            return Vec::new();
+        };
         let scope = self.scope(file);
+        if self.has_namespaces(from) {
+            let declared: Vec<_> = self
+                .entities_at(from, spelled, true)
+                .into_iter()
+                .flat_map(|entity| self.entity_holders(entity))
+                .collect();
+            if !declared.is_empty() {
+                return declared;
+            }
+        }
         let mut holders = vec![Holder::Type(scope, Cow::Owned(spelled.to_owned()))];
         if let Some(target) = self
             .files
@@ -1687,10 +1847,147 @@ impl<'a> Resolver<'a> {
     fn declared_holders(&self, callee: usize) -> Option<Vec<Holder<'a>>> {
         let node = self.nodes.get(callee)?;
         if let Some(spelled) = self.types.returns.get(&callee) {
-            return Some(self.type_holders(&node.file, spelled, 0));
+            return Some(self.type_holders(callee, spelled, 0));
         }
         self.is_kind_of(node, LanguagePlugin::constructor_kinds)
             .then(|| self.entity_holders(callee))
+    }
+
+    fn has_namespaces(&self, entity: usize) -> bool {
+        self.nodes
+            .get(entity)
+            .and_then(|node| self.files.get(node.file.as_str()))
+            .is_some_and(FileState::has_namespaces)
+    }
+
+    /// The keys of the owners around `from`, innermost first, down to the
+    /// empty one of what has no owner.
+    fn owners_around(&self, from: usize) -> impl Iterator<Item = &'a str> {
+        let innermost = std::iter::once(from)
+            .chain(self.ancestors(from))
+            .find(|&entity| {
+                self.nodes
+                    .get(entity)
+                    .is_some_and(|node| self.is_kind_of(node, LanguagePlugin::owner_kinds))
+            })
+            .and_then(|owner| self.keys.owner.get(owner)?.as_deref())
+            .unwrap_or_default();
+        std::iter::successors(Some(innermost), |key| {
+            (!key.is_empty()).then(|| key.rsplit_once('.').map_or("", |(outer, _)| outer))
+        })
+    }
+
+    /// What the owner `key` has as `name`; with an empty key, what is declared
+    /// in no owner. Only the types, if `types_only`.
+    fn members_at(&self, scope: &'a str, key: &'a str, name: &str, types_only: bool) -> Vec<usize> {
+        let mut hits = Hits::default();
+        if key.is_empty() {
+            add(&mut hits.entities, self.top_level.get(&(scope, name)));
+        } else {
+            let owner = Holder::Type(scope, Cow::Borrowed(key));
+            self.members(&owner, name, &mut hits, 0);
+        }
+        if types_only {
+            hits.entities.retain(|&entity| {
+                self.nodes
+                    .get(entity)
+                    .is_some_and(|node| self.is_kind_of(node, LanguagePlugin::owner_kinds))
+            });
+        }
+        hits.entities
+    }
+
+    /// What the first names of `path` name where `from` is, in a language of
+    /// namespaces, and the rest of the path below it: its first name in the
+    /// nearest owner around `from` that has it, else in an owner the file
+    /// opens, else as much of the path as starts with a namespace.
+    fn found_outward<'p>(
+        &self,
+        from: usize,
+        path: &'p str,
+        types_only: bool,
+    ) -> (Vec<usize>, &'p str) {
+        let Some(state) = self
+            .nodes
+            .get(from)
+            .and_then(|node| self.files.get(node.file.as_str()))
+        else {
+            return (Vec::new(), "");
+        };
+        let scope = state.scope;
+        let (root, rest) = path.split_once('.').unwrap_or((path, ""));
+        let opened = state.opened.owners.iter().copied();
+        if let Some(found) = self
+            .owners_around(from)
+            .chain(opened)
+            .map(|key| self.members_at(scope, key, root, types_only))
+            .find(|found| !found.is_empty())
+        {
+            return (found, rest);
+        }
+        let renamed = state.opened.renamed.get(root).copied();
+        // An alias of a type leaves the rest of the path to its members.
+        if let Some(target) = renamed {
+            let found = self.declared_at(scope, target);
+            if !found.is_empty() {
+                return (found, rest);
+            }
+        }
+        path.match_indices('.')
+            .map(|(at, _)| at)
+            .chain([path.len()])
+            .skip(1)
+            .find_map(|end| {
+                let below = path.get(root.len()..end)?;
+                let rest = path.get(end + 1..).unwrap_or_default();
+                let found = match renamed {
+                    Some(target) => self.declared_at(scope, &format!("{target}{below}")),
+                    None => self.owners_around(from).find_map(|key| {
+                        let separator = if key.is_empty() { "" } else { "." };
+                        let found =
+                            self.declared_at(scope, &format!("{key}{separator}{root}{below}"));
+                        (!found.is_empty()).then_some(found)
+                    })?,
+                };
+                (!found.is_empty()).then_some((found, rest))
+            })
+            .unwrap_or_default()
+    }
+
+    /// The entities whose whole path is `path`.
+    fn declared_at(&self, scope: &str, path: &str) -> Vec<usize> {
+        match path.rsplit_once('.') {
+            Some((owner, name)) => self.members.get(&(scope, owner, name)),
+            None => self.top_level.get(&(scope, path)),
+        }
+        .cloned()
+        .unwrap_or_default()
+    }
+
+    /// What the whole `path` names where `from` is, in a language of
+    /// namespaces.
+    fn entities_at(&self, from: usize, path: &str, types_only: bool) -> Vec<usize> {
+        let (mut found, rest) = self.found_outward(from, path, types_only);
+        for name in rest.split('.').filter(|name| !name.is_empty()) {
+            let mut hits = Hits::default();
+            for holder in found.iter().flat_map(|&entity| self.entity_holders(entity)) {
+                self.members(&holder, name, &mut hits, 0);
+            }
+            found = hits.entities;
+        }
+        found
+    }
+
+    /// The entities that declare the type `entity` is a part of, itself
+    /// included.
+    fn parts_of(&self, entity: usize) -> Vec<usize> {
+        if self.has_namespaces(entity)
+            && let Some((scope, key)) = self.owner_of(entity)
+        {
+            self.declared_at(scope, key)
+        } else {
+            vec![entity]
+        }
     }
 
     /// What a field leads to, and the methods whose results a call leads to.
@@ -1735,9 +2032,7 @@ impl<'a> Resolver<'a> {
             next.extend(self.entity_holders(entity));
         }
         for field in hits.fields {
-            if let Some(owner) = self.nodes.get(field.owner) {
-                next.extend(self.type_holders(&owner.file, &field.declared, 0));
-            }
+            next.extend(self.type_holders(field.owner, &field.declared, 0));
         }
         (next, Vec::new())
     }
@@ -1854,10 +2149,7 @@ impl<'a> Resolver<'a> {
                     .into_iter()
                     .flatten()
                 {
-                    let Some(owner) = self.nodes.get(field.owner) else {
-                        continue;
-                    };
-                    let named = self.type_holders(&owner.file, &field.declared, 0);
+                    let named = self.type_holders(field.owner, &field.declared, 0);
                     complete &= named.iter().any(|named| match named {
                         Holder::Type(scope, key) => declared.contains(&(*scope, key.as_ref())),
                         Holder::Module(..) | Holder::Promise(_) | Holder::Super(..) => false,
@@ -1906,6 +2198,45 @@ impl<'a> Resolver<'a> {
         Vec::new()
     }
 
+    /// Of the functions among `entities`, keeps those that take `arguments`
+    /// arguments, if any does: a call can also leave out those with a default
+    /// or spread several over one parameter.
+    fn keep_taking(&self, arguments: usize, entities: &mut Vec<usize>) {
+        let takes = |entity: usize| -> Option<bool> {
+            let node = self.nodes.get(entity)?;
+            let language = self.files.get(node.file.as_str())?.language;
+            let parameters = language.parameter_count(&node.name)?;
+            // What a function declared for a type is called on can be its
+            // first argument.
+            let is_extension = self.types.owners.contains_key(&entity);
+            Some(parameters == arguments || is_extension && parameters == arguments + 1)
+        };
+        if entities.iter().any(|&entity| takes(entity) == Some(true)) {
+            entities.retain(|&entity| takes(entity) != Some(false));
+        }
+    }
+
+    /// The members of the nearest supertype of `supertype`, itself included,
+    /// that `member` of a subtype stands in for: those of its name, else of
+    /// what a use calls it.
+    fn dispatching(&self, supertype: usize, member: usize) -> Vec<usize> {
+        let Some(node) = self.nodes.get(member) else {
+            return Vec::new();
+        };
+        let Some(state) = self.files.get(node.file.as_str()) else {
+            return Vec::new();
+        };
+        let mut declared = state
+            .names_of(node)
+            .map(|name| self.nearest_declared(supertype, name))
+            .find(|declared| !declared.is_empty())
+            .unwrap_or_default();
+        if let Some(parameters) = state.language.parameter_count(&node.name) {
+            self.keep_taking(parameters, &mut declared);
+        }
+        declared
+    }
+
     /// What the bare `name` names at `offset` of the file of `from`.
     fn bare(&self, from: usize, name: &str, offset: usize, found: &mut Vec<usize>) {
         let Some(node) = self.nodes.get(from) else {
@@ -1913,6 +2244,12 @@ impl<'a> Resolver<'a> {
         };
         let scope = self.scope(&node.file);
         let state = self.files.get(node.file.as_str());
+        if state.is_some_and(FileState::has_namespaces) {
+            if !self.in_functions(from, name, found) {
+                found.extend(self.entities_at(from, name, false));
+            }
+            return;
+        }
         let imported = state.and_then(|state| state.imports.name(name, offset));
         if let Some((target, imported)) = imported {
             add(found, self.top_level.get(&(target, imported)));
@@ -1927,11 +2264,17 @@ impl<'a> Resolver<'a> {
         }
     }
 
-    /// What `name` names in the functions around `from` (members of an owner are
-    /// not reached by bare name):
-    /// the nearest function that declares it shadows the others and the file's
-    /// top-level symbols. Whether anything declares it.
+    /// What `name` names in the functions around `from`, else among the
+    /// file's top-level symbols. Whether anything declares it.
     fn in_file(&self, from: usize, scope: &str, name: &str, found: &mut Vec<usize>) -> bool {
+        self.in_functions(from, name, found)
+            || add(found, by_name(&self.top_level, name, |name| (scope, name)))
+    }
+
+    /// What `name` names in the functions around `from` (members of an owner
+    /// are not reached by bare name): the nearest function that declares it
+    /// shadows the others. Whether any declares it.
+    fn in_functions(&self, from: usize, name: &str, found: &mut Vec<usize>) -> bool {
         let kinds = self
             .nodes
             .get(from)
@@ -1960,7 +2303,7 @@ impl<'a> Resolver<'a> {
                 return true;
             }
         }
-        add(found, by_name(&self.top_level, name, |name| (scope, name)))
+        false
     }
 
     /// The specs of an interface and of the interfaces it embeds that the
@@ -1986,40 +2329,33 @@ impl<'a> Resolver<'a> {
 
     /// The type each declared type is defined as, past the declared types
     /// that is defined as in turn (Go's `type Total Count` and
-    /// `type Count int` as `int`), with the file that spells it.
-    fn underlying_types(&self) -> FastMap<Holder<'a>, (&'a str, &'a str)> {
-        let defined: FastMap<Holder<'a>, (&'a str, &'a str)> = self
+    /// `type Count int` as `int`), with the entity that spells it.
+    fn underlying_types(&self) -> FastMap<Holder<'a>, (usize, &'a str)> {
+        let defined: FastMap<Holder<'a>, (usize, &'a str)> = self
             .types
             .underlying
             .iter()
-            .filter_map(|(&entity, spelled)| {
-                Some((
-                    entity,
-                    self.nodes.get(entity)?.file.as_str(),
-                    spelled.as_str(),
-                ))
-            })
-            .flat_map(|(entity, file, spelled)| {
+            .flat_map(|(&entity, spelled)| {
                 self.entity_holders(entity)
                     .into_iter()
-                    .map(move |holder| (holder, (file, spelled)))
+                    .map(move |holder| (holder, (entity, spelled.as_str())))
             })
             .collect();
         defined
             .iter()
-            .map(|(holder, &(mut file, mut spelled))| {
+            .map(|(holder, &(mut entity, mut spelled))| {
                 // Bounded, as a cycle of definitions would never end.
                 for _ in 0..defined.len() {
                     let Some(&next) = self
-                        .type_holders(file, spelled, 0)
+                        .type_holders(entity, spelled, 0)
                         .iter()
                         .find_map(|named| defined.get(named))
                     else {
                         break;
                     };
-                    (file, spelled) = next;
+                    (entity, spelled) = next;
                 }
-                (holder.clone(), (file, spelled))
+                (holder.clone(), (entity, spelled))
             })
             .collect()
     }
@@ -2030,25 +2366,22 @@ impl<'a> Resolver<'a> {
     /// interface, which would let in more.
     fn restricting_elements(
         &self,
-        underlying: &FastMap<Holder<'a>, (&'a str, &'a str)>,
+        underlying: &FastMap<Holder<'a>, (usize, &'a str)>,
     ) -> FastMap<Holder<'a>, Vec<Admitted<'a>>> {
         let is_interface = |holder: &Holder<'a>| {
             self.interface_types.contains(holder)
-                || underlying.get(holder).is_some_and(|&(file, spelled)| {
-                    self.type_holders(file, spelled, 0)
+                || underlying.get(holder).is_some_and(|&(entity, spelled)| {
+                    self.type_holders(entity, spelled, 0)
                         .iter()
                         .any(|named| self.interface_types.contains(named))
                 })
         };
         let mut restricting: FastMap<Holder<'a>, Vec<Admitted<'a>>> = FastMap::default();
         for (owner, element) in &self.types.type_elements {
-            let Some(node) = self.nodes.get(*owner) else {
-                continue;
-            };
             let named: Vec<Holder<'a>> = element
                 .terms
                 .iter()
-                .flat_map(|term| self.type_holders(&node.file, term, 0))
+                .flat_map(|term| self.type_holders(*owner, term, 0))
                 .collect();
             if named.iter().any(is_interface) {
                 continue;
@@ -2332,9 +2665,14 @@ impl<'a> Resolver<'a> {
             }
         }
         for (subtype, supertype) in &self.supertypes {
-            for &member in members_of_parent.get(subtype).into_iter().flatten() {
-                let name = self.nodes.get(member).map_or("", |node| node.name.as_str());
-                for declared in self.nearest_declared(*supertype, name) {
+            for member in self
+                .parts_of(*subtype)
+                .iter()
+                .filter_map(|part| members_of_parent.get(part))
+                .flatten()
+                .copied()
+            {
+                for declared in self.dispatching(*supertype, member) {
                     if let Some(member_dispatchers) = dispatchers.get_mut(member) {
                         member_dispatchers.insert(declared);
                     }
@@ -2444,6 +2782,10 @@ impl<'a> Session<'_, 'a> {
     ) {
         let (name, offset) = (names.get(reference.name), reference.offset);
         match &reference.qualifier {
+            // A member called like a type is none.
+            Qualifier::None if reference.used_as == UsedAs::Type => {
+                found.extend(self.entities_at(from, name, true));
+            }
             Qualifier::None => self.bare(from, name, offset, found),
             Qualifier::Path(path) => {
                 let start = Start::Named(names.get(*path));
@@ -2454,6 +2796,9 @@ impl<'a> Session<'_, 'a> {
                 let steps = steps.iter().map(|step| step.map(|name| names.get(name)));
                 self.through(from, start, steps, offset, name, false, found);
             }
+        }
+        if let UsedAs::Call(arguments) = reference.used_as {
+            self.keep_taking(arguments, found);
         }
     }
 
@@ -2530,7 +2875,7 @@ impl<'a> Session<'_, 'a> {
                     let skipped = match after {
                         None => 0,
                         Some(spelled) => {
-                            let named = self.type_holders(file, spelled, offset);
+                            let named = self.type_holders(from, spelled, offset);
                             if named.contains(&own) {
                                 0
                             } else {
@@ -2544,7 +2889,7 @@ impl<'a> Session<'_, 'a> {
                 });
                 (holder.into_iter().collect(), Vec::new())
             }
-            Start::Type(spelled) => (self.type_holders(file, spelled, offset), Vec::new()),
+            Start::Type(spelled) => (self.type_holders(from, spelled, offset), Vec::new()),
             Start::Returned(callee) => {
                 let callees = self.entities_named(from, callee, offset);
                 (self.returned_holders(&callees), Vec::new())
@@ -2589,6 +2934,14 @@ impl<'a> Session<'_, 'a> {
         offset: usize,
         is_path: bool,
     ) -> (Vec<Holder<'a>>, Vec<usize>) {
+        if self.has_namespaces(from) {
+            let (used, rest) = self.found_outward(from, path, false);
+            let holders = used
+                .iter()
+                .flat_map(|&entity| self.entity_holders(entity))
+                .collect();
+            return (self.fields_below(holders, rest), used);
+        }
         let scope = self.scope(file);
         let (root, rest) = path.split_once('.').unwrap_or((path, ""));
         let mut holders = vec![Holder::Type(scope, Cow::Owned(path.to_owned()))];
@@ -2606,14 +2959,11 @@ impl<'a> Session<'_, 'a> {
         }
         let mut roots = Vec::new();
         self.bare(from, root, offset, &mut roots);
-        let mut named: Vec<Holder<'a>> = roots
+        let named = roots
             .iter()
             .flat_map(|&entity| self.entity_holders(entity))
             .collect();
-        for segment in rest.split('.').filter(|segment| !segment.is_empty()) {
-            named = self.step(&named, Step::Field(segment));
-        }
-        holders.extend(named);
+        holders.extend(self.fields_below(named, rest));
         let mut used = roots;
         if is_path
             && !imported
@@ -2628,6 +2978,14 @@ impl<'a> Session<'_, 'a> {
             holders.push(self.module_path(target, below).holder(by_receiver));
         }
         (holders, used)
+    }
+
+    /// What the fields of the path `rest` lead to from `holders`.
+    fn fields_below(&mut self, mut holders: Vec<Holder<'a>>, rest: &'a str) -> Vec<Holder<'a>> {
+        for segment in rest.split('.').filter(|segment| !segment.is_empty()) {
+            holders = self.step(&holders, Step::Field(segment));
+        }
+        holders
     }
 
     /// The functions the callee path `callee` names where `from` is.
@@ -2645,6 +3003,7 @@ impl<'a> Session<'_, 'a> {
         let (path, name) = callee.rsplit_once('.').unwrap_or(("", callee));
         let mut found = Vec::new();
         match path {
+            _ if self.has_namespaces(from) => self.bare(from, callee, offset, &mut found),
             "" => self.bare(from, name, offset, &mut found),
             "Self" => self.through(from, Start::Own, [], offset, name, false, &mut found),
             path => {
@@ -3638,6 +3997,370 @@ mod tests {
             ["a.swift::protocol::Priced::price()"]
         );
         assert!(calls(&graph, "a.swift::class::Base::name()", "label(of:)"));
+    }
+
+    #[cfg(feature = "lang-csharp")]
+    #[test]
+    fn csharp_names_are_found_in_the_namespaces_around_and_those_a_file_opens() {
+        let graph = graph_of(&[
+            (
+                "src/Cart.cs",
+                "namespace Shop.Billing;\n\npublic class Cart\n{\n    public Cart(int id) { }\n    public void Add(int item, int count = 1) { }\n    public static Cart Make() => new Cart(1);\n}\n",
+            ),
+            (
+                "src/Money.cs",
+                "namespace Shop\n{\n    public static class Money\n    {\n        public static int Zero = 0;\n        public static int Round(int amount) => amount;\n    }\n}\n",
+            ),
+            (
+                "other/Cart.cs",
+                "namespace Other;\n\npublic class Cart\n{\n    public void Add(int item) { }\n}\n",
+            ),
+            (
+                "src/Same.cs",
+                "namespace Shop.Billing { class Same { void Run(Cart cart) { cart.Add(1); Money.Round(2); } } }\n",
+            ),
+            (
+                "app/Opens.cs",
+                "using System;\nusing Shop.Billing;\nusing static Shop.Money;\n\nclass Opens\n{\n    void Run()\n    {\n        var cart = new Cart(1);\n        cart.Add(2);\n        Round(3);\n    }\n}\n",
+            ),
+            (
+                "app/Spells.cs",
+                "class Spells\n{\n    void Run(global::Shop.Billing.Cart cart)\n    {\n        cart.Add(1);\n        Shop.Billing.Cart.Make().Add(Shop.Money.Zero);\n    }\n}\n",
+            ),
+            (
+                "app/Renames.cs",
+                "using Basket = Shop.Billing.Cart;\nusing Bills = Shop.Billing;\n\nclass Renames\n{\n    void Run(Basket basket) => basket.Add(1);\n    void Walk(Bills.Cart basket) => basket.Add(1);\n}\n",
+            ),
+            (
+                "app/Neither.cs",
+                "class Neither\n{\n    void Run(Cart cart) => cart.Add(1);\n}\n",
+            ),
+        ]);
+        let cart = "src/Cart.cs::namespace::Shop.Billing::Cart";
+        assert_eq!(
+            dependents(&graph, &format!("{cart}::Add(int,int)")),
+            [
+                "app/Opens.cs::class::Opens::Run()",
+                "app/Renames.cs::class::Renames::Run(Basket)",
+                "app/Renames.cs::class::Renames::Walk(Bills.Cart)",
+                "app/Spells.cs::class::Spells::Run(global::Shop.Billing.Cart)",
+                "src/Same.cs::namespace::Shop.Billing::Same::Run(Cart)",
+            ]
+        );
+        assert_eq!(
+            dependents(&graph, cart),
+            [
+                "app/Opens.cs::class::Opens::Run()",
+                "app/Renames.cs::class::Renames::Run(Basket)",
+                "app/Renames.cs::class::Renames::Walk(Bills.Cart)",
+                "app/Spells.cs::class::Spells::Run(global::Shop.Billing.Cart)",
+                "src/Same.cs::namespace::Shop.Billing::Same::Run(Cart)",
+            ]
+        );
+        assert_eq!(
+            dependents(&graph, &format!("{cart}::Cart(int)")),
+            [
+                "app/Opens.cs::class::Opens::Run()",
+                &format!("{cart}::Make()"),
+            ]
+        );
+        assert_eq!(
+            dependents(&graph, "src/Money.cs::namespace::Shop::Money::Round(int)"),
+            [
+                "app/Opens.cs::class::Opens::Run()",
+                "src/Same.cs::namespace::Shop.Billing::Same::Run(Cart)",
+            ]
+        );
+        assert_eq!(
+            dependents(&graph, "src/Money.cs::namespace::Shop::Money::Zero"),
+            ["app/Spells.cs::class::Spells::Run(global::Shop.Billing.Cart)"]
+        );
+        assert!(dependents(&graph, "src/Money.cs::namespace::Shop").is_empty());
+        assert!(dependents(&graph, "other/Cart.cs::namespace::Other::Cart").is_empty());
+    }
+
+    #[cfg(feature = "lang-csharp")]
+    #[test]
+    fn a_csharp_global_using_opens_a_namespace_for_every_file() {
+        let graph = graph_of(&[
+            (
+                "Usings.cs",
+                "global using Shop;\nglobal using Cash = Shop.Money;\n",
+            ),
+            (
+                "Shop.cs",
+                "namespace Shop;\n\nclass Cart { public void Clear() { } }\nclass Money { public static void Round() { } }\n",
+            ),
+            (
+                "App.cs",
+                "class App\n{\n    void Run(Cart cart) { cart.Clear(); Cash.Round(); }\n}\n",
+            ),
+        ]);
+        for id in ["Cart::Clear()", "Money::Round()"] {
+            assert!(
+                calls(
+                    &graph,
+                    &format!("Shop.cs::namespace::Shop::{id}"),
+                    "Run(Cart)"
+                ),
+                "{id}"
+            );
+        }
+    }
+
+    #[cfg(feature = "lang-csharp")]
+    #[test]
+    fn the_parts_of_a_partial_csharp_class_share_members_and_supertypes() {
+        let graph = graph_of(&[
+            (
+                "Cart.cs",
+                "namespace Shop;\n\ninterface IPriced { int Price(); }\n\npartial class Cart : IPriced\n{\n    private int count, tax;\n    public int Total() => Price() + this.tax;\n}\n",
+            ),
+            (
+                "Cart.Price.cs",
+                "namespace Shop;\n\npartial class Cart\n{\n    public int Price() => count;\n}\n",
+            ),
+            (
+                "App.cs",
+                "using Shop;\n\nclass App\n{\n    int Run(Cart cart) => cart.Total() + cart.Price();\n    int Sum(IPriced priced) => priced.Price();\n}\n",
+            ),
+        ]);
+        let price = "Cart.Price.cs::namespace::Shop::Cart::Price()";
+        assert_eq!(
+            dependents(&graph, price),
+            [
+                "App.cs::class::App::Run(Cart)",
+                "Cart.cs::namespace::Shop::Cart::Total()"
+            ]
+        );
+        assert_eq!(
+            dispatchers(&graph, price),
+            ["Cart.cs::namespace::Shop::IPriced::Price()"]
+        );
+        assert_eq!(
+            dependents(&graph, "Cart.cs::namespace::Shop::Cart::count,tax"),
+            [price, "Cart.cs::namespace::Shop::Cart::Total()"]
+        );
+        assert!(calls(&graph, "Cart.cs::namespace::Shop::Cart", "Run(Cart)"));
+    }
+
+    #[cfg(feature = "lang-csharp")]
+    #[test]
+    fn csharp_members_are_inherited_implemented_and_constructed() {
+        let graph = graph_of(&[(
+            "a.cs",
+            "interface IHandler<T> { void Handle(T item); }\nabstract class Base\n{\n    protected Base(int id) { }\n    public virtual void Run() { }\n    protected void Log() { }\n}\nclass Order : Base, IHandler<int>\n{\n    public Order() : base(1) { }\n    public Order(int id) : this() { }\n    public override void Run() { base.Run(); Log(); }\n    void IHandler<int>.Handle(int item) { }\n}\nclass Small(int id) : Base(id);\nclass App\n{\n    void Go(Order order, IHandler<int> handler) { order.Log(); handler.Handle(1); }\n    Order order = new(1);\n}\n",
+        )]);
+        assert_eq!(
+            dependents(&graph, "a.cs::class::Base::Base(int)"),
+            ["a.cs::class::Order::Order()", "a.cs::class::Small"]
+        );
+        assert_eq!(
+            dependents(&graph, "a.cs::class::Order::Order(int)"),
+            ["a.cs::class::App::order"]
+        );
+        assert_eq!(
+            dependents(&graph, "a.cs::class::Base::Log()"),
+            [
+                "a.cs::class::Order::Run()",
+                "a.cs::class::App::Go(Order,IHandler<int>)"
+            ]
+        );
+        assert_eq!(
+            dependents(&graph, "a.cs::class::Base::Run()"),
+            ["a.cs::class::Order::Run()"]
+        );
+        assert_eq!(
+            dispatchers(&graph, "a.cs::class::Order::Run()"),
+            ["a.cs::class::Base::Run()"]
+        );
+        assert_eq!(
+            dispatchers(&graph, "a.cs::class::Order::IHandler<int>.Handle(int)"),
+            ["a.cs::interface::IHandler::Handle(T)"]
+        );
+    }
+
+    #[cfg(feature = "lang-csharp")]
+    #[test]
+    fn csharp_locals_take_the_type_they_are_declared_built_or_matched_with() {
+        let graph = graph_of(&[(
+            "a.cs",
+            r#"
+class Item
+{
+    public int Price { get; set; }
+    public void Save() { }
+}
+class Repo
+{
+    public Task<Item> Find(string id) => null;
+    public List<Item> All() => null;
+}
+class App(Repo repo)
+{
+    Item[] items;
+    async Task Awaits() { var item = await repo.Find("a").ConfigureAwait(false); item.Save(); }
+    void Loops() { foreach (var item in repo.All()) item.Save(); }
+    void Indexes() { items[0].Save(); }
+    void Matches(object value) { if (value is Item item) item?.Save(); }
+    void Casts(object value) { ((Item)value).Save(); (value as Item)!.Save(); }
+    void Writes() { var item = new Item { Price = 1 }; }
+    void Copies(Item item) { var copy = item with { Price = 2 }; }
+    bool Tests(object value) => value is Item { Price: 1 };
+    void Waits() { repo.Find("a").Result.Save(); }
+    void Shadows(int Price) { int Save = Price; }
+}
+"#,
+        )]);
+        let users = |id| -> Vec<String> {
+            dependents(&graph, id)
+                .iter()
+                .filter_map(|user| user.strip_prefix("a.cs::class::App::"))
+                .map(str::to_owned)
+                .collect()
+        };
+        assert_eq!(
+            users("a.cs::class::Item::Save()"),
+            [
+                "Awaits()",
+                "Loops()",
+                "Indexes()",
+                "Matches(object)",
+                "Casts(object)",
+                "Waits()"
+            ]
+        );
+        assert_eq!(
+            users("a.cs::class::Item::Price"),
+            ["Writes()", "Copies(Item)", "Tests(object)"]
+        );
+    }
+
+    #[cfg(feature = "lang-csharp")]
+    #[test]
+    fn csharp_extensions_are_members_of_the_type_they_extend() {
+        let graph = graph_of(&[
+            (
+                "Extensions.cs",
+                "namespace Shop;\n\nstatic class Carts\n{\n    public static void Show(this Cart cart) { }\n    public static void AddShop(this IServiceCollection services) { }\n    extension(Cart cart)\n    {\n        public void Hide() { }\n    }\n}\nclass Cart { }\n",
+            ),
+            (
+                "App.cs",
+                "using Shop;\n\nclass App\n{\n    void Run(Cart cart, IServiceCollection services) { cart.Show(); cart.Hide(); services.AddShop(); }\n    void Call(Cart cart) => Carts.Show(cart);\n}\n",
+            ),
+        ]);
+        let carts = "Extensions.cs::namespace::Shop::Carts";
+        assert_eq!(
+            dependents(&graph, &format!("{carts}::Show(Cart)")),
+            [
+                "App.cs::class::App::Run(Cart,IServiceCollection)",
+                "App.cs::class::App::Call(Cart)"
+            ]
+        );
+        for id in ["AddShop(IServiceCollection)", "extension(Cart)::Hide()"] {
+            assert_eq!(
+                dependents(&graph, &format!("{carts}::{id}")),
+                ["App.cs::class::App::Run(Cart,IServiceCollection)"],
+                "{id}"
+            );
+        }
+    }
+
+    #[cfg(feature = "lang-csharp")]
+    #[test]
+    fn a_csharp_project_opens_namespaces_for_the_files_below_it() {
+        let run = "class App\n{\n    void Run(Cart cart) { cart.Clear(); Cash.Round(); }\n}\n";
+        let graph = graph_of(&[
+            (
+                "src/Directory.Build.props",
+                "<Project><ItemGroup><Using Include=\"Shop\" /></ItemGroup></Project>",
+            ),
+            (
+                "src/App/App.csproj",
+                "<Project>\n  <Using Remove=\"System\" />\n  <Using Include=\"Shop.Money\" Alias=\"Cash\" />\n</Project>",
+            ),
+            (
+                "src/Shop/Shop.cs",
+                "namespace Shop;\n\nclass Cart { public void Clear() { } }\nclass Money { public static void Round() { } }\n",
+            ),
+            ("src/App/App.cs", run),
+            ("tools/App.cs", run),
+        ]);
+        for id in ["Cart::Clear()", "Money::Round()"] {
+            assert_eq!(
+                dependents(&graph, &format!("src/Shop/Shop.cs::namespace::Shop::{id}")),
+                ["src/App/App.cs::class::App::Run(Cart)"],
+                "{id}"
+            );
+        }
+    }
+
+    #[cfg(feature = "lang-csharp")]
+    #[test]
+    fn a_csharp_call_reaches_the_overloads_that_take_its_arguments() {
+        let graph = graph_of(&[(
+            "a.cs",
+            "class Log\n{\n    public Log() { }\n    public Log(int level) { }\n    public void Write(string text) { }\n    public void Write(string text, params object[] values) { }\n    public void Write<T>(Dictionary<string, T> all, int level, T last) { }\n    public int this[int line] => 0;\n}\nclass App\n{\n    void One(Log log) => log.Write(\"\");\n    void Three(Log log) => log.Write<int>(null, 1, 2);\n    void Five(Log log) => log.Write(\"\", 1, 2, 3, 4);\n    void Group(Log log) => Each(log.Write);\n    int Line(Log log) => log[1];\n    Log Make() => new(1);\n    Log Fresh() { return new Log { }; }\n}\n",
+        )]);
+        for (member, callers) in [
+            (
+                "Write(string)",
+                &["One(Log)", "Five(Log)", "Group(Log)"][..],
+            ),
+            ("Write(string,object[])", &["Five(Log)", "Group(Log)"]),
+            (
+                "Write<T>(Dictionary<string,T>,int,T)",
+                &["Three(Log)", "Five(Log)", "Group(Log)"],
+            ),
+            ("this[int]", &["Line(Log)"]),
+            ("Log(int)", &["Make()"]),
+            ("Log()", &["Fresh()"]),
+        ] {
+            let callers: Vec<_> = callers
+                .iter()
+                .map(|caller| format!("a.cs::class::App::{caller}"))
+                .collect();
+            assert_eq!(
+                dependents(&graph, &format!("a.cs::class::Log::{member}")),
+                callers,
+                "{member}"
+            );
+        }
+    }
+
+    #[cfg(feature = "lang-csharp")]
+    #[test]
+    fn a_csharp_member_shadows_a_type_of_its_name_only_as_a_value() {
+        let graph = graph_of(&[(
+            "a.cs",
+            "namespace Shop;\n\nclass Order { public void Send() { } public static void All() { } }\nclass Draft { public void Edit() { } }\nenum Size { Small }\n[Kind(Size.Small)]\nclass App\n{\n    Draft Order { get; }\n    void Edits() => Order.Edit();\n    void Sends(Order order) => order.Send();\n    void Registers(Action callback) => Registers(Edits);\n    class Line { }\n    Line Makes() => new Line();\n    Draft Grade { get; }\n    List<Grade> Grades() => null;\n    void Flips(Turn turn) => turn.Flip();\n}\nclass KindAttribute { }\nenum Grade { Best }\nenum Turn { Left }\nstatic class Turns { public static void Flip(this Turn turn) { } }\n",
+        )]);
+        let shop = "a.cs::namespace::Shop";
+        assert!(calls(&graph, &format!("{shop}::Draft::Edit()"), "Edits()"));
+        assert!(calls(
+            &graph,
+            &format!("{shop}::Order::Send()"),
+            "Sends(Order)"
+        ));
+        assert!(calls(
+            &graph,
+            &format!("{shop}::App::Edits()"),
+            "Registers(Action)"
+        ));
+        assert!(calls(&graph, &format!("{shop}::App::Line"), "Makes()"));
+        assert!(calls(&graph, &format!("{shop}::Size"), "App"));
+        assert!(calls(&graph, &format!("{shop}::KindAttribute"), "App"));
+        assert_eq!(
+            dependents(&graph, &format!("{shop}::Order")),
+            [format!("{shop}::App::Sends(Order)")]
+        );
+        assert!(calls(&graph, &format!("{shop}::Grade"), "Grades()"));
+        assert!(!calls(&graph, &format!("{shop}::App::Grade"), "Grades()"));
+        assert!(calls(
+            &graph,
+            &format!("{shop}::Turns::Flip(Turn)"),
+            "Flips(Turn)"
+        ));
     }
 
     #[cfg(feature = "lang-go")]

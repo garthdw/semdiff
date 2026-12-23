@@ -1,0 +1,808 @@
+---
+source: crates/semdiff-core/tests/graph_golden.rs
+---
+{
+  "grep": {
+    "\\bCheckout\\b": [
+      "src/Checkout/Checkout.cs:4"
+    ],
+    "\\bFormats\\(\\)\\b": []
+  },
+  "impacts": {
+    "src/Checkout/Checkout.cs::namespace::Checkout": {
+      "depth 0": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "not_checked",
+            "detail": "code uses `Checkout` without a word the scan could look for"
+          }
+        ],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "not_checked",
+            "detail": "code uses `Checkout` without a word the scan could look for"
+          }
+        ],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "not_checked",
+            "detail": "code uses `Checkout` without a word the scan could look for"
+          }
+        ],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "src/Checkout/Checkout.cs::namespace::Checkout::Till": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "src/Checkout/Checkout.cs::namespace::Checkout::Till::Export(Cart)": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "src/Checkout/Checkout.cs::namespace::Checkout::Till::Receipt(Cart)": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "src/Checkout/Checkout.cs::namespace::Checkout::Till::Sum(IPriced)": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "src/Shop/Cart.Totals.cs::namespace::Shop": {
+      "depth 0": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "not_checked",
+            "detail": "code uses `Shop` without a word the scan could look for"
+          }
+        ],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "not_checked",
+            "detail": "code uses `Shop` without a word the scan could look for"
+          }
+        ],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "not_checked",
+            "detail": "code uses `Shop` without a word the scan could look for"
+          }
+        ],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "src/Shop/Cart.Totals.cs::namespace::Shop::Cart": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [
+          "1 src/Checkout/Checkout.cs::namespace::Checkout::Till::Receipt(Cart) method Receipt(Cart) src/Checkout/Checkout.cs:8-12",
+          "1 src/Checkout/Checkout.cs::namespace::Checkout::Till::Export(Cart) method Export(Cart) src/Checkout/Checkout.cs:14-14"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [
+          "1 src/Checkout/Checkout.cs::namespace::Checkout::Till::Receipt(Cart) method Receipt(Cart) src/Checkout/Checkout.cs:8-12",
+          "1 src/Checkout/Checkout.cs::namespace::Checkout::Till::Export(Cart) method Export(Cart) src/Checkout/Checkout.cs:14-14"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [
+          "1 src/Checkout/Checkout.cs::namespace::Checkout::Till::Receipt(Cart) method Receipt(Cart) src/Checkout/Checkout.cs:8-12",
+          "1 src/Checkout/Checkout.cs::namespace::Checkout::Till::Export(Cart) method Export(Cart) src/Checkout/Checkout.cs:14-14"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "src/Shop/Cart.Totals.cs::namespace::Shop::Cart::Total()": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [
+          "1 src/Checkout/Checkout.cs::namespace::Checkout::Till::Receipt(Cart) method Receipt(Cart) src/Checkout/Checkout.cs:8-12",
+          "1 src/Checkout/Checkout.cs::namespace::Checkout::Till::Export(Cart) method Export(Cart) src/Checkout/Checkout.cs:14-14",
+          "1 src/Shop/Cart.cs::namespace::Shop::Cart::Label() method Label() src/Shop/Cart.cs:12-12",
+          "1 src/Checkout/Checkout.cs::namespace::Checkout::Till::Sum(IPriced) method Sum(IPriced) src/Checkout/Checkout.cs:16-16"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [
+          "1 src/Checkout/Checkout.cs::namespace::Checkout::Till::Receipt(Cart) method Receipt(Cart) src/Checkout/Checkout.cs:8-12",
+          "1 src/Checkout/Checkout.cs::namespace::Checkout::Till::Export(Cart) method Export(Cart) src/Checkout/Checkout.cs:14-14",
+          "1 src/Shop/Cart.cs::namespace::Shop::Cart::Label() method Label() src/Shop/Cart.cs:12-12",
+          "1 src/Checkout/Checkout.cs::namespace::Checkout::Till::Sum(IPriced) method Sum(IPriced) src/Checkout/Checkout.cs:16-16"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [
+          "1 src/Checkout/Checkout.cs::namespace::Checkout::Till::Receipt(Cart) method Receipt(Cart) src/Checkout/Checkout.cs:8-12",
+          "1 src/Checkout/Checkout.cs::namespace::Checkout::Till::Export(Cart) method Export(Cart) src/Checkout/Checkout.cs:14-14",
+          "1 src/Shop/Cart.cs::namespace::Shop::Cart::Label() method Label() src/Shop/Cart.cs:12-12",
+          "1 src/Checkout/Checkout.cs::namespace::Checkout::Till::Sum(IPriced) method Sum(IPriced) src/Checkout/Checkout.cs:16-16"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "src/Shop/Cart.cs::namespace::Shop": {
+      "depth 0": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "not_checked",
+            "detail": "code uses `Shop` without a word the scan could look for"
+          }
+        ],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "not_checked",
+            "detail": "code uses `Shop` without a word the scan could look for"
+          }
+        ],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "not_checked",
+            "detail": "code uses `Shop` without a word the scan could look for"
+          }
+        ],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "src/Shop/Cart.cs::namespace::Shop::Cart": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [
+          "1 src/Checkout/Checkout.cs::namespace::Checkout::Till::Receipt(Cart) method Receipt(Cart) src/Checkout/Checkout.cs:8-12",
+          "1 src/Checkout/Checkout.cs::namespace::Checkout::Till::Export(Cart) method Export(Cart) src/Checkout/Checkout.cs:14-14"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [
+          "1 src/Checkout/Checkout.cs::namespace::Checkout::Till::Receipt(Cart) method Receipt(Cart) src/Checkout/Checkout.cs:8-12",
+          "1 src/Checkout/Checkout.cs::namespace::Checkout::Till::Export(Cart) method Export(Cart) src/Checkout/Checkout.cs:14-14"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [
+          "1 src/Checkout/Checkout.cs::namespace::Checkout::Till::Receipt(Cart) method Receipt(Cart) src/Checkout/Checkout.cs:8-12",
+          "1 src/Checkout/Checkout.cs::namespace::Checkout::Till::Export(Cart) method Export(Cart) src/Checkout/Checkout.cs:14-14"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "src/Shop/Cart.cs::namespace::Shop::Cart::Add(decimal,int)": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [
+          "1 src/Checkout/Checkout.cs::namespace::Checkout::Till::Receipt(Cart) method Receipt(Cart) src/Checkout/Checkout.cs:8-12"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [
+          "1 src/Checkout/Checkout.cs::namespace::Checkout::Till::Receipt(Cart) method Receipt(Cart) src/Checkout/Checkout.cs:8-12"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [
+          "1 src/Checkout/Checkout.cs::namespace::Checkout::Till::Receipt(Cart) method Receipt(Cart) src/Checkout/Checkout.cs:8-12"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "src/Shop/Cart.cs::namespace::Shop::Cart::Label()": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "src/Shop/Cart.cs::namespace::Shop::Cart::prices": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [
+          "1 src/Shop/Cart.Totals.cs::namespace::Shop::Cart::Total() method Total() src/Shop/Cart.Totals.cs:5-13",
+          "1 src/Shop/Cart.cs::namespace::Shop::Cart::Add(decimal,int) method Add(decimal, int) src/Shop/Cart.cs:7-10",
+          "2 src/Checkout/Checkout.cs::namespace::Checkout::Till::Receipt(Cart) method Receipt(Cart) src/Checkout/Checkout.cs:8-12",
+          "2 src/Checkout/Checkout.cs::namespace::Checkout::Till::Export(Cart) method Export(Cart) src/Checkout/Checkout.cs:14-14",
+          "2 src/Shop/Cart.cs::namespace::Shop::Cart::Label() method Label() src/Shop/Cart.cs:12-12",
+          "2 src/Checkout/Checkout.cs::namespace::Checkout::Till::Sum(IPriced) method Sum(IPriced) src/Checkout/Checkout.cs:16-16"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [
+          "1 src/Shop/Cart.Totals.cs::namespace::Shop::Cart::Total() method Total() src/Shop/Cart.Totals.cs:5-13",
+          "1 src/Shop/Cart.cs::namespace::Shop::Cart::Add(decimal,int) method Add(decimal, int) src/Shop/Cart.cs:7-10"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [
+          "1 src/Shop/Cart.Totals.cs::namespace::Shop::Cart::Total() method Total() src/Shop/Cart.Totals.cs:5-13",
+          "1 src/Shop/Cart.cs::namespace::Shop::Cart::Add(decimal,int) method Add(decimal, int) src/Shop/Cart.cs:7-10",
+          "2 src/Checkout/Checkout.cs::namespace::Checkout::Till::Receipt(Cart) method Receipt(Cart) src/Checkout/Checkout.cs:8-12",
+          "2 src/Checkout/Checkout.cs::namespace::Checkout::Till::Export(Cart) method Export(Cart) src/Checkout/Checkout.cs:14-14",
+          "2 src/Shop/Cart.cs::namespace::Shop::Cart::Label() method Label() src/Shop/Cart.cs:12-12",
+          "2 src/Checkout/Checkout.cs::namespace::Checkout::Till::Sum(IPriced) method Sum(IPriced) src/Checkout/Checkout.cs:16-16"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "src/Shop/Pricing/Money.cs::namespace::Shop.Pricing": {
+      "depth 0": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "not_checked",
+            "detail": "code uses `Shop.Pricing` without a word the scan could look for"
+          }
+        ],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "not_checked",
+            "detail": "code uses `Shop.Pricing` without a word the scan could look for"
+          }
+        ],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "not_checked",
+            "detail": "code uses `Shop.Pricing` without a word the scan could look for"
+          }
+        ],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "src/Shop/Pricing/Money.cs::namespace::Shop.Pricing::IPriced": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [
+          "1 src/Checkout/Checkout.cs::namespace::Checkout::Till::Sum(IPriced) method Sum(IPriced) src/Checkout/Checkout.cs:16-16",
+          "1 src/Shop/Cart.cs::namespace::Shop::Cart class Cart src/Shop/Cart.cs:3-13",
+          "2 src/Checkout/Checkout.cs::namespace::Checkout::Till::Receipt(Cart) method Receipt(Cart) src/Checkout/Checkout.cs:8-12",
+          "2 src/Checkout/Checkout.cs::namespace::Checkout::Till::Export(Cart) method Export(Cart) src/Checkout/Checkout.cs:14-14"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [
+          "1 src/Checkout/Checkout.cs::namespace::Checkout::Till::Sum(IPriced) method Sum(IPriced) src/Checkout/Checkout.cs:16-16",
+          "1 src/Shop/Cart.cs::namespace::Shop::Cart class Cart src/Shop/Cart.cs:3-13"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [
+          "1 src/Checkout/Checkout.cs::namespace::Checkout::Till::Sum(IPriced) method Sum(IPriced) src/Checkout/Checkout.cs:16-16",
+          "1 src/Shop/Cart.cs::namespace::Shop::Cart class Cart src/Shop/Cart.cs:3-13",
+          "2 src/Checkout/Checkout.cs::namespace::Checkout::Till::Receipt(Cart) method Receipt(Cart) src/Checkout/Checkout.cs:8-12",
+          "2 src/Checkout/Checkout.cs::namespace::Checkout::Till::Export(Cart) method Export(Cart) src/Checkout/Checkout.cs:14-14"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "src/Shop/Pricing/Money.cs::namespace::Shop.Pricing::IPriced::Total()": {
+      "depth 0": {
+        "complete": false,
+        "dependents": [
+          "1 src/Checkout/Checkout.cs::namespace::Checkout::Till::Sum(IPriced) method Sum(IPriced) src/Checkout/Checkout.cs:16-16"
+        ],
+        "incompleteBecause": [
+          {
+            "code": "unresolved_calls",
+            "detail": "1 call by bare name not bound by the resolver (alias, import or scope)"
+          },
+          {
+            "code": "untyped_member_calls",
+            "detail": "2 member call with an untyped receiver (may be another class's member)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "src/Shop/Cart.cs",
+            "kind": "method",
+            "line": 12,
+            "name": "Shop.Cart.Label()",
+            "sites": [
+              {
+                "kind": "call",
+                "line": 12
+              }
+            ]
+          },
+          {
+            "file": "src/Checkout/Checkout.cs",
+            "kind": "method",
+            "line": 8,
+            "name": "Checkout.Till.Receipt(Cart)",
+            "sites": [
+              {
+                "kind": "member_call",
+                "line": 11
+              }
+            ]
+          },
+          {
+            "file": "src/Checkout/Checkout.cs",
+            "kind": "method",
+            "line": 14,
+            "name": "Checkout.Till.Export(Cart)",
+            "sites": [
+              {
+                "kind": "member_call",
+                "line": 14
+              }
+            ]
+          }
+        ],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": false,
+        "dependents": [
+          "1 src/Checkout/Checkout.cs::namespace::Checkout::Till::Sum(IPriced) method Sum(IPriced) src/Checkout/Checkout.cs:16-16"
+        ],
+        "incompleteBecause": [
+          {
+            "code": "unresolved_calls",
+            "detail": "1 call by bare name not bound by the resolver (alias, import or scope)"
+          },
+          {
+            "code": "untyped_member_calls",
+            "detail": "2 member call with an untyped receiver (may be another class's member)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "src/Shop/Cart.cs",
+            "kind": "method",
+            "line": 12,
+            "name": "Shop.Cart.Label()",
+            "sites": [
+              {
+                "kind": "call",
+                "line": 12
+              }
+            ]
+          },
+          {
+            "file": "src/Checkout/Checkout.cs",
+            "kind": "method",
+            "line": 8,
+            "name": "Checkout.Till.Receipt(Cart)",
+            "sites": [
+              {
+                "kind": "member_call",
+                "line": 11
+              }
+            ]
+          },
+          {
+            "file": "src/Checkout/Checkout.cs",
+            "kind": "method",
+            "line": 14,
+            "name": "Checkout.Till.Export(Cart)",
+            "sites": [
+              {
+                "kind": "member_call",
+                "line": 14
+              }
+            ]
+          }
+        ],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": false,
+        "dependents": [
+          "1 src/Checkout/Checkout.cs::namespace::Checkout::Till::Sum(IPriced) method Sum(IPriced) src/Checkout/Checkout.cs:16-16"
+        ],
+        "incompleteBecause": [
+          {
+            "code": "unresolved_calls",
+            "detail": "1 call by bare name not bound by the resolver (alias, import or scope)"
+          },
+          {
+            "code": "untyped_member_calls",
+            "detail": "2 member call with an untyped receiver (may be another class's member)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "src/Shop/Cart.cs",
+            "kind": "method",
+            "line": 12,
+            "name": "Shop.Cart.Label()",
+            "sites": [
+              {
+                "kind": "call",
+                "line": 12
+              }
+            ]
+          },
+          {
+            "file": "src/Checkout/Checkout.cs",
+            "kind": "method",
+            "line": 8,
+            "name": "Checkout.Till.Receipt(Cart)",
+            "sites": [
+              {
+                "kind": "member_call",
+                "line": 11
+              }
+            ]
+          },
+          {
+            "file": "src/Checkout/Checkout.cs",
+            "kind": "method",
+            "line": 14,
+            "name": "Checkout.Till.Export(Cart)",
+            "sites": [
+              {
+                "kind": "member_call",
+                "line": 14
+              }
+            ]
+          }
+        ],
+        "tests": []
+      }
+    },
+    "src/Shop/Pricing/Money.cs::namespace::Shop.Pricing::Money": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [
+          "1 src/Checkout/Checkout.cs::namespace::Checkout::Till::Receipt(Cart) method Receipt(Cart) src/Checkout/Checkout.cs:8-12",
+          "1 src/Checkout/Checkout.cs::namespace::Checkout::Till::Export(Cart) method Export(Cart) src/Checkout/Checkout.cs:14-14",
+          "1 src/Shop/Cart.cs::namespace::Shop::Cart::Label() method Label() src/Shop/Cart.cs:12-12"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "direct tests/Shop.Tests/CartTests.cs::class::CartTests::Formats() method Formats() tests/Shop.Tests/CartTests.cs:7-11"
+        ]
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [
+          "1 src/Checkout/Checkout.cs::namespace::Checkout::Till::Receipt(Cart) method Receipt(Cart) src/Checkout/Checkout.cs:8-12",
+          "1 src/Checkout/Checkout.cs::namespace::Checkout::Till::Export(Cart) method Export(Cart) src/Checkout/Checkout.cs:14-14",
+          "1 src/Shop/Cart.cs::namespace::Shop::Cart::Label() method Label() src/Shop/Cart.cs:12-12"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "direct tests/Shop.Tests/CartTests.cs::class::CartTests::Formats() method Formats() tests/Shop.Tests/CartTests.cs:7-11"
+        ]
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [
+          "1 src/Checkout/Checkout.cs::namespace::Checkout::Till::Receipt(Cart) method Receipt(Cart) src/Checkout/Checkout.cs:8-12",
+          "1 src/Checkout/Checkout.cs::namespace::Checkout::Till::Export(Cart) method Export(Cart) src/Checkout/Checkout.cs:14-14",
+          "1 src/Shop/Cart.cs::namespace::Shop::Cart::Label() method Label() src/Shop/Cart.cs:12-12"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "direct tests/Shop.Tests/CartTests.cs::class::CartTests::Formats() method Formats() tests/Shop.Tests/CartTests.cs:7-11"
+        ]
+      }
+    },
+    "src/Shop/Pricing/Money.cs::namespace::Shop.Pricing::Money::Format(decimal)": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [
+          "1 src/Checkout/Checkout.cs::namespace::Checkout::Till::Receipt(Cart) method Receipt(Cart) src/Checkout/Checkout.cs:8-12",
+          "1 src/Shop/Cart.cs::namespace::Shop::Cart::Label() method Label() src/Shop/Cart.cs:12-12"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "direct tests/Shop.Tests/CartTests.cs::class::CartTests::Formats() method Formats() tests/Shop.Tests/CartTests.cs:7-11"
+        ]
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [
+          "1 src/Checkout/Checkout.cs::namespace::Checkout::Till::Receipt(Cart) method Receipt(Cart) src/Checkout/Checkout.cs:8-12",
+          "1 src/Shop/Cart.cs::namespace::Shop::Cart::Label() method Label() src/Shop/Cart.cs:12-12"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "direct tests/Shop.Tests/CartTests.cs::class::CartTests::Formats() method Formats() tests/Shop.Tests/CartTests.cs:7-11"
+        ]
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [
+          "1 src/Checkout/Checkout.cs::namespace::Checkout::Till::Receipt(Cart) method Receipt(Cart) src/Checkout/Checkout.cs:8-12",
+          "1 src/Shop/Cart.cs::namespace::Shop::Cart::Label() method Label() src/Shop/Cart.cs:12-12"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "direct tests/Shop.Tests/CartTests.cs::class::CartTests::Formats() method Formats() tests/Shop.Tests/CartTests.cs:7-11"
+        ]
+      }
+    },
+    "src/Shop/Pricing/Money.cs::namespace::Shop.Pricing::Money::Format(decimal,string)": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [
+          "1 src/Checkout/Checkout.cs::namespace::Checkout::Till::Export(Cart) method Export(Cart) src/Checkout/Checkout.cs:14-14"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [
+          "1 src/Checkout/Checkout.cs::namespace::Checkout::Till::Export(Cart) method Export(Cart) src/Checkout/Checkout.cs:14-14"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [
+          "1 src/Checkout/Checkout.cs::namespace::Checkout::Till::Export(Cart) method Export(Cart) src/Checkout/Checkout.cs:14-14"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "tests/Shop.Tests/CartTests.cs::class::CartTests": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "tests/Shop.Tests/CartTests.cs::class::CartTests::Formats()": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    }
+  }
+}

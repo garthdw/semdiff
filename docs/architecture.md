@@ -85,7 +85,9 @@ The plan also finds names that one unit introduces and another uses, which becom
 
 `graph.rs` builds a graph of the working tree, or of the last commit of a range, with an edge from each entity to each entity that it uses. It resolves a use through the file's declarations, its imports, declared types and module paths. It never links two entities only because they share a name.
 
-A name that holds a signature, such as Swift's `add(item:count:)`, is also found by its base name. A call that spells `add(item:)` uses the functions called `add` of the type it reaches, when none has its full name.
+A name that holds a signature, such as Swift's `add(item:count:)`, is also found by its base name. A call that spells `add(item:)` uses the functions called `add` of the type it reaches, when none has its full name. C# puts parameter types in the name instead, so its calls record how many arguments they pass, and `graph.rs` keeps the overloads that take that many.
+
+In a language of namespaces, an import opens a namespace and names no file. `graph.rs` then indexes declarations by their full path, `Shop.Billing.Cart`, and looks a name up from the innermost type or namespace outwards, then in what the file opens. Project files can open namespaces for the files below them, so the plugin reads them as manifests.
 
 Never linking by a shared name alone means some real uses have no edge. `completeness.rs` covers the gap: it scans for every mention of the base name, and reports the ones that no edge explains as possible callers. An answer is either complete or says what is missing.
 

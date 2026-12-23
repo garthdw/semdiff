@@ -46,7 +46,7 @@ use crate::languages::{Languages, map_in_parallel};
 /// Bump when the shape of what is stored changes: it names the files. A
 /// change in what `analyse` returns for the same input is covered by the
 /// build in the file names.
-const FORMAT: u32 = 18;
+const FORMAT: u32 = 19;
 
 /// How long an entry no build used is kept, in days.
 const RETAIN_DAYS: u32 = 14;
