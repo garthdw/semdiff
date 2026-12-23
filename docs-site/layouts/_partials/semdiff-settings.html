@@ -1,0 +1,18 @@
+{{- /* The controls under a `semdiff` block with `settings=true`, hidden without JavaScript. A colour's name is its setting in `[colors]` and its variable in custom.css. The `*_background` settings need `syntax = "all"`, which these blocks don't show. */ -}}
+<form class="semdiff-settings" autocomplete="off" hidden>
+  <label><code>theme</code> <select name="theme"><option selected>dark</option><option>light</option></select></label>
+  <label><input type="checkbox" name="emphasis" checked> <code>emphasis</code></label>
+  <fieldset>
+    <legend><code>[colors]</code></legend>
+    {{- range slice "removed_foreground" "removed_emphasis" "added_foreground" "added_emphasis" "moved_foreground" "renamed_foreground" }}
+    <label><input type="color" name="{{ . }}"> <code>{{ . }}</code></label>
+    {{- end }}
+  </fieldset>
+  <button type="reset">Reset to defaults</button>
+  <div class="hextra-code-block hx:relative hx:group/code">
+    <div class="highlight"><pre tabindex="0" class="chroma"><code class="language-toml" data-lang="toml"></code></pre></div>
+    {{- partialCached "components/codeblock-copy-button" (dict "filename" "") "" -}}
+  </div>
+</form>
+{{- $script := resources.Get "js/semdiff-settings.js" | minify | fingerprint }}
+<script defer src="{{ $script.RelPermalink }}" integrity="{{ $script.Data.Integrity }}"></script>

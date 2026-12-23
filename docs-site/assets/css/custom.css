@@ -8,28 +8,63 @@
 
 /* The `LIGHT` and `DARK` tints of crates/semdiff-core/src/render.rs. */
 .semdiff {
-  --sd-removed: rgb(150 24 32);
-  --sd-removed-emphasis: rgb(255 160 160);
-  --sd-added: rgb(20 100 40);
-  --sd-added-emphasis: rgb(150 220 160);
-  --sd-moved: rgb(154 103 0);
-  --sd-renamed: rgb(14 116 144);
+  --sd-removed-foreground: #961820;
+  --sd-removed-emphasis: #ffa0a0;
+  --sd-added-foreground: #146428;
+  --sd-added-emphasis: #96dca0;
+  --sd-moved-foreground: #9a6700;
+  --sd-renamed-foreground: #0e7490;
 }
 
-.dark .semdiff {
-  --sd-removed: rgb(255 153 153);
-  --sd-removed-emphasis: rgb(163 48 60);
-  --sd-added: rgb(152 224 152);
-  --sd-added-emphasis: rgb(46 139 74);
-  --sd-moved: rgb(229 192 123);
-  --sd-renamed: rgb(86 182 194);
+.dark .semdiff:not(.sd-light),
+.semdiff.sd-dark {
+  --sd-removed-foreground: #ff9999;
+  --sd-removed-emphasis: #a3303c;
+  --sd-added-foreground: #98e098;
+  --sd-added-emphasis: #2e8b4a;
+  --sd-moved-foreground: #e5c07b;
+  --sd-renamed-foreground: #56b6c2;
 }
 
 .semdiff .sd-dim { opacity: 0.7; }
-.semdiff .sd-removed { color: var(--sd-removed); }
-.semdiff .sd-added { color: var(--sd-added); }
-.semdiff .sd-moved { color: var(--sd-moved); }
-.semdiff .sd-moved-from { color: var(--sd-moved); opacity: 0.7; }
-.semdiff .sd-renamed { color: var(--sd-renamed); }
+.semdiff .sd-removed { color: var(--sd-removed-foreground); }
+.semdiff .sd-added { color: var(--sd-added-foreground); }
+.semdiff .sd-moved { color: var(--sd-moved-foreground); }
+.semdiff .sd-moved-from { color: var(--sd-moved-foreground); opacity: 0.7; }
+.semdiff .sd-renamed { color: var(--sd-renamed-foreground); }
 .semdiff ins { background: var(--sd-added-emphasis); text-decoration: none; }
 .semdiff del { background: var(--sd-removed-emphasis); text-decoration: line-through; }
+
+/* `emphasis = false` */
+.sd-no-emphasis { --sd-text: #1e1e1e; }
+.sd-no-emphasis.sd-dark { --sd-text: #d4d4d4; }
+.sd-no-emphasis .sd-text { color: var(--sd-text); }
+.sd-no-emphasis ins { background: none; color: var(--sd-added-foreground); }
+.sd-no-emphasis del { background: none; color: var(--sd-removed-foreground); }
+
+/* A theme chosen for one example, whatever the site's own. */
+.content pre:has(> .sd-dark) { background: #1e1e1e; color: #d4d4d4; }
+.content pre:has(> .sd-light) { background: #ffffff; color: #1e1e1e; }
+
+.semdiff-settings:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.5rem;
+  margin-top: 1rem;
+}
+
+.semdiff-settings fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 0.5rem 1rem;
+  flex-basis: 100%;
+}
+
+.semdiff-settings label { display: inline-flex; align-items: center; gap: 0.5rem; }
+.semdiff-settings select,
+.semdiff-settings button { border: 1px solid; border-radius: 0.375rem; padding: 0.125rem 0.5rem; }
+.semdiff-settings select { background: transparent; }
+.semdiff-settings option { color: #1e1e1e; background: #ffffff; }
+.semdiff-settings button { cursor: pointer; }
+.semdiff-settings .hextra-code-block { flex-basis: 100%; min-width: 0; }

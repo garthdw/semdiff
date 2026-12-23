@@ -71,6 +71,7 @@ The `#` heading repeats the title for readers on GitHub. The site hides it.
 - Use a list for three or more parallel items, and a table for items that share properties.
 - Use British spelling: colour, behaviour, recognise.
 - To collapse a `diff` block on the site, give it a summary: ```` ```diff {summary="The same change in git diff"} ````. GitHub shows the block in full.
+- To let readers try the display settings on a `semdiff` block, add `{settings=true}` after its language. Only [Configuration](../configuration.md#try-the-settings) does.
 
 ## Examples
 
