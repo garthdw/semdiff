@@ -23,6 +23,8 @@ Without a command, semdiff shows a diff. Like git, it compares the working tree 
 | `semdiff --order=dependency main...feature` | The same, with the code that the other changes use first. |
 | `semdiff -- src/` | Unstaged changes under `src/`. |
 
+Also like git, semdiff compares files in the working tree as git would store them. It applies the line endings, the encoding and the clean filters that your configuration and `.gitattributes` set.
+
 semdiff exits with 0 when it succeeds, whether or not there are changes. It exits with a different code and a message on stderr when it fails.
 
 ## Options
