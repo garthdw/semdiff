@@ -623,6 +623,9 @@ pub(crate) struct FileLines {
     /// The changed blank lines (old, new) between statements, with the
     /// entity and change unit that stage each.
     blank_line_owners: (LineOwners, LineOwners),
+    /// The added, deleted or moved entity that takes along each blank line
+    /// (old, new) that git keeps: a row can show one as changed all the same.
+    kept_blank_owners: (FastMap<usize, String>, FastMap<usize, String>),
     /// The breadcrumbs of the file's changed entities by id: an edit of any
     /// other entity (a member reindented with its class) has no rows of its
     /// own.
@@ -923,6 +926,36 @@ impl FileLines {
                 blank_line_owners(plan, new_text, &changes, true),
             )
         });
+        let kept_blank_owners = plan.map_or_default(|plan| {
+            // Placing or removing an entity takes along the blank lines above
+            // it. Changing one in place does not.
+            let placed: FastSet<&str> = entities
+                .iter()
+                .filter(|entity| {
+                    entity.moved || matches!(entity.change, ChangeKind::Added | ChangeKind::Deleted)
+                })
+                .map(|entity| entity.id.as_str())
+                .collect();
+            let owners = |text: &str, is_new: bool, changed: &FastSet<usize>| {
+                let mut start = 0;
+                (1..)
+                    .zip(text.split_inclusive('\n'))
+                    .filter_map(|(number, line)| {
+                        let at = start;
+                        start += line.len();
+                        if !line.trim().is_empty() || changed.contains(&number) {
+                            return None;
+                        }
+                        let owner = plan.owner_at(is_new, at)?;
+                        placed.contains(owner).then(|| (number, owner.to_owned()))
+                    })
+                    .collect()
+            };
+            (
+                owners(old_text, false, &blank_changes.0),
+                owners(new_text, true, &blank_changes.1),
+            )
+        });
         let (line_owners, stray_lines) = match line_owners {
             Some((owners, stray)) => (Some(owners), stray),
             None => (None, (FastMap::default(), FastMap::default())),
@@ -942,6 +975,7 @@ impl FileLines {
             changes,
             line_owners,
             blank_line_owners,
+            kept_blank_owners,
             changed: entities
                 .iter()
                 .map(|entity| (entity.id.clone(), chain(entity, " → ")))
@@ -1013,6 +1047,52 @@ impl FileLines {
         unit.filter(|_| owner == entity)
     }
 
+    /// Gives each blank changed row that git keeps and no unit has yet the
+    /// unit of `entity` that stages a blank line beside it, with only removed
+    /// and added rows between: that line is context, but one blank line is
+    /// like another, so staging the unit changes what the row shows.
+    fn label_slid_blanks(&self, entity: &str, rows: &[Row], unit_of: &mut [Option<usize>]) {
+        // A refused entity is staged by git's lines, which leave these out.
+        if self.refuses(entity) {
+            return;
+        }
+        let mut taken: FastSet<usize> = FastSet::default();
+        for (index, row) in rows.iter().enumerate() {
+            if unit_of.get(index) != Some(&None) || self.kept_blank(row).is_none() {
+                continue;
+            }
+            let Some((is_new, _)) = row.lines().and_then(|(old, new)| one_sided(old, new)) else {
+                continue;
+            };
+            let staged_beside = |mut beside: Box<dyn Iterator<Item = usize>>| {
+                beside.find_map(|at| {
+                    let row = rows.get(at)?;
+                    match *row {
+                        Row::Changed { old, new, .. } if one_sided(old, new).is_some() => None,
+                        Row::Context { old, new, .. } if row.is_blank() => {
+                            let line = if is_new { new } else { old };
+                            match self.blank_line_owner(is_new, line) {
+                                Some((owner, Some(unit))) if owner == entity => {
+                                    (!taken.contains(&at)).then_some(Some((at, *unit)))
+                                }
+                                _ => Some(None),
+                            }
+                        }
+                        _ => Some(None),
+                    }
+                })?
+            };
+            if let Some((at, unit)) = staged_beside(Box::new((0..index).rev()))
+                .or_else(|| staged_beside(Box::new(index + 1..rows.len())))
+            {
+                taken.insert(at);
+                if let Some(slot) = unit_of.get_mut(index) {
+                    *slot = Some(unit);
+                }
+            }
+        }
+    }
+
     fn blank_line_owner(&self, is_new: bool, line: usize) -> Option<&(String, Option<usize>)> {
         let (old, new) = &self.blank_line_owners;
         (if is_new { new } else { old }).get(&line)
@@ -1023,14 +1103,17 @@ impl FileLines {
     fn blank_row_owner(&self, old: Option<usize>, new: Option<usize>) -> Option<(&str, &str)> {
         let (is_new, line) = one_sided(old, new)?;
         let (old_blanks, new_blanks) = &self.blank_changes;
-        if !(if is_new { new_blanks } else { old_blanks }).contains(&line) {
-            return None;
-        }
-        let (owner, _) = self.slid_owners.as_ref()?.iter().find(|(_, lines)| {
-            (if is_new { &lines.new } else { &lines.old })
-                .binary_search(&line)
-                .is_ok()
-        })?;
+        let owner = if (if is_new { new_blanks } else { old_blanks }).contains(&line) {
+            let (owner, _) = self.slid_owners.as_ref()?.iter().find(|(_, lines)| {
+                (if is_new { &lines.new } else { &lines.old })
+                    .binary_search(&line)
+                    .is_ok()
+            })?;
+            owner
+        } else {
+            let (old, new) = &self.kept_blank_owners;
+            (if is_new { new } else { old }).get(&line)?
+        };
         let breadcrumb = self.changed.get(owner)?;
         Some((owner, breadcrumb))
     }
@@ -2674,7 +2757,7 @@ impl<'a> Renderer<'a> {
             None
         };
         let units = tags.entity.map_or(&[][..], |entity| entity.units);
-        let unit_of: Vec<Option<usize>> = rows
+        let mut unit_of: Vec<Option<usize>> = rows
             .iter()
             .map(|row| {
                 let (old, new) = row.lines()?;
@@ -2682,6 +2765,9 @@ impl<'a> Renderer<'a> {
                     .or_else(|| tags.lines?.blank_row_unit(tags.entity?.id, old, new))
             })
             .collect();
+        if let Some((lines, entity)) = tags.lines.zip(tags.entity) {
+            lines.label_slid_blanks(entity.id, &rows, &mut unit_of);
+        }
         let (margins, margin) = self.unit_margins(units, &unit_of, tags.margin);
         let moved = if one_block {
             moved_rows(&rows)
