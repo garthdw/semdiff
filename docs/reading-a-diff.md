@@ -15,15 +15,7 @@ The screenshots here show semdiff's default [colours](#colours) in a dark termin
 
 ![The top of src/cart.ts: TypeScript, 9 entities. Below it, Cart › clear in amber has moved, removeItem in cyan is now deleteItem, and Cart › total in grey has new formatting](media/file-header.png)
 
-The first line names the file, its language and how many entities changed. The second lists the entities that need no reading, because nothing inside them changed:
-
-| Symbol | Meaning |
-|--------|---------|
-| `→` | Renamed. |
-| `↕` | Moved. |
-| `≡` | Only the formatting changed, or only the order of items whose order has no effect. |
-
-`git diff` shows all three as removed and added lines, mixed with the changes to `addItem`:
+`git diff` shows the moved, renamed and reformatted methods as removed and added lines, mixed with the changes to `addItem`:
 
 ```diff {summary="The same change in git diff"}
 -  addItem(item: Item): void {
@@ -62,6 +54,14 @@ The first line names the file, its language and how many entities changed. The s
 -    this.items = [];
 -  }
 ```
+
+In semdiff, the first line names the file, its language and how many entities changed. The second lists the entities that need no reading, because nothing inside them changed:
+
+| Symbol | Meaning |
+|--------|---------|
+| `→` | Renamed. |
+| `↕` | Moved. |
+| `≡` | Only the formatting changed, or only the order of items whose order has no effect. |
 
 ## The order of files
 
@@ -221,8 +221,6 @@ A `~` line saves you from comparing a `-` line and a `+` line by eye:
 
 ![Two lines marked ~. In the first, the new parameter has a green background. In the second, currency has a green background, and the old dollar string after it a red one with a line through it](media/changed-in-part.png)
 
-The first line gained a parameter. On the second, `currency` replaced `"$"`. New text comes before the text it replaces, so the line reads as the code now stands.
-
 `git diff` shows whole lines, and mixes in `legacyTotal`, a deleted function that semdiff shows on its own:
 
 ```diff {summary="The same change in git diff"}
@@ -236,6 +234,8 @@ The first line gained a parameter. On the second, `currency` replaced `"$"`. New
 +  return currency + (cents / 100).toFixed(2);
  }
 ```
+
+In semdiff, the first line shows the new parameter. On the second, `currency` replaced `"$"`. New text comes before the text it replaces, so the line reads as the code now stands.
 
 When most of a line changed, a `~` line would be hard to read. semdiff then shows the old line and the new one, without highlights:
 
