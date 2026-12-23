@@ -76,6 +76,22 @@ src/cart.ts · TypeScript · 9 entities
     }
 
 ── Cart › removeItem → deleteItem L24–26 renamed, body unchanged
+── Cart › total L28–32 formatting only
+
+── Cart L34–40
+    summary(): string {
+‹     const names = this.items.map((item) => item.name);
+      if (this.items.length === 0) {
+        return "empty";
+      }
+›     const names = this.items.map((item) => item.name);
+      return names.join(", ");
+    }
+
+── Cart L42–44 added
++   isEmpty(): boolean {
++     return this.items.length === 0;
++   }
 ```
 
 ## Languages
