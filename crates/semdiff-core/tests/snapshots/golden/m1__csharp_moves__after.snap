@@ -1,0 +1,91 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "Shop/Checkout.cs": [
+    {
+      "id": "Shop/Checkout.cs::namespace::Shop",
+      "kind": "namespace",
+      "name": "Shop",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 24,
+      "startByte": 0,
+      "endByte": 392,
+      "structuralHash": "a7d831af56b99c20"
+    },
+    {
+      "id": "Shop/Checkout.cs::namespace::Shop::Checkout",
+      "kind": "class",
+      "name": "Checkout",
+      "parent": "Shop/Checkout.cs::namespace::Shop",
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 14,
+      "startByte": 17,
+      "endByte": 246,
+      "structuralHash": "af937de9355adf55"
+    },
+    {
+      "id": "Shop/Checkout.cs::namespace::Shop::Checkout::Pay(Cart)",
+      "kind": "method",
+      "name": "Pay(Cart)",
+      "parent": "Shop/Checkout.cs::namespace::Shop::Checkout",
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 8,
+      "startByte": 45,
+      "endByte": 150,
+      "structuralHash": "594ad12699f2aa67"
+    },
+    {
+      "id": "Shop/Checkout.cs::namespace::Shop::Checkout::Shipping(Cart)",
+      "kind": "method",
+      "name": "Shipping(Cart)",
+      "parent": "Shop/Checkout.cs::namespace::Shop::Checkout",
+      "receiver": null,
+      "startLine": 10,
+      "endLine": 13,
+      "startByte": 156,
+      "endByte": 244,
+      "structuralHash": "d19a535f67c4f943"
+    },
+    {
+      "id": "Shop/Checkout.cs::namespace::Shop::Taxes",
+      "kind": "class",
+      "name": "Taxes",
+      "parent": "Shop/Checkout.cs::namespace::Shop",
+      "receiver": null,
+      "startLine": 16,
+      "endLine": 24,
+      "startByte": 248,
+      "endByte": 392,
+      "structuralHash": "d827ac455515663f"
+    },
+    {
+      "id": "Shop/Checkout.cs::namespace::Shop::Taxes::Rate",
+      "kind": "field",
+      "name": "Rate",
+      "parent": "Shop/Checkout.cs::namespace::Shop::Taxes",
+      "receiver": null,
+      "startLine": 18,
+      "endLine": 18,
+      "startByte": 273,
+      "endByte": 307,
+      "structuralHash": "e442ceda0eb1b0c0"
+    },
+    {
+      "id": "Shop/Checkout.cs::namespace::Shop::Taxes::Tax(Cart)",
+      "kind": "method",
+      "name": "Tax(Cart)",
+      "parent": "Shop/Checkout.cs::namespace::Shop::Taxes",
+      "receiver": null,
+      "startLine": 20,
+      "endLine": 23,
+      "startByte": 313,
+      "endByte": 390,
+      "structuralHash": "d2bda208c5e6e0aa"
+    }
+  ]
+}

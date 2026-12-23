@@ -91,6 +91,7 @@ toml = "1"
 # Upstream 0.27.3 with semdiff's additions: crates/tree-sitter/README.md.
 tree-sitter = { path = "crates/tree-sitter" }
 tree-sitter-bash = "0.25"
+tree-sitter-c-sharp = "0.25"
 tree-sitter-css = "0.25"
 tree-sitter-ferric-content = { git = "https://github.com/garthdw/tree-sitter-ferric-content" }
 tree-sitter-go = "0.25"

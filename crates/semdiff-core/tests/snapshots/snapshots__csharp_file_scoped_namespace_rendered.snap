@@ -1,0 +1,28 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+Shop/Money.cs · C# · 8 entities
+
+  ≡ Shop › Money   ≡ Shop › Size   ≡ Shop › Discounts   ≡ Shop › Money › Money(decimal, string)
+  ≡ Shop › Money › Amount   ≡ Shop › Money › Currency
+
+── L3–31
+~ namespace Shop{+;+}
+~ [-{-]
+  ── Shop › Money L5–17 formatting only
+  
+  ── Shop › Size L19–23 formatting only
+  
+  ── Shop › Discounts L25–31 formatting only
+- }
+
+── Shop › Money › Money(decimal, string) L8–12 formatting only
+── Shop › Money › Amount L14 formatting only
+── Shop › Money › Currency L16 formatting only
+
+── Shop › Discounts › Apply(decimal, int) L27–30
+      public static decimal Apply(decimal price, int percent)
+      {
+~         return price - {+Math.Round(+}price * percent / 100{+, 2)+};
+      }

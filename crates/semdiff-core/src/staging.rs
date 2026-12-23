@@ -2162,7 +2162,11 @@ impl Builder<'_> {
             })
             .into_iter()
             .collect();
-        let mut parts = self.align(owner, &old.items, &new.items, &mut units, is_root)?;
+        // Where only one side closes its body (C#'s `namespace Shop { … }` to
+        // `namespace Shop;`), the last item's line break comes or goes with
+        // the closing brace.
+        let closing = own_header.filter(|_| old.tail.is_empty() != new.tail.is_empty());
+        let mut parts = self.align(owner, &old.items, &new.items, &mut units, is_root, closing)?;
         self.tie_block_ends(&mut parts, &mut units, &old.items, &new.items);
         self.tie_groups(owner, &mut parts, &mut units, &old.groups, &new.groups);
         self.tie_tags(owner, &mut parts, &mut units, &old.items, &new.items);
@@ -2753,6 +2757,8 @@ impl Builder<'_> {
         }
     }
 
+    /// The parts that `old_items` and `new_items` make. `closing` is the edit
+    /// of the end of what holds them, when only one side has one.
     fn align(
         &mut self,
         owner: &str,
@@ -2760,6 +2766,7 @@ impl Builder<'_> {
         new_items: &[Item],
         units: &mut Vec<Unit>,
         is_root: bool,
+        closing: Option<EditId>,
     ) -> Result<Vec<Part>> {
         let (old_text, new_text) = (self.old.text(), self.new.text());
         // A statement only reindented is the same statement: its new
@@ -2824,9 +2831,9 @@ impl Builder<'_> {
         }
         for (tag, old_range, new_range) in alignment {
             if tag == DiffTag::Equal {
-                for (old_item, new_item) in old_range.zip(new_range) {
+                for (old_index, new_index) in old_range.zip(new_range) {
                     let (Some(old_item), Some(new_item)) =
-                        (old_items.get(old_item), new_items.get(new_item))
+                        (old_items.get(old_index), new_items.get(new_index))
                     else {
                         continue;
                     };
@@ -2842,11 +2849,14 @@ impl Builder<'_> {
                     let trail_differs = !self.same(&old_trail, &new_trail);
                     let separator_changed = old_text.get(old_trail.clone()).map(str::trim)
                         != new_text.get(new_trail.clone()).map(str::trim);
+                    let closing = closing.filter(|_| {
+                        old_index + 1 == old_items.len() && new_index + 1 == new_items.len()
+                    });
                     // The end of an entity's last line, changed along with
                     // its lead, is lines away from it: a change of its own.
                     let trail_apart = matches!(old_item.kind, ItemKind::Entity(_))
                         && !self.old.language.is_data()
-                        && lead_differs
+                        && (lead_differs || closing.is_some())
                         && trail_differs
                         && !separator_changed;
                     let (own, rides) = match (old_item.kind, new_item.kind) {
@@ -2896,7 +2906,7 @@ impl Builder<'_> {
                             None => self.own_edit(own, owner, units, is_root),
                         })
                     } else {
-                        if trail_differs {
+                        if trail_differs && !trail_apart {
                             let last_byte = |core: &Range<usize>| {
                                 core.end.saturating_sub(1).max(core.start)..core.end
                             };
@@ -2907,12 +2917,14 @@ impl Builder<'_> {
                         None
                     };
                     let trail_edit = trail_apart.then(|| {
-                        self.orphan_whitespace(
-                            None,
-                            Some((old_trail.clone(), new_trail.clone())),
-                            units,
-                            is_root,
-                        )
+                        closing.unwrap_or_else(|| {
+                            self.orphan_whitespace(
+                                None,
+                                Some((old_trail.clone(), new_trail.clone())),
+                                units,
+                                is_root,
+                            )
+                        })
                     });
                     open_edit = None;
                     parts.push(match (old_item.kind, new_item.kind) {
@@ -3399,7 +3411,14 @@ impl Builder<'_> {
             return Ok(None);
         }
         let checkpoint = self.built_so_far(units);
-        let mut inner = self.align(owner, &old_shape.items, &new_shape.items, units, false)?;
+        let mut inner = self.align(
+            owner,
+            &old_shape.items,
+            &new_shape.items,
+            units,
+            false,
+            None,
+        )?;
         self.tie_block_ends(&mut inner, units, &old_shape.items, &new_shape.items);
         if !self.rows_follow(&inner, &old.slot, &new.slot) {
             self.roll_back(checkpoint, units);

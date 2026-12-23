@@ -1,0 +1,296 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Shop/Money.cs",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "csharp",
+      "entities": [
+        {
+          "id": "Shop/Money.cs::namespace::Shop",
+          "kind": "namespace",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "Shop/Money.cs",
+            "Shop"
+          ],
+          "oldSpan": {
+            "startLine": 3,
+            "endLine": 32,
+            "startByte": 15,
+            "endByte": 592
+          },
+          "newSpan": {
+            "startLine": 3,
+            "endLine": 31,
+            "startByte": 15,
+            "endByte": 513
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 30,
+                "endByte": 31,
+                "startLine": 4,
+                "startColumn": 0,
+                "endLine": 4,
+                "endColumn": 1
+              },
+              {
+                "startByte": 591,
+                "endByte": 592,
+                "startLine": 32,
+                "startColumn": 0,
+                "endLine": 32,
+                "endColumn": 1
+              }
+            ],
+            "new": [
+              {
+                "startByte": 29,
+                "endByte": 30,
+                "startLine": 3,
+                "startColumn": 14,
+                "endLine": 3,
+                "endColumn": 15
+              }
+            ]
+          }
+        },
+        {
+          "id": "Shop/Money.cs::namespace::Shop::Money",
+          "kind": "struct",
+          "change": "formattingOnly",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": true,
+          "breadcrumb": [
+            "Shop/Money.cs",
+            "Shop",
+            "Money"
+          ],
+          "oldSpan": {
+            "startLine": 5,
+            "endLine": 17,
+            "startByte": 36,
+            "endByte": 345
+          },
+          "newSpan": {
+            "startLine": 5,
+            "endLine": 17,
+            "startByte": 32,
+            "endByte": 301
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "Shop/Money.cs::namespace::Shop::Money::Money(decimal,string)",
+          "kind": "constructor",
+          "change": "formattingOnly",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": true,
+          "breadcrumb": [
+            "Shop/Money.cs",
+            "Shop",
+            "Money",
+            "Money(decimal, string)"
+          ],
+          "oldSpan": {
+            "startLine": 8,
+            "endLine": 12,
+            "startByte": 131,
+            "endByte": 258
+          },
+          "newSpan": {
+            "startLine": 8,
+            "endLine": 12,
+            "startByte": 115,
+            "endByte": 226
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "Shop/Money.cs::namespace::Shop::Money::Amount",
+          "kind": "property",
+          "change": "formattingOnly",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": true,
+          "breadcrumb": [
+            "Shop/Money.cs",
+            "Shop",
+            "Money",
+            "Amount"
+          ],
+          "oldSpan": {
+            "startLine": 14,
+            "endLine": 14,
+            "startByte": 268,
+            "endByte": 298
+          },
+          "newSpan": {
+            "startLine": 14,
+            "endLine": 14,
+            "startByte": 232,
+            "endByte": 262
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "Shop/Money.cs::namespace::Shop::Money::Currency",
+          "kind": "property",
+          "change": "formattingOnly",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": true,
+          "breadcrumb": [
+            "Shop/Money.cs",
+            "Shop",
+            "Money",
+            "Currency"
+          ],
+          "oldSpan": {
+            "startLine": 16,
+            "endLine": 16,
+            "startByte": 308,
+            "endByte": 339
+          },
+          "newSpan": {
+            "startLine": 16,
+            "endLine": 16,
+            "startByte": 268,
+            "endByte": 299
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "Shop/Money.cs::namespace::Shop::Size",
+          "kind": "enum",
+          "change": "formattingOnly",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": true,
+          "breadcrumb": [
+            "Shop/Money.cs",
+            "Shop",
+            "Size"
+          ],
+          "oldSpan": {
+            "startLine": 19,
+            "endLine": 23,
+            "startByte": 351,
+            "endByte": 409
+          },
+          "newSpan": {
+            "startLine": 19,
+            "endLine": 23,
+            "startByte": 303,
+            "endByte": 345
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "Shop/Money.cs::namespace::Shop::Discounts",
+          "kind": "class",
+          "change": "formattingOnly",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": true,
+          "breadcrumb": [
+            "Shop/Money.cs",
+            "Shop",
+            "Discounts"
+          ],
+          "oldSpan": {
+            "startLine": 25,
+            "endLine": 31,
+            "startByte": 415,
+            "endByte": 590
+          },
+          "newSpan": {
+            "startLine": 25,
+            "endLine": 31,
+            "startByte": 347,
+            "endByte": 513
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "Shop/Money.cs::namespace::Shop::Discounts::Apply(decimal,int)",
+          "kind": "method",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "Shop/Money.cs",
+            "Shop",
+            "Discounts",
+            "Apply(decimal, int)"
+          ],
+          "oldSpan": {
+            "startLine": 27,
+            "endLine": 30,
+            "startByte": 459,
+            "endByte": 584
+          },
+          "newSpan": {
+            "startLine": 27,
+            "endLine": 30,
+            "startByte": 383,
+            "endByte": 511
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 468,
+                "endByte": 479,
+                "startLine": 29,
+                "startColumn": 23,
+                "endLine": 29,
+                "endColumn": 34
+              },
+              {
+                "startByte": 500,
+                "endByte": 504,
+                "startLine": 29,
+                "startColumn": 55,
+                "endLine": 29,
+                "endColumn": 59
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

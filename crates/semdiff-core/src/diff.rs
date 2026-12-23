@@ -141,6 +141,7 @@ impl Parsed {
             // after a field's own is the body's.
             let first = span.end == entity.span.end_byte;
             !token.is_named()
+                && !self.language.starts_statement(*token)
                 && self
                     .syntax
                     .source()

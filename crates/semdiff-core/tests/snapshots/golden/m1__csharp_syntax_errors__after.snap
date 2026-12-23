@@ -1,0 +1,55 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "Shop/Stock.cs": [
+    {
+      "id": "Shop/Stock.cs::namespace::Shop",
+      "kind": "namespace",
+      "name": "Shop",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 14,
+      "startByte": 0,
+      "endByte": 208,
+      "structuralHash": "a18261dff024b56a"
+    },
+    {
+      "id": "Shop/Stock.cs::namespace::Shop::Stock",
+      "kind": "class",
+      "name": "Stock",
+      "parent": "Shop/Stock.cs::namespace::Shop",
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 14,
+      "startByte": 17,
+      "endByte": 208,
+      "structuralHash": "5205c511a6998d1b"
+    },
+    {
+      "id": "Shop/Stock.cs::namespace::Shop::Stock::Count(string)",
+      "kind": "method",
+      "name": "Count(string)",
+      "parent": "Shop/Stock.cs::namespace::Shop::Stock",
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 8,
+      "startByte": 42,
+      "endByte": 129,
+      "structuralHash": "70092dc08cc0fc1d"
+    },
+    {
+      "id": "Shop/Stock.cs::namespace::Shop::Stock::Has(string)",
+      "kind": "method",
+      "name": "Has(string)",
+      "parent": "Shop/Stock.cs::namespace::Shop::Stock",
+      "receiver": null,
+      "startLine": 10,
+      "endLine": 13,
+      "startByte": 135,
+      "endByte": 206,
+      "structuralHash": "2c020887a4c529a6"
+    }
+  ]
+}

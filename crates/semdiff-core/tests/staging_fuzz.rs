@@ -3283,6 +3283,18 @@ replayed!(
         commonjs_export_with_semicolon_added,
         commonjs_methods_edited,
         commonjs_object_added,
+        #[cfg(feature = "lang-csharp")]
+        csharp_directives_added_around_field,
+        #[cfg(feature = "lang-csharp")]
+        csharp_directives_deleted_around_file,
+        #[cfg(feature = "lang-csharp")]
+        csharp_directives_deleted_around_method,
+        #[cfg(feature = "lang-csharp")]
+        csharp_method_added_above_directive,
+        #[cfg(feature = "lang-csharp")]
+        csharp_method_added_with_directives,
+        #[cfg(feature = "lang-csharp")]
+        csharp_property_with_value_renamed,
         #[cfg(feature = "lang-css")]
         css_rule_wrapped_in_one_line_media,
         declarators_edited_together,
@@ -3474,9 +3486,13 @@ replayed!(
         yaml_trailing_spaces_after_key,
     ],
     open: [
+        bom_added,
         const_moved_below_new_import,
         const_twin_function_renamed_above,
+        crlf_became_lf,
+        else_unwrapped_above_blank_line,
         field_moved_beside_its_twin,
+        if_moved_into_block_below,
         #[cfg(feature = "lang-json")]
         json_key_inserted_on_shared_line,
         jsx_line_moved_across_units,
@@ -3484,10 +3500,14 @@ replayed!(
         md_list_item_added_before_first,
         #[cfg(feature = "lang-markdown")]
         md_subheading_splits_section,
+        method_replaced_by_one_above_sibling,
         object_tail_row_without_unit,
         reflow_row_other_unit,
         statement_added_beside_variable_on_its_line,
+        #[cfg(feature = "lang-swift")]
+        swift_struct_became_class_with_member_added,
         type_renamed_to_its_twin,
+        unindented_twin_deleted,
         #[cfg(feature = "lang-yaml")]
         yaml_item_paired_past_deleted_sibling,
     ],

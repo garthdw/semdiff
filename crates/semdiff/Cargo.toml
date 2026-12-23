@@ -37,6 +37,7 @@ default = [
   "lang-html",
   "lang-swift",
   "lang-shell",
+  "lang-csharp",
 ]
 lang-typescript = ["semdiff-core/lang-typescript"]
 lang-rust = ["semdiff-core/lang-rust"]
@@ -52,6 +53,7 @@ lang-css = ["semdiff-core/lang-css"]
 lang-html = ["semdiff-core/lang-html"]
 lang-swift = ["semdiff-core/lang-swift"]
 lang-shell = ["semdiff-core/lang-shell"]
+lang-csharp = ["semdiff-core/lang-csharp"]
 
 [dev-dependencies]
 git2.workspace = true

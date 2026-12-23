@@ -1,0 +1,30 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+Shop.Tests/CartTests.cs · C# · 3 entities
+
+── Shop.Tests › CartTests › StartsEmpty() L7–11
+~     [Fact{+(DisplayName = "starts empty")+}]
+      public void StartsEmpty()
+      {
+          Assert.Empty(new Cart("Ada").Items);
+      }
+
+── Shop.Tests › CartTests › AddsItems(int) L13–21
+      [Theory]
+      [InlineData(1)]
+      [InlineData(2)]
++     [InlineData(30)]
+      public void AddsItems(int count)
+      {
+          var cart = Filled(count);
+  ⋯ 2 unchanged lines
+
+── Shop.Tests › CartTests › Filled(int) L23–28
+      private static Cart Filled(int count)
+      {
+~         {+var cart =+}[-return-] new Cart("Ada");
++         cart.Add(new Item("Tea", 3), count);
++         return cart;
+      }

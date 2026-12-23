@@ -1,0 +1,67 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "Shop.Tests/CartTests.cs": [
+    {
+      "id": "Shop.Tests/CartTests.cs::namespace::Shop.Tests",
+      "kind": "namespace",
+      "name": "Shop.Tests",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 26,
+      "startByte": 14,
+      "endByte": 426,
+      "structuralHash": "fa9804534330e2de"
+    },
+    {
+      "id": "Shop.Tests/CartTests.cs::namespace::Shop.Tests::CartTests",
+      "kind": "class",
+      "name": "CartTests",
+      "parent": "Shop.Tests/CartTests.cs::namespace::Shop.Tests",
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 26,
+      "startByte": 37,
+      "endByte": 426,
+      "structuralHash": "d6bdddca840dd3dc"
+    },
+    {
+      "id": "Shop.Tests/CartTests.cs::namespace::Shop.Tests::CartTests::StartsEmpty()",
+      "kind": "method",
+      "name": "StartsEmpty()",
+      "parent": "Shop.Tests/CartTests.cs::namespace::Shop.Tests::CartTests",
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 11,
+      "startByte": 66,
+      "endByte": 159,
+      "structuralHash": "6c902921e145ea76"
+    },
+    {
+      "id": "Shop.Tests/CartTests.cs::namespace::Shop.Tests::CartTests::AddsItems(int)",
+      "kind": "method",
+      "name": "AddsItems(int)",
+      "parent": "Shop.Tests/CartTests.cs::namespace::Shop.Tests::CartTests",
+      "receiver": null,
+      "startLine": 13,
+      "endLine": 20,
+      "startByte": 165,
+      "endByte": 337,
+      "structuralHash": "56e42d4c7da3f144"
+    },
+    {
+      "id": "Shop.Tests/CartTests.cs::namespace::Shop.Tests::CartTests::Filled(int)",
+      "kind": "method",
+      "name": "Filled(int)",
+      "parent": "Shop.Tests/CartTests.cs::namespace::Shop.Tests::CartTests",
+      "receiver": null,
+      "startLine": 22,
+      "endLine": 25,
+      "startByte": 343,
+      "endByte": 424,
+      "structuralHash": "3a53c5a5e5f2e4e2"
+    }
+  ]
+}

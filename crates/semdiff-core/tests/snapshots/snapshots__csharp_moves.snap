@@ -1,0 +1,85 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Shop/Checkout.cs",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "csharp",
+      "entities": [
+        {
+          "id": "Shop/Checkout.cs::namespace::Shop::Checkout::Pay(Cart)",
+          "kind": "method",
+          "change": "moved",
+          "renamed": false,
+          "moved": true,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "Shop/Checkout.cs",
+            "Shop",
+            "Checkout",
+            "Pay(Cart)"
+          ],
+          "oldSpan": {
+            "startLine": 15,
+            "endLine": 18,
+            "startByte": 222,
+            "endByte": 327
+          },
+          "newSpan": {
+            "startLine": 5,
+            "endLine": 8,
+            "startByte": 45,
+            "endByte": 150
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "Shop/Checkout.cs::namespace::Shop::Taxes::Tax(Cart)",
+          "oldId": "Shop/Checkout.cs::namespace::Shop::Checkout::Tax(Cart)",
+          "kind": "method",
+          "change": "moved",
+          "renamed": false,
+          "moved": true,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "Shop/Checkout.cs",
+            "Shop",
+            "Taxes",
+            "Tax(Cart)"
+          ],
+          "oldBreadcrumb": [
+            "Shop/Checkout.cs",
+            "Shop",
+            "Checkout",
+            "Tax(Cart)"
+          ],
+          "oldSpan": {
+            "startLine": 10,
+            "endLine": 13,
+            "startByte": 139,
+            "endByte": 216
+          },
+          "newSpan": {
+            "startLine": 20,
+            "endLine": 23,
+            "startByte": 313,
+            "endByte": 390
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

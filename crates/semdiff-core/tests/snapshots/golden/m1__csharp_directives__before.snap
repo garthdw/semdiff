@@ -1,0 +1,67 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "Shop/Stock.cs": [
+    {
+      "id": "Shop/Stock.cs::namespace::Shop",
+      "kind": "namespace",
+      "name": "Shop",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 27,
+      "startByte": 0,
+      "endByte": 396,
+      "structuralHash": "b0d16f3e06aef1cd"
+    },
+    {
+      "id": "Shop/Stock.cs::namespace::Shop::Stock",
+      "kind": "class",
+      "name": "Stock",
+      "parent": "Shop/Stock.cs::namespace::Shop",
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 27,
+      "startByte": 17,
+      "endByte": 396,
+      "structuralHash": "7c43c15585175893"
+    },
+    {
+      "id": "Shop/Stock.cs::namespace::Shop::Stock::Count(string)",
+      "kind": "method",
+      "name": "Count(string)",
+      "parent": "Shop/Stock.cs::namespace::Shop::Stock",
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 15,
+      "startByte": 64,
+      "endByte": 218,
+      "structuralHash": "5a36266375f1bcfe"
+    },
+    {
+      "id": "Shop/Stock.cs::namespace::Shop::Stock::Reset()",
+      "kind": "method",
+      "name": "Reset()",
+      "parent": "Shop/Stock.cs::namespace::Shop::Stock",
+      "receiver": null,
+      "startLine": 20,
+      "endLine": 20,
+      "startByte": 262,
+      "endByte": 300,
+      "structuralHash": "a96a8faff6cbda5e"
+    },
+    {
+      "id": "Shop/Stock.cs::namespace::Shop::Stock::Has(string)",
+      "kind": "method",
+      "name": "Has(string)",
+      "parent": "Shop/Stock.cs::namespace::Shop::Stock",
+      "receiver": null,
+      "startLine": 23,
+      "endLine": 26,
+      "startByte": 313,
+      "endByte": 394,
+      "structuralHash": "4dcc36687467d19a"
+    }
+  ]
+}

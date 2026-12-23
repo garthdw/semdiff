@@ -16,6 +16,7 @@ weight: 90
 | Python | `python` | `.py`, `.pyi` | yes |
 | Lua | `lua` | `.lua` | by name |
 | Swift | `swift` | `.swift` | yes |
+| C# | `csharp` | `.cs` | no |
 | Shell | `shell` | `.sh`, `.bash` | by name |
 | HTML | `html` | `.html`, `.htm` | no |
 | JSON | `json` | `.json`, `.jsonc` | no |
@@ -75,6 +76,20 @@ In every language, comments directly above an entity belong to it. A blank line 
 - In a type, a name used without `self` is a consumer of the member of that name, unless a local variable has it.
 
 The parser reads an operator written without spaces, such as `price*percent`, as part of a name.
+
+## C#
+
+- Namespaces, classes, structs, records, interfaces, enums, delegates, methods, constructors, finalisers, operators, properties, indexers, events and fields are entities. So are local functions. Local variables are lines of their method.
+- A method's name includes the types of its parameters, such as `Add(Item, int)`, so overloads are different methods. A change to a parameter's type is a rename. A method whose parameters and body both changed still shows as renamed when no other method of its name is new or deleted.
+- A field declaration with several names, such as `int x, y;`, is one entity, `x, y`.
+- Changing `namespace Shop { … }` to `namespace Shop;` changes only the namespace. The new indentation of the types inside is formatting.
+- Attributes belong to the declaration below them.
+- Methods marked `[Fact]`, `[Theory]`, `[Test]`, `[TestCase]`, `[TestCaseSource]`, `[TestMethod]` or `[DataTestMethod]` are tests.
+
+C# has these limits:
+
+- semdiff reads the first branch of an `#if` as code. Everything from `#else` or `#elif` to `#endif` is plain text, so a declaration there isn't an entity.
+- Each part of a `partial` class is a class of its own file.
 
 ## Shell
 
@@ -142,4 +157,4 @@ The parser doesn't know all of the newest syntax. semdiff accepts what it doesn'
 
 ## Cargo features
 
-Each parser is a Cargo feature, and all are on by default: `lang-typescript` (which includes JavaScript), `lang-rust`, `lang-go`, `lang-python`, `lang-lua`, `lang-swift`, `lang-shell`, `lang-html`, `lang-json`, `lang-yaml`, `lang-toml`, `lang-css` and `lang-markdown`. [Installation](installation.md#install-with-cargo) shows how to build with fewer.
+Each parser is a Cargo feature, and all are on by default: `lang-typescript` (which includes JavaScript), `lang-rust`, `lang-go`, `lang-python`, `lang-lua`, `lang-swift`, `lang-csharp`, `lang-shell`, `lang-html`, `lang-json`, `lang-yaml`, `lang-toml`, `lang-css` and `lang-markdown`. [Installation](installation.md#install-with-cargo) shows how to build with fewer.

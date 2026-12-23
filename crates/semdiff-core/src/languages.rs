@@ -35,6 +35,8 @@ use crate::source_tree::SourceTree;
 use crate::syntax::{Syntax, SyntaxNode};
 use crate::tokens::{self, LeafKind, Tokens};
 
+#[cfg(feature = "lang-csharp")]
+mod csharp;
 #[cfg(feature = "lang-css")]
 mod css;
 #[cfg(feature = "lang-ferric-content")]
@@ -139,6 +141,8 @@ static PLUGINS: &[&[&dyn LanguagePlugin]] = &[
     swift::PLUGINS,
     #[cfg(feature = "lang-shell")]
     shell::PLUGINS,
+    #[cfg(feature = "lang-csharp")]
+    csharp::PLUGINS,
 ];
 
 /// A language semdiff can diff structurally. Every method but the identity
@@ -335,6 +339,12 @@ pub(crate) trait LanguagePlugin: Sync {
     /// a statement (Go's `type ( … )`, an object literal). Several
     /// declarators of one statement are no such list.
     fn lists_members(&self, _kind: &str) -> bool {
+        false
+    }
+
+    /// Whether the unnamed `token` starts the statement after it (the `#` of
+    /// a C# directive). Any other, such as a `;`, ends the entity before it.
+    fn starts_statement(&self, _token: SyntaxNode) -> bool {
         false
     }
 
