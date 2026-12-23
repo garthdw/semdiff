@@ -15,15 +15,7 @@ The screenshots here show semdiff's default [colours](#colours) in a dark termin
 
 ![The top of src/cart.ts: TypeScript, 9 entities. Below it, Cart › clear in amber has moved, removeItem in cyan is now deleteItem, and Cart › total in grey has new formatting](media/file-header.png)
 
-The first line names the file, its language and how many entities changed. The second lists the entities that need no reading, because nothing inside them changed:
-
-| Symbol | Meaning |
-|--------|---------|
-| `→` | Renamed. |
-| `↕` | Moved. |
-| `≡` | Only the formatting changed, or only the order of items whose order has no effect. |
-
-`git diff` shows all three as removed and added lines, mixed with the changes to `addItem`:
+`git diff` shows the moved, renamed and reformatted methods as removed and added lines, mixed with the changes to `addItem`:
 
 ```diff {summary="The same change in git diff"}
 -  addItem(item: Item): void {
@@ -63,12 +55,22 @@ The first line names the file, its language and how many entities changed. The s
 -  }
 ```
 
+In semdiff, the first line names the file, its language and how many entities changed. The second lists the entities that need no reading, because nothing inside them changed:
+
+| Symbol | Meaning |
+|--------|---------|
+| `→` | Renamed. |
+| `↕` | Moved. |
+| `≡` | Only the formatting changed, or only the order of items whose order has no effect. |
+
 ## The order of files
 
 Files come in path order, as in git. In a large change, that can put a new function after all the code that calls it. To read a change from the inside out, use `--order=dependency`:
 
 ```sh
-semdiff --order=dependency main...feature
+semdiff --order=dependency                    # unstaged changes
+semdiff --order=dependency --staged           # staged changes
+semdiff --order=dependency main...feature     # what a branch changes
 ```
 
 It shows the files in three groups:
@@ -76,6 +78,106 @@ It shows the files in three groups:
 1. Code. The file that the most other changed files use comes first, whether they use it directly or through other code.
 2. Tests, in the same way.
 3. Prose, lockfiles, and generated or third-party code.
+
+In this change, `formatPrice` takes a currency. `totalLabel` passes it on, and `showCart` calls `totalLabel`. The dependency order starts at `formatPrice` and follows the new parameter outwards:
+
+```text
+src/money.ts · TypeScript · 1 entity
+
+── src/money.ts L1–3
+~ export function formatPrice(cents: number{+, currency: string+}): string {
+~   return {+currency+}[-"$"-] + (cents / 100).toFixed(2);
+  }
+
+src/cart.ts · TypeScript · 1 entity
+
+── src/cart.ts L3–6
+~ export function totalLabel(prices: number[]{+, currency: string+}): string {
+    const total = prices.reduce((sum, price) => sum + price, 0);
+~   return formatPrice(total{+, currency+});
+  }
+
+src/app.ts · TypeScript · 1 entity
+
+── src/app.ts L3–5
+~ export function showCart(prices: number[]{+, currency: string+}): void {
+~   console.log(totalLabel(prices{+, currency+}));
+  }
+
+src/cart.test.ts · TypeScript · 1 entity
+
+── src/cart.test.ts L3–5
+  test("adds up the prices", () => {
+~   expect(totalLabel([100, 250]{+, "€"+})).toBe("{+€+}[-$-]3.50");
+  });
+
+README.md · Markdown · 1 entity
+
+── README.md L1–3
+  # Shop
+
+~ Prices are in {+any currency+}[-dollars-].
+```
+
+`git diff` shows the same change in path order. It starts with the prose, and ends with the function that explains the rest:
+
+```diff {summary="The same change in git diff"}
+diff --git a/README.md b/README.md
+index 495d1bf..5da4f60 100644
+--- a/README.md
++++ b/README.md
+@@ -1,3 +1,3 @@
+ # Shop
+ 
+-Prices are in dollars.
++Prices are in any currency.
+diff --git a/src/app.ts b/src/app.ts
+index 8a6b698..1c8f3b4 100644
+--- a/src/app.ts
++++ b/src/app.ts
+@@ -1,5 +1,5 @@
+ import { totalLabel } from "./cart";
+ 
+-export function showCart(prices: number[]): void {
+-  console.log(totalLabel(prices));
++export function showCart(prices: number[], currency: string): void {
++  console.log(totalLabel(prices, currency));
+ }
+diff --git a/src/cart.test.ts b/src/cart.test.ts
+index 72eb721..a85805a 100644
+--- a/src/cart.test.ts
++++ b/src/cart.test.ts
+@@ -1,5 +1,5 @@
+ import { totalLabel } from "./cart";
+ 
+ test("adds up the prices", () => {
+-  expect(totalLabel([100, 250])).toBe("$3.50");
++  expect(totalLabel([100, 250], "€")).toBe("€3.50");
+ });
+diff --git a/src/cart.ts b/src/cart.ts
+index 4dfc0d2..6d82783 100644
+--- a/src/cart.ts
++++ b/src/cart.ts
+@@ -1,6 +1,6 @@
+ import { formatPrice } from "./money";
+ 
+-export function totalLabel(prices: number[]): string {
++export function totalLabel(prices: number[], currency: string): string {
+   const total = prices.reduce((sum, price) => sum + price, 0);
+-  return formatPrice(total);
++  return formatPrice(total, currency);
+ }
+diff --git a/src/money.ts b/src/money.ts
+index b09c55f..025b2f9 100644
+--- a/src/money.ts
++++ b/src/money.ts
+@@ -1,3 +1,3 @@
+-export function formatPrice(cents: number): string {
+-  return "$" + (cents / 100).toFixed(2);
++export function formatPrice(cents: number, currency: string): string {
++  return currency + (cents / 100).toFixed(2);
+ }
+```
 
 A file only moves up for the entities that changed in it, and not for ones that the change deleted or only reformatted. Files that use each other, or that nothing else in the change uses, stay in path order. Conflicted files come before everything else.
 
@@ -119,8 +221,6 @@ A `~` line saves you from comparing a `-` line and a `+` line by eye:
 
 ![Two lines marked ~. In the first, the new parameter has a green background. In the second, currency has a green background, and the old dollar string after it a red one with a line through it](media/changed-in-part.png)
 
-The first line gained a parameter. On the second, `currency` replaced `"$"`. New text comes before the text it replaces, so the line reads as the code now stands.
-
 `git diff` shows whole lines, and mixes in `legacyTotal`, a deleted function that semdiff shows on its own:
 
 ```diff {summary="The same change in git diff"}
@@ -134,6 +234,8 @@ The first line gained a parameter. On the second, `currency` replaced `"$"`. New
 +  return currency + (cents / 100).toFixed(2);
  }
 ```
+
+In semdiff, the first line shows the new parameter. On the second, `currency` replaced `"$"`. New text comes before the text it replaces, so the line reads as the code now stands.
 
 When most of a line changed, a `~` line would be hard to read. semdiff then shows the old line and the new one, without highlights:
 
