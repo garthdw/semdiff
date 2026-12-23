@@ -491,6 +491,13 @@ impl<'a> Row<'a> {
         }
     }
 
+    fn is_blank(&self) -> bool {
+        match self {
+            Self::Context { text, .. } | Self::Changed { text, .. } => text.trim().is_empty(),
+            Self::Replaced { .. } | Self::Elided(_) | Self::Member { .. } => false,
+        }
+    }
+
     /// The (old, new) line numbers of the row; `None` for a `⋯` row.
     fn lines(&self) -> Option<(Option<usize>, Option<usize>)> {
         match *self {
@@ -1441,6 +1448,62 @@ impl FileLines {
             shift += old_lines.len().cast_signed() - new_lines.len().cast_signed();
         }
         new.checked_add_signed(shift)
+    }
+
+    /// The (old, new) lines of the blank line that a row marks as changed
+    /// although git keeps it and nothing stages it.
+    fn kept_blank(&self, row: &Row) -> Option<(usize, usize)> {
+        let Row::Changed { text, old, new, .. } = row else {
+            return None;
+        };
+        let (is_new, line) = one_sided(*old, *new).filter(|_| text.trim().is_empty())?;
+        if self.blank_line_owner(is_new, line).is_some() {
+            return None;
+        }
+        if is_new {
+            Some((self.old_of(line)?, line))
+        } else {
+            (!self.is_changed(Some(line), None)).then(|| (line, self.new_of(line)))
+        }
+    }
+
+    /// `diff_rows`, but with a blank line that git keeps as context. One blank
+    /// line is like another, so the row diff can pair it with the wrong one,
+    /// and draw the lines between out of order. Not where a line of code is
+    /// paired across it.
+    fn rows_with_kept_blanks<'a>(
+        &self,
+        old: Run<'a, '_>,
+        new: Run<'a, '_>,
+        emphasis: &Emphasis,
+    ) -> Vec<Row<'a>> {
+        let rows = diff_rows(old, new, emphasis);
+        let split = rows.iter().find_map(|row| {
+            let (old_line, new_line) = self.kept_blank(row)?;
+            let old_at = old_line.checked_sub(old.number)?;
+            let new_at = new_line.checked_sub(new.number)?;
+            let text = *new.lines.get(new_at)?;
+            let crossed = rows.iter().any(|row| match row.lines() {
+                Some((Some(old), Some(new))) => {
+                    !row.is_blank() && (old < old_line) != (new < new_line)
+                }
+                _ => false,
+            });
+            (old_at < old.lines.len() && !crossed)
+                .then(|| (old_at, new_at, Row::context(text, old_line, new_line)))
+        });
+        let Some((old_at, new_at, kept)) = split else {
+            return rows;
+        };
+        let mut rows =
+            self.rows_with_kept_blanks(old.slice(0..old_at), new.slice(0..new_at), emphasis);
+        rows.push(kept);
+        rows.extend(self.rows_with_kept_blanks(
+            old.slice(old_at + 1..old.lines.len()),
+            new.slice(new_at + 1..new.lines.len()),
+            emphasis,
+        ));
+        rows
     }
 
     /// Where an old line sits among the new lines: its change's first new
@@ -4422,16 +4485,16 @@ impl<'a> Renderer<'a> {
                         .zip(entity.breadcrumb.last())
                         .filter(|_| is_field && entity.renamed)
                         .map(|(old, new)| (old.as_str(), new.as_str()));
-                    let rows = diff_rows(
-                        old,
-                        new,
-                        &Emphasis::Tokens {
-                            old: &old_spans,
-                            new: &new_spans,
-                            moved,
-                            renamed,
-                        },
-                    );
+                    let emphasis = Emphasis::Tokens {
+                        old: &old_spans,
+                        new: &new_spans,
+                        moved,
+                        renamed,
+                    };
+                    let rows = match tags.lines {
+                        Some(lines) => lines.rows_with_kept_blanks(old, new, &emphasis),
+                        None => diff_rows(old, new, &emphasis),
+                    };
                     (rows, split)
                 };
                 // A split move is a removal and an addition, wherever the
