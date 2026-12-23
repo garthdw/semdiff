@@ -6246,7 +6246,12 @@ fn replace_rows<'a>(old: Run<'a, '_>, new: Run<'a, '_>, emphasis: &Emphasis) -> 
     };
     if by_tokens && no_spans(Side::Removed, old) && no_spans(Side::Added, new) {
         // Only formatting changed.
-        return context_rows(old, new).collect();
+        let mut rows: Vec<Row> = context_rows(old, new).collect();
+        // The last line stands for the old lines joined into it too.
+        if let Some(Row::Context { hidden, .. }) = rows.last_mut() {
+            hidden.extend(old.number + new.lines.len()..old.number + old.lines.len());
+        }
+        return rows;
     }
     // An unchanged line is not the counterpart of one that is all new.
     let mismatched =
