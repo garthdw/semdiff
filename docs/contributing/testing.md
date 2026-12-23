@@ -80,7 +80,7 @@ They stage and unstage each entity and unit of every file. Each patch must apply
 Try more generated edits than the default:
 
 ```sh
-PROPTEST_CASES=20000 cargo test --profile profiling -p semdiff-core --test staging_fuzz
+PROPTEST_CASES=20000 cargo test --profile profiling -p semdiff-core --test staging_fuzz -- --ignored stage_and_unstage
 ```
 
 Replay real commits on your branch and on the commit of `main` that it left, and see which failures are new:
