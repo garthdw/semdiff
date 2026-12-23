@@ -67,7 +67,7 @@ The `#` heading repeats the title for readers on GitHub. The site hides it.
 
 - Write headings in sentence case, and don't go deeper than `###`.
 - Put code, file names, flags and values in code font.
-- Give each code block a language. Use `text` for semdiff's output without colour.
+- Give each code block a language. Use `semdiff` for semdiff's output without colour, which the site draws in colour and GitHub shows as plain text.
 - Use a list for three or more parallel items, and a table for items that share properties.
 - Use British spelling: colour, behaviour, recognise.
 - To collapse a `diff` block on the site, give it a summary: ```` ```diff {summary="The same change in git diff"} ````. GitHub shows the block in full.
@@ -78,7 +78,7 @@ Take an example from a fixture, so that a reader can reproduce it with `scripts/
 
 On a page for users, follow an example of a change with the same change in `git diff`, as a [collapsed block](#formatting). Copy the lines from git's output, and explain any that belong to another change.
 
-Where colour matters, show a screenshot instead of a `text` block. `scripts/docs-images` draws every image in `docs/media/` from the fixtures. To add an image, add a line to the script. Run it again after a change to semdiff's output.
+To show the colours of the code itself, or colour on GitHub, use a screenshot instead of a `semdiff` block. `scripts/docs-images` draws every image in `docs/media/` from the fixtures. To add an image, add a line to the script. Run it again after a change to semdiff's output.
 
 ## Check a change
 

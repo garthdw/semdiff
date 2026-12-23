@@ -15,7 +15,7 @@ Git stages hunks, which are runs of nearby changed lines. One hunk can hold the 
 
 A change unit is the smallest piece that semdiff stages: one changed statement in code, or one changed key, item or paragraph in other files. In poorgit, a margin numbers the units of each entity:
 
-```text
+```semdiff
 ── Cart L15–22
 u1 ─ ~   addItem(item: Item{+, quantity = 1+}): void {
 u2 ┌ ~     if ([-item.-]quantity <= 0) {

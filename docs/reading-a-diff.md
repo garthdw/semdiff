@@ -81,7 +81,7 @@ It shows the files in three groups:
 
 In this change, `formatPrice` takes a currency. `totalLabel` passes it on, and `showCart` calls `totalLabel`. The dependency order starts at `formatPrice` and follows the new parameter outwards:
 
-```text
+```semdiff
 src/money.ts · TypeScript · 1 entity
 
 ── src/money.ts L1–3
@@ -185,7 +185,7 @@ semdiff finds uses in the same way as [consumers](consumers.md#what-semdiff-read
 
 ## Entity headings
 
-```text
+```semdiff
 ── Cart L15–22
 ```
 
@@ -277,7 +277,7 @@ When lines move inside an entity, semdiff marks where they were and where they a
 
 ### Hidden lines
 
-```text
+```semdiff
   ⋯ 8 unchanged lines
 ```
 

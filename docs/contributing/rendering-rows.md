@@ -31,7 +31,7 @@ When a line pairs with its new version, the change decides its rows:
 | Several changes, with more text kept than changed | One `~` row. |
 | Mostly changed | A `-` row directly followed by a `+` row, without marks inside them. |
 
-```text
+```semdiff
 ~ export function formatPrice(cents: number{+, currency = "$"+}): string {
 ~   return {+currency+}[-"$"-] + (cents / 100).toFixed(2);
 ```
@@ -43,7 +43,7 @@ The comparison of kept and changed text counts characters other than whitespace.
 
 A line that keeps under half of its tokens has no partner when a line it shares them with has a better match (`edited_beside_replaced`). The added `log` line has a `2` too, but the old `pay` line belongs with the new one:
 
-```text
+```semdiff
 ~   pay({ id: 1, total: cart.total[-, retries: 2-] });
 -   close(cart);
 +   log({ level: 2, size: cart.size });
@@ -71,7 +71,7 @@ A mark tells the reader that the rest of the line stayed the same. semdiff leave
 
 When one line became several, or several became one, semdiff draws the new lines once and marks in place what they gained and lost (`tsx_value_in_reflow`, `reflow_with_comma`):
 
-```text
+```semdiff
 ~     <Button [-compact-]
 ~       variant="{+danger+}[-plain-]"
         onClick={onClear}
@@ -81,7 +81,7 @@ When one line became several, or several became one, semdiff draws the new lines
 
 A joined line shows what each old line lost (`joined_without_argument`):
 
-```text
+```semdiff
 ~   call(first, [-second,-] third[-,-]);
 ```
 
@@ -110,7 +110,7 @@ Lines that leave one place in an entity and appear in another are `‹` and `›
 
 semdiff compares code by token. It compares text inside strings, comments, docstrings, JSX, HTML and Markdown by word, with punctuation separate:
 
-```text
+```semdiff
 ~     "@acme/component-styles": "^2.{+12.0+}[-10.1-]",
 ```
 
@@ -138,7 +138,7 @@ semdiff compares code by token. It compares text inside strings, comments, docst
 
 When a program asks for [row records](row-records.md), a margin numbers the change units:
 
-```text
+```semdiff
 ── Cart L15–22
 u1 ─ ~   addItem(item: Item{+, quantity = 1+}): void {
 u2 ┌ ~     if ([-item.-]quantity <= 0) {

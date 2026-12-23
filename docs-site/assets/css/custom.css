@@ -5,3 +5,31 @@
 .content summary {
   cursor: pointer;
 }
+
+/* The `LIGHT` and `DARK` tints of crates/semdiff-core/src/render.rs. */
+.semdiff {
+  --sd-removed: rgb(150 24 32);
+  --sd-removed-emphasis: rgb(255 160 160);
+  --sd-added: rgb(20 100 40);
+  --sd-added-emphasis: rgb(150 220 160);
+  --sd-moved: rgb(154 103 0);
+  --sd-renamed: rgb(14 116 144);
+}
+
+.dark .semdiff {
+  --sd-removed: rgb(255 153 153);
+  --sd-removed-emphasis: rgb(163 48 60);
+  --sd-added: rgb(152 224 152);
+  --sd-added-emphasis: rgb(46 139 74);
+  --sd-moved: rgb(229 192 123);
+  --sd-renamed: rgb(86 182 194);
+}
+
+.semdiff .sd-dim { opacity: 0.7; }
+.semdiff .sd-removed { color: var(--sd-removed); }
+.semdiff .sd-added { color: var(--sd-added); }
+.semdiff .sd-moved { color: var(--sd-moved); }
+.semdiff .sd-moved-from { color: var(--sd-moved); opacity: 0.7; }
+.semdiff .sd-renamed { color: var(--sd-renamed); }
+.semdiff ins { background: var(--sd-added-emphasis); text-decoration: none; }
+.semdiff del { background: var(--sd-removed-emphasis); text-decoration: line-through; }
