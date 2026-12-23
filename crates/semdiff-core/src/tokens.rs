@@ -1498,61 +1498,81 @@ fn diff_across_lines<'k>(
     new_lines: &[Range<usize>],
 ) -> (Vec<usize>, Vec<usize>) {
     let changed = diff_lines(old_side, old, old_lines, new_side, new, new_lines);
-    let surplus = old_lines.len().abs_diff(new_lines.len());
-    if surplus == 0 {
+    let old_added = KeptLines::new(old_lines, &changed.0)
+        .sparsest(old_lines.len().saturating_sub(new_lines.len()));
+    let new_added = KeptLines::new(new_lines, &changed.1)
+        .sparsest(new_lines.len().saturating_sub(old_lines.len()));
+    if old_added.is_empty() && new_added.is_empty() {
         return changed;
     }
-    let old_is_longer = old_lines.len() > new_lines.len();
-    let (lines, first_changed) = if old_is_longer {
-        (old_lines, &changed.0)
-    } else {
-        (new_lines, &changed.1)
-    };
-    let first_changed: BTreeSet<usize> = first_changed.iter().copied().collect();
-    let mut sparse: Vec<(usize, usize, usize)> = lines
-        .iter()
-        .enumerate()
-        .filter_map(|(at, line)| {
-            let kept = line
-                .clone()
-                .filter(|position| !first_changed.contains(position))
-                .count();
-            (kept * 2 < line.len()).then_some((kept, line.len(), at))
-        })
-        .collect();
-    sparse.sort_by(|left, right| (left.0 * right.1).cmp(&(right.0 * left.1)));
-    sparse.truncate(surplus);
-    if sparse.is_empty() {
-        return changed;
-    }
-    let mut is_whole = vec![false; lines.len()];
-    for &(.., at) in &sparse {
-        if let Some(flag) = is_whole.get_mut(at) {
-            *flag = true;
-        }
-    }
-    let (mut whole, mut kept) = (Vec::new(), Vec::new());
-    for (line, &whole_line) in lines.iter().zip(&is_whole) {
-        if whole_line {
-            whole.push(line.clone());
-        } else {
-            kept.push(line.clone());
-        }
-    }
-    let (old_kept, new_kept) = if old_is_longer {
-        (&kept[..], new_lines)
-    } else {
-        (old_lines, &kept[..])
-    };
+    let (mut old_rest, mut new_rest) = (old_lines.to_vec(), new_lines.to_vec());
+    let old_whole = take_lines(&mut old_rest, &old_added);
+    let new_whole = take_lines(&mut new_rest, &new_added);
     let (mut old_changed, mut new_changed) =
-        diff_lines(old_side, old, old_kept, new_side, new, new_kept);
-    let longer_changed = if old_is_longer {
-        &mut old_changed
-    } else {
-        &mut new_changed
-    };
-    longer_changed.extend(positions_of(&whole));
+        diff_lines(old_side, old, &old_rest, new_side, new, &new_rest);
+    old_changed.extend(old_whole);
+    new_changed.extend(new_whole);
     (old_changed, new_changed)
+}
+
+/// Takes the lines at `taken` out of `lines`, and gives their positions.
+fn take_lines(lines: &mut Vec<Range<usize>>, taken: &BTreeSet<usize>) -> Vec<usize> {
+    let (gone, rest): (Vec<_>, Vec<_>) = std::mem::take(lines)
+        .into_iter()
+        .enumerate()
+        .partition(|(at, _)| taken.contains(at));
+    lines.extend(rest.into_iter().map(|(_, line)| line));
+    gone.into_iter().flat_map(|(_, line)| line).collect()
+}
+
+/// The lines of one side of a diffed region, and the tokens they kept.
+struct KeptLines<'l> {
+    lines: &'l [Range<usize>],
+    /// The line of each kept token.
+    line_of_kept: Vec<usize>,
+}
+
+impl<'l> KeptLines<'l> {
+    fn new(lines: &'l [Range<usize>], changed: &[usize]) -> Self {
+        let changed: BTreeSet<usize> = changed.iter().copied().collect();
+        let line_of_kept = lines
+            .iter()
+            .enumerate()
+            .flat_map(|(at, line)| line.clone().map(move |position| (at, position)))
+            .filter(|(_, position)| !changed.contains(position))
+            .map(|(at, _)| at)
+            .collect();
+        Self {
+            lines,
+            line_of_kept,
+        }
+    }
+
+    /// The lines that keep under half of their tokens, each with how many it
+    /// keeps and has.
+    fn sparse(&self) -> Vec<(usize, usize, usize)> {
+        let mut kept = vec![0; self.lines.len()];
+        for &at in &self.line_of_kept {
+            if let Some(count) = kept.get_mut(at) {
+                *count += 1;
+            }
+        }
+        self.lines
+            .iter()
+            .zip(kept)
+            .enumerate()
+            .filter(|(_, (line, kept))| kept * 2 < line.len())
+            .map(|(at, (line, kept))| (at, kept, line.len()))
+            .collect()
+    }
+
+    /// The `count` lines that keep the smallest share of their tokens, of
+    /// those that keep under half.
+    fn sparsest(&self, count: usize) -> BTreeSet<usize> {
+        let mut sparse = self.sparse();
+        sparse.sort_by(|left, right| (left.1 * right.2).cmp(&(right.1 * left.2)));
+        sparse.into_iter().take(count).map(|(at, ..)| at).collect()
+    }
 }
 
 fn diff_by_lines(
