@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Regenerate the screenshots in docs/media from the fixtures.
+# Regenerate the screenshots in docs/media, and the example that
+# docs/configuration.md lets readers try the settings on, from the fixtures.
 #
 #   scripts/docs-images
 #
@@ -32,3 +33,4 @@ image() {
 
 diff_of cart src/cart.ts | image cart semdiff 0
 diff_of images assets/shapes.png | image image-preview
+python3 scripts/docs_settings.py

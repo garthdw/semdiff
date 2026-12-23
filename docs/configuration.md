@@ -41,7 +41,7 @@ These settings go at the top of the file, before any `[table]`:
 
 ## Try the settings
 
-On the site, change the settings below the example to see their effect, then copy the lines into your config file. If the file already has a `[colors]` table, add the colours to that one. The example is the change from the [home page](_index.md), without syntax highlighting:
+On the site, change the settings below the example to see their effect, then copy the lines into your config file. If the file already has a `[colors]` table, add the colours to that one. The example is the change from the [home page](_index.md):
 
 ```semdiff {settings=true}
 src/cart.ts · TypeScript · 9 entities

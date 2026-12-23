@@ -19,7 +19,7 @@
   {{- else if hasPrefix $row "~ " -}}
     {{- $class := "sd-mixed" -}}
     {{- if not (in $row "[-") }}{{ $class = "sd-added" }}{{ end -}}
-    <span class="{{ $class }}">~<span class="sd-text">{{ strings.TrimPrefix "~" $row | replaceRE `\{\+(.*?)\+\}` `<ins>$1</ins>` | replaceRE `\[-(.*?)-\]` `<del>$1</del>` | safeHTML }}</span></span>
+    <span class="{{ $class }}">{{ $row | replaceRE `\{\+(.*?)\+\}` `<ins>$1</ins>` | replaceRE `\[-(.*?)-\]` `<del>$1</del>` | safeHTML }}</span>
   {{- else if findRE `^[^ ].* · ` $row 1 -}}
     {{- $row | replaceRE `^(.*?)( · .*)$` `<b>$1</b><span class="sd-dim">$2</span>` | safeHTML -}}
   {{- else -}}
