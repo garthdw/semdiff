@@ -90,6 +90,8 @@ struct Parsed {
     /// The modules whose names the file takes all of, each with the range
     /// it holds in.
     globs: Vec<(String, Option<Range<usize>>)>,
+    /// See `References::module_files`.
+    module_files: Vec<(String, String)>,
     /// Each with the entity that stands for it.
     exports: Vec<(Export, Option<usize>)>,
     declared_name: Option<String>,
@@ -270,6 +272,7 @@ impl Graph {
                 language,
                 imports: found.imports,
                 globs: found.globs,
+                module_files: found.module_files,
                 exports: found
                     .exports
                     .into_iter()
@@ -291,13 +294,16 @@ impl Graph {
                 names,
             });
         }
-        let files = FileIndex::new(
+        let mut files = FileIndex::new(
             parsed
                 .iter()
                 .map(|file| (file.path.as_str(), file.language.scope_of(&file.path))),
             sources,
             tree,
         );
+        for file in &parsed {
+            files.name_modules(&file.path, &file.module_files);
+        }
         let keys = keys(&nodes, &parsed, &types.owners);
         let resolver = Resolver::new(&nodes, &parsed, &keys, &types, &files);
         let Edges {
@@ -4038,6 +4044,84 @@ mod tests {
                 "src/checkout.rs::function::e"
             ]
         );
+    }
+
+    #[cfg(feature = "lang-rust")]
+    #[test]
+    fn a_rust_path_attribute_says_which_file_a_module_is() {
+        let graph = graph_of(&[
+            ("core/Cargo.toml", "[package]\nname = \"core\"\n"),
+            (
+                "core/src/lib.rs",
+                "/// Prices.\n#[cfg(unix)]\n#[path = \"unix/money.rs\"]\npub mod price;\nmod shop;\n",
+            ),
+            ("core/src/price.rs", "pub fn vat() {}\n"),
+            (
+                "core/src/unix/money.rs",
+                "mod rate;\npub fn vat() { rate::of() }\n",
+            ),
+            ("core/src/unix/rate.rs", "pub fn of() {}\n"),
+            ("core/src/shop.rs", "fn buy() { crate::price::vat() }\n"),
+            ("app/Cargo.toml", "[package]\nname = \"app\"\n"),
+            (
+                "app/tests/cart.rs",
+                "#[path = \"../../core/tests/support/harness.rs\"]\nmod harness;\nuse harness::setup;\n#[path = \"support/cli.rs\"]\nmod cli;\nfn a() { setup() }\nfn b() { cli::run() }\n",
+            ),
+            (
+                "app/tests/order.rs",
+                "#[path = \"support/cli.rs\"]\nmod cli;\nfn c() { cli::run() }\n",
+            ),
+            ("app/tests/support/cli.rs", "pub fn run() {}\n"),
+            ("core/tests/support/harness.rs", "pub fn setup() {}\n"),
+        ]);
+        for (used, users) in [
+            (
+                "core/src/unix/money.rs::function::vat",
+                &["core/src/shop.rs::function::buy"][..],
+            ),
+            ("core/src/price.rs::function::vat", &[]),
+            (
+                "core/src/unix/rate.rs::function::of",
+                &["core/src/unix/money.rs::function::vat"],
+            ),
+            (
+                "core/tests/support/harness.rs::function::setup",
+                &["app/tests/cart.rs::function::a"],
+            ),
+            (
+                "app/tests/support/cli.rs::function::run",
+                &[
+                    "app/tests/cart.rs::function::b",
+                    "app/tests/order.rs::function::c",
+                ],
+            ),
+        ] {
+            assert_eq!(dependents(&graph, used), users, "{used}");
+        }
+    }
+
+    #[cfg(feature = "lang-rust")]
+    #[test]
+    fn super_in_a_rust_file_named_by_a_path_attribute_is_the_module_that_names_it() {
+        let graph = graph_of(&[
+            ("src/lib.rs", "mod cart;\npub fn price() {}\n"),
+            (
+                "src/cart.rs",
+                "pub fn price() {}\n#[path = \"cart_tests.rs\"]\nmod tests;\n",
+            ),
+            (
+                "src/cart_tests.rs",
+                "use super::*;\nfn a() { price() }\nfn b() { super::price() }\n",
+            ),
+        ]);
+        assert_eq!(
+            dependents(&graph, "src/cart.rs::function::price"),
+            [
+                "src/cart_tests.rs::function::a",
+                "src/cart_tests.rs::function::b"
+            ]
+        );
+        assert!(dependents(&graph, "src/lib.rs::function::price").is_empty());
     }
 
     #[cfg(feature = "lang-rust")]

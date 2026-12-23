@@ -91,6 +91,8 @@ Never linking by a shared name alone means some real uses have no edge. `complet
 
 `impact.rs` combines the two into a report. For a deleted entity, which those files no longer have, it matches by name instead.
 
+`file_order.rs` uses the graph for `--order=dependency`. It counts which changed files use the changed entities of each file, directly or through other code, and puts the highest count first.
+
 `source_tree.rs` chooses and reads the files of the graph, so the rest doesn't know whether they come from disk or from a commit. The `.gitattributes` that choose languages are always the working tree's, as in a diff.
 
 The completeness scan and the dependents query began as ports from [sem](https://github.com/Ataraxy-Labs/sem) by Ataraxy Labs, the project that inspired semdiff. `crates/semdiff-core/third-party` holds its licences.

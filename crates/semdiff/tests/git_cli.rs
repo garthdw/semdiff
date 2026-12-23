@@ -24,12 +24,7 @@ fn external_diff(flags: &[&str], path: &str) -> Result<String> {
         .arg(&new_file)
         .args([ZERO, "100644"])
         .output()?;
-    ensure!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    Ok(String::from_utf8(output.stdout)?)
+    cli::stdout_of(output)
 }
 
 #[test]
@@ -132,13 +127,7 @@ fn run(
     if let Some(external) = external {
         command.env("GIT_EXTERNAL_DIFF", external);
     }
-    let output = command.output()?;
-    ensure!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    Ok(String::from_utf8(output.stdout)?)
+    cli::stdout_of(command.output()?)
 }
 
 fn git_display(directory: &TempDir, args: &[&str]) -> Result<String> {

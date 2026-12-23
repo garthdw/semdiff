@@ -63,6 +63,24 @@ The first line names the file, its language and how many entities changed. The s
 -  }
 ```
 
+## The order of files
+
+Files come in path order, as in git. In a large change, that can put a new function after all the code that calls it. To read a change from the inside out, use `--order=dependency`:
+
+```sh
+semdiff --order=dependency main...feature
+```
+
+It shows the files in three groups:
+
+1. Code. The file that the most other changed files use comes first, whether they use it directly or through other code.
+2. Tests, in the same way.
+3. Prose, lockfiles, and generated or third-party code.
+
+A file only moves up for the entities that changed in it, and not for ones that the change deleted or only reformatted. Files that use each other, or that nothing else in the change uses, stay in path order. Conflicted files come before everything else.
+
+semdiff finds uses in the same way as [consumers](consumers.md#what-semdiff-reads), so files in other languages count as unused. To always use this order, set `order = "dependency"` in the [config file](configuration.md#display). It doesn't apply to a diff that semdiff reads from another program, as in poorgit.
+
 ## Entity headings
 
 ```text

@@ -419,7 +419,7 @@ const BINARY_FILE_SUFFIXES: &[&str] = &[
 /// Compiled bundles: a directory with such a name holds no source.
 const BINARY_DIRECTORY_SUFFIXES: &[&str] = &[".framework", ".xcframework", ".dsym", ".app"];
 
-fn is_excluded(path: &str) -> bool {
+pub(crate) fn is_excluded(path: &str) -> bool {
     let lower = path.to_ascii_lowercase();
     let components: Vec<&str> = lower.split('/').collect();
     components

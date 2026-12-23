@@ -355,9 +355,13 @@ fn crate_root<'a>(
 }
 
 /// The directory that holds the files of the modules below `module`.
-fn module_directory<'f>(module: &'f str, root: &str) -> &'f str {
+fn module_directory<'f>(module: &'f str, root: &str, files: &FileIndex) -> &'f str {
     let directory = directory_of(module);
-    if module == root || module.ends_with("/mod.rs") || module == "mod.rs" {
+    if module == root
+        || module.ends_with("/mod.rs")
+        || module == "mod.rs"
+        || files.is_named_module(module)
+    {
         return directory;
     }
     module.strip_suffix(".rs").unwrap_or(module)
@@ -369,7 +373,10 @@ fn child_module<'a>(
     name: &str,
     files: &FileIndex<'a>,
 ) -> Option<&'a str> {
-    let directory = module_directory(module, root);
+    if let Some(named) = files.named_module(module, name) {
+        return Some(named);
+    }
+    let directory = module_directory(module, root, files);
     [
         join(directory, &format!("{name}.rs")),
         join(directory, &format!("{name}/mod.rs")),
@@ -381,6 +388,9 @@ fn child_module<'a>(
 fn parent_module<'a>(module: &str, root: &str, files: &FileIndex<'a>) -> Option<&'a str> {
     if module == root {
         return None;
+    }
+    if files.is_named_module(module) {
+        return files.naming_module(module);
     }
     let mut container = directory_of(module);
     if module.ends_with("/mod.rs") {
@@ -751,6 +761,17 @@ fn walk<'tree>(
             macro_calls(node, found);
             return;
         }
+        // Below an inline module, the path starts from that module's directory.
+        "mod_item" if context.slot.parent == "source_file" => {
+            if let (Some(name), Some(path)) = (
+                node.child_by_field_name("name"),
+                attributes(node).find_map(path_attribute),
+            ) {
+                found
+                    .module_files
+                    .push((name.text().to_owned(), path.to_owned()));
+            }
+        }
         "struct_item" => {
             if let Some(body) = node.child_by_field_name("body") {
                 for field in body
@@ -1101,10 +1122,16 @@ fn rust_item(node: Node<'_>) -> Option<Found<'_>> {
     })
 }
 
-/// Where the attributes that apply to `node` begin: the run of them above
-/// it, with any comments between them and `node` (not inner doc comments,
-/// which document the enclosing item).
+/// Where the attributes that apply to `node` begin, with any comments between
+/// them and `node`.
 fn attributes_start(node: Node) -> Option<usize> {
+    attributes(node).last().map(Node::start_byte)
+}
+
+/// The attributes that apply to `node`, the nearest first: the run of them
+/// above it, past any comments (not inner doc comments, which document the
+/// enclosing item).
+fn attributes(node: Node<'_>) -> impl Iterator<Item = Node<'_>> {
     let is_outer_comment = |sibling: &Node| {
         is_comment(sibling.kind())
             && !sibling
@@ -1114,10 +1141,23 @@ fn attributes_start(node: Node) -> Option<usize> {
     std::iter::successors(node.prev_named_sibling(), |sibling| {
         sibling.prev_named_sibling()
     })
-    .take_while(|sibling| sibling.kind() == "attribute_item" || is_outer_comment(sibling))
+    .take_while(move |sibling| sibling.kind() == "attribute_item" || is_outer_comment(sibling))
     .filter(|sibling| sibling.kind() == "attribute_item")
-    .last()
-    .map(Node::start_byte)
+}
+
+/// The file that the attribute `item` gives a module: `#[path = "a.rs"]`.
+fn path_attribute(item: Node<'_>) -> Option<&str> {
+    let attribute = item
+        .named_children()
+        .find(|child| child.kind() == "attribute")?;
+    if attribute.named_child(0)?.text() != "path" {
+        return None;
+    }
+    let content = attribute
+        .child_by_field_name("value")?
+        .named_children()
+        .find(|child| child.kind() == "string_content")?;
+    Some(content.text())
 }
 
 /// The statements of `container`, each with the attributes that apply to

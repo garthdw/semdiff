@@ -37,13 +37,7 @@ fn semdiff_stdin(flags: &[&str], input: &str) -> Result<Output> {
 }
 
 fn rendered(flags: &[&str], input: &Value) -> Result<String> {
-    let output = semdiff_stdin(flags, &input.to_string())?;
-    ensure!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    Ok(String::from_utf8(output.stdout)?)
+    cli::stdout_of(semdiff_stdin(flags, &input.to_string())?)
 }
 
 fn failure(flags: &[&str], input: &str) -> Result<String> {

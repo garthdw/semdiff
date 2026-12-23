@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use serde::Deserialize;
 
+use crate::file_order::FileOrder;
 use crate::languages::Registry;
 use crate::render::{Collapse, Colors, Icons, SyntaxMode, Theme};
 
@@ -17,6 +18,7 @@ pub struct Config {
     pub icons: Option<Icons>,
     pub emphasis: Option<bool>,
     pub syntax: Option<SyntaxMode>,
+    pub order: Option<FileOrder>,
     /// `python = false` turns a compiled-in language off, `true` keeps it on.
     #[serde(default)]
     pub languages: BTreeMap<String, bool>,
@@ -34,6 +36,7 @@ impl Config {
 # context = 3             # unchanged lines kept around each change (as -U)
 # icons = "plain"         # plain | nerd: file header change symbols; nerd needs a Nerd Font
 # emphasis = true         # false: changed tokens take their line's colour, not a background
+# order = "path"          # path | dependency (as --order): dependency puts files that the other changes use first; not for a diff on stdin
 # syntax = "added"        # off | added | all (as --syntax): added highlights new files, added entities and context; all also highlights changed lines with red/green backgrounds
 
 [languages]               # turn off a compiled-in language: it is diffed as plain lines
@@ -452,7 +455,7 @@ mod tests {
             .collect();
         let config = parse(&uncommented.join("\n"))?;
         assert!(config.theme.is_some() && config.context.is_some() && config.icons.is_some());
-        assert!(config.emphasis.is_some() && config.syntax.is_some());
+        assert!(config.emphasis.is_some() && config.syntax.is_some() && config.order.is_some());
         assert!(!config.languages.is_empty() && config.colors.added_emphasis.is_some());
         assert_eq!(config.collapse, Collapse::default());
         Ok(())

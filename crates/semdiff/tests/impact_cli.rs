@@ -51,15 +51,7 @@ fn entity_report_is_json() -> Result<()> {
 #[test]
 fn render_shows_badges_once_the_cache_is_warm() -> Result<()> {
     let repo = TestRepo::unstaged("consumers")?;
-    let render = |repo: &Path| -> Result<String> {
-        let output = semdiff(repo, &["--color=never"])?;
-        ensure!(
-            output.status.success(),
-            "{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        Ok(String::from_utf8(output.stdout)?)
-    };
+    let render = |repo: &Path| cli::stdout_of(semdiff(repo, &["--color=never"])?);
     assert!(
         !render(repo.path())?.contains('↳'),
         "a cold cache shows no badges"

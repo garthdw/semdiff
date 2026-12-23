@@ -12,8 +12,8 @@ use clap::parser::ValueSource;
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 use semdiff_core::repository::Repository;
 use semdiff_core::{
-    Config, ContentsDiff, DiffSource, ExternalDiff, Icons, ImageMode, PatchRequest, RenderOptions,
-    StagingWarning, SyntaxMode, Theme,
+    Config, ContentsDiff, DiffSource, ExternalDiff, FileOrder, Icons, ImageMode, PatchRequest,
+    RenderOptions, StagingWarning, SyntaxMode, Theme,
 };
 use serde::Serialize;
 
@@ -100,6 +100,11 @@ struct Args {
     /// Disable syntax highlighting (same as --syntax=off)
     #[arg(long, overrides_with = "syntax")]
     no_syntax: bool,
+
+    /// Order of the files: path, or dependency (the code that the other changes
+    /// use first, then tests, then prose and generated files) [default: path]
+    #[arg(long, conflicts_with_all = ["pager", "stdin"])]
+    order: Option<FileOrder>,
 
     /// Leave out each file's header line and entity list, for a viewer that shows the path itself
     #[arg(long)]
@@ -502,6 +507,7 @@ fn diff_output(args: &Args, external: Option<ExternalDiff>, config: Config) -> R
         return Ok(diff.render(Path::new("."), &render_options(args, config)));
     }
 
+    let order = args.order.or(config.order).unwrap_or_default();
     let options = RenderOptions {
         impact: if args.json {
             HashMap::new()
@@ -541,11 +547,17 @@ fn diff_output(args: &Args, external: Option<ExternalDiff>, config: Config) -> R
             _ => bail!("expected at most one <commit>, <from>..<to> or <from>...<to>"),
         };
         let source = DiffSource::from_args(args.staged, revision)?;
-        let report = semdiff_core::diff(Path::new("."), &source, &args.pathspecs)?;
+        let mut report = semdiff_core::diff(Path::new("."), &source, &args.pathspecs)?;
+        if order == FileOrder::Dependency {
+            let repository = Repository::of_diff(Path::new("."), &source)?;
+            semdiff_core::order_by_dependency(&repository, &mut report)?;
+            // As for `impact`: freeing the graph takes a while.
+            std::mem::forget(repository);
+        }
         if args.json {
             to_json(&report)?
         } else {
-            semdiff_core::render_with_unmerged(Path::new("."), &source, &report, &options)?
+            semdiff_core::render_with_unmerged(Path::new("."), &source, &report, order, &options)?
         }
     })
 }

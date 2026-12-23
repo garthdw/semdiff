@@ -6,6 +6,7 @@ mod config;
 mod data_formats;
 mod diff;
 mod extract;
+mod file_order;
 mod git;
 #[doc(hidden)]
 pub mod graph;
@@ -35,6 +36,7 @@ use anyhow::{Context, Result, bail, ensure};
 pub use config::Config;
 pub use diff::ParsedSide;
 use extract::StructuralHash;
+pub use file_order::{FileOrder, order_by_dependency};
 pub use git::DiffSource;
 pub use images::ImageMode;
 pub use impact::{
@@ -197,11 +199,13 @@ pub(crate) fn map_changes<R: Send>(
     ))
 }
 
-/// Renders `report` with git's own diff of each unmerged path, in path order.
+/// Renders `report` with git's own diff of each unmerged path: where it falls
+/// among files in path order, else before them all, as conflicts come first.
 pub fn render_with_unmerged(
     directory: &Path,
     source: &DiffSource,
     report: &Report,
+    order: FileOrder,
     options: &RenderOptions,
 ) -> Result<String> {
     let unmerged = report
@@ -217,7 +221,9 @@ pub fn render_with_unmerged(
     let mut pending = unmerged.iter().peekable();
     let mut items = Vec::new();
     for file in &report.files {
-        while let Some((_, text)) = pending.next_if(|(path, _)| *path < file.path.as_str()) {
+        while let Some((_, text)) =
+            pending.next_if(|(path, _)| order != FileOrder::Path || *path < file.path.as_str())
+        {
             items.push(Item::Text(text));
         }
         items.push(Item::File(file));

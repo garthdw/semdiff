@@ -54,13 +54,7 @@ impl Setup {
     }
 
     fn stdout(&self, args: &[&str]) -> Result<String> {
-        let output = self.run(args)?;
-        anyhow::ensure!(
-            output.status.success(),
-            "{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        Ok(String::from_utf8(output.stdout)?)
+        cli::stdout_of(self.run(args)?)
     }
 
     fn stderr_of_failure(&self, args: &[&str]) -> Result<String> {

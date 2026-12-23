@@ -235,6 +235,16 @@ impl Repository {
         }))
     }
 
+    /// The files with an entity that uses entity `entity_id`, directly or
+    /// through others.
+    pub(crate) fn files_using(&self, entity_id: &str) -> Result<HashSet<&str>> {
+        let users = self.built()?.graph.impact_bounded(entity_id, 0);
+        Ok(users
+            .into_iter()
+            .map(|(node, _)| node.file.as_str())
+            .collect())
+    }
+
     /// The innermost entity of `file` holding `line`.
     pub fn entity_at(&self, file: &str, line: usize) -> Result<Option<Entity>> {
         let built = self.built()?;
