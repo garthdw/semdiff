@@ -584,6 +584,22 @@ snapshot_case!(shell_strings);
 snapshot_case!(shell_syntax_error);
 #[cfg(feature = "lang-shell")]
 snapshot_case!(shell_hashbang);
+#[cfg(feature = "lang-csharp")]
+snapshot_case!(csharp_cart);
+#[cfg(feature = "lang-csharp")]
+snapshot_case!(csharp_overloads);
+#[cfg(feature = "lang-csharp")]
+snapshot_case!(csharp_file_scoped_namespace);
+#[cfg(feature = "lang-csharp")]
+snapshot_case!(csharp_moves);
+#[cfg(feature = "lang-csharp")]
+snapshot_case!(csharp_formatting);
+#[cfg(feature = "lang-csharp")]
+snapshot_case!(csharp_directives);
+#[cfg(feature = "lang-csharp")]
+snapshot_case!(csharp_test);
+#[cfg(feature = "lang-csharp")]
+snapshot_case!(csharp_syntax_errors);
 #[cfg(feature = "lang-typescript")]
 snapshot_case!(tsx_attrs);
 #[cfg(feature = "lang-typescript")]

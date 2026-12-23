@@ -1,0 +1,103 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "Shop/Money.cs": [
+    {
+      "id": "Shop/Money.cs::namespace::Shop",
+      "kind": "namespace",
+      "name": "Shop",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 32,
+      "startByte": 15,
+      "endByte": 592,
+      "structuralHash": "edc54fa4c883fe92"
+    },
+    {
+      "id": "Shop/Money.cs::namespace::Shop::Money",
+      "kind": "struct",
+      "name": "Money",
+      "parent": "Shop/Money.cs::namespace::Shop",
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 17,
+      "startByte": 36,
+      "endByte": 345,
+      "structuralHash": "5f0d0276127723df"
+    },
+    {
+      "id": "Shop/Money.cs::namespace::Shop::Money::Money(decimal,string)",
+      "kind": "constructor",
+      "name": "Money(decimal, string)",
+      "parent": "Shop/Money.cs::namespace::Shop::Money",
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 12,
+      "startByte": 131,
+      "endByte": 258,
+      "structuralHash": "1e087cbeaad3ebe7"
+    },
+    {
+      "id": "Shop/Money.cs::namespace::Shop::Money::Amount",
+      "kind": "property",
+      "name": "Amount",
+      "parent": "Shop/Money.cs::namespace::Shop::Money",
+      "receiver": null,
+      "startLine": 14,
+      "endLine": 14,
+      "startByte": 268,
+      "endByte": 298,
+      "structuralHash": "c93534f9806d189d"
+    },
+    {
+      "id": "Shop/Money.cs::namespace::Shop::Money::Currency",
+      "kind": "property",
+      "name": "Currency",
+      "parent": "Shop/Money.cs::namespace::Shop::Money",
+      "receiver": null,
+      "startLine": 16,
+      "endLine": 16,
+      "startByte": 308,
+      "endByte": 339,
+      "structuralHash": "f302dd4eeadd8221"
+    },
+    {
+      "id": "Shop/Money.cs::namespace::Shop::Size",
+      "kind": "enum",
+      "name": "Size",
+      "parent": "Shop/Money.cs::namespace::Shop",
+      "receiver": null,
+      "startLine": 19,
+      "endLine": 23,
+      "startByte": 351,
+      "endByte": 409,
+      "structuralHash": "01c8f2cdd619457a"
+    },
+    {
+      "id": "Shop/Money.cs::namespace::Shop::Discounts",
+      "kind": "class",
+      "name": "Discounts",
+      "parent": "Shop/Money.cs::namespace::Shop",
+      "receiver": null,
+      "startLine": 25,
+      "endLine": 31,
+      "startByte": 415,
+      "endByte": 590,
+      "structuralHash": "1b28bcf13289cd6f"
+    },
+    {
+      "id": "Shop/Money.cs::namespace::Shop::Discounts::Apply(decimal,int)",
+      "kind": "method",
+      "name": "Apply(decimal, int)",
+      "parent": "Shop/Money.cs::namespace::Shop::Discounts",
+      "receiver": null,
+      "startLine": 27,
+      "endLine": 30,
+      "startByte": 459,
+      "endByte": 584,
+      "structuralHash": "bdea48f67cc84b56"
+    }
+  ]
+}

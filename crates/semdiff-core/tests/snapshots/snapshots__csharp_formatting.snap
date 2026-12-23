@@ -1,0 +1,107 @@
+---
+source: crates/semdiff-core/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Shop/Discount.cs",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "csharp",
+      "entities": [
+        {
+          "id": "Shop/Discount.cs::namespace::Shop::Discount",
+          "kind": "class",
+          "change": "formattingOnly",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": true,
+          "breadcrumb": [
+            "Shop/Discount.cs",
+            "Shop",
+            "Discount"
+          ],
+          "oldSpan": {
+            "startLine": 3,
+            "endLine": 12,
+            "startByte": 17,
+            "endByte": 242
+          },
+          "newSpan": {
+            "startLine": 3,
+            "endLine": 20,
+            "startByte": 17,
+            "endByte": 319
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "Shop/Discount.cs::namespace::Shop::Discount::Percent",
+          "kind": "property",
+          "change": "formattingOnly",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": true,
+          "breadcrumb": [
+            "Shop/Discount.cs",
+            "Shop",
+            "Discount",
+            "Percent"
+          ],
+          "oldSpan": {
+            "startLine": 5,
+            "endLine": 5,
+            "startByte": 45,
+            "endByte": 77
+          },
+          "newSpan": {
+            "startLine": 4,
+            "endLine": 8,
+            "startByte": 45,
+            "endByte": 101
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "Shop/Discount.cs::namespace::Shop::Discount::Apply(decimal,decimal)",
+          "kind": "method",
+          "change": "formattingOnly",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": true,
+          "breadcrumb": [
+            "Shop/Discount.cs",
+            "Shop",
+            "Discount",
+            "Apply(decimal, decimal)"
+          ],
+          "oldSpan": {
+            "startLine": 7,
+            "endLine": 11,
+            "startByte": 83,
+            "endByte": 240
+          },
+          "newSpan": {
+            "startLine": 10,
+            "endLine": 19,
+            "startByte": 107,
+            "endByte": 317
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

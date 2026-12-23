@@ -28,6 +28,7 @@ default = [
   "lang-html",
   "lang-swift",
   "lang-shell",
+  "lang-csharp",
 ]
 lang-typescript = ["dep:tree-sitter-typescript", "dep:tree-sitter-javascript", "any-language"]
 lang-rust = ["dep:tree-sitter-rust", "any-language"]
@@ -43,6 +44,7 @@ lang-css = ["dep:tree-sitter-css", "any-language"]
 lang-html = ["dep:tree-sitter-html", "any-language"]
 lang-swift = ["dep:tree-sitter-swift", "any-language"]
 lang-shell = ["dep:tree-sitter-bash", "any-language"]
+lang-csharp = ["dep:tree-sitter-c-sharp", "any-language"]
 # Set by every language: code that only languages use is dead without one.
 any-language = []
 
@@ -63,6 +65,7 @@ similar.workspace = true
 toml.workspace = true
 tree-sitter.workspace = true
 tree-sitter-bash = { workspace = true, optional = true }
+tree-sitter-c-sharp = { workspace = true, optional = true }
 tree-sitter-css = { workspace = true, optional = true }
 tree-sitter-go = { workspace = true, optional = true }
 tree-sitter-html = { workspace = true, optional = true }

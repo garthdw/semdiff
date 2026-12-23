@@ -680,7 +680,7 @@ fn without_comma(text: &str) -> String {
 
 /// The lines each entity's `e` records state (`lines`) are the lines that
 /// `semdiff patch --entity` changes, compared by text: never lines of another
-/// entity, and for a container never its children's. Lone `}` and blank lines
+/// entity, and for a container never its children's. Lone braces and blank lines
 /// are left out: git may match them with a neighbour's (`cart`), which no
 /// entity boundary can fix. In JSON a trailing comma moves to or from the
 /// line of the neighbouring entry when one is added or removed last, so commas
@@ -692,7 +692,7 @@ fn check_stated_lines(case: &str) -> Result<usize> {
             .collect::<std::collections::BTreeSet<usize>>()
             .into_iter()
             .filter_map(|line| lines.get(line - 1).map(|text| without_comma(text)))
-            .filter(|text| !matches!(text.trim(), "" | "}"))
+            .filter(|text| !matches!(text.trim(), "" | "{" | "}"))
             .collect();
         found.sort();
         found
@@ -730,7 +730,7 @@ fn check_stated_lines(case: &str) -> Result<usize> {
                     }
                 }
                 for lines in [&mut removed, &mut added] {
-                    lines.retain(|text| !matches!(text.trim(), "" | "}"));
+                    lines.retain(|text| !matches!(text.trim(), "" | "{" | "}"));
                 }
                 // A last line that only gains or loses its newline shows
                 // as removed and added.
@@ -1397,6 +1397,22 @@ per_fixture! {
     shell_syntax_error: 0, 0;
     #[cfg(feature = "lang-shell")]
     shell_hashbang: 1, 1;
+    #[cfg(feature = "lang-csharp")]
+    csharp_cart: 9, 4;
+    #[cfg(feature = "lang-csharp")]
+    csharp_overloads: 6, 3;
+    #[cfg(feature = "lang-csharp")]
+    csharp_file_scoped_namespace: 21, 8;
+    #[cfg(feature = "lang-csharp")]
+    csharp_moves: 2, 2;
+    #[cfg(feature = "lang-csharp")]
+    csharp_formatting: 8, 3;
+    #[cfg(feature = "lang-csharp")]
+    csharp_directives: 8, 3;
+    #[cfg(feature = "lang-csharp")]
+    csharp_test: 8, 3;
+    #[cfg(feature = "lang-csharp")]
+    csharp_syntax_errors: 0, 0;
     #[cfg(feature = "lang-typescript")]
     tsx_attrs: 1, 1;
     #[cfg(feature = "lang-typescript")]

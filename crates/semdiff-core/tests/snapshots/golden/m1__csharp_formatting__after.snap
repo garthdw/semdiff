@@ -1,0 +1,55 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "Shop/Discount.cs": [
+    {
+      "id": "Shop/Discount.cs::namespace::Shop",
+      "kind": "namespace",
+      "name": "Shop",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 20,
+      "startByte": 0,
+      "endByte": 319,
+      "structuralHash": "a5c38b0cdc2958a6"
+    },
+    {
+      "id": "Shop/Discount.cs::namespace::Shop::Discount",
+      "kind": "class",
+      "name": "Discount",
+      "parent": "Shop/Discount.cs::namespace::Shop",
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 20,
+      "startByte": 17,
+      "endByte": 319,
+      "structuralHash": "ef6a7f014cc3a3a1"
+    },
+    {
+      "id": "Shop/Discount.cs::namespace::Shop::Discount::Percent",
+      "kind": "property",
+      "name": "Percent",
+      "parent": "Shop/Discount.cs::namespace::Shop::Discount",
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 8,
+      "startByte": 45,
+      "endByte": 101,
+      "structuralHash": "83bf9caa81061554"
+    },
+    {
+      "id": "Shop/Discount.cs::namespace::Shop::Discount::Apply(decimal,decimal)",
+      "kind": "method",
+      "name": "Apply(decimal, decimal)",
+      "parent": "Shop/Discount.cs::namespace::Shop::Discount",
+      "receiver": null,
+      "startLine": 10,
+      "endLine": 19,
+      "startByte": 107,
+      "endByte": 317,
+      "structuralHash": "bf70d18a8a7a3191"
+    }
+  ]
+}

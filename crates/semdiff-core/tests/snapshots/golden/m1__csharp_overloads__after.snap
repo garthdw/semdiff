@@ -1,0 +1,115 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "Shop/Cart.cs": [
+    {
+      "id": "Shop/Cart.cs::namespace::Shop",
+      "kind": "namespace",
+      "name": "Shop",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 30,
+      "startByte": 0,
+      "endByte": 608,
+      "structuralHash": "01912f6071496431"
+    },
+    {
+      "id": "Shop/Cart.cs::namespace::Shop::Cart",
+      "kind": "class",
+      "name": "Cart",
+      "parent": "Shop/Cart.cs::namespace::Shop",
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 30,
+      "startByte": 17,
+      "endByte": 608,
+      "structuralHash": "a5b966cea6d80913"
+    },
+    {
+      "id": "Shop/Cart.cs::namespace::Shop::Cart::Add(Item)",
+      "kind": "method",
+      "name": "Add(Item)",
+      "parent": "Shop/Cart.cs::namespace::Shop::Cart",
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 8,
+      "startByte": 41,
+      "endByte": 104,
+      "structuralHash": "3d712dde29aa382a"
+    },
+    {
+      "id": "Shop/Cart.cs::namespace::Shop::Cart::Add(Item,long)",
+      "kind": "method",
+      "name": "Add(Item, long)",
+      "parent": "Shop/Cart.cs::namespace::Shop::Cart",
+      "receiver": null,
+      "startLine": 10,
+      "endLine": 13,
+      "startByte": 110,
+      "endByte": 221,
+      "structuralHash": "be7d66f83d16fe17"
+    },
+    {
+      "id": "Shop/Cart.cs::namespace::Shop::Cart::Add(IEnumerable<Item>)",
+      "kind": "method",
+      "name": "Add(IEnumerable<Item>)",
+      "parent": "Shop/Cart.cs::namespace::Shop::Cart",
+      "receiver": null,
+      "startLine": 15,
+      "endLine": 18,
+      "startByte": 227,
+      "endByte": 310,
+      "structuralHash": "3350e251fd6171c3"
+    },
+    {
+      "id": "Shop/Cart.cs::namespace::Shop::Cart::Add(string)",
+      "kind": "method",
+      "name": "Add(string)",
+      "parent": "Shop/Cart.cs::namespace::Shop::Cart",
+      "receiver": null,
+      "startLine": 20,
+      "endLine": 23,
+      "startByte": 316,
+      "endByte": 391,
+      "structuralHash": "38861366a188640b"
+    },
+    {
+      "id": "Shop/Cart.cs::namespace::Shop::Cart::operator ==(Cart,Cart)",
+      "kind": "operator",
+      "name": "operator ==(Cart, Cart)",
+      "parent": "Shop/Cart.cs::namespace::Shop::Cart",
+      "receiver": null,
+      "startLine": 25,
+      "endLine": 25,
+      "startByte": 397,
+      "endByte": 473,
+      "structuralHash": "2eb642e73be3aa7b"
+    },
+    {
+      "id": "Shop/Cart.cs::namespace::Shop::Cart::operator !=(Cart,Cart)",
+      "kind": "operator",
+      "name": "operator !=(Cart, Cart)",
+      "parent": "Shop/Cart.cs::namespace::Shop::Cart",
+      "receiver": null,
+      "startLine": 27,
+      "endLine": 27,
+      "startByte": 479,
+      "endByte": 556,
+      "structuralHash": "630f25a67d519967"
+    },
+    {
+      "id": "Shop/Cart.cs::namespace::Shop::Cart::this[int]",
+      "kind": "indexer",
+      "name": "this[int]",
+      "parent": "Shop/Cart.cs::namespace::Shop::Cart",
+      "receiver": null,
+      "startLine": 29,
+      "endLine": 29,
+      "startByte": 562,
+      "endByte": 606,
+      "structuralHash": "c88d287e6df8fc5a"
+    }
+  ]
+}

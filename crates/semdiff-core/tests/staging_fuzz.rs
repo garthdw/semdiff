@@ -3283,6 +3283,18 @@ replayed!(
         commonjs_export_with_semicolon_added,
         commonjs_methods_edited,
         commonjs_object_added,
+        #[cfg(feature = "lang-csharp")]
+        csharp_directives_added_around_field,
+        #[cfg(feature = "lang-csharp")]
+        csharp_directives_deleted_around_file,
+        #[cfg(feature = "lang-csharp")]
+        csharp_directives_deleted_around_method,
+        #[cfg(feature = "lang-csharp")]
+        csharp_method_added_above_directive,
+        #[cfg(feature = "lang-csharp")]
+        csharp_method_added_with_directives,
+        #[cfg(feature = "lang-csharp")]
+        csharp_property_with_value_renamed,
         #[cfg(feature = "lang-css")]
         css_rule_wrapped_in_one_line_media,
         declarators_edited_together,
