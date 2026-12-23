@@ -507,6 +507,12 @@ pub(crate) trait LanguagePlugin: Sync {
         None
     }
 
+    /// What a use can call the entity `name` of `kind` besides its whole
+    /// name.
+    fn names_in_uses<'n>(&self, _kind: &str, name: &'n str) -> Vec<&'n str> {
+        signature_key(name).into_iter().collect()
+    }
+
     /// Kinds of entity that a call builds a value of (a class called like a
     /// function).
     fn constructor_kinds(&self) -> &'static [&'static str] {
@@ -1009,6 +1015,15 @@ impl<N> References<N> {
             type_elements,
         }
     }
+}
+
+/// The key a name that holds a signature (Swift's `add(item:count:)`) is also
+/// kept under: its base name and the `(`, `add(`, which no entity is named. A
+/// call that leaves out a defaulted argument or passes a trailing closure
+/// spells no entity's name, so it names those of its base name.
+pub(crate) fn signature_key(name: &str) -> Option<&str> {
+    let at = name.find('(')?;
+    name.get(..=at).filter(|key| key.len() < name.len())
 }
 
 /// How a language's modules and imports behave.

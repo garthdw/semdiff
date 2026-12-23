@@ -20,7 +20,7 @@ use crate::completeness::Words;
 use crate::extract::Entity;
 use crate::languages::{
     Chain, Export, FileIndex, Implements, Import, Language, LanguagePlugin, Languages, Name, Names,
-    Qualifier, Reference, Returned, Start, Step, TypeElement, map_in_parallel,
+    Qualifier, Reference, Returned, Start, Step, TypeElement, map_in_parallel, signature_key,
 };
 use crate::source_tree::SourceTree;
 
@@ -891,6 +891,12 @@ impl FileState<'_> {
     fn exports_by_receiver(&self) -> bool {
         self.language.module_rules().exports_by_receiver
     }
+
+    /// The keys an entity of the file is kept under.
+    fn names_of<'n>(&self, node: &'n Node) -> impl Iterator<Item = &'n str> {
+        std::iter::once(node.name.as_str())
+            .chain(self.language.names_in_uses(&node.kind, &node.name))
+    }
 }
 
 /// A name that holds in a function or, without a range, in the whole file.
@@ -990,20 +996,6 @@ impl<'a> FileImports<'a> {
     }
 }
 
-/// The key a name that holds a signature (Swift's `add(item:count:)`) is also
-/// kept under: its base name and the `(`, `add(`, which no entity is named. A
-/// call that leaves out a defaulted argument or passes a trailing closure
-/// spells no entity's name, so it names those of its base name.
-fn signature_key(name: &str) -> Option<&str> {
-    let at = name.find('(')?;
-    name.get(..=at).filter(|key| key.len() < name.len())
-}
-
-/// The keys an entity called `name` is kept under.
-fn names_of(name: &str) -> impl Iterator<Item = &str> {
-    std::iter::once(name).chain(signature_key(name))
-}
-
 /// What `map` keeps under the key of `name`, else under that of its
 /// signature key.
 fn by_name<'m, 'n, K: Eq + Hash>(
@@ -1080,8 +1072,11 @@ impl<'a> Resolver<'a> {
             }
         }
         for (position, node) in nodes.iter().enumerate() {
-            let scope = resolver.scope(&node.file);
-            for name in names_of(&node.name) {
+            let Some(state) = resolver.files.get(node.file.as_str()) else {
+                continue;
+            };
+            let scope = state.scope;
+            for name in state.names_of(node) {
                 match (node.parent, &node.receiver) {
                     (None, None) if alias_holders.contains(&position) => {}
                     (None, None) => resolver
@@ -1130,8 +1125,10 @@ impl<'a> Resolver<'a> {
             })
             .collect();
         for (position, node) in nodes.iter().enumerate() {
-            if let Some((scope, key)) = resolver.member_of(position) {
-                for name in names_of(&node.name) {
+            if let Some((scope, key)) = resolver.member_of(position)
+                && let Some(state) = resolver.files.get(node.file.as_str())
+            {
+                for name in state.names_of(node) {
                     resolver
                         .members
                         .entry((scope, key, name))
