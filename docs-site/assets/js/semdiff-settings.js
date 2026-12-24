@@ -9,7 +9,8 @@ for (const form of document.querySelectorAll(".semdiff-settings")) {
     const theme = form.theme.value;
     const emphasis = form.emphasis.checked;
     const syntax = form.syntax.value;
-    const recorded = `[data-syntax="${syntax}"][data-emphasis="${emphasis}"]`;
+    const changedLines = form.changed_lines.value;
+    const recorded = `[data-syntax="${syntax}"][data-emphasis="${emphasis}"][data-changed-lines="${changedLines}"]`;
     example.innerHTML = form.querySelector(recorded).innerHTML;
     example.classList.toggle("sd-dark", theme === "dark");
     example.classList.toggle("sd-light", theme === "light");
@@ -19,6 +20,7 @@ for (const form of document.querySelectorAll(".semdiff-settings")) {
     if (theme !== "dark") lines.push(`theme = "${theme}"`);
     if (!emphasis) lines.push("emphasis = false");
     if (syntax !== "added") lines.push(`syntax = "${syntax}"`);
+    if (changedLines !== "removed-first") lines.push(`changed_lines = "${changedLines}"`);
     if (changed.size) lines.push("[colors]");
     for (const input of colours) {
       // semdiff only draws these with `syntax = "all"`.
