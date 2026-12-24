@@ -1653,6 +1653,9 @@ struct Tags<'a> {
     path: &'a str,
     lines: Option<&'a FileLines>,
     entity: Option<EntityTag<'a>>,
+    /// The same whether or not the rows are tagged with it, for what has to
+    /// look alike in both views.
+    staged: Option<EntityTag<'a>>,
     /// Added or deleted whole.
     whole: bool,
     /// Bytes of indentation to strip from the rows in place of their own
@@ -1683,6 +1686,21 @@ impl Tags<'_> {
         containing
             .find(|&unit| staging == Some(unit))
             .or(Some(first))
+    }
+
+    fn units_of(&self, rows: &[Row]) -> Vec<Option<usize>> {
+        let mut unit_of: Vec<Option<usize>> = rows
+            .iter()
+            .map(|row| {
+                let (old, new) = row.lines()?;
+                self.unit_of(old, new)
+                    .or_else(|| self.lines?.blank_row_unit(self.entity?.id, old, new))
+            })
+            .collect();
+        if let Some((lines, entity)) = self.lines.zip(self.entity) {
+            lines.label_slid_blanks(entity.id, rows, &mut unit_of);
+        }
+        unit_of
     }
 }
 
@@ -2828,29 +2846,24 @@ impl<'a> Renderer<'a> {
             None
         };
         let units = tags.entity.map_or(&[][..], |entity| entity.units);
-        let mut unit_of: Vec<Option<usize>> = rows
-            .iter()
-            .map(|row| {
-                let (old, new) = row.lines()?;
-                tags.unit_of(old, new)
-                    .or_else(|| tags.lines?.blank_row_unit(tags.entity?.id, old, new))
-            })
-            .collect();
-        if let Some((lines, entity)) = tags.lines.zip(tags.entity) {
-            lines.label_slid_blanks(entity.id, &rows, &mut unit_of);
+        let unit_of = tags.units_of(&rows);
+        let staged_by = Tags {
+            entity: tags.staged,
+            ..*tags
         }
+        .units_of(&rows);
         let (margins, margin) = self.unit_margins(units, &unit_of, tags.margin);
         let moved = if one_block {
             moved_rows(&rows)
         } else {
             vec![false; rows.len()]
         };
-        group_rewritten_lines(&mut rows, &unit_of, &moved);
         unemphasise_one_sided_runs(&mut rows, &moved);
         unemphasise_mostly_changed(&mut rows);
         unemphasise_unmatched(&mut rows);
+        group_rewritten_lines(&mut rows, &staged_by, &moved);
         if self.options.changed_lines == ChangedLines::AddedFirst {
-            put_added_first(&mut rows, &unit_of, &moved);
+            put_added_first(&mut rows, &staged_by, &moved);
         }
         let runs = if one_block {
             row_runs(&rows, &moved, &unit_of, tags.lines)
@@ -3112,6 +3125,7 @@ impl<'a> Renderer<'a> {
                 path: &file.path,
                 lines: None,
                 entity: None,
+                staged: None,
                 whole: false,
                 dedent: None,
                 margin: 0,
@@ -3145,20 +3159,21 @@ impl<'a> Renderer<'a> {
             holders,
             highlights,
         } = *view;
-        // The module's rows are its units in both views. Another entity that
-        // a syntax error keeps from being staged shows none.
+        // An entity that a syntax error keeps from being staged has none.
         let units = plan
-            .filter(|_| self.options.osc1717 || entity.id == module)
             .filter(|_| {
                 entity.id == module || tags.lines.is_none_or(|lines| !lines.refuses(&entity.id))
             })
             .map(|plan| plan.change_units(&entity.id));
+        let staged = units.as_deref().map(|units| EntityTag {
+            id: &entity.id,
+            units,
+            inside_statement: plan.is_some_and(|plan| plan.is_inside_statement(&entity.id)),
+        });
         let tags = Tags {
-            entity: units.as_deref().map(|units| EntityTag {
-                id: &entity.id,
-                units,
-                inside_statement: plan.is_some_and(|plan| plan.is_inside_statement(&entity.id)),
-            }),
+            // The module's rows are its units in both views.
+            entity: staged.filter(|_| self.options.osc1717 || entity.id == module),
+            staged,
             whole: matches!(entity.change, ChangeKind::Added | ChangeKind::Deleted),
             ..tags
         };
@@ -3378,6 +3393,7 @@ impl<'a> Renderer<'a> {
             path: &file.path,
             lines: Some(&source),
             entity: None,
+            staged: None,
             whole: false,
             dedent: None,
             margin: 0,
@@ -5694,16 +5710,27 @@ fn changed_runs(rows: &[Row], unit_of: &[Option<usize>], moved: &[bool]) -> Vec<
 
 /// Puts the removed rows of each run of removed and added ones before the
 /// added ones, so that rewritten code reads as the old and then the new.
-/// Lines that pair there share only scraps, and their emphasis means nothing
-/// apart. A run of single lines each replaced by one keeps its pairs.
+/// Lines that pair within it share only scraps, and their emphasis means
+/// nothing apart. An edited line at either end of the run, with emphasis left
+/// on both its rows, stands beside the rewritten code and stays as it is. So
+/// does a run of single lines each replaced by one.
 fn group_rewritten_lines(rows: &mut [Row], unit_of: &[Option<usize>], moved: &[bool]) {
     let is_added = |row: &Row| one_side(row) == Some(Side::Added);
+    let replaced = |pair: &[Row]| matches!(pair, [old, new] if !is_added(old) && is_added(new));
+    let edited = |pair: &&[Row; 2]| replaced(pair.as_slice()) && pair.iter().all(has_emphasis);
     for run in changed_runs(rows, unit_of, moved) {
         let run = rows.get_mut(run).unwrap_or_default();
-        let one_for_one = run
-            .chunks(2)
-            .all(|pair| matches!(pair, [removed, added] if !is_added(removed) && is_added(added)));
-        if one_for_one || run.is_sorted_by_key(is_added) {
+        let above = 2 * run.as_chunks::<2>().0.iter().take_while(edited).count();
+        let run = run.get_mut(above..).unwrap_or_default();
+        let below = 2 * run
+            .as_rchunks::<2>()
+            .1
+            .iter()
+            .rev()
+            .take_while(edited)
+            .count();
+        let run = run.get_mut(..run.len() - below).unwrap_or_default();
+        if run.chunks(2).all(replaced) || run.is_sorted_by_key(is_added) {
             continue;
         }
         run.sort_by_key(is_added);
@@ -5715,15 +5742,30 @@ fn group_rewritten_lines(rows: &mut [Row], unit_of: &[Option<usize>], moved: &[b
 /// What moved and which emphasis a row keeps are read from rows with the
 /// removed side first, so this comes after both.
 fn put_added_first(rows: &mut [Row], unit_of: &[Option<usize>], moved: &[bool]) {
+    let is_removed = |row: &Row| one_side(row) == Some(Side::Removed);
     for run in changed_runs(rows, unit_of, moved) {
         let run = rows.get_mut(run).unwrap_or_default();
         // A removed row after an added one starts the next change.
-        for change in run.chunk_by_mut(|row, next| {
-            (one_side(row), one_side(next)) != (Some(Side::Added), Some(Side::Removed))
-        }) {
-            change.sort_by_key(|row| one_side(row) == Some(Side::Removed));
+        for change in run.chunk_by_mut(|row, next| is_removed(row) || !is_removed(next)) {
+            let added_from = change.partition_point(is_removed);
+            let marked: Vec<usize> = change
+                .iter()
+                .enumerate()
+                .filter(|(_, row)| has_emphasis(row))
+                .map(|(index, _)| index)
+                .collect();
+            match marked[..] {
+                // One edited line, beside lines that were only removed or
+                // added: those don't belong between its two rows.
+                [old, new] if new == added_from && old + 1 == new => change.swap(old, new),
+                _ => change.sort_by_key(is_removed),
+            }
         }
     }
+}
+
+fn has_emphasis(row: &Row) -> bool {
+    matches!(row, Row::Changed { spans, .. } if !spans.is_empty())
 }
 
 fn clear_emphasis(rows: &mut [Row]) {

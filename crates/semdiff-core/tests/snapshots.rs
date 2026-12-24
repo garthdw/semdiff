@@ -336,6 +336,8 @@ snapshot_case!(rust_condition_edits);
 #[cfg(feature = "lang-rust")]
 snapshot_case!(rust_rewritten_branch);
 #[cfg(feature = "lang-rust")]
+snapshot_case!(rust_edits_beside_lines);
+#[cfg(feature = "lang-rust")]
 snapshot_case!(rust_one_line_body);
 #[cfg(feature = "lang-typescript")]
 snapshot_case!(one_line_body);
@@ -3861,6 +3863,103 @@ fn swapped_alternatives_keep_their_unchanged_brace() -> Result<()> {
         &rendered("rust_inline_replace")?,
         &["~             DiffTag::{+Equal+}[-Replace-] | DiffTag::{+Replace+}[-Equal-] => {"],
     );
+    Ok(())
+}
+
+/// The rows that change something, without records, the margin and marks.
+fn changed_rows(text: &str) -> Vec<String> {
+    text.lines()
+        .map(|line| {
+            let row: String = line
+                .split("\x1b]1717;")
+                .map(|part| part.split_once('\x07').map_or(part, |(_, rest)| rest))
+                .collect();
+            ["[-", "-]", "{+", "+}"]
+                .iter()
+                .fold(row, |row, mark| row.replace(mark, ""))
+                .trim_start_matches(|character: char| {
+                    character.is_ascii_digit() || " u─┌│└".contains(character)
+                })
+                .to_owned()
+        })
+        .filter(|row| row.starts_with(['-', '+', '~', '‹', '›']))
+        .collect()
+}
+
+/// Only a view with records shows some of the whitespace that it stages, so
+/// the rows that both have are compared.
+#[test]
+fn both_views_show_their_changed_rows_in_the_same_order() -> Result<()> {
+    for entry in fs::read_dir(fixture("cart", "before").join("../.."))? {
+        let case = entry?.file_name().to_string_lossy().into_owned();
+        let report = range_report(&case)?;
+        for changed_lines in [
+            semdiff_core::ChangedLines::RemovedFirst,
+            semdiff_core::ChangedLines::AddedFirst,
+        ] {
+            let rows = |options: RenderOptions| {
+                changed_rows(&render(
+                    &report,
+                    &RenderOptions {
+                        changed_lines,
+                        ..options
+                    },
+                ))
+            };
+            let (reading, staging) = (rows(plain()), rows(osc1717()));
+            let shared = |rows: &[String], other: &[String]| -> Vec<String> {
+                rows.iter()
+                    .filter(|row| other.contains(row))
+                    .cloned()
+                    .collect()
+            };
+            assert_eq!(
+                shared(&reading, &staging),
+                shared(&staging, &reading),
+                "{case}, {changed_lines:?}"
+            );
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "lang-rust")]
+#[test]
+fn an_edited_line_stays_beside_its_old_version() -> Result<()> {
+    let report = range_report("rust_edits_beside_lines")?;
+    let added_first = RenderOptions {
+        changed_lines: semdiff_core::ChangedLines::AddedFirst,
+        ..plain()
+    };
+    for (options, rows) in [
+        (
+            plain(),
+            [
+                "-         customer_name: user.[-name.trim(-]),\n\
+                 +         customer_name: {+greeting(&+}user.{+nickname+}),\n\
+                 -         customer_title: user.title.to_uppercase(),",
+                "-         account: open_account(),\n\
+                 -         customer_name: user.[-name.trim(-]),\n\
+                 +         customer_name: {+greeting(&+}user.{+nickname+}),",
+            ],
+        ),
+        (
+            added_first,
+            [
+                "+         customer_name: {+greeting(&+}user.{+nickname+}),\n\
+                 -         customer_name: user.[-name.trim(-]),\n\
+                 +         customer_title: shorten(&user.title, 80),",
+                "-         account: open_account(),\n\
+                 +         customer_name: {+greeting(&+}user.{+nickname+}),\n\
+                 -         customer_name: user.[-name.trim(-]),",
+            ],
+        ),
+    ] {
+        let text = render(&report, &options);
+        for rows in rows {
+            assert!(text.contains(rows), "no\n{rows}\nin\n{text}");
+        }
+    }
     Ok(())
 }
 

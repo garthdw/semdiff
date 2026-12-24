@@ -1,0 +1,55 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "order.rs": [
+    {
+      "id": "order.rs::function::label",
+      "kind": "function",
+      "name": "label",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 6,
+      "startByte": 0,
+      "endByte": 164,
+      "structuralHash": "fb6a72fde3f59aa1"
+    },
+    {
+      "id": "order.rs::function::order",
+      "kind": "function",
+      "name": "order",
+      "parent": null,
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 15,
+      "startByte": 166,
+      "endByte": 372,
+      "structuralHash": "2d8fb05febd70936"
+    },
+    {
+      "id": "order.rs::function::invoice",
+      "kind": "function",
+      "name": "invoice",
+      "parent": null,
+      "receiver": null,
+      "startLine": 17,
+      "endLine": 22,
+      "startByte": 374,
+      "endByte": 506,
+      "structuralHash": "0479680223628fba"
+    },
+    {
+      "id": "order.rs::function::send",
+      "kind": "function",
+      "name": "send",
+      "parent": null,
+      "receiver": null,
+      "startLine": 24,
+      "endLine": 31,
+      "startByte": 508,
+      "endByte": 673,
+      "structuralHash": "6e7deb861a8faed5"
+    }
+  ]
+}

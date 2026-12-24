@@ -66,10 +66,11 @@ An unbroken run of `-` and `+` rows shows all its removed lines and then all its
 
 - A `~` row, an unchanged line, a moved line or another change unit ends the run.
 - When each removed line is directly followed by the one line that replaced it, the run keeps its pairs (`rust_inline_replace`).
+- An edited line at the start or end of the run, with marks on both its rows, keeps its place and its marks (`rust_edits_beside_lines`).
 
 ### Added lines first
 
-With `changed_lines = "added-first"`, the `+` rows of each change come before its `-` rows: in each pair, and in each group. Only the order differs, so marks, moves and change units stay the same.
+With `changed_lines = "added-first"`, the `+` rows of each change come before its `-` rows: in each pair, and in each group. When only one line of a change was edited, its two rows swap places and the other rows stay where they are. Only the order differs, so marks, moves and change units stay the same.
 
 ### Smaller marks
 
