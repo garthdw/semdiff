@@ -5676,19 +5676,20 @@ fn kept_pair<'a>(
 }
 
 /// The unbroken runs of removed and added rows. A run ends with its change
-/// unit, so that a unit's rows stay together, and at a moved row.
+/// unit, so that a unit's rows stay together, and at a moved row. Its rows can
+/// change places: what `unit_of` and `moved` say is the same for all of them.
 fn changed_runs(rows: &[Row], unit_of: &[Option<usize>], moved: &[bool]) -> Vec<Range<usize>> {
-    let mut runs: Vec<(Range<usize>, Option<usize>)> = Vec::new();
+    let mut runs: Vec<Range<usize>> = Vec::new();
     for (index, ((row, unit), moved)) in rows.iter().zip(unit_of).zip(moved).enumerate() {
         if *moved || one_side(row).is_none() {
             continue;
         }
         match runs.last_mut() {
-            Some((run, run_unit)) if run.end == index && run_unit == unit => run.end += 1,
-            _ => runs.push((index..index + 1, *unit)),
+            Some(run) if run.end == index && unit_of.get(run.start) == Some(unit) => run.end += 1,
+            _ => runs.push(index..index + 1),
         }
     }
-    runs.into_iter().map(|(run, _)| run).collect()
+    runs
 }
 
 /// Puts the removed rows of each run of removed and added ones before the
@@ -5696,24 +5697,17 @@ fn changed_runs(rows: &[Row], unit_of: &[Option<usize>], moved: &[bool]) -> Vec<
 /// Lines that pair there share only scraps, and their emphasis means nothing
 /// apart. A run of single lines each replaced by one keeps its pairs.
 fn group_rewritten_lines(rows: &mut [Row], unit_of: &[Option<usize>], moved: &[bool]) {
+    let is_added = |row: &Row| one_side(row) == Some(Side::Added);
     for run in changed_runs(rows, unit_of, moved) {
-        let Some(run) = rows.get_mut(run) else {
-            continue;
-        };
-        let sides: Vec<Side> = run.iter().filter_map(one_side).collect();
-        let grouped = sides.is_sorted_by_key(|side| *side == Side::Added);
-        let one_for_one = sides
+        let run = rows.get_mut(run).unwrap_or_default();
+        let one_for_one = run
             .chunks(2)
-            .all(|pair| pair == [Side::Removed, Side::Added]);
-        if grouped || one_for_one {
+            .all(|pair| matches!(pair, [removed, added] if !is_added(removed) && is_added(added)));
+        if one_for_one || run.is_sorted_by_key(is_added) {
             continue;
         }
-        run.sort_by_key(|row| one_side(row) == Some(Side::Added));
-        for row in run {
-            if let Row::Changed { spans, .. } = row {
-                spans.clear();
-            }
-        }
+        run.sort_by_key(is_added);
+        clear_emphasis(run);
     }
 }
 
@@ -5722,15 +5716,20 @@ fn group_rewritten_lines(rows: &mut [Row], unit_of: &[Option<usize>], moved: &[b
 /// removed side first, so this comes after both.
 fn put_added_first(rows: &mut [Row], unit_of: &[Option<usize>], moved: &[bool]) {
     for run in changed_runs(rows, unit_of, moved) {
-        let next_change = |row: &Row, next: &Row| {
-            one_side(row) == Some(Side::Added) && one_side(next) == Some(Side::Removed)
-        };
-        for change in rows
-            .get_mut(run)
-            .unwrap_or_default()
-            .chunk_by_mut(|row, next| !next_change(row, next))
-        {
+        let run = rows.get_mut(run).unwrap_or_default();
+        // A removed row after an added one starts the next change.
+        for change in run.chunk_by_mut(|row, next| {
+            (one_side(row), one_side(next)) != (Some(Side::Added), Some(Side::Removed))
+        }) {
             change.sort_by_key(|row| one_side(row) == Some(Side::Removed));
+        }
+    }
+}
+
+fn clear_emphasis(rows: &mut [Row]) {
+    for row in rows {
+        if let Row::Changed { spans, .. } = row {
+            spans.clear();
         }
     }
 }
@@ -5846,11 +5845,7 @@ fn unemphasise_unmatched(rows: &mut [Row]) {
         if marked(Side::Removed) == marked(Side::Added) {
             continue;
         }
-        for row in run {
-            if let Row::Changed { spans, .. } = row {
-                spans.clear();
-            }
-        }
+        clear_emphasis(run);
     }
 }
 

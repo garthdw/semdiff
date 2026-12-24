@@ -16,6 +16,7 @@ import pathlib
 import re
 import subprocess
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 
 import ansi2svg
 
@@ -61,10 +62,9 @@ def main():
         config.flush()
         if not example(config.name, "--color=never").startswith(shown + "\n"):
             raise SystemExit(f"{PAGE}: the example under 'Try the settings' is out of date")
-        states = []
-        for syntax, emphasis, order in itertools.product(
-            ["off", "added", "all"], ["true", "false"], ["removed-first", "added-first"]
-        ):
+
+        def record(setting):
+            syntax, emphasis, order = setting
             flag = "--emphasis" if emphasis == "true" else "--no-emphasis"
             rows = ansi2svg.parse(example(config.name, "--color=always", f"--syntax={syntax}", flag, f"--changed-lines={order}"))
             lines = [
@@ -72,7 +72,11 @@ def main():
                 for runs, _ in rows[:shown.count("\n") + 1]
             ]
             state = f'data-syntax="{syntax}" data-emphasis="{emphasis}" data-changed-lines="{order}"'
-            states.append(f"<template {state}>" + "\n".join(lines) + "</template>\n")
+            return f"<template {state}>" + "\n".join(lines) + "</template>\n"
+
+        settings = itertools.product(["off", "added", "all"], ["true", "false"], ["removed-first", "added-first"])
+        with ThreadPoolExecutor(4) as pool:
+            states = list(pool.map(record, settings))
     OUT.write_text("".join(states), "utf-8")
 
 
