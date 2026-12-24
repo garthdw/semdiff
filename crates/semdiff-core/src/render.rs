@@ -2822,6 +2822,7 @@ impl<'a> Renderer<'a> {
         } else {
             vec![false; rows.len()]
         };
+        group_rewritten_lines(&mut rows, &unit_of, &moved);
         let runs = if one_block {
             row_runs(&rows, &moved, &unit_of, tags.lines)
         } else {
@@ -5646,6 +5647,47 @@ fn kept_pair<'a>(
         (added_text == text && lines.old_of(new) == Some(old) && !moved_past)
             .then_some((index, partner, old, new))
     })
+}
+
+/// Puts the removed rows of each unbroken run of removed and added ones before
+/// the added ones, so that rewritten code reads as the old and then the new.
+/// Lines that pair there share only scraps, and their emphasis means nothing
+/// apart. A run of single lines each replaced by one keeps its pairs. A run
+/// ends with its change unit, so that a unit's rows stay together, and at a
+/// moved row.
+fn group_rewritten_lines(rows: &mut [Row], unit_of: &[Option<usize>], moved: &[bool]) {
+    let labels: Vec<Option<(Side, Option<usize>)>> = rows
+        .iter()
+        .zip(unit_of)
+        .zip(moved)
+        .map(|((row, unit), moved)| one_side(row).filter(|_| !moved).map(|side| (side, *unit)))
+        .collect();
+    let same_run = |one: &Option<(Side, Option<usize>)>, other: &Option<(Side, Option<usize>)>| {
+        one.zip(*other)
+            .is_some_and(|((_, unit), (_, other_unit))| unit == other_unit)
+    };
+    let mut start = 0;
+    for run in labels.chunk_by(same_run) {
+        let range = start..start + run.len();
+        start = range.end;
+        let sides: Vec<Side> = run.iter().flatten().map(|(side, _)| *side).collect();
+        let grouped = sides.is_sorted_by_key(|side| *side == Side::Added);
+        let one_for_one = sides
+            .chunks(2)
+            .all(|pair| pair == [Side::Removed, Side::Added]);
+        if grouped || one_for_one {
+            continue;
+        }
+        let Some(run_rows) = rows.get_mut(range) else {
+            continue;
+        };
+        run_rows.sort_by_key(|row| one_side(row) == Some(Side::Added));
+        for row in run_rows {
+            if let Row::Changed { spans, .. } = row {
+                spans.clear();
+            }
+        }
+    }
 }
 
 /// Clears the emphasis of a run of removed or added rows with no row of the

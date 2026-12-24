@@ -1,0 +1,31 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "cart.rs": [
+    {
+      "id": "cart.rs::impl::Cart",
+      "kind": "impl",
+      "name": "Cart",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 22,
+      "startByte": 0,
+      "endByte": 780,
+      "structuralHash": "50f6f4b275df5fc5"
+    },
+    {
+      "id": "cart.rs::impl::Cart::press",
+      "kind": "method",
+      "name": "press",
+      "parent": "cart.rs::impl::Cart",
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 21,
+      "startByte": 16,
+      "endByte": 778,
+      "structuralHash": "c50cfa60ad2866ea"
+    }
+  ]
+}

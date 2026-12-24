@@ -1447,6 +1447,8 @@ per_fixture! {
     #[cfg(feature = "lang-rust")]
     rust_condition_edits: 2, 2;
     #[cfg(feature = "lang-rust")]
+    rust_rewritten_branch: 1, 1;
+    #[cfg(feature = "lang-rust")]
     rust_statements_move: 3, 1;
     #[cfg(feature = "lang-rust")]
     rust_block_statements: 3, 1;

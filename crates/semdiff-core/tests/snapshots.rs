@@ -334,6 +334,8 @@ snapshot_case!(rust_kept_one_side);
 #[cfg(feature = "lang-rust")]
 snapshot_case!(rust_condition_edits);
 #[cfg(feature = "lang-rust")]
+snapshot_case!(rust_rewritten_branch);
+#[cfg(feature = "lang-rust")]
 snapshot_case!(rust_one_line_body);
 #[cfg(feature = "lang-typescript")]
 snapshot_case!(one_line_body);
@@ -3859,6 +3861,24 @@ fn swapped_alternatives_keep_their_unchanged_brace() -> Result<()> {
         &rendered("rust_inline_replace")?,
         &["~             DiffTag::{+Equal+}[-Replace-] | DiffTag::{+Replace+}[-Equal-] => {"],
     );
+    Ok(())
+}
+
+#[cfg(feature = "lang-rust")]
+#[test]
+fn a_rewritten_branch_shows_its_old_lines_before_its_new_ones() -> Result<()> {
+    let text = rendered("rust_rewritten_branch")?;
+    let rows = [
+        "-                 let item = self.place.and_then(|at| saved.iter().rev().nth(at));",
+        "-                 self.item = Item::copy(item.unwrap_or(&EMPTY), 1);",
+        "-             }",
+        "+         } else if key == Key::Up || key == Key::Down {",
+        "+             let older = key == Key::Up;",
+        "+             let saved = saved.iter().rev();",
+        "+             self.history.step(older, saved, &mut self.item);",
+    ]
+    .join("\n");
+    assert!(text.contains(&rows), "no\n{rows}\nin\n{text}");
     Ok(())
 }
 
