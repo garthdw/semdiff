@@ -525,6 +525,7 @@ mod tests {
             fs::create_dir_all(file.parent().context("a parent")?)?;
             fs::write(file, text)?;
         }
+        #[cfg(unix)]
         std::os::unix::fs::symlink("notes.txt", root.join("link.txt"))?;
         git(root, &["add", "--all", "--force"])?;
         git(root, &["commit", "--quiet", "--message", "base"])?;

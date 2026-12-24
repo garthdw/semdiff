@@ -150,6 +150,7 @@ fn the_cache_key_covers_the_enabled_languages() -> Result<()> {
     Ok(())
 }
 
+#[cfg(unix)]
 #[test]
 fn a_cache_that_cannot_be_written_is_reported_once() -> Result<()> {
     use std::os::unix::fs::PermissionsExt;

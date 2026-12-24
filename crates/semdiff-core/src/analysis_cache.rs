@@ -649,6 +649,7 @@ mod tests {
         Ok(())
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_file_that_cannot_be_removed_does_not_stop_the_size_cap() -> Result<()> {
         use std::os::unix::fs::PermissionsExt;
