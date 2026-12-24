@@ -67,6 +67,21 @@ jobs:
       - if: needs.changes.outputs.code == 'true'
         run: cargo test --workspace --locked
 
+  # Temporary, to see what fails on Windows (#152): goes before this merges.
+  windows-trial:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-on-failure: true
+      - run: git config --show-origin --get-all core.autocrlf
+        continue-on-error: true
+      - run: cargo test --workspace --locked --no-fail-fast
+      - if: always()
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
   docs:
     needs: changes
     if: needs.changes.outputs.docs == 'true'
