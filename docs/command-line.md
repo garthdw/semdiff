@@ -49,7 +49,7 @@ semdiff exits with 0 when it succeeds, whether or not there are changes. It exit
 
 ## Input from other programs
 
-**A diff from git.** With `--pager`, semdiff reads the output of `git diff` or `git show` and renders the files in it. It passes everything else through, such as the commit message. Git's colours must be off:
+**A diff from git.** With `--pager`, semdiff reads the output of `git diff` or `git show` and renders the files in it. It passes everything else through, such as the commit message, and colours the bars of a `--stat`. Git's colours must be off:
 
 ```sh
 git show HEAD --color=never | semdiff --pager

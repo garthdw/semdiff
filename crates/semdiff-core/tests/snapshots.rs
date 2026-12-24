@@ -1358,6 +1358,39 @@ fn pager_renders_file_diffs_and_passes_the_rest_through() -> Result<()> {
     Ok(())
 }
 
+#[test]
+fn pager_colours_the_bars_of_a_diffstat() -> Result<()> {
+    let outside_any_repository = TempDir::new()?;
+    let stat = " a | b.rs => c.rs |  3 ++-\n gone.rs | 12 --\n new.rs | 1 +\n mode.sh | 0\n \
+                image.png | Bin 0 -> 12 bytes\n 5 files changed, 3 insertions(+), 13 deletions(-)\n";
+    // Neither a commit message nor a diff left as it is has one of its own.
+    let rest = "\ncommit 0123456789abcdef\n\n    \x20quoted.rs | 1 +\n\n\
+                diff --git a/data.bin b/data.bin\nindex deadbee..cafe123 100644\n\
+                GIT binary patch\n x | 1 +\n";
+    let input = format!("{stat}{rest}");
+    let render = |options: &_| render_patch_stream(outside_any_repository.path(), &input, options);
+    assert_eq!(render(&plain()), input);
+
+    let path = outside_any_repository.path().join("config.toml");
+    fs::write(
+        &path,
+        "[colors]\nadded_foreground = \"#010203\"\nremoved_foreground = \"#040506\"\n",
+    )?;
+    let options = RenderOptions {
+        color: true,
+        colors: Config::load(&path)?.context("config")?.colors,
+        ..plain()
+    };
+    let added = |bar| format!("\x1b[38;2;1;2;3m{bar}\x1b[0m");
+    let removed = |bar| format!("\x1b[38;2;4;5;6m{bar}\x1b[0m");
+    let expected = stat
+        .replace("++-", &format!("{}{}", added("++"), removed("-")))
+        .replace("12 --", &format!("12 {}", removed("--")))
+        .replace("1 +", &format!("1 {}", added("+")));
+    assert_eq!(render(&options), format!("{expected}{rest}"));
+    Ok(())
+}
+
 /// The header of each file that the pager renders in `patch`.
 fn pager_headers(patch: &str) -> Result<Vec<String>> {
     let outside_any_repository = TempDir::new()?;

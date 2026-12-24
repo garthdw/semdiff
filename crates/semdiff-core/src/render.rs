@@ -1822,6 +1822,23 @@ impl<'a> ItemWriter<'a> {
         self.after_file = false;
     }
 
+    /// A line outside any file diff, with the bar of a diffstat's in colour.
+    pub(crate) fn push_line(&mut self, line: &str) {
+        let Some((start, added, removed)) = diffstat_bar(line) else {
+            self.push_text(line);
+            return;
+        };
+        self.output.push_str(start);
+        let palette = &self.renderer.palette;
+        for (tint, bar) in [(&palette.added, added), (&palette.removed, removed)] {
+            if !bar.is_empty() {
+                let bar = self.renderer.paint(&tint.foreground, bar);
+                self.output.push_str(&bar);
+            }
+        }
+        self.push_text("\n");
+    }
+
     /// A file's lines from a `Renderer` with the writer's options, which a
     /// caller can run on other threads.
     pub(crate) fn push_file(&mut self, mut lines: Vec<String>) {
@@ -1836,6 +1853,25 @@ impl<'a> ItemWriter<'a> {
     pub(crate) fn finish(self) -> String {
         self.output
     }
+}
+
+/// A line that `git diff --stat` writes for a file, such as ` a.rs | 3 ++-`, cut
+/// into what is before its bar, the `+`s and the `-`s. A commit message, which
+/// may quote one, is indented further.
+fn diffstat_bar(line: &str) -> Option<(&str, &str, &str)> {
+    let line = line.strip_suffix('\n')?;
+    if line.strip_prefix(' ')?.starts_with(' ') {
+        return None;
+    }
+    let (_, change) = line.rsplit_once(" | ")?;
+    let (count, bar) = change.trim_start().split_once(' ')?;
+    let removed = bar.trim_start_matches('+');
+    if count.parse::<usize>().is_err() || removed.contains(|c| c != '-') {
+        return None;
+    }
+    let (start, _) = line.split_at_checked(line.len() - bar.len())?;
+    let (added, _) = bar.split_at_checked(bar.len() - removed.len())?;
+    Some((start, added, removed))
 }
 
 /// The most rows an image preview takes.
