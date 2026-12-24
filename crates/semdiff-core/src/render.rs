@@ -2823,14 +2823,14 @@ impl<'a> Renderer<'a> {
             vec![false; rows.len()]
         };
         group_rewritten_lines(&mut rows, &unit_of, &moved);
+        unemphasise_one_sided_runs(&mut rows, &moved);
+        unemphasise_mostly_changed(&mut rows);
+        unemphasise_unmatched(&mut rows);
         let runs = if one_block {
             row_runs(&rows, &moved, &unit_of, tags.lines)
         } else {
             Vec::new()
         };
-        unemphasise_one_sided_runs(&mut rows, &moved);
-        unemphasise_mostly_changed(&mut rows);
-        unemphasise_unmatched(&mut rows);
         Block {
             lines: rows
                 .iter()
@@ -5649,28 +5649,32 @@ fn kept_pair<'a>(
     })
 }
 
-/// Puts the removed rows of each unbroken run of removed and added ones before
-/// the added ones, so that rewritten code reads as the old and then the new.
+/// The unbroken runs of removed and added rows. A run ends with its change
+/// unit, so that a unit's rows stay together, and at a moved row.
+fn changed_runs(rows: &[Row], unit_of: &[Option<usize>], moved: &[bool]) -> Vec<Range<usize>> {
+    let mut runs: Vec<(Range<usize>, Option<usize>)> = Vec::new();
+    for (index, ((row, unit), moved)) in rows.iter().zip(unit_of).zip(moved).enumerate() {
+        if *moved || one_side(row).is_none() {
+            continue;
+        }
+        match runs.last_mut() {
+            Some((run, run_unit)) if run.end == index && run_unit == unit => run.end += 1,
+            _ => runs.push((index..index + 1, *unit)),
+        }
+    }
+    runs.into_iter().map(|(run, _)| run).collect()
+}
+
+/// Puts the removed rows of each run of removed and added ones before the
+/// added ones, so that rewritten code reads as the old and then the new.
 /// Lines that pair there share only scraps, and their emphasis means nothing
-/// apart. A run of single lines each replaced by one keeps its pairs. A run
-/// ends with its change unit, so that a unit's rows stay together, and at a
-/// moved row.
+/// apart. A run of single lines each replaced by one keeps its pairs.
 fn group_rewritten_lines(rows: &mut [Row], unit_of: &[Option<usize>], moved: &[bool]) {
-    let labels: Vec<Option<(Side, Option<usize>)>> = rows
-        .iter()
-        .zip(unit_of)
-        .zip(moved)
-        .map(|((row, unit), moved)| one_side(row).filter(|_| !moved).map(|side| (side, *unit)))
-        .collect();
-    let same_run = |one: &Option<(Side, Option<usize>)>, other: &Option<(Side, Option<usize>)>| {
-        one.zip(*other)
-            .is_some_and(|((_, unit), (_, other_unit))| unit == other_unit)
-    };
-    let mut start = 0;
-    for run in labels.chunk_by(same_run) {
-        let range = start..start + run.len();
-        start = range.end;
-        let sides: Vec<Side> = run.iter().flatten().map(|(side, _)| *side).collect();
+    for run in changed_runs(rows, unit_of, moved) {
+        let Some(run) = rows.get_mut(run) else {
+            continue;
+        };
+        let sides: Vec<Side> = run.iter().filter_map(one_side).collect();
         let grouped = sides.is_sorted_by_key(|side| *side == Side::Added);
         let one_for_one = sides
             .chunks(2)
@@ -5678,11 +5682,8 @@ fn group_rewritten_lines(rows: &mut [Row], unit_of: &[Option<usize>], moved: &[b
         if grouped || one_for_one {
             continue;
         }
-        let Some(run_rows) = rows.get_mut(range) else {
-            continue;
-        };
-        run_rows.sort_by_key(|row| one_side(row) == Some(Side::Added));
-        for row in run_rows {
+        run.sort_by_key(|row| one_side(row) == Some(Side::Added));
+        for row in run {
             if let Row::Changed { spans, .. } = row {
                 spans.clear();
             }
