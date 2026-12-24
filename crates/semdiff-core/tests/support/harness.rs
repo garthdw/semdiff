@@ -77,6 +77,8 @@ impl TestRepo {
     pub fn new() -> Result<Self> {
         let directory = TempDir::new()?;
         let repo = Repository::init(directory.path())?;
+        // Git for Windows turns it on for the whole system.
+        repo.config()?.set_str("core.autocrlf", "false")?;
         Ok(Self { directory, repo })
     }
 
