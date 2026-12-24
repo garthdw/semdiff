@@ -338,6 +338,8 @@ snapshot_case!(rust_rewritten_branch);
 #[cfg(feature = "lang-rust")]
 snapshot_case!(rust_edits_beside_lines);
 #[cfg(feature = "lang-rust")]
+snapshot_case!(rust_interwoven_statements);
+#[cfg(feature = "lang-rust")]
 snapshot_case!(rust_one_line_body);
 #[cfg(feature = "lang-typescript")]
 snapshot_case!(one_line_body);
@@ -3868,7 +3870,14 @@ fn swapped_alternatives_keep_their_unchanged_brace() -> Result<()> {
 
 /// The rows that change something, without records, the margin and marks.
 fn changed_rows(text: &str) -> Vec<String> {
-    text.lines()
+    changed_stretches(text).concat()
+}
+
+/// The changed rows of each stretch that no other row interrupts.
+fn changed_stretches(text: &str) -> Vec<Vec<String>> {
+    let is_changed = |row: &String| row.starts_with(['-', '+', '~', '‹', '›']);
+    let rows: Vec<String> = text
+        .lines()
         .map(|line| {
             let row: String = line
                 .split("\x1b]1717;")
@@ -3882,12 +3891,16 @@ fn changed_rows(text: &str) -> Vec<String> {
                 })
                 .to_owned()
         })
-        .filter(|row| row.starts_with(['-', '+', '~', '‹', '›']))
+        .collect();
+    rows.chunk_by(|row, next| is_changed(row) == is_changed(next))
+        .filter(|stretch| stretch.first().is_some_and(is_changed))
+        .map(<[String]>::to_vec)
         .collect()
 }
 
-/// Only a view with records shows some of the whitespace that it stages, so
-/// the rows that both have are compared.
+/// Only a view with records shows some of the whitespace that it stages, and it
+/// draws as changed some rows that the other keeps as context. So this compares
+/// the rows that both have, between the context of the view without records.
 #[test]
 fn both_views_show_their_changed_rows_in_the_same_order() -> Result<()> {
     for entry in fs::read_dir(fixture("cart", "before").join("../.."))? {
@@ -3897,29 +3910,84 @@ fn both_views_show_their_changed_rows_in_the_same_order() -> Result<()> {
             semdiff_core::ChangedLines::RemovedFirst,
             semdiff_core::ChangedLines::AddedFirst,
         ] {
-            let rows = |options: RenderOptions| {
-                changed_rows(&render(
+            let text = |options: RenderOptions| {
+                render(
                     &report,
                     &RenderOptions {
                         changed_lines,
                         ..options
                     },
-                ))
+                )
             };
-            let (reading, staging) = (rows(plain()), rows(osc1717()));
-            let shared = |rows: &[String], other: &[String]| -> Vec<String> {
-                rows.iter()
-                    .filter(|row| other.contains(row))
-                    .cloned()
-                    .collect()
-            };
-            assert_eq!(
-                shared(&reading, &staging),
-                shared(&staging, &reading),
-                "{case}, {changed_lines:?}"
-            );
+            let staging = changed_rows(&text(osc1717()));
+            for stretch in changed_stretches(&text(plain())) {
+                let mut below = staging.iter();
+                let in_order = stretch
+                    .iter()
+                    .filter(|row| staging.contains(row))
+                    .all(|row| below.any(|other| other == row));
+                assert!(
+                    in_order,
+                    "{case}, {changed_lines:?}: {stretch:#?} in {staging:#?}"
+                );
+            }
         }
     }
+    Ok(())
+}
+
+#[cfg(feature = "lang-rust")]
+#[test]
+fn statements_whose_lines_are_interwoven_are_rewritten_as_one() -> Result<()> {
+    let report = range_report("rust_interwoven_statements")?;
+    for (changed_lines, sides) in [
+        (semdiff_core::ChangedLines::RemovedFirst, ['-', '+']),
+        (semdiff_core::ChangedLines::AddedFirst, ['+', '-']),
+    ] {
+        for options in [plain(), osc1717()] {
+            let text = render(
+                &report,
+                &RenderOptions {
+                    changed_lines,
+                    ..options
+                },
+            );
+            let stretches = changed_stretches(&text);
+            for stretch in stretches
+                .iter()
+                .flat_map(|stretch| stretch.split(|row| row.starts_with('~')))
+            {
+                let mut blocks: Vec<char> = stretch
+                    .iter()
+                    .filter_map(|row| row.chars().next())
+                    .filter(|marker| ['-', '+'].contains(marker))
+                    .collect();
+                blocks.dedup();
+                assert!(
+                    blocks == sides || blocks.len() < 2,
+                    "{changed_lines:?}: {stretch:#?}"
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "lang-rust")]
+#[test]
+fn neighbouring_statements_are_one_block_without_emphasis() -> Result<()> {
+    let options = RenderOptions {
+        emphasis: false,
+        ..plain()
+    };
+    let text = render(&range_report("rust_edits_beside_lines")?, &options);
+    let block = "\
+-     let parcels = Some(&order.parcels);
+-     if order.listed.as_ref() == parcels || goods.listing.as_ref() == parcels {
++     let range = order.range();
++     if order.listed == range || goods.listing == range {
+";
+    assert!(text.contains(block), "{text}");
     Ok(())
 }
 
@@ -4379,7 +4447,7 @@ fn f(x: u32) -> u32 {
         side(after),
         &osc1717(),
     ));
-    assert!(added.contains("d;7;4;lib.rs␇   └ -     }"), "{added}");
+    assert!(added.contains("d;7;4;lib.rs␇   │ -     }"), "{added}");
     assert!(added.contains("a;7;;lib.rs␇   └ +     }"), "{added}");
 
     let deleted = visible(&semdiff_core::render_contents(

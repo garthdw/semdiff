@@ -355,6 +355,124 @@ expression: report
               }
             ]
           }
+        },
+        {
+          "id": "order.rs::function::list",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "order.rs",
+            "list"
+          ],
+          "oldSpan": {
+            "startLine": 29,
+            "endLine": 36,
+            "startByte": 599,
+            "endByte": 868
+          },
+          "newSpan": {
+            "startLine": 33,
+            "endLine": 40,
+            "startByte": 675,
+            "endByte": 913
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 706,
+                "endByte": 713,
+                "startLine": 31,
+                "startColumn": 8,
+                "endLine": 31,
+                "endColumn": 15
+              },
+              {
+                "startByte": 716,
+                "endByte": 722,
+                "startLine": 31,
+                "startColumn": 18,
+                "endLine": 31,
+                "endColumn": 24
+              },
+              {
+                "startByte": 728,
+                "endByte": 735,
+                "startLine": 31,
+                "startColumn": 30,
+                "endLine": 31,
+                "endColumn": 37
+              },
+              {
+                "startByte": 757,
+                "endByte": 766,
+                "startLine": 32,
+                "startColumn": 19,
+                "endLine": 32,
+                "endColumn": 28
+              },
+              {
+                "startByte": 770,
+                "endByte": 777,
+                "startLine": 32,
+                "startColumn": 32,
+                "endLine": 32,
+                "endColumn": 39
+              },
+              {
+                "startByte": 794,
+                "endByte": 803,
+                "startLine": 32,
+                "startColumn": 56,
+                "endLine": 32,
+                "endColumn": 65
+              },
+              {
+                "startByte": 807,
+                "endByte": 814,
+                "startLine": 32,
+                "startColumn": 69,
+                "endLine": 32,
+                "endColumn": 76
+              }
+            ],
+            "new": [
+              {
+                "startByte": 782,
+                "endByte": 787,
+                "startLine": 35,
+                "startColumn": 8,
+                "endLine": 35,
+                "endColumn": 13
+              },
+              {
+                "startByte": 796,
+                "endByte": 802,
+                "startLine": 35,
+                "startColumn": 22,
+                "endLine": 35,
+                "endColumn": 28
+              },
+              {
+                "startByte": 828,
+                "endByte": 833,
+                "startLine": 36,
+                "startColumn": 23,
+                "endLine": 36,
+                "endColumn": 28
+              },
+              {
+                "startByte": 854,
+                "endByte": 859,
+                "startLine": 36,
+                "startColumn": 49,
+                "endLine": 36,
+                "endColumn": 54
+              }
+            ]
+          }
         }
       ]
     }

@@ -35,7 +35,7 @@ These settings go at the top of the file, before any `[table]`:
 | `theme` | `"dark"` | `--theme` | Colours for a `"dark"` or `"light"` background. |
 | `context` | `3` | `--context` | Unchanged lines to keep around each change. |
 | `icons` | `"plain"` | `--icons` | Symbols in a file's list of entities. `"nerd"` needs a [Nerd Font](https://www.nerdfonts.com). |
-| `emphasis` | `true` | `--emphasis`, `--no-emphasis` | Gives changed words a coloured background. With `false`, only their text has a colour. |
+| `emphasis` | `true` | `--emphasis`, `--no-emphasis` | Gives changed words a coloured background. With `false`, only their text has a colour, and an edited line joins the `-` and `+` lines around it. |
 | `syntax` | `"added"` | `--syntax`, `--no-syntax` | `"off"`, `"added"` (new files, added entities and context lines), or `"all"` (also changed lines with red/green backgrounds). |
 | `changed_lines` | `"removed-first"` | `--changed-lines` | `"added-first"` puts `+` lines above the `-` lines that they replace. |
 | `order` | `"path"` | `--order` | `"dependency"` puts the files that the other changes use first. See [The order of files](reading-a-diff.md#the-order-of-files). |

@@ -50,6 +50,18 @@ source: crates/semdiff-core/tests/golden.rs
       "startByte": 499,
       "endByte": 597,
       "structuralHash": "426d1a5c19df593a"
+    },
+    {
+      "id": "order.rs::function::list",
+      "kind": "function",
+      "name": "list",
+      "parent": null,
+      "receiver": null,
+      "startLine": 29,
+      "endLine": 36,
+      "startByte": 599,
+      "endByte": 868,
+      "structuralHash": "205229b4bb872e68"
     }
   ]
 }

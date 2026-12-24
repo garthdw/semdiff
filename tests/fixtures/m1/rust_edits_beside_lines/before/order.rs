@@ -25,3 +25,12 @@ pub fn send(user: &User) {
     notify(user.name, user.email);
     archive(user.id, user.orders);
 }
+
+pub fn list(shop: &mut Shop) -> Option<Listing> {
+    let (goods, order) = shop.goods_in_order()?;
+    let parcels = Some(&order.parcels);
+    if order.listed.as_ref() == parcels || goods.listing.as_ref() == parcels {
+        return None;
+    }
+    order.load_goods()
+}

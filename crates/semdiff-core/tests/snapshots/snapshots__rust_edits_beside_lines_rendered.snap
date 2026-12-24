@@ -2,7 +2,7 @@
 source: crates/semdiff-core/tests/snapshots.rs
 expression: "render(& report, & plain())"
 ---
-order.rs · Rust · 4 entities
+order.rs · Rust · 5 entities
 
 ── L1–6
   pub fn label(user: &User) -> String {
@@ -39,12 +39,24 @@ order.rs · Rust · 4 entities
 
 ── L24–31
   pub fn send(user: &User) {
--     [-notify-]([-user-].[-name,-] user.email);
-+     if user.wants_mail {
-+         {+mailer+}({+)+}.{+deliver(+}user.email);
-+     }
+-     notify(user.name, user.email);
 -     archive(user.id, user.orders);
++     if user.wants_mail {
++         mailer().deliver(user.email);
++     }
 +     for order in user.orders {
 +         storage().keep(order);
 +     }
+  }
+
+── L33–40
+  pub fn list(shop: &mut Shop) -> Option<Listing> {
+      let (goods, order) = shop.goods_in_order()?;
+-     let parcels = Some(&order.parcels);
++     let range = order.range();
+-     if order.listed[-.as_ref()-] == [-parcels-] || goods.listing[-.as_ref()-] == [-parcels-] {
++     if order.listed == {+range+} || goods.listing == {+range+} {
+          return None;
+      }
+      order.load_goods()
   }

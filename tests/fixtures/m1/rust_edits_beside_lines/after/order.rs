@@ -29,3 +29,12 @@ pub fn send(user: &User) {
         storage().keep(order);
     }
 }
+
+pub fn list(shop: &mut Shop) -> Option<Listing> {
+    let (goods, order) = shop.goods_in_order()?;
+    let range = order.range();
+    if order.listed == range || goods.listing == range {
+        return None;
+    }
+    order.load_goods()
+}
