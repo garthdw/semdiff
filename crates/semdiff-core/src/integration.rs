@@ -221,7 +221,7 @@ fn split_stream(
                     Segment::Text(text) => {
                         match queue.back_mut() {
                             Some(Queued { after, .. }) => after.push(text),
-                            None => writer.push_text(text),
+                            None => writer.push_line(text),
                         }
                         continue;
                     }
@@ -269,8 +269,8 @@ fn write_queued(writer: &mut ItemWriter, queued: Queued) -> bool {
         Ok(None) => writer.push_text(queued.body),
         Err(_) => return false,
     }
-    for text in queued.after {
-        writer.push_text(text);
+    for line in queued.after {
+        writer.push_line(line);
     }
     true
 }
