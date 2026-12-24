@@ -53,7 +53,9 @@ pub use model::{
     WarningKind,
 };
 use render::Item;
-pub use render::{Collapse, Colors, Icons, RenderOptions, Rgb, SyntaxMode, Theme, render};
+pub use render::{
+    ChangedLines, Collapse, Colors, Icons, RenderOptions, Rgb, SyntaxMode, Theme, render,
+};
 pub use staging::{PatchRequest, StagedPatch};
 
 // Fixed-seed foldhash: quick on the short keys of source text, with the same

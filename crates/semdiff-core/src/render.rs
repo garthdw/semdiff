@@ -91,6 +91,27 @@ impl FromStr for SyntaxMode {
     }
 }
 
+/// Which side of a change comes first where both are whole lines.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ChangedLines {
+    #[default]
+    RemovedFirst,
+    AddedFirst,
+}
+
+impl FromStr for ChangedLines {
+    type Err = anyhow::Error;
+
+    fn from_str(name: &str) -> anyhow::Result<Self> {
+        match name {
+            "removed-first" => Ok(Self::RemovedFirst),
+            "added-first" => Ok(Self::AddedFirst),
+            _ => bail!("unknown order {name}, expected removed-first or added-first"),
+        }
+    }
+}
+
 /// A colour written `#rrggbb`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(try_from = "String")]
@@ -191,6 +212,7 @@ pub struct RenderOptions {
     /// Syntax-highlight entire new files, entire added entities and context
     /// lines (or all lines with red/green backgrounds) when colour is on.
     pub syntax: SyntaxMode,
+    pub changed_lines: ChangedLines,
     /// Columns available for the file header's entity list.
     pub width: usize,
     /// Unchanged lines kept around each change; the rest are elided.
@@ -216,6 +238,7 @@ impl Default for RenderOptions {
             collapse: Collapse::default(),
             emphasis: true,
             syntax: SyntaxMode::Added,
+            changed_lines: ChangedLines::RemovedFirst,
             width: 120,
             context: 3,
             osc1717: false,
@@ -2826,6 +2849,9 @@ impl<'a> Renderer<'a> {
         unemphasise_one_sided_runs(&mut rows, &moved);
         unemphasise_mostly_changed(&mut rows);
         unemphasise_unmatched(&mut rows);
+        if self.options.changed_lines == ChangedLines::AddedFirst {
+            put_added_first(&mut rows, &unit_of, &moved);
+        }
         let runs = if one_block {
             row_runs(&rows, &moved, &unit_of, tags.lines)
         } else {
@@ -5687,6 +5713,24 @@ fn group_rewritten_lines(rows: &mut [Row], unit_of: &[Option<usize>], moved: &[b
             if let Row::Changed { spans, .. } = row {
                 spans.clear();
             }
+        }
+    }
+}
+
+/// Swaps the sides of each change within the runs of removed and added rows.
+/// What moved and which emphasis a row keeps are read from rows with the
+/// removed side first, so this comes after both.
+fn put_added_first(rows: &mut [Row], unit_of: &[Option<usize>], moved: &[bool]) {
+    for run in changed_runs(rows, unit_of, moved) {
+        let next_change = |row: &Row, next: &Row| {
+            one_side(row) == Some(Side::Added) && one_side(next) == Some(Side::Removed)
+        };
+        for change in rows
+            .get_mut(run)
+            .unwrap_or_default()
+            .chunk_by_mut(|row, next| !next_change(row, next))
+        {
+            change.sort_by_key(|row| one_side(row) == Some(Side::Removed));
         }
     }
 }

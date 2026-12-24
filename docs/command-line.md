@@ -37,6 +37,7 @@ semdiff exits with 0 when it succeeds, whether or not there are changes. It exit
 | `--theme <theme>` | `dark` | Uses colours for a `dark` or `light` background. |
 | `--emphasis`, `--no-emphasis` | on | Gives changed words a background, or only colours their text. |
 | `--syntax <mode>`, `--no-syntax` | `added` | Syntax-highlights `added` (new files, added entities and context), `all` (also changed lines with red/green backgrounds) or `off`. |
+| `--changed-lines <order>` | `removed-first` | Puts removed lines above the lines that replace them, or below them with `added-first`. |
 | `--icons <set>` | `plain` | Uses `plain` symbols, or `nerd` for Nerd Font icons. |
 | `--images <mode>` | `auto` | Draws images with `kitty` graphics, as coloured `blocks` or `never`. |
 | `--order <order>` | `path` | Orders files by `path`, or by [`dependency`](reading-a-diff.md#the-order-of-files). Not with `--pager` or `--stdin`. |

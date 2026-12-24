@@ -131,6 +131,53 @@ fn emphasis_turns_off_from_the_file_or_a_flag() -> Result<()> {
 }
 
 #[test]
+fn changed_lines_sets_which_side_comes_first() -> Result<()> {
+    let removed_first = "\
+-       throw new Error(\"invalid quantity\");
++       warn(\"invalid quantity for \" + item.name);
++       return;
+";
+    let added_first = "\
++       warn(\"invalid quantity for \" + item.name);
++       return;
+-       throw new Error(\"invalid quantity\");
+";
+    let setup = Setup::new(None)?;
+    assert!(setup.stdout(&[])?.contains(removed_first));
+    let flag = setup.stdout(&["--changed-lines=added-first"])?;
+    assert!(flag.contains(added_first), "{flag}");
+    let setup = Setup::new(Some("changed_lines = \"added-first\"\n"))?;
+    assert!(setup.stdout(&[])?.contains(added_first));
+    assert!(
+        setup
+            .stdout(&["--changed-lines=removed-first"])?
+            .contains(removed_first)
+    );
+    Ok(())
+}
+
+#[cfg(feature = "lang-rust")]
+#[test]
+fn added_first_applies_to_each_pair_and_to_rewritten_code() -> Result<()> {
+    let config = Some("changed_lines = \"added-first\"\n");
+    let pairs = Setup::for_case("rust_inline_replace", config)?.stdout(&[])?;
+    let rows = "\
++     let first = {+greeting(&+}user.{+nickname+});
+-     let first = user.[-name.trim(-]);
++     let second = {+shorten(+}user.{+role, 8+});
+-     let second = user.[-title.to_uppercase(-]);
+";
+    assert!(pairs.contains(rows), "{pairs}");
+    let rewritten = Setup::for_case("rust_rewritten_branch", config)?.stdout(&[])?;
+    let rows = "\
++             self.history.step(older, saved, &mut self.item);
+-         } else if key == Key::Up {
+";
+    assert!(rewritten.contains(rows), "{rewritten}");
+    Ok(())
+}
+
+#[test]
 fn syntax_turns_off_from_the_file_or_a_flag() -> Result<()> {
     // Dark theme keyword colour (`return` in `isEmpty` and context lines).
     let has_syntax = |text: &str| text.contains("\x1b[38;2;198;120;221m");
