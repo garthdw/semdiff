@@ -45,7 +45,7 @@ pub fn source_files(root: &Path) -> Result<Vec<String>> {
                     .path()
                     .strip_prefix(root)?
                     .to_string_lossy()
-                    .into_owned(),
+                    .replace('\\', "/"),
             );
         }
     }

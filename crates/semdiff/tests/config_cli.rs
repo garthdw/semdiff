@@ -37,7 +37,10 @@ impl Setup {
     }
 
     fn config_path(&self) -> std::path::PathBuf {
-        self.config_directory.path().join("semdiff/config.toml")
+        self.config_directory
+            .path()
+            .join("semdiff")
+            .join("config.toml")
     }
 
     /// The config lives outside the repository, where it would be a change.

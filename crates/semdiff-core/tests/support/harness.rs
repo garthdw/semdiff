@@ -33,7 +33,10 @@ pub fn copy_tree(from: &Path, to: &Path) -> Result<()> {
             fs::create_dir_all(&target)?;
             copy_tree(&entry.path(), &target)?;
         } else {
-            fs::copy(entry.path(), target)?;
+            // Windows' own copy keeps the modified time, and then git misses an
+            // edit that keeps the size.
+            fs::write(&target, fs::read(entry.path())?)?;
+            fs::set_permissions(target, entry.metadata()?.permissions())?;
         }
     }
     Ok(())

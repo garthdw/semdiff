@@ -657,7 +657,7 @@ pub(crate) mod tests {
             .iter()
             .map(|path| {
                 let source = std::fs::read_to_string(path).expect("fixture source");
-                (path.to_string_lossy().into_owned(), source)
+                (path.to_string_lossy().replace('\\', "/"), source)
             })
             .collect()
     }
