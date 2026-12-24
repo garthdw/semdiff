@@ -882,6 +882,7 @@ mod tests {
         ] {
             fs::write(directory.path().join(path), content)?;
         }
+        #[cfg(unix)]
         std::os::unix::fs::symlink("notes.txt", directory.path().join("link.txt"))?;
         let hits = Repository::open(directory.path()).grep("^needle$")?;
         assert_eq!(

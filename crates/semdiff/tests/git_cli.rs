@@ -125,7 +125,8 @@ fn run(
     let mut command = cli::isolated(program, directory.path());
     command.args(args);
     if let Some(external) = external {
-        command.env("GIT_EXTERNAL_DIFF", external);
+        // git runs it with `sh`, to which a Windows path's `\` is an escape.
+        command.env("GIT_EXTERNAL_DIFF", external.replace('\\', "/"));
     }
     cli::stdout_of(command.output()?)
 }

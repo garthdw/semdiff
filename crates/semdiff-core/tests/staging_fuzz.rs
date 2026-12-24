@@ -239,7 +239,13 @@ fn write_base(directory: &Path, path: &str, applied: &Applied) -> Result<()> {
 fn git_apply(directory: &Path, patch: &str) -> Result<()> {
     git_with_input(
         directory,
-        &["-c", "apply.whitespace=nowarn", "apply"],
+        &[
+            "-c",
+            "apply.whitespace=nowarn",
+            "-c",
+            "core.autocrlf=false",
+            "apply",
+        ],
         patch,
     )
     .context("git rejects the patch")?;
