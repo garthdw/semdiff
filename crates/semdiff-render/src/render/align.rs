@@ -7,6 +7,7 @@ use std::ops::{Range, RangeInclusive};
 
 use similar::DiffTag;
 
+use crate::render::records::unit_contains;
 use crate::render::replace::{CLOSERS, replace_rows};
 use crate::render::rows::{
     Change, Emphasis, Piece, Row, Run, SEPARATORS, changed_and_kept, context_rows, has_code,
@@ -17,8 +18,8 @@ use semdiff_core::file_lines::{FileLines, RelinedEnd};
 use semdiff_core::model::FileStatus;
 use semdiff_lang_api::FastMap;
 use semdiff_lang_api::tokens::is_word;
-use semdiff_staging::Side;
 use semdiff_staging::token_diff::patience;
+use semdiff_staging::{ChangeUnit, Side};
 
 /// A run of a block's rows with no `⋯` row in it.
 pub(super) struct RowRun {
@@ -569,14 +570,16 @@ pub(super) fn row_position(row: &Row, lines: Option<&FileLines>) -> Option<usize
 /// diff can pair the rows around it so that it shows as removed and added
 /// again. A line git changes stays as it is, and so does one a kept line
 /// sits between the copies of: a line of `kept_pairs`, (old, new) lines that
-/// staging keeps where git changes them, which the line moved past.
+/// staging keeps where git changes them, which the line moved past. One whose
+/// copies are in two of `units` stays too, as staging either changes it.
 /// `moved_rows` marks a moved one.
 pub(super) fn unchanged_by_git<'a>(
     mut rows: Vec<Row<'a>>,
     lines: &FileLines,
     kept_pairs: &[(usize, usize)],
+    units: &[ChangeUnit],
 ) -> Vec<Row<'a>> {
-    while let Some((removed, added, old, new)) = kept_pair(&rows, lines, kept_pairs) {
+    while let Some((removed, added, old, new)) = kept_pair(&rows, lines, kept_pairs, units) {
         let (first, last) = (removed.min(added), removed.max(added));
         let Some(Row::Changed { text, .. }) = rows.get(added) else {
             break;
@@ -609,12 +612,13 @@ pub(super) fn unchanged_by_git<'a>(
 }
 
 /// The first removed row with an added row of the same text where git keeps
-/// the line, with no line of `kept_pairs` between them: (removed index,
-/// added index, old line, new line).
+/// the line, with no line of `kept_pairs` between them and no two of `units`
+/// staging them apart: (removed index, added index, old line, new line).
 fn kept_pair<'a>(
     rows: &[Row<'a>],
     lines: &FileLines,
     kept_pairs: &[(usize, usize)],
+    units: &[ChangeUnit],
 ) -> Option<(usize, usize, usize, usize)> {
     let unemphasised = |row: &Row<'a>, side: Change| match row {
         Row::Changed {
@@ -648,7 +652,10 @@ fn kept_pair<'a>(
                     matches!(row, Row::Context { old, new, .. } if kept_pairs.contains(&(*old, *new)))
                 })
             });
-        (added_text == text && lines.old_of(new) == Some(old) && !moved_past)
+        let staged_apart = units
+            .iter()
+            .any(|unit| unit_contains(unit, Some(old), None) != unit_contains(unit, None, Some(new)));
+        (added_text == text && lines.old_of(new) == Some(old) && !moved_past && !staged_apart)
             .then_some((index, partner, old, new))
     })
 }
@@ -1179,7 +1186,7 @@ mod tests {
             on_line(Change::Added, "A", 2),
         ];
         assert_eq!(
-            signs(&unchanged_by_git(rows, &lines, &[])),
+            signs(&unchanged_by_git(rows, &lines, &[], &[])),
             ["+X", " A", "-B"]
         );
     }
@@ -1194,7 +1201,7 @@ mod tests {
             on_line(Change::Removed, "A", 3),
         ];
         assert_eq!(
-            signs(&unchanged_by_git(rows, &lines, &[(2, 3)])),
+            signs(&unchanged_by_git(rows, &lines, &[(2, 3)], &[])),
             ["+A", " F", "-A"]
         );
     }
@@ -1209,7 +1216,7 @@ mod tests {
             on_line(Change::Added, "C", 2),
         ];
         assert_eq!(
-            signs(&unchanged_by_git(rows, &lines, &[])),
+            signs(&unchanged_by_git(rows, &lines, &[], &[])),
             [" A", "-B", "+C"]
         );
     }
