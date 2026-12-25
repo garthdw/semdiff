@@ -150,6 +150,18 @@ pub trait LanguagePlugin: Sync {
     /// `syntax` (see `extract::compute_hashes`).
     fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>>;
 
+    /// Names of enclosing syntax around `entity` (outermost first) that are
+    /// not entities themselves, such as a call and object keys, for its
+    /// breadcrumb only. Stops at `parent_span` when the entity has a parent.
+    fn breadcrumb_context(
+        &self,
+        _syntax: &Syntax,
+        _entity: &Entity,
+        _parent_span: Option<&Range<usize>>,
+    ) -> Vec<String> {
+        Vec::new()
+    }
+
     /// What joins the entries of a data format's container of grammar kind
     /// `collection` (JSON's `,`): staging composes it between whichever
     /// entries it puts together.
