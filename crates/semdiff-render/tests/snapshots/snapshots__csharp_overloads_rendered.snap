@@ -1,0 +1,20 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+Shop/Cart.cs · C# · 3 entities
+
+── Shop › Cart › Add(Item, int) → Add(Item, long) L10–13 renamed
+~     public void Add(Item item, {+long+}[-int-] count)
+      {
+~         items.AddRange(Enumerable.Repeat(item, {+(int)+}count));
+      }
+
+── Shop › Cart › Add(IEnumerable<Item>) L15–18 added
++     public void Add(IEnumerable<Item> added)
++     {
++         items.AddRange(added);
++     }
+
+── Shop › Cart › operator !=(Cart, Cart) L27
+~     public static bool operator !=(Cart left, Cart right) =>{+ !+}left.Equals(right);

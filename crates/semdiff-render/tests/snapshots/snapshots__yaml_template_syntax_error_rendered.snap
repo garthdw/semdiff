@@ -1,0 +1,13 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+assertion_line: 448
+expression: "render(& report, & plain())"
+---
+config.yaml · YAML · syntax error, line diff
+
+  ⋯ 5 unchanged lines
+── data L6–8
+  data:
+    PORT: {{ .Values.port | quote }}
+-   HOST: {{ .Values.host | quote }}
+    WORKERS: {{ .Values.workers | quote }}

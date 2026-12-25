@@ -1,0 +1,11 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+shapes.go · Go · 1 entity
+
+── Circle › Scale → Square › Scale moved L11 → L11
+~ func ({+s+}[-c-] *{+Square+}[-Circle-]) Scale(factor float64) {
+~ 	{+s+}[-c-].{+Side+}[-Radius-] *= factor
+~ 	{+s+}[-c-].{+Side+}[-Radius-] += 1
+  }

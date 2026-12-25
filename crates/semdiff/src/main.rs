@@ -14,8 +14,10 @@ use clap::parser::ValueSource;
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 use semdiff_core::repository::Repository;
 use semdiff_core::{
-    ChangedLines, ContentsDiff, DiffSource, ExternalDiff, FileOrder, Icons, ImageMode, Languages,
-    PatchRequest, RenderOptions, StageDirection, StagingWarning, SyntaxMode, Theme,
+    DiffSource, FileOrder, Languages, PatchRequest, StageDirection, StagingWarning,
+};
+use semdiff_render::{
+    ChangedLines, ContentsDiff, ExternalDiff, Icons, ImageMode, RenderOptions, SyntaxMode, Theme,
 };
 use serde::Serialize;
 
@@ -577,7 +579,7 @@ fn diff_output(
     Ok(if args.pager {
         let mut input = String::new();
         std::io::stdin().read_to_string(&mut input)?;
-        semdiff_core::render_patch_stream(languages, Path::new("."), &input, &options)
+        semdiff_render::render_patch_stream(languages, Path::new("."), &input, &options)
     } else if let Some(external) = external {
         external.render(languages, Path::new("."), &options)?
     } else {
@@ -597,7 +599,7 @@ fn diff_output(
         if args.json {
             to_json(&report)?
         } else {
-            semdiff_core::render_with_unmerged(Path::new("."), &source, &report, order, &options)?
+            semdiff_render::render_with_unmerged(Path::new("."), &source, &report, order, &options)?
         }
     })
 }

@@ -1,0 +1,192 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Sources/Shop/Cart.swift",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "swift",
+      "entities": [
+        {
+          "id": "Sources/Shop/Cart.swift::class::Cart::total",
+          "kind": "property",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "Sources/Shop/Cart.swift",
+            "Cart",
+            "total"
+          ],
+          "oldSpan": {
+            "startLine": 7,
+            "endLine": 9,
+            "startByte": 125,
+            "endByte": 189
+          },
+          "newSpan": {
+            "startLine": 7,
+            "endLine": 9,
+            "startByte": 125,
+            "endByte": 203
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 182,
+                "endByte": 195,
+                "startLine": 8,
+                "startColumn": 40,
+                "endLine": 8,
+                "endColumn": 53
+              }
+            ]
+          }
+        },
+        {
+          "id": "Sources/Shop/Cart.swift::class::Cart::add(item:quantity:)",
+          "oldId": "Sources/Shop/Cart.swift::class::Cart::add(item:)",
+          "kind": "method",
+          "change": "modified",
+          "renamed": true,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "Sources/Shop/Cart.swift",
+            "Cart",
+            "add(item:quantity:)"
+          ],
+          "oldBreadcrumb": [
+            "Sources/Shop/Cart.swift",
+            "Cart",
+            "add(item:)"
+          ],
+          "oldSpan": {
+            "startLine": 15,
+            "endLine": 17,
+            "startByte": 260,
+            "endByte": 315
+          },
+          "newSpan": {
+            "startLine": 15,
+            "endLine": 19,
+            "startByte": 274,
+            "endByte": 394
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 293,
+                "endByte": 312,
+                "startLine": 15,
+                "startColumn": 23,
+                "endLine": 15,
+                "endColumn": 42
+              },
+              {
+                "startByte": 324,
+                "endByte": 347,
+                "startLine": 16,
+                "startColumn": 8,
+                "endLine": 16,
+                "endColumn": 31
+              },
+              {
+                "startByte": 387,
+                "endByte": 388,
+                "startLine": 18,
+                "startColumn": 8,
+                "endLine": 18,
+                "endColumn": 9
+              }
+            ]
+          }
+        },
+        {
+          "id": "Sources/Shop/Cart.swift::class::Cart::removeAll()",
+          "oldId": "Sources/Shop/Cart.swift::class::Cart::clear()",
+          "kind": "method",
+          "change": "renamed",
+          "renamed": true,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "Sources/Shop/Cart.swift",
+            "Cart",
+            "removeAll()"
+          ],
+          "oldBreadcrumb": [
+            "Sources/Shop/Cart.swift",
+            "Cart",
+            "clear()"
+          ],
+          "oldSpan": {
+            "startLine": 19,
+            "endLine": 21,
+            "startByte": 321,
+            "endByte": 367
+          },
+          "newSpan": {
+            "startLine": 21,
+            "endLine": 23,
+            "startByte": 400,
+            "endByte": 450
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 326,
+                "endByte": 331,
+                "startLine": 19,
+                "startColumn": 9,
+                "endLine": 19,
+                "endColumn": 14
+              }
+            ],
+            "new": [
+              {
+                "startByte": 405,
+                "endByte": 414,
+                "startLine": 21,
+                "startColumn": 9,
+                "endLine": 21,
+                "endColumn": 18
+              }
+            ]
+          }
+        },
+        {
+          "id": "Sources/Shop/Cart.swift::struct::Item::quantity",
+          "kind": "property",
+          "change": "added",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "Sources/Shop/Cart.swift",
+            "Item",
+            "quantity"
+          ],
+          "newSpan": {
+            "startLine": 29,
+            "endLine": 29,
+            "startByte": 523,
+            "endByte": 539
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

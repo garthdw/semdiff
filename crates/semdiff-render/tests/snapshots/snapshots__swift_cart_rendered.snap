@@ -1,0 +1,27 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+Sources/Shop/Cart.swift · Swift · 4 entities
+
+  → Cart › clear()⇢removeAll()
+
+── Cart L7–9
+      var total: Int {
+~         items.reduce(0) { $0 + $1.price{+ * $1.quantity+} }
+      }
+
+── Cart › add(item:) → add(item:quantity:) L15–19 renamed
+~     func add(item: Item{+, quantity: Int = 1+}) {
++         for _ in 0..<quantity {
+              items.append(item)
++         }
+      }
+
+── Cart › clear() → removeAll() L21–23 renamed, body unchanged
+
+── Item L29 added
+  struct Item: Equatable {
+  ⋯ 2 unchanged lines
++     var quantity = 1
+  }

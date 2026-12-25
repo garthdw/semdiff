@@ -1,0 +1,404 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "config.yml",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "yaml",
+      "entities": [
+        {
+          "id": "config.yml::property::version",
+          "kind": "property",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "config.yml",
+            "version"
+          ],
+          "oldSpan": {
+            "startLine": 2,
+            "endLine": 2,
+            "startByte": 17,
+            "endByte": 31
+          },
+          "newSpan": {
+            "startLine": 2,
+            "endLine": 2,
+            "startByte": 17,
+            "endByte": 31
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 28,
+                "endByte": 29,
+                "startLine": 2,
+                "startColumn": 11,
+                "endLine": 2,
+                "endColumn": 12
+              }
+            ],
+            "new": [
+              {
+                "startByte": 28,
+                "endByte": 29,
+                "startLine": 2,
+                "startColumn": 11,
+                "endLine": 2,
+                "endColumn": 12
+              }
+            ]
+          }
+        },
+        {
+          "id": "config.yml::property::dependencies::lodash",
+          "kind": "property",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "config.yml",
+            "dependencies",
+            "lodash"
+          ],
+          "oldSpan": {
+            "startLine": 5,
+            "endLine": 5,
+            "startByte": 67,
+            "endByte": 83
+          },
+          "newSpan": {
+            "startLine": 5,
+            "endLine": 5,
+            "startByte": 67,
+            "endByte": 83
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 81,
+                "endByte": 83,
+                "startLine": 5,
+                "startColumn": 16,
+                "endLine": 5,
+                "endColumn": 18
+              }
+            ],
+            "new": [
+              {
+                "startByte": 81,
+                "endByte": 83,
+                "startLine": 5,
+                "startColumn": 16,
+                "endLine": 5,
+                "endColumn": 18
+              }
+            ]
+          }
+        },
+        {
+          "id": "config.yml::property::dependencies::react",
+          "kind": "property",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "config.yml",
+            "dependencies",
+            "react"
+          ],
+          "oldSpan": {
+            "startLine": 6,
+            "endLine": 6,
+            "startByte": 86,
+            "endByte": 100
+          },
+          "newSpan": {
+            "startLine": 6,
+            "endLine": 6,
+            "startByte": 86,
+            "endByte": 100
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 94,
+                "endByte": 96,
+                "startLine": 6,
+                "startColumn": 10,
+                "endLine": 6,
+                "endColumn": 12
+              },
+              {
+                "startByte": 98,
+                "endByte": 100,
+                "startLine": 6,
+                "startColumn": 14,
+                "endLine": 6,
+                "endColumn": 16
+              }
+            ],
+            "new": [
+              {
+                "startByte": 94,
+                "endByte": 98,
+                "startLine": 6,
+                "startColumn": 10,
+                "endLine": 6,
+                "endColumn": 14
+              }
+            ]
+          }
+        },
+        {
+          "id": "config.yml::property::dependencies::zod",
+          "kind": "property",
+          "change": "deleted",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "config.yml",
+            "dependencies",
+            "zod"
+          ],
+          "oldSpan": {
+            "startLine": 8,
+            "endLine": 8,
+            "startByte": 117,
+            "endByte": 129
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "config.yml::property::dependencies::axios",
+          "kind": "property",
+          "change": "added",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "config.yml",
+            "dependencies",
+            "axios"
+          ],
+          "newSpan": {
+            "startLine": 8,
+            "endLine": 8,
+            "startByte": 117,
+            "endByte": 130
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "config.yml::property::scripts::check",
+          "oldId": "config.yml::property::scripts::lint",
+          "kind": "property",
+          "change": "renamed",
+          "renamed": true,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "config.yml",
+            "scripts",
+            "check"
+          ],
+          "oldBreadcrumb": [
+            "config.yml",
+            "scripts",
+            "lint"
+          ],
+          "oldSpan": {
+            "startLine": 11,
+            "endLine": 11,
+            "startByte": 161,
+            "endByte": 175
+          },
+          "newSpan": {
+            "startLine": 11,
+            "endLine": 11,
+            "startByte": 162,
+            "endByte": 177
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 161,
+                "endByte": 165,
+                "startLine": 11,
+                "startColumn": 2,
+                "endLine": 11,
+                "endColumn": 6
+              }
+            ],
+            "new": [
+              {
+                "startByte": 162,
+                "endByte": 167,
+                "startLine": 11,
+                "startColumn": 2,
+                "endLine": 11,
+                "endColumn": 7
+              }
+            ]
+          }
+        },
+        {
+          "id": "config.yml::property::files::710f894b",
+          "kind": "item",
+          "change": "added",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "config.yml",
+            "files[2]"
+          ],
+          "newSpan": {
+            "startLine": 16,
+            "endLine": 16,
+            "startByte": 223,
+            "endByte": 230
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "config.yml::property::jest::preset",
+          "kind": "property",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "config.yml",
+            "jest",
+            "preset"
+          ],
+          "oldSpan": {
+            "startLine": 17,
+            "endLine": 17,
+            "startByte": 227,
+            "endByte": 242
+          },
+          "newSpan": {
+            "startLine": 18,
+            "endLine": 18,
+            "startByte": 239,
+            "endByte": 257
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 235,
+                "endByte": 237,
+                "startLine": 17,
+                "startColumn": 10,
+                "endLine": 17,
+                "endColumn": 12
+              }
+            ],
+            "new": [
+              {
+                "startByte": 247,
+                "endByte": 252,
+                "startLine": 18,
+                "startColumn": 10,
+                "endLine": 18,
+                "endColumn": 15
+              }
+            ]
+          }
+        },
+        {
+          "id": "config.yml::property::jest::coverage::threshold",
+          "kind": "property",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "config.yml",
+            "jest",
+            "coverage",
+            "threshold"
+          ],
+          "oldSpan": {
+            "startLine": 19,
+            "endLine": 19,
+            "startByte": 259,
+            "endByte": 272
+          },
+          "newSpan": {
+            "startLine": 20,
+            "endLine": 20,
+            "startByte": 274,
+            "endByte": 287
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 270,
+                "endByte": 272,
+                "startLine": 19,
+                "startColumn": 15,
+                "endLine": 19,
+                "endColumn": 17
+              }
+            ],
+            "new": [
+              {
+                "startByte": 285,
+                "endByte": 287,
+                "startLine": 20,
+                "startColumn": 15,
+                "endLine": 20,
+                "endColumn": 17
+              }
+            ]
+          }
+        },
+        {
+          "id": "config.yml::property::repository",
+          "kind": "property",
+          "change": "added",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "config.yml",
+            "repository"
+          ],
+          "newSpan": {
+            "startLine": 22,
+            "endLine": 24,
+            "startByte": 305,
+            "endByte": 370
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

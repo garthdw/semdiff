@@ -1,0 +1,13 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+styles.css · CSS · 5 entities
+
+  ≡ .cart   ≡ .item>.name, .item>.price   ≡ .total   ≡ @media (min-width: 600px)   ≡ @media (min-width: 600px) › .cart
+
+── .cart L1–4 formatting only
+── .item>.name, .item>.price L6–8 formatting only
+── .total L10–12 formatting only
+── @media (min-width: 600px) L14–16 formatting only
+── @media (min-width: 600px) › .cart L15 formatting only

@@ -1,0 +1,88 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Sources/Shop/CartView.swift",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "swift",
+      "entities": [
+        {
+          "id": "Sources/Shop/CartView.swift::struct::CartView::body",
+          "kind": "property",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "Sources/Shop/CartView.swift",
+            "CartView",
+            "body"
+          ],
+          "oldSpan": {
+            "startLine": 6,
+            "endLine": 17,
+            "startByte": 71,
+            "endByte": 375
+          },
+          "newSpan": {
+            "startLine": 6,
+            "endLine": 23,
+            "startByte": 71,
+            "endByte": 590
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 202,
+                "endByte": 219,
+                "startLine": 10,
+                "startColumn": 16,
+                "endLine": 10,
+                "endColumn": 33
+              },
+              {
+                "startByte": 287,
+                "endByte": 295,
+                "startLine": 12,
+                "startColumn": 16,
+                "endLine": 12,
+                "endColumn": 24
+              },
+              {
+                "startByte": 352,
+                "endByte": 421,
+                "startLine": 14,
+                "startColumn": 20,
+                "endLine": 16,
+                "endColumn": 17
+              },
+              {
+                "startByte": 448,
+                "endByte": 477,
+                "startLine": 18,
+                "startColumn": 12,
+                "endLine": 18,
+                "endColumn": 41
+              },
+              {
+                "startByte": 504,
+                "endByte": 524,
+                "startLine": 19,
+                "startColumn": 26,
+                "endLine": 19,
+                "endColumn": 46
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

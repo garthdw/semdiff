@@ -1,0 +1,11 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+assertion_line: 406
+expression: "render(& report, & plain())"
+---
+src/m.ts · TypeScript · 2 entities
+
+  ≡ a   ≡ b
+
+── a L1–3 formatting only
+── b L5–7 formatting only

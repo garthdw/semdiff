@@ -1,0 +1,131 @@
+---
+source: crates/semdiff-render/tests/staging.rs
+assertion_line: 721
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/cart.ts",
+      "status": "modified",
+      "stageable": true,
+      "warnings": [
+        {
+          "kind": "unstageable",
+          "message": "a side has syntax errors, so the entities they touch can't be staged"
+        }
+      ],
+      "entities": [
+        {
+          "id": "src/cart.ts::class::Cart::addItem",
+          "kind": "method",
+          "change": "modified",
+          "breadcrumb": [
+            "src/cart.ts",
+            "Cart",
+            "addItem"
+          ],
+          "oldSpan": {
+            "startLine": 4,
+            "endLine": 6,
+            "startByte": 57,
+            "endByte": 111
+          },
+          "newSpan": {
+            "startLine": 4,
+            "endLine": 6,
+            "startByte": 57,
+            "endByte": 118
+          },
+          "lines": [
+            {
+              "old": {
+                "startLine": 5,
+                "endLine": 5
+              },
+              "new": {
+                "startLine": 5,
+                "endLine": 5
+              }
+            }
+          ],
+          "units": [
+            {
+              "index": 1,
+              "kind": "statements",
+              "oldLines": {
+                "startLine": 5,
+                "endLine": 5
+              },
+              "newLines": {
+                "startLine": 5,
+                "endLine": 5
+              },
+              "statementKinds": [
+                "expression_statement"
+              ]
+            }
+          ],
+          "warnings": [
+            {
+              "kind": "unstageable",
+              "message": "a syntax error in `Cart`, around it, makes its boundaries unreliable"
+            }
+          ]
+        },
+        {
+          "id": "src/cart.ts::function::total",
+          "kind": "function",
+          "change": "modified",
+          "breadcrumb": [
+            "src/cart.ts",
+            "total"
+          ],
+          "oldSpan": {
+            "startLine": 9,
+            "endLine": 11,
+            "startByte": 115,
+            "endByte": 175
+          },
+          "newSpan": {
+            "startLine": 9,
+            "endLine": 11,
+            "startByte": 122,
+            "endByte": 182
+          },
+          "lines": [
+            {
+              "old": {
+                "startLine": 10,
+                "endLine": 10
+              },
+              "new": {
+                "startLine": 10,
+                "endLine": 10
+              }
+            }
+          ],
+          "units": [
+            {
+              "index": 1,
+              "kind": "statements",
+              "oldLines": {
+                "startLine": 10,
+                "endLine": 10
+              },
+              "newLines": {
+                "startLine": 10,
+                "endLine": 10
+              },
+              "statementKinds": [
+                "return_statement"
+              ]
+            }
+          ],
+          "warnings": []
+        }
+      ]
+    }
+  ]
+}

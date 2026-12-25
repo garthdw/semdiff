@@ -1,0 +1,17 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+Shop/Checkout.cs · C# · 2 entities
+
+  ↕ Shop › Checkout › Pay(Cart)
+
+── Shop › Checkout › Pay(Cart) moved L15 → L5, unchanged
+
+── Shop › Checkout › Tax(Cart) → Shop › Taxes › Tax(Cart) moved L10 → L20, unchanged
+  public class Taxes
+  ⋯ 2 unchanged lines
++ 
+›     public decimal Tax(Cart cart)
+  ⋯ 3 unchanged lines
+  }

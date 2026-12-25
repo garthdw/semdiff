@@ -1,0 +1,79 @@
+---
+source: crates/semdiff-render/tests/staging.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/greeter.ts",
+      "status": "added",
+      "stageable": true,
+      "warnings": [],
+      "entities": [
+        {
+          "id": "src/greeter.ts::module::imports",
+          "kind": "module",
+          "change": "added",
+          "breadcrumb": [
+            "src/greeter.ts",
+            "module"
+          ],
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 1,
+            "startByte": 0,
+            "endByte": 30
+          },
+          "lines": [
+            {
+              "new": {
+                "startLine": 1,
+                "endLine": 1
+              }
+            }
+          ],
+          "units": [
+            {
+              "index": 1,
+              "kind": "statements",
+              "newLines": {
+                "startLine": 1,
+                "endLine": 1
+              },
+              "statementKinds": [
+                "import_statement"
+              ]
+            }
+          ],
+          "warnings": []
+        },
+        {
+          "id": "src/greeter.ts::class::Greeter",
+          "kind": "class",
+          "change": "added",
+          "breadcrumb": [
+            "src/greeter.ts",
+            "Greeter"
+          ],
+          "newSpan": {
+            "startLine": 3,
+            "endLine": 7,
+            "startByte": 32,
+            "endByte": 127
+          },
+          "lines": [
+            {
+              "new": {
+                "startLine": 3,
+                "endLine": 7
+              }
+            }
+          ],
+          "units": [],
+          "warnings": []
+        }
+      ]
+    }
+  ]
+}

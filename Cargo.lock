@@ -2246,6 +2246,7 @@ dependencies = [
  "osc1717e",
  "semdiff-core",
  "semdiff-languages",
+ "semdiff-render",
  "semdiff-test-support",
  "serde",
  "serde_json",
@@ -2258,18 +2259,13 @@ name = "semdiff-core"
 version = "0.4.1"
 dependencies = [
  "anyhow",
- "base64",
  "git2",
  "gix",
  "ignore",
- "image",
  "insta",
  "memchr",
- "osc1717e",
  "postcard",
- "proptest",
  "regex",
- "resvg",
  "semdiff-lang-api",
  "semdiff-languages",
  "semdiff-source-id",
@@ -2456,6 +2452,32 @@ dependencies = [
  "semdiff-lang-typescript",
  "semdiff-lang-yaml",
  "semdiff-source-id",
+ "tree-sitter",
+ "xxhash-rust",
+]
+
+[[package]]
+name = "semdiff-render"
+version = "0.4.1"
+dependencies = [
+ "anyhow",
+ "base64",
+ "git2",
+ "gix",
+ "image",
+ "insta",
+ "osc1717e",
+ "proptest",
+ "resvg",
+ "semdiff-core",
+ "semdiff-lang-api",
+ "semdiff-languages",
+ "semdiff-staging",
+ "semdiff-test-support",
+ "serde",
+ "serde_json",
+ "similar 3.3.0",
+ "tempfile",
  "tree-sitter",
  "xxhash-rust",
 ]

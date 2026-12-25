@@ -1,0 +1,116 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/macros.rs",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "rust",
+      "entities": [
+        {
+          "id": "src/macros.rs::macro_definition::square",
+          "kind": "macro_definition",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/macros.rs",
+            "square"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 5,
+            "startByte": 0,
+            "endByte": 65
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 8,
+            "startByte": 0,
+            "endByte": 124
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 49,
+                "endByte": 50,
+                "startLine": 3,
+                "startColumn": 8,
+                "endLine": 3,
+                "endColumn": 9
+              },
+              {
+                "startByte": 52,
+                "endByte": 53,
+                "startLine": 3,
+                "startColumn": 11,
+                "endLine": 3,
+                "endColumn": 12
+              },
+              {
+                "startByte": 56,
+                "endByte": 57,
+                "startLine": 3,
+                "startColumn": 15,
+                "endLine": 3,
+                "endColumn": 16
+              },
+              {
+                "startByte": 59,
+                "endByte": 115,
+                "startLine": 3,
+                "startColumn": 18,
+                "endLine": 6,
+                "endColumn": 19
+              }
+            ]
+          }
+        },
+        {
+          "id": "src/macros.rs::function::area",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/macros.rs",
+            "area"
+          ],
+          "oldSpan": {
+            "startLine": 7,
+            "endLine": 9,
+            "startByte": 67,
+            "endByte": 118
+          },
+          "newSpan": {
+            "startLine": 10,
+            "endLine": 12,
+            "startByte": 126,
+            "endByte": 183
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 174,
+                "endByte": 180,
+                "startLine": 11,
+                "startColumn": 16,
+                "endLine": 11,
+                "endColumn": 22
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

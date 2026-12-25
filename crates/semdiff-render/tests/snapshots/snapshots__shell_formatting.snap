@@ -1,0 +1,83 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "backup.sh",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "shell",
+      "entities": [
+        {
+          "id": "backup.sh::function::backup",
+          "kind": "function",
+          "change": "formattingOnly",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": true,
+          "breadcrumb": [
+            "backup.sh",
+            "backup"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 5,
+            "startByte": 0,
+            "endByte": 118
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 5,
+            "startByte": 0,
+            "endByte": 110
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "backup.sh::function::prune",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "backup.sh",
+            "prune"
+          ],
+          "oldSpan": {
+            "startLine": 7,
+            "endLine": 7,
+            "startByte": 120,
+            "endByte": 179
+          },
+          "newSpan": {
+            "startLine": 7,
+            "endLine": 9,
+            "startByte": 112,
+            "endByte": 172
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 176,
+                "endByte": 177,
+                "startLine": 7,
+                "startColumn": 56,
+                "endLine": 7,
+                "endColumn": 57
+              }
+            ],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

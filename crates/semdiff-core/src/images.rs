@@ -3,7 +3,7 @@
 use std::path::Path;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Format {
+pub enum Format {
     Png,
     Jpeg,
     Gif,
@@ -12,7 +12,7 @@ pub(crate) enum Format {
 }
 
 impl Format {
-    pub(crate) fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
             Self::Png => "PNG",
             Self::Jpeg => "JPEG",
@@ -23,7 +23,7 @@ impl Format {
     }
 }
 
-pub(crate) fn format_of(path: &str) -> Option<Format> {
+pub fn format_of(path: &str) -> Option<Format> {
     let extension = Path::new(path).extension()?.to_str()?.to_ascii_lowercase();
     match extension.as_str() {
         "png" => Some(Format::Png),

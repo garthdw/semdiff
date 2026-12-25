@@ -1,0 +1,11 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+assertion_line: 251
+expression: "render(& report, & plain())"
+---
+shapes.go · Go · 2 entities
+
+  ↕ Square › Describe   ↕ Circle › Grow
+
+── Square › Describe moved L23 → L15, unchanged
+── Circle › Grow moved L15 → L23, unchanged

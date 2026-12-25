@@ -5,7 +5,7 @@ use gix::Repository;
 
 /// The repository containing `directory` and its working directory, both by
 /// their real paths.
-pub(crate) fn open_repository(directory: &Path) -> Result<(Repository, PathBuf)> {
+pub fn open_repository(directory: &Path) -> Result<(Repository, PathBuf)> {
     let repo = gix::discover_opts(
         directory.canonicalize()?,
         gix::discover::upwards::Options::default(),

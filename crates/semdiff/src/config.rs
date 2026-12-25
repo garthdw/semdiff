@@ -4,9 +4,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
-use semdiff_core::{
-    ChangedLines, Collapse, Colors, FileOrder, Icons, Languages, SyntaxMode, Theme, config_home,
-};
+use semdiff_core::{FileOrder, Languages, config_home};
+use semdiff_render::{ChangedLines, Collapse, Colors, Icons, SyntaxMode, Theme};
 use serde::Deserialize;
 
 #[derive(Debug, Default, Deserialize, PartialEq, Eq)]
@@ -335,7 +334,8 @@ mod tests {
     use std::path::PathBuf;
 
     use anyhow::Context;
-    use semdiff_core::{Collapse, Icons, Languages, Theme};
+    use semdiff_core::Languages;
+    use semdiff_render::{Collapse, Icons, Theme};
 
     use super::{Config, TemplateSetting, template_settings};
 

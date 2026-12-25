@@ -1,0 +1,23 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+orders.ts · TypeScript · 3 entities
+
+── L1–6
+  export const ordersQuery = `
+    SELECT id, total
+    FROM orders
+~   WHERE customer_id = $1{+ AND status = $2+}
++   ORDER BY created_at DESC
+  `;
+
+── L8–12
+  export function greeting(name: string): string {
+~   return `Hello ${name{+.trim()+}},
+    thanks for your order.
+~   It ships {+tomorrow+}[-today-].`;
+  }
+
+── L14
+~ export const label = "Total {+amount +}due";

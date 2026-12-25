@@ -1,0 +1,76 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Sources/Shop/Discount.swift",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "swift",
+      "entities": [
+        {
+          "id": "Sources/Shop/Discount.swift::struct::Discount::apply(to:)",
+          "kind": "method",
+          "change": "formattingOnly",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": true,
+          "breadcrumb": [
+            "Sources/Shop/Discount.swift",
+            "Discount",
+            "apply(to:)"
+          ],
+          "oldSpan": {
+            "startLine": 4,
+            "endLine": 7,
+            "startByte": 44,
+            "endByte": 126
+          },
+          "newSpan": {
+            "startLine": 4,
+            "endLine": 6,
+            "startByte": 44,
+            "endByte": 122
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "Sources/Shop/Discount.swift::struct::Discount::best(of:for:).static",
+          "kind": "method",
+          "change": "formattingOnly",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": true,
+          "breadcrumb": [
+            "Sources/Shop/Discount.swift",
+            "Discount",
+            "best(of:for:)"
+          ],
+          "oldSpan": {
+            "startLine": 9,
+            "endLine": 11,
+            "startByte": 132,
+            "endByte": 284
+          },
+          "newSpan": {
+            "startLine": 8,
+            "endLine": 15,
+            "startByte": 128,
+            "endByte": 322
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+src/shader.rs · Rust · 1 entity
+
+── L1–7
+  pub const SHADER: &str = "
+  struct Light {
+      color: vec3<f32>,
++     range: f32,
+~     {+falloff+}[-power-]: f32,
+  }
+  ";

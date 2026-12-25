@@ -1,0 +1,23 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "text.replace('\\x1b', \"␛\")"
+---
+␛[1mbroken.ts␛[0m␛[2m · TypeScript · 1 entity␛[0m
+
+␛[2m── broken.ts␛[0m␛[2m L1–3 syntax error, line diff␛[0m
+␛[39m~ export function ok(␛[48;2;163;48;60;9m)␛[49;29m {␛[0m
+␛[2m    return ␛[38;2;209;154;102m1␛[39m;␛[0m
+␛[2m  }␛[0m
+
+␛[1mlogo.bin␛[0m␛[2m · binary file changed␛[0m
+
+␛[1mnotes.txt␛[0m␛[2m · line diff␛[0m
+
+␛[2m  one␛[0m
+␛[2m  two␛[0m
+␛[38;2;152;224;152m+ three␛[0m
+
+␛[1mscript.rb␛[0m␛[2m · line diff␛[0m
+
+␛[2m  def f():␛[0m
+␛[39m~     return ␛[48;2;46;139;74m2␛[48;2;163;48;60;9m1␛[0m

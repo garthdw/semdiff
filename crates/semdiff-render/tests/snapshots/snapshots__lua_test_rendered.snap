@@ -1,0 +1,21 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+spec/cart_spec.lua · Lua · 1 entity
+
+── module L7–20
+  describe("cart", function()
+    it("adds an item", function()
+~     local items = cart.add({}, item({+3+}[-2-]))
+      assert.equals(1, #items)
+    end)
+  
++   it("rejects a negative price", function()
++     assert.has_error(function() cart.add({}, item(-1)) end)
++   end)
++ 
+    it("formats a price", function()
+~     assert.equals("$1.{+50+}[-00-]", cart.format_price(1{+.5+}))
+    end)
+  end)

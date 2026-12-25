@@ -1,0 +1,36 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(&range_report(case)?, &options).replace('\\x1b', \"␛\")"
+---
+␛[1msrc/status.ts␛[0m␛[2m · TypeScript · 6 entities␛[0m
+
+  ␛[2m≡ spacing␛[0m
+
+␛[2m──␛[0m␛[2m L1–4␛[0m
+␛[2m  ␛[38;2;198;120;221mexport␛[39m ␛[38;2;198;120;221masync␛[39m ␛[38;2;198;120;221mfunction␛[39m ␛[38;2;97;175;239mconnectionLabel␛[39m(result: { ␛[38;2;86;182;194mcurrent␛[39m: ␛[38;2;229;192;123mstring␛[39m }): ␛[38;2;229;192;123mPromise␛[39m<␛[38;2;229;192;123mvoid␛[39m> {␛[0m
+␛[39m~   await expect.poll(() => result.current).toBe('␛[38;2;255;153;153;9mre␛[39;29mconnecting␛[39m');␛[0m
+␛[39m~   await expect.poll(() => result.current).toBe('␛[38;2;152;224;152mconnected␛[38;2;255;153;153;9mopen␛[39;29m');␛[0m
+␛[2m  }␛[0m
+
+␛[2m──␛[0m␛[2m L6–9␛[0m
+␛[2m  ␛[38;2;198;120;221mexport␛[39m ␛[38;2;198;120;221mfunction␛[39m ␛[38;2;97;175;239mpageSize␛[39m(): ␛[38;2;229;192;123mnumber␛[39m {␛[0m
+␛[39m~   const limit = ␛[38;2;152;224;152m20␛[38;2;255;153;153;9m10␛[39;29m;␛[0m
+␛[2m    ␛[38;2;198;120;221mreturn␛[39m limit;␛[0m
+␛[2m  }␛[0m
+
+␛[2m──␛[0m␛[2m L11–13␛[0m
+␛[38;2;152;224;152m~␛[39m export function formatPrice(cents: number␛[38;2;152;224;152m, currency: string␛[39m): string {␛[0m
+␛[39m~   return ␛[38;2;152;224;152mcurrency␛[38;2;255;153;153;9m"$"␛[39;29m + (cents / 100).toFixed(2);␛[0m
+␛[2m  }␛[0m
+
+␛[2m──␛[0m␛[2m L15–17␛[0m
+␛[2m  ␛[38;2;198;120;221mexport␛[39m ␛[38;2;198;120;221mfunction␛[39m ␛[38;2;97;175;239mdescribe␛[39m(first: ␛[38;2;229;192;123mstring␛[39m, second: ␛[38;2;229;192;123mstring␛[39m): ␛[38;2;229;192;123mstring␛[39m {␛[0m
+␛[39m~   return first.␛[38;2;152;224;152mtoLowerCase␛[38;2;255;153;153;9mtrim␛[39;29m() + " and " + second.␛[38;2;152;224;152mtoUpperCase␛[38;2;255;153;153;9mtrim␛[39;29m();␛[0m
+␛[2m  }␛[0m
+
+␛[2m── ␛[0m␛[1mspacing␛[0m␛[2m L19–21 formatting only␛[0m
+
+␛[2m──␛[0m␛[2m L23–25␛[0m
+␛[2m  ␛[38;2;198;120;221mexport␛[39m ␛[38;2;198;120;221mfunction␛[39m ␛[38;2;97;175;239mfirstMatch␛[39m(items: ␛[38;2;229;192;123mstring␛[39m[], wanted: ␛[38;2;229;192;123mstring␛[39m): ␛[38;2;229;192;123mstring␛[39m | ␛[38;2;209;154;102mundefined␛[39m {␛[0m
+␛[39m~   return items.␛[39mfind␛[38;2;152;224;152mLast␛[39m((item) => item === wanted);␛[0m
+␛[2m  }␛[0m

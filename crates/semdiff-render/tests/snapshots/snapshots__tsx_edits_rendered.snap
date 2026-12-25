@@ -1,0 +1,37 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+src/Profile.tsx · TSX · 3 entities
+
+── module L1–3
+~ import React, { [-useState, -]useEffect, useMemo{+, useState+} } from "react";
+› import { Avatar } from "./Avatar";
+  import { fetchUser } from "./api";
+‹ import { Avatar } from "./Avatar";
+
+── L5–22
+  export function Profile({ size, id, onClose }: Props) {
+›   const [error, setError] = useState(null);
+    const [user, setUser] = useState(null);
+‹   const [error, setError] = useState(null);
+    const label = useMemo(() => user?.name, [user]);
+  
+    useEffect(() => {
+  ⋯ 3 unchanged lines
+    return (
+      <section>
++       <h1>Hello, {label}!</h1>
+        <Avatar user={user} size={size} />
+-       <h1>Hello, {label}</h1>
+~       <p>Welcome back to the app{+lication+}.</p>
+        <button onClick={onClose}>Close</button>
+      </section>
+    );
+  }
+
+── L24–27
+  export function Row({ a, b, c }: Props) {
+    const { y, x } = a;
+~   return <tr><td>[-{x}</td><td>-]{y}</td>{+<td>{x}</td>+}</tr>;
+  }

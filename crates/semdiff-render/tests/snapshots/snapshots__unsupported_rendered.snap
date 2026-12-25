@@ -1,0 +1,23 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+broken.ts · TypeScript · 1 entity
+
+── broken.ts L1–3 syntax error, line diff
+~ export function ok([-)-] {
+    return 1;
+  }
+
+logo.bin · binary file changed
+
+notes.txt · line diff
+
+  one
+  two
++ three
+
+script.rb · line diff
+
+  def f():
+~     return {+2+}[-1-]

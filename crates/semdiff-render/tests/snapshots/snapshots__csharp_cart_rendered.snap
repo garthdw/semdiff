@@ -1,0 +1,29 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+Shop/Cart.cs · C# · 4 entities
+
+── Shop › Cart L18 added
+      public class Cart
+  ⋯ 10 unchanged lines
++         public int Count => items.Count;
+
+── Shop › Cart › Add(Item) → Add(Item, int) L20–26 renamed
+~         public void Add(Item item{+, int quantity = 1+})
++         {
++             for (var added = 0; added < quantity; added++)
+              {
+                  items.Add(item);
++             }
+          }
+
+── Shop › Cart › Describe() → Summary() L33–37 renamed
+~         public string {+Summary+}[-Describe-]()
+          {
+              var total = Total();
+~             return $"{Owner} pays {total:F{+0+}[-2-]}";
+          }
+
+── Shop L40
+~     public record Item(string Name, decimal Price{+, string? Note = null+});

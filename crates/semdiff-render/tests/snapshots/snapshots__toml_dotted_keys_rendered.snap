@@ -1,0 +1,21 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+config.toml · TOML · 5 entities
+
+── server.host L2
+~ server . host = "{+0.0.0.0+}[-localhost-]"
+
+── L4
+- "cache.ttl" = [-60-]
++ 'cache.ttl' = {+120+}
+
+── L5 added
++ server.tls = true
+
+── logging L8
+~ level.default = "{+debug+}[-info-]"
+
+── logging L9 added
++ level.sql = "warn"

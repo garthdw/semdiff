@@ -1,0 +1,40 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+scouts.cfg · Ferric content · 11 entities
+
+── units L3–17
+      new Scout : Unit {
+~         name: "{+Fast scout+}[-Scout-]";
+  ⋯ 1 unchanged line
+~         sprite: "Scout"; {+picture: "ScoutPicture";+} icon: "ScoutIcon";
+~         tags: ["fast", "light"{+, "cheap"+}];
+~         style { colour: "{+Warning+}[-Info-]"; gap: 4; }
+  ⋯ 2 unchanged lines
+~                 {+distance+}[-reach-]: 9;
+~                 range: {+2+}[-1-];
+  ⋯ 1 unchanged line
++                 cooldown: 1;
+  ⋯ 3 unchanged lines
+
+── units L18–21
+-     patch Worker {
++     new Worker : Unit {
+  ⋯ 2 unchanged lines
+      }
+
+── units L23 added
++     delete Raider;
+
+── L26–28
+- market { }
++ market {
++     paper: 40;
++ }
+
+── L30–33
+  prices {
+~     /* bulk */ paper: {+45+}[-40-]; envelopes: 60;
+  ⋯ 1 unchanged line
+  }

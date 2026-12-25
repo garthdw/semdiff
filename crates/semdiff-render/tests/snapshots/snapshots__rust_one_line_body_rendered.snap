@@ -1,0 +1,21 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+src/discount.rs · Rust · 3 entities
+
+  ≡ Discount › apply
+
+── Discount › apply L6–8 formatting only
+
+── Discount L10–13
+      fn none() -> Self {
++         // A discount that leaves the price as it is.
+          Discount { percent: 0 }
+      }
+
+── Discount L15–18
+~     fn saved(&self, price: i32) -> i32 { [-price * self.percent / 100-]
++         log::debug!("saving at {}%", self.percent);
++         price - self.apply(price)
+      }

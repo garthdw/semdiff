@@ -1,0 +1,12 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+lua/view.lua · Lua · 1 entity
+
+── module L1–5
+~ local cart = require("{+shop.+}cart")
+  local util = require("util")
++ local fmt = require("fmt")
+  
+  local M = {}

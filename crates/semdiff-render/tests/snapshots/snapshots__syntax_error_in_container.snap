@@ -1,0 +1,104 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+assertion_line: 123
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/cart.ts",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "parseErrors": true,
+      "language": "typescript",
+      "entities": [
+        {
+          "id": "src/cart.ts::class::Cart::addItem",
+          "kind": "method",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/cart.ts",
+            "Cart",
+            "addItem"
+          ],
+          "oldSpan": {
+            "startLine": 4,
+            "endLine": 6,
+            "startByte": 57,
+            "endByte": 111
+          },
+          "newSpan": {
+            "startLine": 4,
+            "endLine": 6,
+            "startByte": 57,
+            "endByte": 118
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 105,
+                "endByte": 112,
+                "startLine": 5,
+                "startColumn": 24,
+                "endLine": 5,
+                "endColumn": 31
+              }
+            ]
+          }
+        },
+        {
+          "id": "src/cart.ts::function::total",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/cart.ts",
+            "total"
+          ],
+          "oldSpan": {
+            "startLine": 9,
+            "endLine": 11,
+            "startByte": 115,
+            "endByte": 175
+          },
+          "newSpan": {
+            "startLine": 9,
+            "endLine": 11,
+            "startByte": 122,
+            "endByte": 182
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 171,
+                "endByte": 172,
+                "startLine": 10,
+                "startColumn": 13,
+                "endLine": 10,
+                "endColumn": 14
+              }
+            ],
+            "new": [
+              {
+                "startByte": 178,
+                "endByte": 179,
+                "startLine": 10,
+                "startColumn": 13,
+                "endLine": 10,
+                "endColumn": 14
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

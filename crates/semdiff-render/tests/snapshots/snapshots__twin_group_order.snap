@@ -1,0 +1,86 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/t.ts",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "typescript",
+      "entities": [
+        {
+          "id": "src/t.ts::function::foo#1",
+          "kind": "function",
+          "change": "deleted",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/t.ts",
+            "foo"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 3,
+            "startByte": 0,
+            "endByte": 37
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "src/t.ts::function::bar",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/t.ts",
+            "bar"
+          ],
+          "oldSpan": {
+            "startLine": 7,
+            "endLine": 9,
+            "startByte": 76,
+            "endByte": 113
+          },
+          "newSpan": {
+            "startLine": 4,
+            "endLine": 6,
+            "startByte": 38,
+            "endByte": 75
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 109,
+                "endByte": 110,
+                "startLine": 8,
+                "startColumn": 9,
+                "endLine": 8,
+                "endColumn": 10
+              }
+            ],
+            "new": [
+              {
+                "startByte": 71,
+                "endByte": 72,
+                "startLine": 5,
+                "startColumn": 9,
+                "endLine": 5,
+                "endColumn": 10
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

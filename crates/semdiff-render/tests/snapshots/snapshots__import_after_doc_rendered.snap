@@ -1,0 +1,18 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+src/d.ts · TypeScript · 2 entities
+
+── L1–6
+- /** Divergence. */
+  export enum Divergence {
+    None,
+    InSync,
+  ⋯ 3 unchanged lines
+
+── module L8–11
+‹ import { a } from "./a";
++ /** Divergence. */
+› import { a } from "./a";
+  /** Trailing doc. */

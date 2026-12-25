@@ -1,0 +1,27 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+lua/fresh.lua · Lua · new file
+
++ local M = {}
++ 
++ function M.created()
++   return true
++ end
++ 
++ return M
+
+lua/gone.lua · Lua · deleted file
+
+- local M = {}
+- 
+- function M.legacy_total(items)
+-   local sum = 0
+-   for _, item in ipairs(items) do
+-     sum = sum + item.price
+-   end
+-   return sum
+- end
+- 
+- return M

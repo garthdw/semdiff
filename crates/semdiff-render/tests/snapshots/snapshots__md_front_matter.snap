@@ -1,0 +1,55 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "post.md",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "markdown",
+      "entities": [
+        {
+          "id": "post.md::frontmatter::front matter",
+          "kind": "frontmatter",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "post.md",
+            "front matter"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 4,
+            "startByte": 0,
+            "endByte": 33
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 4,
+            "startByte": 0,
+            "endByte": 39
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 17,
+                "endByte": 22,
+                "startLine": 2,
+                "startColumn": 13,
+                "endLine": 2,
+                "endColumn": 18
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

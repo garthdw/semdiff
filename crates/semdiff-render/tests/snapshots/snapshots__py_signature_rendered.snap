@@ -1,0 +1,18 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+greet.py · Python · 3 entities
+
+  → old_name⇢new_name
+
+── L1–2
+~ def greet(name{+, greeting="Hello"+}):
+-     return "[-Hello-], " + name
++     return {+greeting ++} ", " + name
+
+── L5–6
+~ def shout(text, times={+2, *, suffix="!"+}[-1-]):
+~     return text.upper() * times{+ + suffix+}
+
+── old_name → new_name L13–14 renamed, body unchanged

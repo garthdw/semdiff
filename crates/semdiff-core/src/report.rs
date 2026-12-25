@@ -29,7 +29,7 @@ pub struct FileChange {
     pub old_path: Option<String>,
     pub status: FileStatus,
     #[serde(flatten)]
-    pub(crate) mode: FileMode,
+    pub mode: FileMode,
     /// Empty unless `supported`.
     pub entities: Vec<EntityChange>,
     /// Text of each side, for rendering. `None` when the file does not exist
@@ -77,12 +77,12 @@ impl FileChange {
         self.language().map(|language| language.info().name)
     }
 
-    pub(crate) fn language(&self) -> Option<Language> {
+    pub fn language(&self) -> Option<Language> {
         self.mode.language()
     }
 
     /// How the file's entities can be staged, or why they cannot.
-    pub(crate) fn plan(&self) -> Result<&StagePlan, &Unstageable> {
+    pub fn plan(&self) -> Result<&StagePlan, &Unstageable> {
         match &self.mode {
             FileMode::Binary | FileMode::LineDiff(FallbackReason::Unsupported) => {
                 Err(&Unstageable::Unsupported)
@@ -98,7 +98,7 @@ impl FileChange {
 
 /// The level at which a file is diffed.
 #[derive(Debug)]
-pub(crate) enum FileMode {
+pub enum FileMode {
     /// Binary, a symlink or submodule, or not UTF-8: there is no text to show.
     Binary,
     LineDiff(FallbackReason),
@@ -111,7 +111,7 @@ pub(crate) enum FileMode {
 
 /// Why a file with text is not diffed at entity level.
 #[derive(Debug)]
-pub(crate) enum FallbackReason {
+pub enum FallbackReason {
     /// No enabled language takes it.
     Unsupported,
     /// A side is minified.
@@ -122,7 +122,7 @@ pub(crate) enum FallbackReason {
 
 /// Why no entity of a file can be staged.
 #[derive(Debug)]
-pub(crate) enum Unstageable {
+pub enum Unstageable {
     Unsupported,
     Minified,
     ParseTimedOut,

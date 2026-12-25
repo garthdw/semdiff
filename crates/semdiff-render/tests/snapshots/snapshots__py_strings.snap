@@ -1,0 +1,147 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "text.py",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "python",
+      "entities": [
+        {
+          "id": "text.py::function::message",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "text.py",
+            "message"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 2,
+            "startByte": 0,
+            "endByte": 46
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 2,
+            "startByte": 0,
+            "endByte": 52
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 36,
+                "endByte": 42,
+                "startLine": 2,
+                "startColumn": 17,
+                "endLine": 2,
+                "endColumn": 23
+              }
+            ]
+          }
+        },
+        {
+          "id": "text.py::function::price",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "text.py",
+            "price"
+          ],
+          "oldSpan": {
+            "startLine": 5,
+            "endLine": 6,
+            "startByte": 49,
+            "endByte": 94
+          },
+          "newSpan": {
+            "startLine": 5,
+            "endLine": 6,
+            "startByte": 55,
+            "endByte": 101
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 89,
+                "endByte": 92,
+                "startLine": 6,
+                "startColumn": 21,
+                "endLine": 6,
+                "endColumn": 24
+              }
+            ],
+            "new": [
+              {
+                "startByte": 95,
+                "endByte": 99,
+                "startLine": 6,
+                "startColumn": 21,
+                "endLine": 6,
+                "endColumn": 25
+              }
+            ]
+          }
+        },
+        {
+          "id": "text.py::function::banner",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "text.py",
+            "banner"
+          ],
+          "oldSpan": {
+            "startLine": 9,
+            "endLine": 10,
+            "startByte": 97,
+            "endByte": 158
+          },
+          "newSpan": {
+            "startLine": 9,
+            "endLine": 10,
+            "startByte": 104,
+            "endByte": 167
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 155,
+                "endByte": 157,
+                "startLine": 10,
+                "startColumn": 39,
+                "endLine": 10,
+                "endColumn": 41
+              }
+            ],
+            "new": [
+              {
+                "startByte": 162,
+                "endByte": 166,
+                "startLine": 10,
+                "startColumn": 39,
+                "endLine": 10,
+                "endColumn": 43
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

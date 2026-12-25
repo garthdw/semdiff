@@ -1,0 +1,17 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+fresh.py · Python · new file
+
++ class Fresh:
++     def hello(self):
++         return "hi"
+
+old.py · Python · deleted file
+
+- import os
+- 
+- 
+- def old():
+-     return os.getcwd()

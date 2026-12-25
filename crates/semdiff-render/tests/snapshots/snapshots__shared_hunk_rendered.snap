@@ -1,0 +1,16 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+assertion_line: 121
+expression: "render(& report, & plain())"
+---
+src/pair.ts · TypeScript · 2 entities
+
+── L1–3
+  export function first(): number {
+~   return 1{+1+};
+  }
+
+── L4–6
+  export function second(): number {
+~   return 2{+2+};
+  }

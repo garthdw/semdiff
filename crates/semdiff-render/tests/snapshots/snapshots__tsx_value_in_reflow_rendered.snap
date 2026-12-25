@@ -1,0 +1,52 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+src/CartItem.tsx · TSX · 5 entities
+
+── L1–11
+  export function RemoveButton({ item, onRemove }: ItemProps) {
+    return (
+      <Button
+~       variant="{+danger+}[-plain-]"
+        onClick={onRemove}
++       aria-label={`Remove ${item.name}`}
+      >
+        Remove
+      </Button>
+  ⋯ 2 unchanged lines
+
+── L13–19
+  export function saveItem(item: Item) {
+    return request("/items", {
+~     method: "{+PUT+}[-POST-]",
+~     body: item.text{+,+}
++     signal: timeout(5000),
+    });
+  }
+
+── L21–31
+  export function ClearButton({ onClear }: CartProps) {
+    return (
+~     <Button [-compact-]
+~       variant="{+danger+}[-plain-]"
+        onClick={onClear}
++       aria-label="Remove every item"
+      >
+        Clear
+      </Button>
+  ⋯ 2 unchanged lines
+
+── L33–37
+  export function EditButton({ item, onEdit }: ItemProps) {
+    return (
+~     <Button variant="plain" onClick={onEdit} [-aria-label={item.name}-]>Edit</Button>
+    );
+  }
+
+── L39–43
+  export function SaveButton({ onSave }: CartProps) {
+    return (
+~     <Button variant="{+danger+}[-plain-]" onClick={onSave} [-title="Save"-]>Save</Button>
+    );
+  }

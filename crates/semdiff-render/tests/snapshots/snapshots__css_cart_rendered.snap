@@ -1,0 +1,58 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+styles.css · CSS · 8 entities
+
+── top level L1–3
+  @charset "utf-8";
+  @import "reset.css";
++ @import "buttons.css";
+
+── L5–9
+  :root {
+~   --gap: {+8px+}[-4px-];
+    --accent: #336699;
++   --warning: #cc3300;
+  }
+
+── L11–14
+  @font-face {
+    font-family: "Shop Sans";
+~   src: url("shop-sans{+-2+}.woff2");
+  }
+
+── L16–24
+  /* The box around the items. */
+  .cart {
+~   padding: {+12px+}[-10px-];
+    color: black;
+  
+  ── .cart L21–23
+      &:hover {
+  ~     color: {+blue+}[-gray-];
+      }
+  }
+
+── L28–30 deleted
+- .coupon {
+-   border: 1px dashed gray;
+- }
+
+── L30–37
+  @keyframes fade {
+    from {
+~     opacity: 0{+.5+};
+    }
+    to {
+      opacity: 1;
+  ⋯ 2 unchanged lines
+
+── @media (min-width: 600px) L44–46 added
+  @media (min-width: 600px) {
+  ⋯ 3 unchanged lines
++ 
++   .cart > .total {
++     text-align: right;
++   }
+  }

@@ -1,0 +1,104 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "spec/cart_spec.lua",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "lua",
+      "entities": [
+        {
+          "id": "spec/cart_spec.lua::module::imports",
+          "kind": "module",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "spec/cart_spec.lua",
+            "module"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 16,
+            "startByte": 0,
+            "endByte": 335
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 20,
+            "startByte": 0,
+            "endByte": 449
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 199,
+                "endByte": 200,
+                "startLine": 9,
+                "startColumn": 36,
+                "endLine": 9,
+                "endColumn": 37
+              },
+              {
+                "startByte": 297,
+                "endByte": 299,
+                "startLine": 14,
+                "startColumn": 22,
+                "endLine": 14,
+                "endColumn": 24
+              },
+              {
+                "startByte": 320,
+                "endByte": 321,
+                "startLine": 14,
+                "startColumn": 45,
+                "endLine": 14,
+                "endColumn": 46
+              }
+            ],
+            "new": [
+              {
+                "startByte": 199,
+                "endByte": 200,
+                "startLine": 9,
+                "startColumn": 36,
+                "endLine": 9,
+                "endColumn": 37
+              },
+              {
+                "startByte": 242,
+                "endByte": 350,
+                "startLine": 13,
+                "startColumn": 2,
+                "endLine": 15,
+                "endColumn": 6
+              },
+              {
+                "startByte": 409,
+                "endByte": 411,
+                "startLine": 18,
+                "startColumn": 22,
+                "endLine": 18,
+                "endColumn": 24
+              },
+              {
+                "startByte": 432,
+                "endByte": 435,
+                "startLine": 18,
+                "startColumn": 45,
+                "endLine": 18,
+                "endColumn": 48
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

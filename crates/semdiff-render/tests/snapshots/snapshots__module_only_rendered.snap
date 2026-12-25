@@ -1,0 +1,15 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+src/config.js · JavaScript · 2 entities
+
+── module L1–2
+  import { readFileSync } from "fs";
++ import { join } from "path";
+
+── L4
+~ const limit = {+20+}[-10-];
+
+── module L10
+~ init({+1+});

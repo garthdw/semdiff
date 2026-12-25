@@ -1,0 +1,101 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "model.go",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "go",
+      "entities": [
+        {
+          "id": "model.go::type::User",
+          "kind": "type",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "model.go",
+            "User"
+          ],
+          "oldSpan": {
+            "startLine": 3,
+            "endLine": 7,
+            "startByte": 15,
+            "endByte": 74
+          },
+          "newSpan": {
+            "startLine": 3,
+            "endLine": 7,
+            "startByte": 15,
+            "endByte": 72
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 60,
+                "endByte": 72,
+                "startLine": 6,
+                "startColumn": 1,
+                "endLine": 6,
+                "endColumn": 13
+              }
+            ],
+            "new": [
+              {
+                "startByte": 60,
+                "endByte": 70,
+                "startLine": 6,
+                "startColumn": 1,
+                "endLine": 6,
+                "endColumn": 11
+              }
+            ]
+          }
+        },
+        {
+          "id": "model.go::type::Store",
+          "kind": "type",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "model.go",
+            "Store"
+          ],
+          "oldSpan": {
+            "startLine": 9,
+            "endLine": 12,
+            "startByte": 76,
+            "endByte": 151
+          },
+          "newSpan": {
+            "startLine": 9,
+            "endLine": 13,
+            "startByte": 74,
+            "endByte": 171
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 149,
+                "endByte": 169,
+                "startLine": 12,
+                "startColumn": 1,
+                "endLine": 12,
+                "endColumn": 21
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

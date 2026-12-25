@@ -1,0 +1,36 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: visible(&text)
+---
+␛]1717;1␇␛]1717;1;f;;;src/status.ts␇src/status.ts · TypeScript · 6 entities
+
+  ≡ spacing
+
+␛]1717;1;s;;src/status.ts::function::connectionLabel;src/status.ts␇␛]1717;1;b;src/status.ts::function::connectionLabel;connectionLabel;src/status.ts␇␛]1717;1;e;2-3;2-3;src/status.ts␇── L1–4
+␛]1717;1;s;;src/status.ts::function::connectionLabel;src/status.ts␇␛]1717;1;c;1;;src/status.ts␇       export async function connectionLabel(result: { current: string }): Promise<void> {
+␛]1717;1;s;1;src/status.ts::function::connectionLabel;src/status.ts␇␛]1717;1;e;2-2;2-2;src/status.ts␇u1 ─ ~   await expect.poll(() => result.current).toBe('[-re-]connecting');
+␛]1717;1;s;2;src/status.ts::function::connectionLabel;src/status.ts␇␛]1717;1;e;3-3;3-3;src/status.ts␇u2 ─ ~   await expect.poll(() => result.current).toBe('{+connected+}[-open-]');
+␛]1717;1;s;;src/status.ts::function::connectionLabel;src/status.ts␇␛]1717;1;c;4;;src/status.ts␇       }
+
+␛]1717;1;s;;src/status.ts::function::pageSize;src/status.ts␇␛]1717;1;b;src/status.ts::function::pageSize;pageSize;src/status.ts␇␛]1717;1;e;7-7;7-7;src/status.ts␇── L6–9
+␛]1717;1;s;;src/status.ts::function::pageSize;src/status.ts␇␛]1717;1;c;6;;src/status.ts␇       export function pageSize(): number {
+␛]1717;1;s;1;src/status.ts::function::pageSize;src/status.ts␇␛]1717;1;e;7-7;7-7;src/status.ts␇u1 ─ ~   const limit = {+20+}[-10-];
+␛]1717;1;s;;src/status.ts::function::pageSize;src/status.ts␇␛]1717;1;c;8;;src/status.ts␇         return limit;
+␛]1717;1;s;;src/status.ts::function::pageSize;src/status.ts␇␛]1717;1;c;9;;src/status.ts␇       }
+
+␛]1717;1;s;;src/status.ts::function::formatPrice;src/status.ts␇␛]1717;1;b;src/status.ts::function::formatPrice;formatPrice;src/status.ts␇␛]1717;1;e;11-12;11-12;src/status.ts␇── L11–13
+␛]1717;1;s;1;src/status.ts::function::formatPrice;src/status.ts␇␛]1717;1;e;11-11;11-11;src/status.ts␇u1 ─ ~ export function formatPrice(cents: number{+, currency: string+}): string {
+␛]1717;1;s;2;src/status.ts::function::formatPrice;src/status.ts␇␛]1717;1;e;12-12;12-12;src/status.ts␇u2 ─ ~   return {+currency+}[-"$"-] + (cents / 100).toFixed(2);
+␛]1717;1;s;;src/status.ts::function::formatPrice;src/status.ts␇␛]1717;1;c;13;;src/status.ts␇       }
+
+␛]1717;1;s;;src/status.ts::function::describe;src/status.ts␇␛]1717;1;b;src/status.ts::function::describe;describe;src/status.ts␇␛]1717;1;e;16-16;16-16;src/status.ts␇── L15–17
+␛]1717;1;s;;src/status.ts::function::describe;src/status.ts␇␛]1717;1;c;15;;src/status.ts␇       export function describe(first: string, second: string): string {
+␛]1717;1;s;1;src/status.ts::function::describe;src/status.ts␇␛]1717;1;e;16-16;16-16;src/status.ts␇u1 ─ ~   return first.{+toLowerCase+}[-trim-]() + " and " + second.{+toUpperCase+}[-trim-]();
+␛]1717;1;s;;src/status.ts::function::describe;src/status.ts␇␛]1717;1;c;17;;src/status.ts␇       }
+
+␛]1717;1;s;1;src/status.ts::function::spacing;src/status.ts␇␛]1717;1;b;src/status.ts::function::spacing;spacing;src/status.ts␇␛]1717;1;e;20-20;20-20;src/status.ts␇── spacing L19–21 formatting only
+
+␛]1717;1;s;;src/status.ts::function::firstMatch;src/status.ts␇␛]1717;1;b;src/status.ts::function::firstMatch;firstMatch;src/status.ts␇␛]1717;1;e;24-24;24-24;src/status.ts␇── L23–25
+␛]1717;1;s;;src/status.ts::function::firstMatch;src/status.ts␇␛]1717;1;c;23;;src/status.ts␇       export function firstMatch(items: string[], wanted: string): string | undefined {
+␛]1717;1;s;1;src/status.ts::function::firstMatch;src/status.ts␇␛]1717;1;e;24-24;24-24;src/status.ts␇u1 ─ ~   return items.find{+Last+}((item) => item === wanted);
+␛]1717;1;s;;src/status.ts::function::firstMatch;src/status.ts␇␛]1717;1;c;25;;src/status.ts␇       }

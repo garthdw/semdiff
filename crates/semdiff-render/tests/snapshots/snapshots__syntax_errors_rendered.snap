@@ -1,0 +1,25 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+src/draft.ts · TypeScript · 2 entities
+
+── src/draft.ts L1–3
+  export function clean(a: number): number {
+~   return a + {+2+}[-1-];
+  }
+
+── src/draft.ts L5–7 syntax error, line diff
+~ export function draft(items: string[][-)-]: number {
+~   return items.length{+ ++};
+  }
+
+src/imports.ts · TypeScript · syntax error, line diff
+
+~ import { a{+, b+} } from "./a";
+  
+  export function used(): number {
+~   return a{+ * 2+};
+  }
++ 
++ const = 5;

@@ -1,0 +1,152 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Shop.Tests/CartTests.cs",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "csharp",
+      "entities": [
+        {
+          "id": "Shop.Tests/CartTests.cs::namespace::Shop.Tests::CartTests::StartsEmpty()",
+          "kind": "method",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "Shop.Tests/CartTests.cs",
+            "Shop.Tests",
+            "CartTests",
+            "StartsEmpty()"
+          ],
+          "oldSpan": {
+            "startLine": 7,
+            "endLine": 11,
+            "startByte": 66,
+            "endByte": 159
+          },
+          "newSpan": {
+            "startLine": 7,
+            "endLine": 11,
+            "startByte": 66,
+            "endByte": 189
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 71,
+                "endByte": 101,
+                "startLine": 7,
+                "startColumn": 9,
+                "endLine": 7,
+                "endColumn": 39
+              }
+            ]
+          }
+        },
+        {
+          "id": "Shop.Tests/CartTests.cs::namespace::Shop.Tests::CartTests::AddsItems(int)",
+          "kind": "method",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "Shop.Tests/CartTests.cs",
+            "Shop.Tests",
+            "CartTests",
+            "AddsItems(int)"
+          ],
+          "oldSpan": {
+            "startLine": 13,
+            "endLine": 20,
+            "startByte": 165,
+            "endByte": 337
+          },
+          "newSpan": {
+            "startLine": 13,
+            "endLine": 21,
+            "startByte": 195,
+            "endByte": 388
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 248,
+                "endByte": 264,
+                "startLine": 16,
+                "startColumn": 4,
+                "endLine": 16,
+                "endColumn": 20
+              }
+            ]
+          }
+        },
+        {
+          "id": "Shop.Tests/CartTests.cs::namespace::Shop.Tests::CartTests::Filled(int)",
+          "kind": "method",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "Shop.Tests/CartTests.cs",
+            "Shop.Tests",
+            "CartTests",
+            "Filled(int)"
+          ],
+          "oldSpan": {
+            "startLine": 22,
+            "endLine": 25,
+            "startByte": 343,
+            "endByte": 424
+          },
+          "newSpan": {
+            "startLine": 23,
+            "endLine": 28,
+            "startByte": 394,
+            "endByte": 545
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 395,
+                "endByte": 401,
+                "startLine": 24,
+                "startColumn": 8,
+                "endLine": 24,
+                "endColumn": 14
+              }
+            ],
+            "new": [
+              {
+                "startByte": 446,
+                "endByte": 456,
+                "startLine": 25,
+                "startColumn": 8,
+                "endLine": 25,
+                "endColumn": 18
+              },
+              {
+                "startByte": 482,
+                "endByte": 539,
+                "startLine": 26,
+                "startColumn": 8,
+                "endLine": 27,
+                "endColumn": 20
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+assertion_line: 127
+expression: "render(& report, & plain())"
+---
+src/load.ts · TypeScript · 1 entity
+
+── L1–4
+~ export [-async-] function load(id: string): [-Promise<-]string[->-] {
+~   const value = [-await-] fetchValue(id);
+    return value.trim();
+  }

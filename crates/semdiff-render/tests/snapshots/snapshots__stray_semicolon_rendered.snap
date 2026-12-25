@@ -1,0 +1,13 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+src/t.ts · TypeScript · 2 entities
+
+── L1–4
+  export class a {
+  ── a L2 deleted
+  -   x = 0;
++   ;
+  ⋯ 1 unchanged line
+  }

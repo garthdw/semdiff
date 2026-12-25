@@ -1,0 +1,18 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+notes.go · Go · 3 entities
+
+── L3–4
+~ // {+New+}[-Old-] doc.
+  func A() {}
+
+── L6–8
+  // B does b.
+~ // Second line{+, changed+}.
+  func B() {}
+
+── L10–11
+~ /* block{+, changed+} */
+  type T struct{}

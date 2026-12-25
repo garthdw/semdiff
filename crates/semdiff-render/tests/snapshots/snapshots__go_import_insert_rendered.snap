@@ -1,0 +1,12 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+p.go · Go · 1 entity
+
+── module L3–7
+  import (
+  	"fmt"
++ 	"os"
+  	"strings"
+  )

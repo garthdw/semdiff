@@ -1,0 +1,15 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+Cargo.toml · TOML · 2 entities
+
+── bin[1] L8–10 deleted
+- [[bin]]
+- name = "legacy"
+- path = "src/legacy.rs"
+
+── test[1] L19–21 deleted
+- [[test]]
+- name = "slow"
+- harness = false

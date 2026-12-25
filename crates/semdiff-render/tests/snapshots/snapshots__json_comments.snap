@@ -1,0 +1,104 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tsconfig.jsonc",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "json",
+      "entities": [
+        {
+          "id": "tsconfig.jsonc::property::compilerOptions::target",
+          "kind": "property",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "tsconfig.jsonc",
+            "compilerOptions",
+            "target"
+          ],
+          "oldSpan": {
+            "startLine": 4,
+            "endLine": 4,
+            "startByte": 52,
+            "endByte": 85
+          },
+          "newSpan": {
+            "startLine": 4,
+            "endLine": 4,
+            "startByte": 52,
+            "endByte": 88
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 63,
+                "endByte": 69,
+                "startLine": 4,
+                "startColumn": 15,
+                "endLine": 4,
+                "endColumn": 21
+              },
+              {
+                "startByte": 75,
+                "endByte": 78,
+                "startLine": 4,
+                "startColumn": 27,
+                "endLine": 4,
+                "endColumn": 30
+              }
+            ],
+            "new": [
+              {
+                "startByte": 63,
+                "endByte": 69,
+                "startLine": 4,
+                "startColumn": 15,
+                "endLine": 4,
+                "endColumn": 21
+              },
+              {
+                "startByte": 75,
+                "endByte": 81,
+                "startLine": 4,
+                "startColumn": 27,
+                "endLine": 4,
+                "endColumn": 33
+              }
+            ]
+          }
+        },
+        {
+          "id": "tsconfig.jsonc::property::compilerOptions::noEmit",
+          "kind": "property",
+          "change": "added",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "tsconfig.jsonc",
+            "compilerOptions",
+            "noEmit"
+          ],
+          "newSpan": {
+            "startLine": 6,
+            "endLine": 6,
+            "startByte": 113,
+            "endByte": 127
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

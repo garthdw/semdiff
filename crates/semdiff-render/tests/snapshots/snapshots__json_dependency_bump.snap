@@ -1,0 +1,65 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "package.json",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "json",
+      "entities": [
+        {
+          "id": "package.json::property::dependencies::@acme/component-styles",
+          "kind": "property",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "package.json",
+            "dependencies",
+            "@acme/component-styles"
+          ],
+          "oldSpan": {
+            "startLine": 5,
+            "endLine": 5,
+            "startByte": 72,
+            "endByte": 107
+          },
+          "newSpan": {
+            "startLine": 5,
+            "endLine": 5,
+            "startByte": 72,
+            "endByte": 107
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 102,
+                "endByte": 106,
+                "startLine": 5,
+                "startColumn": 34,
+                "endLine": 5,
+                "endColumn": 38
+              }
+            ],
+            "new": [
+              {
+                "startByte": 102,
+                "endByte": 106,
+                "startLine": 5,
+                "startColumn": 34,
+                "endLine": 5,
+                "endColumn": 38
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

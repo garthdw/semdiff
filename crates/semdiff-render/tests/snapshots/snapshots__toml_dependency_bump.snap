@@ -1,0 +1,182 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Cargo.toml",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "toml",
+      "entities": [
+        {
+          "id": "Cargo.toml::table::package::version",
+          "kind": "property",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "Cargo.toml",
+            "package",
+            "version"
+          ],
+          "oldSpan": {
+            "startLine": 3,
+            "endLine": 3,
+            "startByte": 24,
+            "endByte": 41
+          },
+          "newSpan": {
+            "startLine": 3,
+            "endLine": 3,
+            "startByte": 24,
+            "endByte": 41
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 37,
+                "endByte": 40,
+                "startLine": 3,
+                "startColumn": 13,
+                "endLine": 3,
+                "endColumn": 16
+              }
+            ],
+            "new": [
+              {
+                "startByte": 37,
+                "endByte": 40,
+                "startLine": 3,
+                "startColumn": 13,
+                "endLine": 3,
+                "endColumn": 16
+              }
+            ]
+          }
+        },
+        {
+          "id": "Cargo.toml::table::dependencies::serde",
+          "kind": "property",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "Cargo.toml",
+            "dependencies",
+            "serde"
+          ],
+          "oldSpan": {
+            "startLine": 7,
+            "endLine": 7,
+            "startByte": 75,
+            "endByte": 92
+          },
+          "newSpan": {
+            "startLine": 7,
+            "endLine": 7,
+            "startByte": 75,
+            "endByte": 92
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 88,
+                "endByte": 91,
+                "startLine": 7,
+                "startColumn": 13,
+                "endLine": 7,
+                "endColumn": 16
+              }
+            ],
+            "new": [
+              {
+                "startByte": 88,
+                "endByte": 91,
+                "startLine": 7,
+                "startColumn": 13,
+                "endLine": 7,
+                "endColumn": 16
+              }
+            ]
+          }
+        },
+        {
+          "id": "Cargo.toml::table::dependencies::tokio",
+          "kind": "property",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "Cargo.toml",
+            "dependencies",
+            "tokio"
+          ],
+          "oldSpan": {
+            "startLine": 8,
+            "endLine": 8,
+            "startByte": 93,
+            "endByte": 142
+          },
+          "newSpan": {
+            "startLine": 8,
+            "endLine": 8,
+            "startByte": 93,
+            "endByte": 142
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 116,
+                "endByte": 118,
+                "startLine": 8,
+                "startColumn": 23,
+                "endLine": 8,
+                "endColumn": 25
+              }
+            ],
+            "new": [
+              {
+                "startByte": 116,
+                "endByte": 118,
+                "startLine": 8,
+                "startColumn": 23,
+                "endLine": 8,
+                "endColumn": 25
+              }
+            ]
+          }
+        },
+        {
+          "id": "Cargo.toml::table::dependencies::thiserror",
+          "kind": "property",
+          "change": "added",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "Cargo.toml",
+            "dependencies",
+            "thiserror"
+          ],
+          "newSpan": {
+            "startLine": 10,
+            "endLine": 10,
+            "startByte": 156,
+            "endByte": 173
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

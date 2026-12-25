@@ -1,0 +1,64 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "loop.py",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "python",
+      "entities": [
+        {
+          "id": "loop.py::function::drain",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "loop.py",
+            "drain"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 7,
+            "startByte": 0,
+            "endByte": 141
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 7,
+            "startByte": 0,
+            "endByte": 137
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 116,
+                "endByte": 119,
+                "startLine": 6,
+                "startColumn": 12,
+                "endLine": 6,
+                "endColumn": 15
+              }
+            ],
+            "new": [
+              {
+                "startByte": 112,
+                "endByte": 115,
+                "startLine": 6,
+                "startColumn": 8,
+                "endLine": 6,
+                "endColumn": 11
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

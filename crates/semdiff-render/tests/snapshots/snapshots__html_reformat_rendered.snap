@@ -1,0 +1,31 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+cart.html · HTML · 2 entities
+
+── L1–9
+  <section id="summary">
++   <div class="card">
+      <h2>Your cart</h2>
+      <ul>
+        <li>Tea</li>
+      </ul>
+~     <output class="price {+large+}">12.50</output>
++   </div>
+  </section>
+
+── L11–25
+  <div id="item" class="item">
+    <input
+      type="number"
+      name="quantity"
++     max="10"
+      value="1"
+    >
+    <button
+~     class="{+danger+}[-plain-]"
+      type="button"
+      aria-label="Remove Tea"
+    >
+  ⋯ 3 unchanged lines

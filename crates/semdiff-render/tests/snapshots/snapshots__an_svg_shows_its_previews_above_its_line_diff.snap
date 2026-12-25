@@ -1,0 +1,10 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: visible(&text)
+---
+␛[1micon.svg␛[0m␛[2m · SVG 2×2 → 2×2 · 107 B → 108 B · line diff␛[0m
+
+␛[38;2;255;153;153mold␛[0m        ␛[38;2;152;224;152mnew␛[0m
+␛[38;2;255;0;0;48;2;255;0;0m▀␛[38;2;255;0;0;48;2;255;0;0m▀␛[0m         ␛[38;2;0;0;255;48;2;0;0;255m▀␛[38;2;0;0;255;48;2;0;0;255m▀␛[0m
+
+␛[39m~ <svg xmlns="http://www.w3.org/2000/svg" width="2" height="2"><rect width="2" height="2" fill="␛[48;2;46;139;74mblue␛[48;2;163;48;60;9mred␛[49;29m"/></svg>␛[0m

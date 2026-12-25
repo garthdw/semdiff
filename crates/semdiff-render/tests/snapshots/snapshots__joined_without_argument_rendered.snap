@@ -1,0 +1,12 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+src/call.ts · TypeScript · 1 entity
+
+── L1–5
+  export function f(): void {
+    begin();
+~   call(first, [-second,-] third[-,-]);
+    end();
+  }

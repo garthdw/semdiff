@@ -1,0 +1,21 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+assertion_line: 231
+expression: "render(& report, & plain())"
+---
+src/macros.rs · Rust · 2 entities
+
+── L1–8
+  macro_rules! square {
+      ($x:expr) => {
+~         {+(+}$x{+)+} * {+(+}$x{+)+}
++     };
++     ($x:expr, $y:expr) => {
++         ($x) * ($y)
+      };
+  }
+
+── L10–12
+  pub fn area(side: i32) -> i32 {
+~     square!(side{+, side+})
+  }

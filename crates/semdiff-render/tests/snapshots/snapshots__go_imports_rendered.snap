@@ -1,0 +1,17 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+main.go · Go · 2 entities
+
+── module L3–7
+  import (
+  	"fmt"
+  	"os"
++ 	"strings"
+  )
+
+── L9–11
+  func main() {
+~ 	fmt.Println({+strings.Join(+}os.Args{+, " ")+})
+  }

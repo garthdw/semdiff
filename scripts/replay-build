@@ -32,15 +32,18 @@ fi
 # The command line and the other tests don't decide what a replay finds.
 version=$(git ls-tree -r "$tree" -- "${sources[@]}" |
   awk -F '\t' '$2 !~ /^crates\/semdiff\// &&
-    ($2 !~ /^crates\/semdiff-core\/tests\// || $2 ~ /\/tests\/(support\/|staging_fuzz\.rs$)/)' |
+    ($2 !~ /^crates\/[^\/]+\/tests\// || $2 ~ /\/tests\/(support\/|staging_fuzz\.rs$)/)' |
   git hash-object --stdin)
+# Which crate has the test depends on the version.
+package=$(git ls-tree -r --name-only "$tree" -- crates |
+  sed -n 's,^crates/\([^/]*\)/tests/staging_fuzz\.rs$,\1,p')
 directory=$cache/versions/$version
 mkdir -p "$directory"
 touch "$directory"
 
 # Build the test in the current directory and print the path of its executable.
 build() {
-  nice cargo test --locked --profile profiling -p semdiff-core --test staging_fuzz --no-run \
+  nice cargo test --locked --profile profiling -p "$package" --test staging_fuzz --no-run \
     --message-format json-render-diagnostics |
     jq -r 'select(.executable and .target.name == "staging_fuzz") | .executable'
 }

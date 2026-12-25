@@ -1,0 +1,11 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+assertion_line: 1175
+expression: visible(&text)
+---
+␛]1717;1␇␛]1717;1;f;;;src/Save.tsx␇src/Save.tsx · TSX · 2 entities
+
+  ≡ Save   ≡ Cancel
+
+␛]1717;1;s;1;src/Save.tsx::function::Save;src/Save.tsx␇␛]1717;1;b;src/Save.tsx::function::Save;Save;src/Save.tsx␇␛]1717;1;e;2-2;2-2;src/Save.tsx␇── Save L1–3 reordered
+␛]1717;1;s;1;src/Save.tsx::function::Cancel;src/Save.tsx␇␛]1717;1;b;src/Save.tsx::function::Cancel;Cancel;src/Save.tsx␇␛]1717;1;e;;8-8;src/Save.tsx␇␛]1717;1;e;9-9;;src/Save.tsx␇── Cancel L5–14 reordered

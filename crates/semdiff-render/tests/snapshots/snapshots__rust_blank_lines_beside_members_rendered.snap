@@ -1,0 +1,58 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+src/checkout.rs · Rust · 9 entities
+
+  ↕ moved › finish
+
+── L1–16
+  mod added_last {
+      use super::*;
++     use crate::cart;
+  ⋯ 8 unchanged lines
++ 
+  ── added_last L13–15 added
+  +     fn count() {
+  +         cart().count();
+  +     }
+  }
+
+── L18–37
+  mod added_between {
+      use super::*;
++     use crate::cart;
+  ⋯ 5 unchanged lines
+  ── added_between L26–28 added
+  +     fn pack() {
+  +         cart().pack();
+  +     }
++ 
+  ── added_between L30–32 added
+  +     fn seal() {
+  +         cart().seal();
+  +     }
++ 
+  ⋯ 4 unchanged lines
+
+── L39–50
+  mod deleted {
+      use super::*;
++     use crate::cart;
+  ⋯ 5 unchanged lines
+  ── deleted L32–34 deleted
+  -     fn trace() {
+  -         cart().trace();
+  -     }
+- 
+  ⋯ 4 unchanged lines
+
+── L52–71
+  mod moved {
+      use super::*;
++     use crate::cart;
++ 
+  ── moved › finish moved L56 → L56, unchanged
+  ⋯ 12 unchanged lines
+- 
+  }

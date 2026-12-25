@@ -1,0 +1,139 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Sources/Shop/Cart+Extensions.swift",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "swift",
+      "entities": [
+        {
+          "id": "Sources/Shop/Cart+Extensions.swift::extension::Cart:CustomStringConvertible,Sendable",
+          "oldId": "Sources/Shop/Cart+Extensions.swift::extension::Cart:CustomStringConvertible",
+          "kind": "extension",
+          "change": "modified",
+          "renamed": true,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "Sources/Shop/Cart+Extensions.swift",
+            "Cart: CustomStringConvertible, Sendable"
+          ],
+          "oldBreadcrumb": [
+            "Sources/Shop/Cart+Extensions.swift",
+            "Cart: CustomStringConvertible"
+          ],
+          "oldSpan": {
+            "startLine": 11,
+            "endLine": 15,
+            "startByte": 137,
+            "endByte": 253
+          },
+          "newSpan": {
+            "startLine": 7,
+            "endLine": 15,
+            "startByte": 72,
+            "endByte": 284
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 111,
+                "endByte": 121,
+                "startLine": 7,
+                "startColumn": 39,
+                "endLine": 7,
+                "endColumn": 49
+              }
+            ]
+          }
+        },
+        {
+          "id": "Sources/Shop/Cart+Extensions.swift::extension::Cart:CustomStringConvertible,Sendable::description",
+          "oldId": "Sources/Shop/Cart+Extensions.swift::extension::Cart:CustomStringConvertible::description",
+          "kind": "property",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "Sources/Shop/Cart+Extensions.swift",
+            "Cart: CustomStringConvertible, Sendable",
+            "description"
+          ],
+          "oldBreadcrumb": [
+            "Sources/Shop/Cart+Extensions.swift",
+            "Cart: CustomStringConvertible",
+            "description"
+          ],
+          "oldSpan": {
+            "startLine": 12,
+            "endLine": 14,
+            "startByte": 183,
+            "endByte": 251
+          },
+          "newSpan": {
+            "startLine": 8,
+            "endLine": 10,
+            "startByte": 128,
+            "endByte": 217
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 188,
+                "endByte": 209,
+                "startLine": 9,
+                "startColumn": 34,
+                "endLine": 9,
+                "endColumn": 55
+              }
+            ]
+          }
+        },
+        {
+          "id": "Sources/Shop/Cart+Extensions.swift::extension::Cart:CustomStringConvertible,Sendable::formattedTotal()",
+          "oldId": "Sources/Shop/Cart+Extensions.swift::extension::Cart#1::formattedTotal()",
+          "kind": "method",
+          "change": "moved",
+          "renamed": false,
+          "moved": true,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "Sources/Shop/Cart+Extensions.swift",
+            "Cart: CustomStringConvertible, Sendable",
+            "formattedTotal()"
+          ],
+          "oldBreadcrumb": [
+            "Sources/Shop/Cart+Extensions.swift",
+            "Cart",
+            "formattedTotal()"
+          ],
+          "oldSpan": {
+            "startLine": 6,
+            "endLine": 8,
+            "startByte": 74,
+            "endByte": 133
+          },
+          "newSpan": {
+            "startLine": 12,
+            "endLine": 14,
+            "startByte": 223,
+            "endByte": 282
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

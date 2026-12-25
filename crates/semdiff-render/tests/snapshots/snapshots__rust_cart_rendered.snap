@@ -1,0 +1,62 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+src/cart.rs · Rust · 9 entities
+
+  → Cart › legacy_total⇢current_total
+
+── module L1–2
+~ use std::collections::{+BTreeMap+}[-HashMap-];
+  use std::fmt;
+
+── L4–8
+  pub struct Cart {
+      items: Vec<Item>,
+~     discounts: {+BTreeMap+}[-HashMap-]<String, f64>,
++     coupon: Option<String>,
+  }
+
+── L10–14
+  pub enum Currency {
+      Usd,
+      Eur,
++     Gbp,
+  }
+
+── Cart L21–27
+      pub fn new() -> Self {
+          Cart {
+              items: Vec::new(),
+~             discounts: {+BTreeMap+}[-HashMap-]::new(),
++             coupon: None,
+          }
+      }
+
+── Cart L29–33
+~     pub fn add_item(&mut self, item: Item{+, quantity: u32+}) {
++         for _ in 0..quantity {
+~             self.items.push(item{+.clone()+});
++         }
+      }
+
+── Cart L35–41
+      pub fn total(&self) -> f64 {
+          let mut sum = 0.0;
+          for item in &self.items {
+~             sum += item.price * item.quantity as f64{+ * (1.0 + tax::rate())+};
+          }
+          sum
+      }
+
+── Cart › legacy_total → current_total L43–45 renamed, body unchanged
+
+── fmt::Display for Cart L49–51
+      fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+~         write!(f, "{} items{+, {}+}", self.items.len(){+, format_price(self.total())+})
+      }
+
+── tax L59–61
+      pub fn rate() -> f64 {
+~         0.2{+5+}
+      }

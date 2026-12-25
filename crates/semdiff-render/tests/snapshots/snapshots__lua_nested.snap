@@ -1,0 +1,111 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "lua/nested.lua",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "lua",
+      "entities": [
+        {
+          "id": "lua/nested.lua::function::M.sub.parse",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "lua/nested.lua",
+            "M › sub",
+            "parse"
+          ],
+          "oldSpan": {
+            "startLine": 3,
+            "endLine": 5,
+            "startByte": 24,
+            "endByte": 78
+          },
+          "newSpan": {
+            "startLine": 3,
+            "endLine": 5,
+            "startByte": 24,
+            "endByte": 82
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 73,
+                "endByte": 77,
+                "startLine": 4,
+                "startColumn": 22,
+                "endLine": 4,
+                "endColumn": 26
+              }
+            ]
+          }
+        },
+        {
+          "id": "lua/nested.lua::function::M.sub:render",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "lua/nested.lua",
+            "M › sub",
+            "render"
+          ],
+          "oldSpan": {
+            "startLine": 7,
+            "endLine": 9,
+            "startByte": 80,
+            "endByte": 137
+          },
+          "newSpan": {
+            "startLine": 7,
+            "endLine": 9,
+            "startByte": 84,
+            "endByte": 152
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 118,
+                "endByte": 126,
+                "startLine": 8,
+                "startColumn": 9,
+                "endLine": 8,
+                "endColumn": 17
+              }
+            ],
+            "new": [
+              {
+                "startByte": 122,
+                "endByte": 135,
+                "startLine": 8,
+                "startColumn": 9,
+                "endLine": 8,
+                "endColumn": 22
+              },
+              {
+                "startByte": 136,
+                "endByte": 141,
+                "startLine": 8,
+                "startColumn": 23,
+                "endLine": 8,
+                "endColumn": 28
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,108 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "receipt.py",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "python",
+      "entities": [
+        {
+          "id": "receipt.py::module::imports",
+          "kind": "module",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "receipt.py",
+            "module"
+          ],
+          "oldSpan": {
+            "startLine": 9,
+            "endLine": 11,
+            "startByte": 119,
+            "endByte": 154
+          },
+          "newSpan": {
+            "startLine": 9,
+            "endLine": 11,
+            "startByte": 139,
+            "endByte": 185
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 170,
+                "endByte": 181,
+                "startLine": 10,
+                "startColumn": 20,
+                "endLine": 10,
+                "endColumn": 31
+              }
+            ]
+          }
+        },
+        {
+          "id": "receipt.py::function::receipt",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "receipt.py",
+            "receipt"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 6,
+            "startByte": 0,
+            "endByte": 116
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 6,
+            "startByte": 0,
+            "endByte": 136
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 54,
+                "endByte": 62,
+                "startLine": 3,
+                "startColumn": 12,
+                "endLine": 3,
+                "endColumn": 20
+              },
+              {
+                "startByte": 89,
+                "endByte": 93,
+                "startLine": 4,
+                "startColumn": 24,
+                "endLine": 4,
+                "endColumn": 28
+              },
+              {
+                "startByte": 119,
+                "endByte": 127,
+                "startLine": 5,
+                "startColumn": 23,
+                "endLine": 5,
+                "endColumn": 31
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

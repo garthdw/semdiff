@@ -1,0 +1,11 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+orders.sh · Shell · 1 entity
+
+── L5–8 syntax error, line diff
+  show_order() {
++   if [ -f "orders/$1" ]; then
+~   {+  +}cat "orders/$1"
+  }

@@ -1,0 +1,105 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/panel.ts",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "typescript",
+      "entities": [
+        {
+          "id": "src/panel.ts::class::Panel::constructor",
+          "kind": "method",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/panel.ts",
+            "Panel",
+            "constructor"
+          ],
+          "oldSpan": {
+            "startLine": 2,
+            "endLine": 31,
+            "startByte": 41,
+            "endByte": 1009
+          },
+          "newSpan": {
+            "startLine": 2,
+            "endLine": 32,
+            "startByte": 41,
+            "endByte": 935
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 236,
+                "endByte": 322,
+                "startLine": 7,
+                "startColumn": 6,
+                "endLine": 7,
+                "endColumn": 92
+              },
+              {
+                "startByte": 365,
+                "endByte": 371,
+                "startLine": 8,
+                "startColumn": 42,
+                "endLine": 8,
+                "endColumn": 48
+              },
+              {
+                "startByte": 693,
+                "endByte": 752,
+                "startLine": 20,
+                "startColumn": 4,
+                "endLine": 20,
+                "endColumn": 63
+              },
+              {
+                "startByte": 768,
+                "endByte": 980,
+                "startLine": 21,
+                "startColumn": 15,
+                "endLine": 28,
+                "endColumn": 8
+              }
+            ],
+            "new": [
+              {
+                "startByte": 593,
+                "endByte": 613,
+                "startLine": 19,
+                "startColumn": 4,
+                "endLine": 19,
+                "endColumn": 24
+              },
+              {
+                "startByte": 812,
+                "endByte": 878,
+                "startLine": 26,
+                "startColumn": 6,
+                "endLine": 28,
+                "endColumn": 63
+              },
+              {
+                "startByte": 894,
+                "endByte": 906,
+                "startLine": 29,
+                "startColumn": 15,
+                "endLine": 29,
+                "endColumn": 27
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

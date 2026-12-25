@@ -1,9 +1,0 @@
----
-source: crates/semdiff-core/tests/snapshots.rs
-expression: "render(& report, & plain())"
----
-config.py · Python · 1 entity
-
-── L1–2
-  def connect():
-~     return Client(host="localhost", port={+6543+}[-5432-], timeout=30)

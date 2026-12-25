@@ -1,0 +1,12 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+tiny.py · Python · 2 entities
+
+── L4
+~ def one(): return 1{+1+}
+
+── L7–8
+  def two():
+~     return {+3+}[-2-]

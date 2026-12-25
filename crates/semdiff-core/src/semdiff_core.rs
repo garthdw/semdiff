@@ -1,18 +1,13 @@
 mod diff;
-mod file_lines;
+pub mod file_lines;
 mod git;
-mod images;
+pub mod images;
 mod impact;
-mod integration;
 mod languages;
-mod model;
+pub mod model;
 mod parallel;
 mod patch;
-mod render;
-mod report;
-// Only a debug build counts the work.
-#[cfg(all(test, debug_assertions))]
-mod work;
+pub mod report;
 
 use std::path::Path;
 use std::sync::{Mutex, PoisonError};
@@ -20,8 +15,9 @@ use std::sync::{Mutex, PoisonError};
 use anyhow::{Context, Result, bail};
 use semdiff_lang_api::extract::{Span, StructuralHash};
 
-pub use diff::ParsedSide;
-pub use git::{DiffSource, config_home};
+pub use diff::{ParsedSide, reads_contents};
+pub use git::open::open_repository;
+pub use git::{DiffSource, WorktreeReader, config_home, git_display};
 pub use impact::file_order::{FileOrder, order_by_dependency};
 pub use impact::impact_cache::{cached_summaries, warm as warm_impact_cache};
 pub use impact::{
@@ -30,16 +26,12 @@ pub use impact::{
 };
 #[doc(hidden)]
 pub use impact::{graph, repository};
-pub use integration::{ContentsDiff, ExternalDiff, render_patch_stream};
 pub use languages::{Languages, UnknownLanguage};
 use model::SCHEMA_VERSION;
 pub use model::{ChangeKind, EntitiesReport, FileStatus, ImpactSummary, StagingFile};
 use parallel::map_in_parallel;
+pub use parallel::worker_limit;
 pub use patch::{PatchRequest, StagedPatch};
-use render::Item;
-pub use render::images::ImageMode;
-pub use render::style::{ChangedLines, Collapse, Colors, Icons, Rgb, SyntaxMode, Theme};
-pub use render::{RenderOptions, render};
 pub use report::{FileChange, Report};
 pub use semdiff_staging::{StageDirection, StagingWarning, UnitDependency};
 
@@ -132,20 +124,6 @@ pub fn diff_contents_reusing(
     )
 }
 
-/// Renders two versions of a file, as `diff_contents` pairs them.
-pub fn render_contents(
-    languages: &Languages,
-    old: Option<(String, Vec<u8>)>,
-    new: Option<(String, Vec<u8>)>,
-    options: &RenderOptions,
-) -> String {
-    render::render_items(
-        [Item::File(&diff_contents(languages, old, new))],
-        options,
-        false,
-    )
-}
-
 /// The changes of `source` in the repository containing `directory`, whose
 /// attributes choose among `languages`, as for every function that takes both.
 pub fn diff(
@@ -189,40 +167,6 @@ pub(crate) fn map_changes<R: Send>(
         .collect::<Result<_>>()?,
         unmerged,
     ))
-}
-
-/// Renders `report` with git's own diff of each unmerged path: where it falls
-/// among files in path order, else before them all, as conflicts come first.
-pub fn render_with_unmerged(
-    directory: &Path,
-    source: &DiffSource,
-    report: &Report,
-    order: FileOrder,
-    options: &RenderOptions,
-) -> Result<String> {
-    let unmerged = report
-        .unmerged
-        .iter()
-        .map(|path| {
-            Ok((
-                path.as_str(),
-                git::git_display(directory, source, path, options.color)?,
-            ))
-        })
-        .collect::<Result<Vec<_>>>()?;
-    let mut pending = unmerged.iter().peekable();
-    let mut items = Vec::new();
-    for file in &report.files {
-        while let Some((_, text)) =
-            pending.next_if(|(path, _)| order != FileOrder::Path || *path < file.path.as_str())
-        {
-            items.push(Item::Text(text));
-        }
-        items.push(Item::File(file));
-    }
-    items.extend(pending.map(|(_, text)| Item::Text(text)));
-    let paths = report.files.len() + unmerged.len() > 1;
-    Ok(render::render_items(items, options, paths))
 }
 
 fn staging_source(staged: bool) -> DiffSource {

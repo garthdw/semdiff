@@ -1,0 +1,17 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+draft.go · Go · syntax error, line diff
+
+  package draft
+  
+  func Good() int {
+~ 	return 1{+ ++}
+  }
+  
+  func Other() int {
+~ 	return {+3+}[-2-]
+  }
++ 
++ func Broken( {

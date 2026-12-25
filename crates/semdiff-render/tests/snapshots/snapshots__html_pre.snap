@@ -1,0 +1,200 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "install.html",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "html",
+      "entities": [
+        {
+          "id": "install.html::element::div#indented",
+          "kind": "element",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "install.html",
+            "div#indented"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 6,
+            "startByte": 0,
+            "endByte": 61
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 6,
+            "startByte": 0,
+            "endByte": 63
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 38,
+                "endByte": 40,
+                "startLine": 4,
+                "startColumn": 0,
+                "endLine": 4,
+                "endColumn": 2
+              }
+            ],
+            "new": [
+              {
+                "startByte": 38,
+                "endByte": 42,
+                "startLine": 4,
+                "startColumn": 0,
+                "endLine": 4,
+                "endColumn": 4
+              }
+            ]
+          }
+        },
+        {
+          "id": "install.html::element::div#aligned",
+          "kind": "element",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "install.html",
+            "div#aligned"
+          ],
+          "oldSpan": {
+            "startLine": 8,
+            "endLine": 9,
+            "startByte": 63,
+            "endByte": 123
+          },
+          "newSpan": {
+            "startLine": 8,
+            "endLine": 9,
+            "startByte": 65,
+            "endByte": 127
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 89,
+                "endByte": 94,
+                "startLine": 8,
+                "startColumn": 26,
+                "endLine": 8,
+                "endColumn": 31
+              },
+              {
+                "startByte": 105,
+                "endByte": 107,
+                "startLine": 9,
+                "startColumn": 6,
+                "endLine": 9,
+                "endColumn": 8
+              }
+            ],
+            "new": [
+              {
+                "startByte": 91,
+                "endByte": 97,
+                "startLine": 8,
+                "startColumn": 26,
+                "endLine": 8,
+                "endColumn": 32
+              },
+              {
+                "startByte": 108,
+                "endByte": 111,
+                "startLine": 9,
+                "startColumn": 6,
+                "endLine": 9,
+                "endColumn": 9
+              }
+            ]
+          }
+        },
+        {
+          "id": "install.html::element::div#note",
+          "kind": "element",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "install.html",
+            "div#note"
+          ],
+          "oldSpan": {
+            "startLine": 11,
+            "endLine": 13,
+            "startByte": 125,
+            "endByte": 200
+          },
+          "newSpan": {
+            "startLine": 11,
+            "endLine": 13,
+            "startByte": 129,
+            "endByte": 205
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 169,
+                "endByte": 170,
+                "startLine": 12,
+                "startColumn": 24,
+                "endLine": 12,
+                "endColumn": 25
+              }
+            ]
+          }
+        },
+        {
+          "id": "install.html::element::div#steps",
+          "kind": "element",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "install.html",
+            "div#steps"
+          ],
+          "oldSpan": {
+            "startLine": 15,
+            "endLine": 18,
+            "startByte": 202,
+            "endByte": 261
+          },
+          "newSpan": {
+            "startLine": 15,
+            "endLine": 19,
+            "startByte": 207,
+            "endByte": 267
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 242,
+                "endByte": 243,
+                "startLine": 17,
+                "startColumn": 0,
+                "endLine": 17,
+                "endColumn": 1
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

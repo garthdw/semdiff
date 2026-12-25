@@ -1,0 +1,14 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+src/eof.ts · TypeScript · 1 entity
+
+── src/eof.ts › module L1
+~ import { a } from "./a";{+⏎+}
+
+src/top.ts · TypeScript · 1 entity
+
+── src/top.ts › module L1–2
++ 
+  import { a } from "./a";

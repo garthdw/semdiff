@@ -1,0 +1,40 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: range_report(stringify! (new_class))?
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/shapes.ts",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "typescript",
+      "entities": [
+        {
+          "id": "src/shapes.ts::class::Circle",
+          "kind": "class",
+          "change": "added",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/shapes.ts",
+            "Circle"
+          ],
+          "newSpan": {
+            "startLine": 5,
+            "endLine": 11,
+            "startByte": 90,
+            "endByte": 183
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

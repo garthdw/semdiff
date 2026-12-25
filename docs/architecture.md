@@ -7,7 +7,7 @@ weight: 100
 
 # Architecture
 
-semdiff is a library, `semdiff-core`, with a thin command line on top, `semdiff`. The library holds all behaviour but that of the languages, so tests reach everything without starting a process. `semdiff-staging` below it pairs the entities of two versions and plans the edits between them. Each language is a crate of its own, and the command line hands the library [the languages of the build](#language-plugins).
+semdiff is a few libraries with a thin command line on top, `semdiff`, which also reads the config file. `semdiff-core` diffs, stages and finds consumers, and `semdiff-render` above it turns the results into text, so tests reach everything without starting a process. `semdiff-staging` below them pairs the entities of two versions and plans the edits between them. Each language is a crate of its own, and the command line hands the libraries [the languages of the build](#language-plugins).
 
 ```mermaid
 flowchart LR
@@ -25,7 +25,7 @@ Paths below are in `crates/semdiff-core/src`, unless they name another crate.
 
 ## Input
 
-`git.rs` reads changes through [gitoxide](https://github.com/GitoxideLabs/gitoxide), the `gix` crate. It covers the working tree, the index, commits and ranges. `integration.rs` covers callers that bring their own input: git's external diff arguments, a unified diff on stdin, or two texts as JSON. Each ends up as the same pair of texts with a path.
+`git.rs` reads changes through [gitoxide](https://github.com/GitoxideLabs/gitoxide), the `gix` crate. It covers the working tree, the index, commits and ranges. `integration.rs` of `semdiff-render` covers callers that bring their own input: git's external diff arguments, a unified diff on stdin, or two texts as JSON. Each ends up as the same pair of texts with a path.
 
 `languages.rs` then picks a language from `.gitattributes` or the file extension. A file without a language goes straight to the renderer as a line diff.
 
@@ -66,7 +66,7 @@ semdiff doesn't search for the smallest edit between whole syntax trees. Pairing
 
 ## Rendering
 
-`render.rs` turns the report into text. It does no input or output, which makes its results reproducible in snapshot tests. [Rendering rules](contributing/rendering.md) defines what it draws. Inside `render/`, `align.rs` and `replace.rs` decide which lines share a row, `window.rs` folds what didn't change, `paint.rs` adds the colours and `records.rs` the records below.
+`render.rs` of `semdiff-render` turns the report into text. It does no input or output, which makes its results reproducible in snapshot tests. [Rendering rules](contributing/rendering.md) defines what it draws. Inside `render/`, `align.rs` and `replace.rs` decide which lines share a row, `window.rs` folds what didn't change, `paint.rs` adds the colours and `records.rs` the records below.
 
 For programs that stage from the rendered text, it adds an invisible record to each row that says which lines, entity and change unit the row shows. [Row records](contributing/row-records.md) describes the format.
 
@@ -121,7 +121,7 @@ Each language is a crate, `semdiff-lang-<name>`. What it gives semdiff has three
 
 `semdiff-lang-api` also has the parts that plugins share: the syntax tree, the entity extractor and the token walk. `semdiff-languages` lists the languages of a build, each behind its own Cargo feature, and only the command line and the tests depend on it. `semdiff-core` knows only the traits, so editing a language doesn't rebuild it.
 
-The library never names a language. When a language needs special treatment, `LanguageInfo` gets a field or a trait gets a method, with a default that suits most languages. [Add a language](contributing/adding-a-language.md) lists the steps.
+The libraries never name a language. When a language needs special treatment, `LanguageInfo` gets a field or a trait gets a method, with a default that suits most languages. [Add a language](contributing/adding-a-language.md) lists the steps.
 
 ## Limits
 

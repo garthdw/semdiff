@@ -1,0 +1,80 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/report.ts",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "typescript",
+      "entities": [
+        {
+          "id": "src/report.ts::function::report",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/report.ts",
+            "report"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 14,
+            "startByte": 0,
+            "endByte": 434
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 14,
+            "startByte": 0,
+            "endByte": 455
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 66,
+                "endByte": 74,
+                "startLine": 2,
+                "startColumn": 17,
+                "endLine": 2,
+                "endColumn": 25
+              }
+            ],
+            "new": [
+              {
+                "startByte": 37,
+                "endByte": 55,
+                "startLine": 1,
+                "startColumn": 37,
+                "endLine": 1,
+                "endColumn": 55
+              },
+              {
+                "startByte": 84,
+                "endByte": 89,
+                "startLine": 2,
+                "startColumn": 17,
+                "endLine": 2,
+                "endColumn": 22
+              },
+              {
+                "startByte": 447,
+                "endByte": 452,
+                "startLine": 13,
+                "startColumn": 101,
+                "endLine": 13,
+                "endColumn": 106
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
