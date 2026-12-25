@@ -19,7 +19,8 @@ use crate::git::open::open_repository;
 use crate::languages::Languages;
 use crate::model::FileStatus;
 use crate::parallel::worker_limit;
-use crate::render::{Hunk, HunkFile, HunkLine, ItemWriter, Origin, RenderOptions, Renderer};
+use crate::render::align::{Hunk, HunkFile, HunkLine, Origin};
+use crate::render::{ItemWriter, RenderOptions, Renderer};
 use crate::report::FileChange;
 use crate::{diff_contents, render_contents};
 
