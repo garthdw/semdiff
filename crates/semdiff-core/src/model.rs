@@ -27,6 +27,15 @@ impl Side {
     }
 }
 
+/// What to do with a change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StageDirection {
+    /// Add it to the side that lacks it.
+    Stage,
+    /// Take it away from the side it is on.
+    Unstage,
+}
+
 /// Something that each side of a diff has.
 #[derive(Debug, Default)]
 pub(crate) struct Sides<T> {

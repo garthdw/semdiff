@@ -416,3 +416,20 @@ fn the_consumer_scan_reads_a_file_in_its_attribute_language() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn stage_takes_staged_and_reverse_only_together() -> Result<()> {
+    let directory = TempDir::new()?;
+    for flag in ["--staged", "--reverse"] {
+        let output = cli::isolated(SEMDIFF, directory.path())
+            .args(["stage", "--entity", "a.ts::function::f", flag, "--", "a.ts"])
+            .output()?;
+        let error = String::from_utf8(output.stderr)?;
+        assert!(!output.status.success(), "{flag}");
+        assert!(
+            error.contains("--staged and --reverse together"),
+            "{flag}: {error}"
+        );
+    }
+    Ok(())
+}

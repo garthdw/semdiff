@@ -24,7 +24,7 @@ mod work;
 use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, bail};
 
 pub use config::Config;
 pub use diff::ParsedSide;
@@ -42,7 +42,8 @@ pub use integration::{ContentsDiff, ExternalDiff, render_patch_stream};
 pub use languages::{Languages, UnknownLanguage};
 use model::SCHEMA_VERSION;
 pub use model::{
-    ChangeKind, EntitiesReport, FileStatus, ImpactSummary, StagingFile, StagingWarning, WarningKind,
+    ChangeKind, EntitiesReport, FileStatus, ImpactSummary, StageDirection, StagingFile,
+    StagingWarning, WarningKind,
 };
 use parallel::map_in_parallel;
 pub use patch::{PatchRequest, StagedPatch};
@@ -263,8 +264,8 @@ pub fn entities(
     })
 }
 
-/// A patch for `git apply --cached` that stages (or, with `staged` and
-/// `reverse`, unstages) one entity or some of its change units.
+/// A patch for `git apply` that stages or unstages one entity, or some of its
+/// change units, from the unstaged (or, with `staged`, staged) diff.
 pub fn patch(
     languages: &Languages,
     directory: &Path,
@@ -287,22 +288,16 @@ pub struct StageReport {
     pub also: Vec<String>,
 }
 
-/// Stages (or, with `staged` and `reverse`, unstages) one entity or some of
-/// its change units, leaving the index as `git apply --cached` would with
-/// `patch`'s patch.
+/// Stages one entity or some of its change units from the unstaged diff, or
+/// unstages them from the staged one, leaving the index as `git apply
+/// --cached` would with `patch`'s patch.
 pub fn stage(
     languages: &Languages,
     directory: &Path,
-    staged: bool,
     request: &PatchRequest,
     pathspecs: &[String],
 ) -> Result<StageReport> {
-    // The other two take a change out of the working tree, or add a staged
-    // one to HEAD: neither is an index write.
-    ensure!(
-        staged == request.reverse,
-        "stage unstages with --staged and --reverse together, and stages with neither"
-    );
+    let staged = request.direction == StageDirection::Unstage;
     let file = changed_file(languages, directory, staged, request, pathspecs)?;
     ensure_changed_entity(&file, request)?;
     let staged = patch::staged(&file, request)?;

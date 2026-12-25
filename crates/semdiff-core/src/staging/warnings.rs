@@ -1,6 +1,6 @@
 //! What staging an entity without its other changes could break.
 
-use crate::model::{Side, StagingWarning, WarningKind};
+use crate::model::{Side, StageDirection, StagingWarning, WarningKind};
 use crate::staging::StagePlan;
 use crate::staging::compose::Unit;
 use crate::staging::side_tree::{Names, SideTree};
@@ -118,12 +118,14 @@ impl StagePlan {
             return warnings;
         };
         for (position, unit) in container.units.iter().enumerate() {
-            if self.leaves_error(&self.with_required(FastSet::from_iter([unit.edit]), false)) {
+            if self.leaves_error(
+                &self.with_required(FastSet::from_iter([unit.edit]), StageDirection::Stage),
+            ) {
                 warnings.push(StagingWarning::syntax_error(Some(position + 1)));
             }
         }
         if let Ok(edits) = self.selection(entity, &[])
-            && self.leaves_error(&self.with_required(edits, false))
+            && self.leaves_error(&self.with_required(edits, StageDirection::Stage))
         {
             warnings.push(StagingWarning::syntax_error(None));
         }
@@ -213,15 +215,14 @@ impl StagePlan {
         warnings
     }
 
-    /// The dependency warnings that staging (or, with `reverse`, unstaging)
-    /// `units` of `entity` runs into. A dependency across entities counts
+    /// The dependency warnings that staging (or unstaging) `units` of `entity` runs into. A dependency across entities counts
     /// only when staging: whether the other entity's unit is staged is not
     /// known here.
     pub(crate) fn applicable_warnings(
         &self,
         entity: &str,
         units: &[usize],
-        reverse: bool,
+        direction: StageDirection,
     ) -> Vec<StagingWarning> {
         let count = self
             .container_of
@@ -235,17 +236,17 @@ impl StagePlan {
             .into_iter()
             .filter(|warning| {
                 let across = warning.related_entity.is_some();
-                match (warning.kind, reverse) {
-                    (WarningKind::UsesIntroduced, false) => {
+                match (warning.kind, direction) {
+                    (WarningKind::UsesIntroduced, StageDirection::Stage) => {
                         selected(warning.unit) && (across || !selected(warning.related_unit))
                     }
-                    (WarningKind::UsesIntroduced, true) => {
+                    (WarningKind::UsesIntroduced, StageDirection::Unstage) => {
                         !across && !selected(warning.unit) && selected(warning.related_unit)
                     }
-                    (WarningKind::RemovesStillUsed, false) => {
+                    (WarningKind::RemovesStillUsed, StageDirection::Stage) => {
                         selected(warning.unit) && (across || !selected(warning.related_unit))
                     }
-                    (WarningKind::RemovesStillUsed, true) => {
+                    (WarningKind::RemovesStillUsed, StageDirection::Unstage) => {
                         !across && !selected(warning.unit) && selected(warning.related_unit)
                     }
                     _ => false,

@@ -8,9 +8,11 @@ use std::fs;
 use std::path::Path;
 
 use anyhow::{Context, Result, bail, ensure};
+use semdiff_core::StageDirection::{Stage, Unstage};
 use semdiff_core::{
-    DiffSource, EntitiesReport, Languages, PatchRequest, RenderOptions, Report, StageReport,
-    StagedPatch, StagingWarning, WarningKind, diff_contents, render, render_patch_stream,
+    DiffSource, EntitiesReport, Languages, PatchRequest, RenderOptions, Report, StageDirection,
+    StageReport, StagedPatch, StagingWarning, WarningKind, diff_contents, render,
+    render_patch_stream,
 };
 use tempfile::TempDir;
 
@@ -35,13 +37,8 @@ fn patch(
     semdiff_core::patch(&Languages::default(), repo, staged, request, paths)
 }
 
-fn stage(
-    repo: &Path,
-    staged: bool,
-    request: &PatchRequest,
-    paths: &[String],
-) -> Result<StageReport> {
-    semdiff_core::stage(&Languages::default(), repo, staged, request, paths)
+fn stage(repo: &Path, request: &PatchRequest, paths: &[String]) -> Result<StageReport> {
+    semdiff_core::stage(&Languages::default(), repo, request, paths)
 }
 
 fn changed_paths(repo: &Path) -> Result<Vec<String>> {
@@ -108,7 +105,6 @@ fn index_shape(repo: &Path) -> Result<IndexShape> {
 /// each leaves, git's first.
 fn ensure_stage_matches_apply(
     repo: &Path,
-    staged: bool,
     request: &PatchRequest,
     paths: &[String],
     text: &str,
@@ -116,7 +112,7 @@ fn ensure_stage_matches_apply(
     let applied = copy_repo(repo)?;
     git_with_input(applied.path(), &["apply", "--cached"], text)?;
     let written = copy_repo(repo)?;
-    stage(written.path(), staged, request, paths).context("stage")?;
+    stage(written.path(), request, paths).context("stage")?;
     // `git status` below may write the index, so read the files first.
     let shapes = (index_shape(applied.path())?, index_shape(written.path())?);
     let (expected, actual) = (index_state(applied.path())?, index_state(written.path())?);
@@ -127,11 +123,11 @@ fn ensure_stage_matches_apply(
     Ok(shapes)
 }
 
-fn request(entity: &str, units: &[usize], reverse: bool) -> PatchRequest {
+fn request(entity: &str, units: &[usize], direction: StageDirection) -> PatchRequest {
     PatchRequest {
         entity: entity.to_owned(),
         units: units.to_vec(),
-        reverse,
+        direction,
     }
 }
 
@@ -207,8 +203,8 @@ fn check_patches(case: &str) -> Result<usize> {
                 // whole, never as a unit.
                 if !entity.units.is_empty() && entity.kind != "module" {
                     let all: Vec<usize> = entity.units.iter().map(|unit| unit.index).collect();
-                    let whole = patch(repo, false, &request(&entity.id, &[], false), &paths)?.text;
-                    let units = patch(repo, false, &request(&entity.id, &all, false), &paths)?.text;
+                    let whole = patch(repo, false, &request(&entity.id, &[], Stage), &paths)?.text;
+                    let units = patch(repo, false, &request(&entity.id, &all, Stage), &paths)?.text;
                     ensure!(
                         whole == units,
                         "{case}: {}: all its units are not the entity\n{whole}\n{units}",
@@ -222,7 +218,7 @@ fn check_patches(case: &str) -> Result<usize> {
                 selections.extend(entity.units.iter().map(|unit| vec![unit.index]));
                 for units in selections {
                     let label = format!("{case}: {} {units:?}", entity.id);
-                    let text = match patch(repo, false, &request(&entity.id, &units, false), &paths)
+                    let text = match patch(repo, false, &request(&entity.id, &units, Stage), &paths)
                     {
                         Ok(staged) => staged.text,
                         Err(_) if refused => continue,
@@ -233,8 +229,7 @@ fn check_patches(case: &str) -> Result<usize> {
                         .with_context(|| label.clone())?;
                     ensure_stage_matches_apply(
                         repo,
-                        false,
-                        &request(&entity.id, &units, false),
+                        &request(&entity.id, &units, Stage),
                         &paths,
                         &text,
                     )
@@ -278,13 +273,13 @@ fn check_patches(case: &str) -> Result<usize> {
                         else {
                             break;
                         };
-                        let unstage = patch(trial, true, &request(&staged_id, &[], true), &paths)
-                            .with_context(|| format!("{label}: unstaging"))?
-                            .text;
+                        let unstage =
+                            patch(trial, true, &request(&staged_id, &[], Unstage), &paths)
+                                .with_context(|| format!("{label}: unstaging"))?
+                                .text;
                         ensure_stage_matches_apply(
                             trial,
-                            true,
-                            &request(&staged_id, &[], true),
+                            &request(&staged_id, &[], Unstage),
                             &paths,
                             &unstage,
                         )
@@ -338,7 +333,7 @@ fn check_one_by_one(case: &str) -> Result<()> {
             else {
                 break;
             };
-            let text = patch(one_by_one.path(), false, &request(&id, &[], false), &paths)
+            let text = patch(one_by_one.path(), false, &request(&id, &[], Stage), &paths)
                 .with_context(|| format!("{case}: {id}"))?
                 .text;
             git_with_input(one_by_one.path(), &["apply", "--cached"], &text)
@@ -383,7 +378,7 @@ fn unstaging_every_entity_of_a_staged_rename_restores_head() -> Result<()> {
         "not a rename"
     );
     for entity in &file.entities {
-        let text = patch(repo, true, &request(&entity.id, &[], true), &paths)?.text;
+        let text = patch(repo, true, &request(&entity.id, &[], Unstage), &paths)?.text;
         ensure!(text.contains("rename from src/new_name.ts"), "{text}");
         git_with_input(repo, &["apply", "--cached"], &text)?;
     }
@@ -409,7 +404,7 @@ fn patches_for_paths_with_spaces_and_unicode_apply() -> Result<()> {
             "export function f(): number {\n  return 2;\n}\n",
         )?;
         let id = format!("{name}::function::f");
-        let text = patch(repo, false, &request(&id, &[], false), &[name.to_owned()])?.text;
+        let text = patch(repo, false, &request(&id, &[], Stage), &[name.to_owned()])?.text;
         git_with_input(repo, &["apply", "--cached"], &text).with_context(|| text.clone())?;
         git(repo, &["diff", "--quiet"])?;
     }
@@ -427,8 +422,8 @@ fn every_unit_of_an_entity_together_stages_the_entity() -> Result<()> {
         ("src/cart.ts::class::Cart::addItem", vec![1, 2, 3, 4]),
         ("src/cart.ts::function::formatPrice", vec![1, 2]),
     ] {
-        let whole = patch(repo, false, &request(id, &[], false), &paths)?.text;
-        let units = patch(repo, false, &request(id, &all, false), &paths)?.text;
+        let whole = patch(repo, false, &request(id, &[], Stage), &paths)?.text;
+        let units = patch(repo, false, &request(id, &all, Stage), &paths)?.text;
         ensure!(whole == units, "{id}");
     }
     Ok(())
@@ -481,7 +476,7 @@ fn each_blank_row_names_what_stages_it() -> Result<()> {
             };
             for unit in selections {
                 let units: Vec<usize> = unit.into_iter().collect();
-                let text = patch(repo, false, &request(&entity.id, &units, false), &paths)?.text;
+                let text = patch(repo, false, &request(&entity.id, &units, Stage), &paths)?.text;
                 let label = unit.map_or_default(|unit| unit.to_string());
                 for marker in ['+', '-'] {
                     let staged = text
@@ -524,7 +519,7 @@ fn whitespace_between_entities_stages_with_the_module() -> Result<()> {
     };
     ensure!(module.id == "src/shapes.ts::module::imports");
     ensure!(module.units.len() == 3, "{:?}", module.units);
-    let text = patch(repo, false, &request(&module.id, &[], false), &paths)?.text;
+    let text = patch(repo, false, &request(&module.id, &[], Stage), &paths)?.text;
     git_with_input(repo, &["apply", "--cached"], &text)?;
     git(repo, &["diff", "--quiet"])?;
     Ok(())
@@ -553,7 +548,7 @@ fn a_changed_line_end_after_an_entity_stages_with_the_module() -> Result<()> {
         let lines = [unit.old_lines, unit.new_lines]
             .map(|lines| lines.map(|range| (range.start_line, range.end_line)));
         ensure!(lines == [Some((1, 1)); 2], "{unit:?}");
-        let text = patch(repo, false, &request(&module.id, &[1], false), &paths)?.text;
+        let text = patch(repo, false, &request(&module.id, &[1], Stage), &paths)?.text;
         git_with_input(repo, &["apply", "--cached"], &text)?;
         git(repo, &["diff", "--quiet"])?;
     }
@@ -589,7 +584,7 @@ fn each_line_of_a_file_converted_to_crlf_stages_on_its_own() -> Result<()> {
         "{:?}",
         module.units
     );
-    let text = patch(repo, false, &request(&module.id, &[2], false), &paths)?.text;
+    let text = patch(repo, false, &request(&module.id, &[2], Stage), &paths)?.text;
     git_with_input(repo, &["apply", "--cached"], &text)?;
     ensure!(git(repo, &["diff", "--cached"])?.contains("+let b = 2;\r"));
     ensure!(!git(repo, &["diff", "--cached"])?.contains("+let a"));
@@ -634,16 +629,16 @@ fn ensure_one_entity_stages_as_git_add(test_repo: &TestRepo) -> Result<()> {
 
     let added = copy_repo(repo)?;
     git(added.path(), &["add", "a.ts"])?;
-    let whole = request(&entity.id, &[], false);
+    let whole = request(&entity.id, &[], Stage);
     let text = patch(repo, false, &whole, &paths)?.text;
-    ensure_stage_matches_apply(repo, false, &whole, &paths, &text)?;
+    ensure_stage_matches_apply(repo, &whole, &paths, &text)?;
 
     let discarded = copy_repo(repo)?;
-    let text = patch(repo, false, &request(&entity.id, &[], true), &paths)?.text;
+    let text = patch(repo, false, &request(&entity.id, &[], Unstage), &paths)?.text;
     git_with_input(discarded.path(), &["apply"], &text)?;
     git(discarded.path(), &["diff", "--quiet"])?;
 
-    stage(repo, false, &whole, &paths)?;
+    stage(repo, &whole, &paths)?;
     let (expected, actual) = (
         index_entry(added.path(), "a.ts")?,
         index_entry(repo, "a.ts")?,
@@ -892,7 +887,7 @@ fn check_stated_lines(case: &str) -> Result<usize> {
                 .iter()
                 .filter(|entity| file.stageable && !is_refused(&entity.warnings))
             {
-                let staged = patch(repo, false, &request(&entity.id, &[], false), &paths)?;
+                let staged = patch(repo, false, &request(&entity.id, &[], Stage), &paths)?;
                 let text = staged.text;
                 // The entities staged along state their own lines.
                 let runs: Vec<_> = file
@@ -1083,13 +1078,13 @@ fn a_syntax_error_refuses_only_the_entities_it_touches() -> Result<()> {
                 "{case}: {id} not refused"
             );
             ensure!(
-                patch(repo, false, &request(id, &[], false), &paths).is_err(),
+                patch(repo, false, &request(id, &[], Stage), &paths).is_err(),
                 "{case}: {id} gave a patch"
             );
         }
         for &id in allowed {
             ensure!(!is_refused(&entity(id)?.warnings), "{case}: {id} refused");
-            let text = patch(repo, false, &request(id, &[], false), &paths)
+            let text = patch(repo, false, &request(id, &[], Stage), &paths)
                 .with_context(|| format!("{case}: {id}"))?
                 .text;
             git_with_input(repo, &["apply", "--cached", "--check"], &text)
@@ -1121,7 +1116,7 @@ fn some_syntax_errors_refuse_the_whole_file() -> Result<()> {
         ensure!(!file.entities.is_empty(), "{case}: no entities");
         for entity in &file.entities {
             ensure!(
-                patch(repo, false, &request(&entity.id, &[], false), &paths).is_err(),
+                patch(repo, false, &request(&entity.id, &[], Stage), &paths).is_err(),
                 "{case}: {} gave a patch",
                 entity.id
             );
@@ -1188,7 +1183,7 @@ fn staging_beside_a_syntax_error_ignores_the_error() -> Result<()> {
             fs::write(repo.join(path), side("before")?)?;
             test_repo.commit("before")?;
             fs::write(repo.join(path), side("after")?)?;
-            let text = patch(repo, false, &request(id, &[], false), &[path.to_owned()])
+            let text = patch(repo, false, &request(id, &[], Stage), &[path.to_owned()])
                 .with_context(|| format!("{case}: {id}, replaced: {replace}"))?
                 .text;
             Ok(text
@@ -1771,10 +1766,10 @@ fn warning_lines(
     staged: bool,
     id: &str,
     units: &[usize],
-    reverse: bool,
+    direction: StageDirection,
 ) -> Result<Vec<String>> {
     let paths = ["src/cart.ts".to_owned()];
-    Ok(patch(repo, staged, &request(id, units, reverse), &paths)?
+    Ok(patch(repo, staged, &request(id, units, direction), &paths)?
         .warnings
         .iter()
         .map(ToString::to_string)
@@ -1791,11 +1786,11 @@ fn staging_a_unit_without_the_unit_it_depends_on_warns() -> Result<()> {
     let test_repo = TestRepo::unstaged("cart")?;
     let repo = test_repo.path();
     ensure!(
-        warning_lines(repo, false, ADD_ITEM, &[3], false)?
+        warning_lines(repo, false, ADD_ITEM, &[3], Stage)?
             == ["warning: usesIntroduced: u3 uses `quantity`, introduced in u1"]
     );
-    ensure!(warning_lines(repo, false, ADD_ITEM, &[1, 3], false)?.is_empty());
-    ensure!(warning_lines(repo, false, ADD_ITEM, &[], false)?.len() == 1);
+    ensure!(warning_lines(repo, false, ADD_ITEM, &[1, 3], Stage)?.is_empty());
+    ensure!(warning_lines(repo, false, ADD_ITEM, &[], Stage)?.len() == 1);
     Ok(())
 }
 
@@ -1808,7 +1803,7 @@ fn a_python_attribute_is_not_a_use_of_a_variable_of_the_same_name() -> Result<()
     let id = "pay.py::function::checkout";
     let warnings = |units: &[usize]| -> Result<Vec<String>> {
         let paths = ["pay.py".to_owned()];
-        Ok(patch(repo, false, &request(id, units, false), &paths)?
+        Ok(patch(repo, false, &request(id, units, Stage), &paths)?
             .warnings
             .iter()
             .map(ToString::to_string)
@@ -1838,14 +1833,14 @@ fn unstaging_a_unit_that_staged_units_depend_on_warns() -> Result<()> {
     let test_repo = TestRepo::unstaged("cart")?;
     let repo = test_repo.path();
     git(repo, &["add", "-u", "--", "src/cart.ts"])?;
-    let warnings = warning_lines(repo, true, ADD_ITEM, &[1], true)?;
+    let warnings = warning_lines(repo, true, ADD_ITEM, &[1], Unstage)?;
     ensure!(
         warnings
             .contains(&"warning: usesIntroduced: u3 uses `quantity`, introduced in u1".to_owned()),
         "{warnings:?}"
     );
     ensure!(
-        !warning_lines(repo, true, ADD_ITEM, &[1, 2, 3], true)?
+        !warning_lines(repo, true, ADD_ITEM, &[1, 2, 3], Unstage)?
             .iter()
             .any(|line| line.contains("`quantity`")),
     );
@@ -1888,7 +1883,7 @@ fn staging_every_entity_stages_a_mode_change() -> Result<()> {
     let paths = [path.clone()];
     let mut rounds = 0;
     while let Some(id) = first_entity(repo, &DiffSource::WorkingTreeVsIndex, &paths)? {
-        let text = patch(repo, false, &request(&id, &[], false), &paths)?.text;
+        let text = patch(repo, false, &request(&id, &[], Stage), &paths)?.text;
         git_with_input(repo, &["apply", "--cached"], &text).with_context(|| text.clone())?;
         rounds += 1;
         ensure!(rounds < 30, "{path} does not converge");
@@ -1901,7 +1896,7 @@ fn staging_every_entity_stages_a_mode_change() -> Result<()> {
     git(repo, &["diff", "--quiet"])?;
 
     while let Some(id) = first_entity(repo, &DiffSource::Staged(None), &paths)? {
-        let text = patch(repo, true, &request(&id, &[], true), &paths)?.text;
+        let text = patch(repo, true, &request(&id, &[], Unstage), &paths)?.text;
         git_with_input(repo, &["apply", "--cached"], &text).with_context(|| text.clone())?;
         rounds += 1;
         ensure!(rounds < 60, "{path} does not converge back");
@@ -1922,8 +1917,8 @@ fn stage_with(setup: impl FnOnce(&Path) -> Result<()>) -> Result<(IndexShape, In
         .context("no change")?];
     setup(repo)?;
     let id = first_entity(repo, &DiffSource::WorkingTreeVsIndex, &paths)?.context("no entity")?;
-    let text = patch(repo, false, &request(&id, &[], false), &paths)?.text;
-    ensure_stage_matches_apply(repo, false, &request(&id, &[], false), &paths, &text)
+    let text = patch(repo, false, &request(&id, &[], Stage), &paths)?.text;
+    ensure_stage_matches_apply(repo, &request(&id, &[], Stage), &paths, &text)
 }
 
 /// `stage_with` a setup of git commands.
@@ -2077,7 +2072,7 @@ fn stage_refuses_a_locked_index() -> Result<()> {
     let id = first_entity(repo, &DiffSource::WorkingTreeVsIndex, &paths)?.context("no entity")?;
     let before = fs::read(repo.join(".git/index"))?;
     fs::write(repo.join(".git/index.lock"), "")?;
-    let error = stage(repo, false, &request(&id, &[], false), &paths)
+    let error = stage(repo, &request(&id, &[], Stage), &paths)
         .err()
         .context("stage wrote a locked index")?;
     assert!(format!("{error:#}").contains("index.lock"), "{error:#}");

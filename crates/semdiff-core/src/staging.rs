@@ -12,7 +12,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use anyhow::{Context, Result, bail};
 
 use crate::languages::Language;
-use crate::model::{ChangeUnit, LinePair, Side, Sides, UnitKind};
+use crate::model::{ChangeUnit, LinePair, Side, Sides, StageDirection, UnitKind};
 use crate::pairing::Pair;
 use crate::parsed::Parsed;
 use crate::staging::builder::Builder;
@@ -776,23 +776,20 @@ impl StagePlan {
             .collect()
     }
 
-    /// `edits` with the edits they require to be staged too (when
-    /// `reverse`, to be unstaged too: the edits that require them).
+    /// `edits` with the edits they require to be staged too (or, to
+    /// be unstaged too, the edits that require them).
     pub(crate) fn with_required(
         &self,
         mut edits: FastSet<EditId>,
-        reverse: bool,
+        direction: StageDirection,
     ) -> FastSet<EditId> {
         loop {
             let missing: Vec<EditId> = self
                 .requires
                 .iter()
-                .map(|&(edit, required)| {
-                    if reverse {
-                        (required, edit)
-                    } else {
-                        (edit, required)
-                    }
+                .map(|&(edit, required)| match direction {
+                    StageDirection::Stage => (edit, required),
+                    StageDirection::Unstage => (required, edit),
                 })
                 .filter(|(edit, required)| edits.contains(edit) && !edits.contains(required))
                 .map(|(_, required)| required)
@@ -871,7 +868,7 @@ impl StagePlan {
         }
         let selected = self
             .selection(entity, &[])
-            .map_or_default(|edits| self.with_required(edits, false));
+            .map_or_default(|edits| self.with_required(edits, StageDirection::Stage));
         self.refusal_of(entity, &selected)
     }
 
