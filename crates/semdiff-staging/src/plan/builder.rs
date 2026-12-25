@@ -15,6 +15,7 @@ use crate::plan::side_tree::{
     FrameLines, Item, ItemKind, List, Shape, SideTree, encloses, indentation,
 };
 use crate::token_diff::like_pairs;
+use semdiff_lang_api::extract::indent_before;
 use semdiff_lang_api::{FastMap, FastSet};
 
 /// A range of the old side and one of the new.
@@ -383,6 +384,7 @@ impl Builder<'_> {
         let closing = own_header.filter(|_| old.tail.is_empty() != new.tail.is_empty());
         let mut parts = self.align(owner, &old.items, &new.items, &mut units, is_root, closing)?;
         self.tie_block_ends(&mut parts, &mut units, &old.items, &new.items);
+        self.tie_joining_comments(&parts, &old.items);
         self.tie_groups(owner, &mut parts, &mut units, &old.groups, &new.groups);
         self.tie_tags(owner, &mut parts, &mut units, &old.items, &new.items);
         // The module's rows are drawn from one range of lines per unit and
@@ -450,6 +452,78 @@ impl Builder<'_> {
             units,
             bases: self.bases.take(),
         })
+    }
+
+    /// A deleted entity leaves the comments above it right above the
+    /// entity below it. In the index they would then be that entity's, with
+    /// nothing to tell them from its own, so those that change too stage with
+    /// the deletion. Not so for an entity that moved: such a comment often
+    /// moved with it, and only one end of that move would stage.
+    fn tie_joining_comments(&mut self, parts: &[Part], old_items: &[Item]) {
+        // By where the item's slot starts: its edit, and whether it goes.
+        let changed: FastMap<usize, (EditId, bool)> = region_pieces_of(parts)
+            .filter_map(|piece| match piece {
+                Piece::Statement {
+                    old: Some(old),
+                    new,
+                    edit,
+                } => Some((old.start, (*edit, new.is_none()))),
+                _ => None,
+            })
+            .collect();
+        let new_leads: FastMap<usize, &Range<usize>> = parts
+            .iter()
+            .filter_map(|part| match part {
+                Part::Entity {
+                    old_lead, new_lead, ..
+                } => Some((old_lead.start, new_lead)),
+                _ => None,
+            })
+            .collect();
+        let tree = self.old;
+        let has_blank_line = |item: &Item| {
+            tree.blank_lines(&(item.slot.start..item.core.start))
+                .is_some()
+        };
+        for (index, pair) in old_items.windows(2).enumerate() {
+            let [gone, below] = pair else {
+                continue;
+            };
+            let entities = [gone, below]
+                .iter()
+                .all(|item| matches!(item.kind, ItemKind::Entity(_)));
+            let Some(&(edit, true)) = changed.get(&gone.slot.start).filter(|_| entities) else {
+                continue;
+            };
+            // The blank line can go with a change of the entity below.
+            let stays_apart = has_blank_line(below)
+                && new_leads
+                    .get(&below.slot.start)
+                    .is_none_or(|lead| self.new.blank_lines(lead).is_some());
+            if stays_apart {
+                continue;
+            }
+            let comments = old_items
+                .get(..index)
+                .unwrap_or_default()
+                .iter()
+                .rev()
+                .take_while(|item| {
+                    item.kind.is_comment(tree.language)
+                        && indent_before(tree.text(), item.core.start).is_some()
+                });
+            for comment in comments {
+                let change = changed.get(&comment.slot.start);
+                if let Some(&(comment_edit, _)) = change {
+                    self.requires.push((edit, comment_edit));
+                }
+                // One that goes takes the blank line above it along.
+                let goes = change.is_some_and(|&(_, goes)| goes);
+                if !goes && has_blank_line(comment) {
+                    break;
+                }
+            }
+        }
     }
 
     /// An opened statement (`Shape::groups`) that comes or goes is one unit,
