@@ -97,16 +97,17 @@ mod tests {
     /// entry.
     #[test]
     fn checking_units_composes_each_entry_a_bounded_number_of_times() {
-        let mut plan = None;
-        assert_bounded(steps(Work::ComposePart, || plan = Some(diffed().plan)));
-        if let Some(Err(error)) = plan {
+        let mut file = None;
+        assert_bounded(steps(Work::ComposePart, || file = Some(diffed())));
+        if let Some(Err(error)) = file.as_ref().map(FileChange::plan) {
             panic!("no plan: {error}");
         }
     }
 
     #[test]
     fn finding_the_entity_at_each_line_reads_each_span_a_bounded_number_of_times() {
-        let plan = diffed().plan.expect("a plan");
+        let file = diffed();
+        let plan = file.plan().expect("a plan");
         let new = list("\n", "");
         let line_starts = (0..new.len()).filter(|&at| at == 0 || new.get(at - 1..at) == Some("\n"));
         assert_bounded(steps(Work::ReadStagedSpan, || {

@@ -18,7 +18,7 @@ use crate::staging::StagePlan;
 
 /// The entities of a file that can be staged, and how.
 pub(crate) fn staging_file(file: &FileChange) -> StagingFile {
-    let plan = file.plan.as_ref().ok();
+    let plan = file.plan().ok();
     let lines = FileLines::new(
         file.old_text.as_deref().unwrap_or_default(),
         file.new_text.as_deref().unwrap_or_default(),
@@ -55,9 +55,9 @@ pub(crate) fn staging_file(file: &FileChange) -> StagingFile {
             }
         })
         .collect();
-    let warning = match &file.plan {
-        Err(reason) => Some(reason.clone()),
-        Ok(_) if file.parse_errors => {
+    let warning = match file.plan() {
+        Err(reason) => Some(reason.to_string()),
+        Ok(_) if file.parse_errors() => {
             Some("a side has syntax errors, so the entities they touch can't be staged".to_owned())
         }
         Ok(_) => None,
@@ -140,10 +140,7 @@ impl Staged<'_> {
 }
 
 pub(crate) fn staged<'a>(file: &'a FileChange, request: &PatchRequest) -> Result<Staged<'a>> {
-    let plan = file
-        .plan
-        .as_ref()
-        .map_err(|reason| anyhow!(reason.clone()))?;
+    let plan = file.plan().map_err(|reason| anyhow!("{reason}"))?;
     let selected = plan.with_required(
         plan.selection(&request.entity, &request.units)?,
         request.direction,

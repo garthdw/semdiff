@@ -137,7 +137,7 @@ fn index_has_syntax_errors(repo: &Path, path: &str) -> Result<bool> {
         .get_path(Path::new(path), 0)
         .with_context(|| format!("{path} is not in the index"))?;
     let bytes = repository.find_blob(entry.id)?.content().to_vec();
-    Ok(diff_contents(&Languages::default(), None, Some((path.to_owned(), bytes))).parse_errors)
+    Ok(diff_contents(&Languages::default(), None, Some((path.to_owned(), bytes))).parse_errors())
 }
 
 /// An entity's `warnings` say that `semdiff patch` refuses it (a syntax

@@ -17,7 +17,7 @@ use crate::pairing::{
     Pair, SIMILARITY_THRESHOLD, kept_lines, pair_file, rename_deleted_twins, words,
 };
 use crate::parsed::{Parsed, parse};
-use crate::report::FileChange;
+use crate::report::{FallbackReason, FileChange, FileMode, Unstageable};
 use crate::staging::StagePlan;
 use crate::tokens::{Side, TokenDiff, diff_tokens, leaf_range, parse_tree, reparse_tree};
 use crate::{FastMap, FastSet};
@@ -26,6 +26,7 @@ struct PairedFile {
     language: Language,
     old: Option<Parsed>,
     new: Option<Parsed>,
+    parse_errors: bool,
     pairs: Vec<Pair>,
     /// Of each pair, whether it is unchanged, its leaves then left uncollected.
     unchanged: Vec<bool>,
@@ -86,6 +87,7 @@ pub(crate) fn diff_file_against(
         language,
         old,
         new,
+        parse_errors,
         pairs,
         unchanged,
     }) = paired
@@ -101,7 +103,7 @@ pub(crate) fn diff_file_against(
         &unchanged,
     );
     let kept = match (&old, &new) {
-        (Some(old), Some(new)) if change.parse_errors => {
+        (Some(old), Some(new)) if parse_errors => {
             Some(kept_lines(old.syntax.source(), new.syntax.source()))
         }
         _ => None,
@@ -116,21 +118,22 @@ pub(crate) fn diff_file_against(
     }
     let module = module_id(&change.path);
     let refused = match (&old, &new, &kept) {
-        _ if !change.parse_errors => Some(FastMap::default()),
+        _ if !parse_errors => Some(FastMap::default()),
         (Some(old), Some(new), Some(kept)) if !stretched => {
             refusals(old, new, &pairs, kept, &module)
         }
         _ => None,
     };
-    change.plan = match refused {
+    let plan = match refused {
         Some(refused) => StagePlan::new(language, module, old, new, &pairs, refused)
-            .map_err(|error| error.to_string()),
-        None => Err("a side has syntax errors, so entity boundaries are unreliable".to_owned()),
+            .map(Box::new)
+            .map_err(|error| Unstageable::Unplanned(error.to_string())),
+        None => Err(Unstageable::SyntaxErrors),
     };
     // A declaration that only moved to another statement of its parent
     // changes no tokens, of its own or its parent's: the parent shows as
     // reordered, and its unit stages the move.
-    if let Ok(plan) = &change.plan {
+    if let Ok(plan) = &plan {
         let module = module_id(&change.path);
         let reordered: Vec<EntityChange> = plan
             .moved_across()
@@ -171,7 +174,7 @@ pub(crate) fn diff_file_against(
     // Text outside every entity that came or went only with an entity next
     // to it (a stray `/**` above a doc comment) is that entity's to stage
     // and show, so the module has no change of its own.
-    if let Ok(plan) = &change.plan {
+    if let Ok(plan) = &plan {
         let module = module_id(&change.path);
         change.entities.retain(|entity| {
             plan.owns_edits(&entity.id)
@@ -183,7 +186,7 @@ pub(crate) fn diff_file_against(
     }
     // Whitespace that nothing else explains (between entities, or at the end
     // of the file) is the module entity's, even when it has no token changes.
-    if let Ok(plan) = &change.plan
+    if let Ok(plan) = &plan
         && plan.module_changes_own_text()
         && change
             .entities
@@ -195,6 +198,11 @@ pub(crate) fn diff_file_against(
             module_entity(&change.path, language, ChangeKind::Modified),
         );
     }
+    change.mode = FileMode::Entities {
+        language,
+        parse_errors,
+        plan,
+    };
     change
 }
 
@@ -377,12 +385,7 @@ fn pair_sides(
         old_path: old_path.clone().filter(|_| status == FileStatus::Renamed),
         path,
         status,
-        binary: old_text.is_none() || new_text.is_none(),
-        supported: false,
-        parse_errors: false,
-        parse_timed_out: false,
-        minified: false,
-        language: None,
+        mode: FileMode::Binary,
         entities: Vec::new(),
         old_text: None,
         new_text: None,
@@ -390,11 +393,11 @@ fn pair_sides(
         new_image,
         old_mode,
         new_mode,
-        plan: Err("unsupported language or binary file".to_owned()),
     };
     let (Some(old_text), Some(new_text)) = (old_text, new_text) else {
         return (change, None);
     };
+    change.mode = FileMode::LineDiff(FallbackReason::Unsupported);
     change.old_text = old_text;
     change.new_text = new_text;
     let (old_text, new_text) = (change.old_text.clone(), change.new_text.clone());
@@ -414,16 +417,12 @@ fn pair_sides(
         .flatten()
         .any(|text| is_minified(text))
     {
-        change.minified = true;
-        change.language = Some(language.name());
-        change.plan = Err("a side is minified".to_owned());
+        change.mode = FileMode::LineDiff(FallbackReason::Minified(language));
         return (change, None);
     }
     // A side with text but no tree ran over the parse budget.
     let timed_out = |mut change: FileChange| {
-        change.parse_timed_out = true;
-        change.language = Some(language.name());
-        change.plan = Err("a side is too slow to parse".to_owned());
+        change.mode = FileMode::LineDiff(FallbackReason::ParseTimedOut(language));
         (change, None)
     };
     let reusable = |path: &Option<String>, text: &Option<Arc<str>>| {
@@ -488,17 +487,15 @@ fn pair_sides(
         unfold_reflowed(old, new);
         unfold_reflowed(new, old);
     }
-    change.supported = true;
-    change.parse_errors = [&old, &new]
+    let parse_errors = [&old, &new]
         .into_iter()
         .flatten()
         .any(|parsed| !parsed.errors.is_empty());
-    change.language = Some(language.name());
     let pairs = match (&mut old, &mut new) {
         (Some(old), Some(new)) => {
-            let pairs = pair_file(old, new, change.parse_errors);
+            let pairs = pair_file(old, new, parse_errors);
             if language.wraps_entities() && dissolve_wrappers(old, new, &pairs) {
-                pair_file(old, new, change.parse_errors)
+                pair_file(old, new, parse_errors)
             } else {
                 pairs
             }
@@ -516,6 +513,7 @@ fn pair_sides(
             language,
             old,
             new,
+            parse_errors,
             pairs,
             unchanged,
         }),
@@ -1710,6 +1708,7 @@ mod tests {
     use super::changed_entity_ids;
     use crate::git::FileInput;
     use crate::languages::{LanguagePlugin, Languages};
+    use crate::report::{FallbackReason, FileMode};
     use crate::tokens::with_parse_budget;
     use crate::{RenderOptions, diff_contents, render_contents};
 
@@ -1807,7 +1806,7 @@ mod tests {
             (&bundle, source),
         ] {
             let file = diff_contents(&Languages::default(), side(old), side(new));
-            assert!(file.minified && !file.supported, "{file:?}");
+            assert!(file.minified() && !file.supported(), "{file:?}");
             assert_eq!(file.entities.len(), 0);
         }
         let rendered = render_contents(
@@ -1829,7 +1828,7 @@ mod tests {
         let old = data + &"function a(b) {\n  return b + 1;\n}\n".repeat(300);
         let new = old.replacen("b + 1", "b + 2", 1);
         let file = diff_contents(&Languages::default(), side(&old), side(&new));
-        assert!(file.supported && !file.minified, "{file:?}");
+        assert!(file.supported() && !file.minified(), "{file:?}");
     }
 
     #[test]
@@ -1848,8 +1847,14 @@ mod tests {
                 ),
             )
         });
-        assert!(file.parse_timed_out && !file.supported, "{file:?}");
-        assert_eq!(file.language, Some("rust"));
+        assert!(
+            matches!(
+                file.mode,
+                FileMode::LineDiff(FallbackReason::ParseTimedOut(_))
+            ),
+            "{file:?}"
+        );
+        assert_eq!(file.language_name(), Some("rust"));
         assert!(
             rendered.starts_with("lib.rs · Rust · too slow to parse, line diff\n"),
             "{rendered}"

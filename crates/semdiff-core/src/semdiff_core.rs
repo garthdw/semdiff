@@ -344,8 +344,7 @@ fn ensure_changed_entity(file: &FileChange, request: &PatchRequest) -> Result<()
         .iter()
         .any(|entity| entity.id == request.entity);
     let staged = file
-        .plan
-        .as_ref()
+        .plan()
         .is_ok_and(|plan| plan.owns_edits(&request.entity));
     if !listed && !staged {
         bail!("no changed entity {}", request.entity);

@@ -18,7 +18,7 @@ use osc1717e::LineKind;
 
 use crate::file_lines::{FileLines, RelinedEnd, contains_line, text_lines};
 use crate::images::format_of;
-use crate::languages::{self, Language, LanguagePlugin};
+use crate::languages::{Comments, Language, LanguagePlugin};
 use crate::model::{
     ChangeKind, ChangeUnit, ChangedTokens, EntityChange, FileStatus, ImpactSummary, LinePair,
     LineRange, Side, Span, TokenRange, UnitKind, chain, module_id,
@@ -43,7 +43,7 @@ use crate::render::style::{
 use crate::render::window::{
     HunkBlocks, changed_inside, enclose_in_blocks, hunk_scopes, member_labels, window,
 };
-use crate::report::{FileChange, Report};
+use crate::report::{FallbackReason, FileChange, FileMode, Report};
 use crate::staging::StagePlan;
 use crate::tokens::occurrences;
 use crate::{FastMap, FastSet};
@@ -125,7 +125,7 @@ struct FileView<'a> {
     plan: Option<&'a StagePlan>,
     module: &'a str,
     orphans: &'a [LinePair],
-    comments: languages::Comments,
+    comments: Comments,
     old_lines: &'a [&'a str],
     new_lines: &'a [&'a str],
     language: Option<Language>,
@@ -921,7 +921,7 @@ impl<'a> Renderer<'a> {
     pub(crate) fn file(&self, file: &FileChange) -> Vec<String> {
         let old_path = file.old_path.as_deref();
         let image = self.image_view(file);
-        if file.binary {
+        if matches!(file.mode, FileMode::Binary) {
             let Some(ImageView { stats, preview }) = image else {
                 return vec![self.header(&file.path, old_path, "binary file changed")];
             };
@@ -936,12 +936,10 @@ impl<'a> Renderer<'a> {
         let old_text = file.old_text.as_deref().unwrap_or_default();
         let new_text = file.new_text.as_deref().unwrap_or_default();
         let old_lines: Vec<&str> = text_lines(old_text).collect();
-        let comments = file
-            .language
-            .and_then(languages::by_name)
-            .map_or_default(LanguagePlugin::comments);
+        let language = file.language();
+        let comments = language.map_or_default(LanguagePlugin::comments);
         let new_lines: Vec<&str> = text_lines(new_text).collect();
-        let source = FileLines::new(old_text, new_text, file.plan.as_ref().ok(), &file.entities);
+        let source = FileLines::new(old_text, new_text, file.plan().ok(), &file.entities);
         let tags = Tags {
             path: &file.path,
             lines: Some(&source),
@@ -955,8 +953,8 @@ impl<'a> Renderer<'a> {
         // explain, so its entity blocks would only repeat its lines. One with
         // syntax errors has no entities where their boundaries were unreliable.
         let whole = matches!(file.status, FileStatus::Added | FileStatus::Deleted);
-        let unreliable = file.parse_errors && file.entities.is_empty() && !whole;
-        if !file.supported || whole || unreliable {
+        let unreliable = file.parse_errors() && file.entities.is_empty() && !whole;
+        if !file.supported() || whole || unreliable {
             let rows = window(
                 mark_whitespace(
                     mark_relined_end(
@@ -989,28 +987,24 @@ impl<'a> Renderer<'a> {
                 .map_or_default(|ImageView { stats, preview }| (format!("{stats} · "), preview));
             let details = format!(
                 "{stats}{}{}",
-                match file.language {
-                    Some(language) if file.minified => {
-                        format!("{} · minified, line diff", language_label(language))
+                match &file.mode {
+                    FileMode::LineDiff(FallbackReason::Minified(language)) => {
+                        format!("{} · minified, line diff", language.label())
                     }
-                    Some(language) if file.parse_timed_out => {
-                        format!(
-                            "{} · too slow to parse, line diff",
-                            language_label(language)
-                        )
+                    FileMode::LineDiff(FallbackReason::ParseTimedOut(language)) => {
+                        format!("{} · too slow to parse, line diff", language.label())
                     }
-                    Some(language) if unreliable => {
-                        format!("{} · syntax error, line diff", language_label(language))
+                    FileMode::Entities { language, .. } if unreliable => {
+                        format!("{} · syntax error, line diff", language.label())
                     }
-                    Some(language) if file.supported => language_label(language).to_owned(),
-                    _ => "line diff".to_owned(),
+                    FileMode::Entities { language, .. } => language.label().to_owned(),
+                    FileMode::Binary | FileMode::LineDiff(FallbackReason::Unsupported) => {
+                        "line diff".to_owned()
+                    }
                 },
                 state(file.status)
             );
-            let in_data = file
-                .language
-                .and_then(languages::by_name)
-                .is_some_and(LanguagePlugin::is_data);
+            let in_data = language.is_some_and(LanguagePlugin::is_data);
             let scoped_rows = if unreliable && in_data {
                 enclose_in_blocks(rows, &old_lines, &new_lines)
             } else {
@@ -1018,14 +1012,8 @@ impl<'a> Renderer<'a> {
                 (rows, scopes)
             };
             let highlights = file
-                .supported
-                .then(|| {
-                    self.file_syntax(
-                        file.language.and_then(languages::by_name),
-                        new_text,
-                        file.status,
-                    )
-                })
+                .supported()
+                .then(|| self.file_syntax(language, new_text, file.status))
                 .flatten();
             let row_highlights = highlights.as_ref().map(|syntax| {
                 RowHighlights::of(
@@ -1053,7 +1041,7 @@ impl<'a> Renderer<'a> {
         // Entities whose block shows no rows, listed under the file header;
         // the other blocks name theirs.
         let mut rowless: Vec<&EntityChange> = Vec::new();
-        let plan = file.plan.as_ref().ok();
+        let plan = file.plan().ok();
         let orphans = plan.map_or_default(StagePlan::orphan_lines);
         let module = module_id(&file.path);
         let start = |entity: &EntityChange| {
@@ -1066,7 +1054,6 @@ impl<'a> Renderer<'a> {
                     Some(source.new_of(old))
                 })
         };
-        let language = file.language.and_then(languages::by_name);
         // A move in a list keeps the header that says where it came from.
         let is_field = |entity: &EntityChange| {
             is_field_kind(entity, language) && !moved_in_list(entity, language)
@@ -1390,7 +1377,7 @@ impl<'a> Renderer<'a> {
     fn file_header(&self, file: &FileChange) -> String {
         let count = file.entities.len();
         let noun = if count == 1 { "entity" } else { "entities" };
-        let language = file.language.map_or("", language_label);
+        let language = file.language().map_or("", LanguagePlugin::label);
         self.header(
             &file.path,
             file.old_path.as_deref(),
@@ -2532,10 +2519,6 @@ fn symbol(change: ChangeKind, icons: Icons) -> char {
     }
 }
 
-fn language_label(name: &str) -> &str {
-    languages::by_name(name).map_or(name, |language| language.label())
-}
-
 /// The spans of a file's changed entities on one side, to tell which span
 /// holds another: encloses it without being the same span.
 struct Holders {
@@ -2754,7 +2737,7 @@ fn leading_comment_lines(
     entity: &EntityChange,
     old_lines: &[&str],
     new_lines: &[&str],
-    comments: languages::Comments,
+    comments: Comments,
 ) -> usize {
     let (lines, span) = match entity.change {
         ChangeKind::Deleted => (old_lines, entity.old_span.as_ref()),

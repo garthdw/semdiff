@@ -159,7 +159,7 @@ impl Renderer<'_> {
     /// Says so when a file cannot be staged by entity, rather than leave rows
     /// that silently cannot.
     pub(super) fn stage_note(&self, file: &FileChange) -> String {
-        match &file.plan {
+        match file.plan() {
             Err(reason) if self.options.osc1717 => format!(" · no entity records: {reason}"),
             _ => String::new(),
         }

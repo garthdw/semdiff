@@ -337,7 +337,7 @@ fn has_syntax_errors(path: &str, text: &str) -> bool {
         None,
         Some((path.to_owned(), text.as_bytes().to_vec())),
     )
-    .parse_errors
+    .parse_errors()
 }
 
 fn request(entity: &str, units: &[usize], direction: StageDirection) -> PatchRequest {
@@ -429,7 +429,7 @@ fn unstage_everything(mut file: FileChange) -> Result<()> {
             return Ok(());
         }
         let rest = file_change(&file.path, &head, &unstaged.text);
-        if rest.parse_errors {
+        if rest.parse_errors() {
             ensure!(
                 unstaged.syntax_warning,
                 "unstaging {id} leaves a syntax error that no warning predicted\n{}",
@@ -509,7 +509,7 @@ fn check_diffed(
             let staged = stage(file, &entity.id, &units, Stage).context(label.clone())?;
             let index = file_change(path, old, &staged.text);
             ensure!(
-                staged.syntax_warning || !index.parse_errors,
+                staged.syntax_warning || !index.parse_errors(),
                 "{label}: leaves a syntax error that no warning predicted\n{}",
                 staged.patch
             );
@@ -554,7 +554,7 @@ fn check_diffed(
                     .with_context(|| format!("{label}: shown in poorgit\n{rendered}"))?;
                 }
             }
-            if !index.parse_errors && unstaged.insert(staged.text) {
+            if !index.parse_errors() && unstaged.insert(staged.text) {
                 unstage_everything(index)
                     .with_context(|| format!("{label}: after\n{}", staged.patch))?;
             }
@@ -899,7 +899,7 @@ fn stage_in_order(path: &str, old: &str, new: &str, count: usize, order: &[Index
     let rounds = 2 * count + 10;
     for round in 0..rounds {
         let file = file_change(path, &index, new);
-        if file.parse_errors && syntax_warning {
+        if file.parse_errors() && syntax_warning {
             return Ok(());
         }
         if file.entities.is_empty() {
@@ -2049,7 +2049,7 @@ fn squash_whitespace(text: &str) -> String {
 
 /// The language that takes `path`, by name.
 fn language_of(languages: &Languages, path: &str) -> Option<&'static str> {
-    diff_contents(languages, None, Some((path.to_owned(), Vec::new()))).language
+    diff_contents(languages, None, Some((path.to_owned(), Vec::new()))).language_name()
 }
 
 /// A line without the joints that move onto a neighbour's line when an
@@ -2317,7 +2317,7 @@ fn replay_checks(path: &str, old: &str, new: &str) -> Vec<(&'static str, Result<
             Err(error) => vec![("records", Err(error))],
         };
     // Neither has entities to stage.
-    if file.minified || file.parse_errors {
+    if file.minified() || file.parse_errors() {
         return verdicts;
     }
     let staging = (|| {
