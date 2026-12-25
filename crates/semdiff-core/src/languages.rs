@@ -12,7 +12,7 @@
 #![cfg_attr(not(feature = "any-language"), allow(dead_code))]
 
 use std::borrow::Cow;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
@@ -103,7 +103,7 @@ static PLUGINS: &[&[&dyn LanguagePlugin]] = &[
 /// ones and `extract_entities` has a default that suits a braced language.
 pub(crate) trait LanguagePlugin: Sync {
     /// Lower-case id: the `language` of a file in the JSON report, and the
-    /// name `Registry::disable` takes.
+    /// name `Languages::set_enabled` takes.
     fn name(&self) -> &'static str;
 
     /// How the file header spells the language.
@@ -1152,6 +1152,7 @@ impl<'a> FileIndex<'a> {
     /// `files` are paths with their scopes, `sources` the tree's texts by
     /// path, the manifests among them included.
     pub(crate) fn new(
+        languages: &Languages,
         files: impl Iterator<Item = (&'a str, &'a str)>,
         sources: &'a BTreeMap<String, String>,
         tree: Option<&'a dyn ReadFile>,
@@ -1168,10 +1169,9 @@ impl<'a> FileIndex<'a> {
             named_modules: HashMap::new(),
             naming_modules: HashMap::new(),
         };
-        let manifests = sources
-            .iter()
-            .filter(|(path, _)| is_manifest(path))
-            .filter_map(|(path, text)| Some((path.as_str(), parse_manifest(path, text)?)));
+        let manifests = sources.iter().filter_map(|(path, text)| {
+            Some((path.as_str(), languages.parse_manifest(path, text)?))
+        });
         for (path, manifest) in manifests {
             let directory = directory_of(path);
             if !manifest.name.is_empty() {
@@ -1668,22 +1668,6 @@ pub(crate) fn ancestors(directory: &str) -> impl Iterator<Item = &str> {
     })
 }
 
-/// Whether a plugin reads the file as a manifest.
-pub(crate) fn is_manifest(path: &str) -> bool {
-    let name = file_name(path);
-    find(|plugin| plugin.is_manifest_name(name)).is_some()
-}
-
-/// What the manifest at `path` declares.
-pub(crate) fn parse_manifest(path: &str, text: &str) -> Option<Manifest> {
-    let name = file_name(path);
-    PLUGINS
-        .iter()
-        .flat_map(|group| group.iter())
-        .filter(|plugin| plugin.is_manifest_name(name))
-        .find_map(|plugin| plugin.parse_manifest(name, text))
-}
-
 /// What a node is to its parent: the parent's kind and the field it fills.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Slot<'tree> {
@@ -1897,18 +1881,61 @@ fn body_within<'t, L: LanguagePlugin + ?Sized>(
     None
 }
 
-fn find(mut matches: impl FnMut(&'static dyn LanguagePlugin) -> bool) -> Option<Language> {
-    PLUGINS
-        .iter()
-        .flat_map(|group| group.iter().copied())
-        .find(|plugin| matches(*plugin))
+/// The plugins to choose from, by default the compiled-in ones.
+#[derive(Clone, Copy)]
+struct Plugins(&'static [&'static [&'static dyn LanguagePlugin]]);
+
+impl Default for Plugins {
+    fn default() -> Self {
+        Self(PLUGINS)
+    }
 }
 
-/// How a run picks each file's language: by the `.gitattributes` of the
-/// repository its paths are relative to, else by extension. The default
-/// knows no repository.
+impl Plugins {
+    fn iter(self) -> impl Iterator<Item = Language> {
+        self.0.iter().flat_map(|group| group.iter().copied())
+    }
+
+    fn by_name(self, name: &str) -> Option<Language> {
+        self.iter().find(|plugin| plugin.name() == name)
+    }
+
+    /// A language by `LanguagePlugin::label`, case ignored.
+    fn by_label(self, label: &str) -> Option<Language> {
+        self.iter()
+            .find(|plugin| plugin.label().eq_ignore_ascii_case(label))
+    }
+
+    /// The language whose interpreter the `#!` line that starts `text` runs:
+    /// `bash` of `#!/bin/bash -e` or of `#!/usr/bin/env -S bash`, `python` of
+    /// `python3.12`.
+    fn by_hashbang(self, text: &[u8]) -> Option<Language> {
+        let line = text
+            .strip_prefix(b"#!")?
+            .split(|&byte| byte == b'\n')
+            .next()?;
+        let mut words = std::str::from_utf8(line).ok()?.split_whitespace();
+        let mut program = words.next()?.rsplit('/').next()?;
+        if program == "env" {
+            // `env` takes its options and variables before the program.
+            program = words.find(|word| !word.starts_with('-') && !word.contains('='))?;
+        }
+        let program = program
+            .trim_end_matches(|character: char| character.is_ascii_digit() || character == '.');
+        self.iter()
+            .find(|plugin| plugin.interpreters().contains(&program))
+    }
+}
+
+/// The languages of a run, and how it picks each file's: by the
+/// `.gitattributes` of the repository its paths are relative to, else by
+/// extension. The default has every compiled-in language on and knows no
+/// repository. A disabled language is treated like any unsupported file: no
+/// entities, a line diff.
 #[derive(Clone, Default)]
 pub struct Languages {
+    plugins: Plugins,
+    disabled: BTreeSet<&'static str>,
     attributes: Option<Arc<Attributes>>,
 }
 
@@ -1919,27 +1946,81 @@ impl std::fmt::Debug for Languages {
 }
 
 impl Languages {
-    /// Those of the repository containing `directory`; outside one,
-    /// extensions alone choose.
-    pub fn of_directory(directory: &Path) -> Self {
-        // Not being in a repository is no error here: what needs one reports it.
-        open_repository(directory)
-            .map_or_default(|(repository, root)| Self::of_repository(&repository, root))
+    /// The name of every language (`typescript`, `rust`, ...), enabled or not.
+    pub fn names(&self) -> Vec<&'static str> {
+        self.plugins.iter().map(LanguagePlugin::name).collect()
     }
 
-    /// Those of the working tree whose top is `root`; for any other
-    /// directory, extensions alone choose.
-    pub(crate) fn of_root(root: &Path) -> Self {
+    pub fn set_enabled(&mut self, name: &str, enabled: bool) -> Result<(), UnknownLanguage> {
+        let name = self
+            .plugins
+            .by_name(name)
+            .ok_or_else(|| UnknownLanguage(name.to_owned()))?
+            .name();
+        if enabled {
+            self.disabled.remove(name);
+        } else {
+            self.disabled.insert(name);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn is_enabled(&self, language: Language) -> bool {
+        !self.disabled.contains(language.name())
+    }
+
+    /// The names of the disabled languages, sorted.
+    pub(crate) fn disabled(&self) -> impl Iterator<Item = &'static str> {
+        self.disabled.iter().copied()
+    }
+
+    /// These, by the attributes of the repository containing `directory`;
+    /// outside one, extensions alone choose.
+    #[must_use]
+    pub fn in_directory(&self, directory: &Path) -> Self {
+        match open_repository(directory) {
+            Ok((repository, root)) => self.in_repository(&repository, &root),
+            // Not being in a repository is no error here: what needs one reports it.
+            Err(_) => self.outside_repositories(),
+        }
+    }
+
+    /// These, by the attributes of the working tree whose top is `root`; for
+    /// any other directory, extensions alone choose.
+    pub(crate) fn in_root(&self, root: &Path) -> Self {
         gix::open_opts(root, open_options())
             .ok()
             .filter(|repository| repository.workdir().is_some())
-            .map_or_default(|repository| Self::of_repository(&repository, root.to_path_buf()))
+            .map_or_else(
+                || self.outside_repositories(),
+                |repository| self.in_repository(&repository, root),
+            )
     }
 
-    /// Those of `repository`, whose working tree is `root`.
-    pub(crate) fn of_repository(repository: &gix::Repository, root: PathBuf) -> Self {
+    /// These, by the attributes of `repository`, whose working tree is `root`.
+    pub(crate) fn in_repository(&self, repository: &gix::Repository, root: &Path) -> Self {
+        // What has been looked up in the same repository stays known.
+        if self
+            .attributes
+            .as_ref()
+            .is_some_and(|attributes| attributes.root == root)
+        {
+            return self.clone();
+        }
         Self {
-            attributes: Some(Arc::new(Attributes::new(repository, root))),
+            attributes: Some(Arc::new(Attributes::new(
+                self.plugins,
+                repository,
+                root.to_path_buf(),
+            ))),
+            ..self.clone()
+        }
+    }
+
+    fn outside_repositories(&self) -> Self {
+        Self {
+            attributes: None,
+            ..self.clone()
         }
     }
 
@@ -1950,14 +2031,16 @@ impl Languages {
             .and_then(|attributes| attributes.language_of(path))
             .or_else(|| {
                 let extension = path.rsplit_once('.')?.1;
-                find(|plugin| plugin.extensions().contains(&extension))
+                self.plugins
+                    .iter()
+                    .find(|plugin| plugin.extensions().contains(&extension))
             })
     }
 
     /// The enabled language of a file.
     pub(crate) fn for_path(&self, path: &str) -> Option<Language> {
         self.lookup(path)
-            .filter(|plugin| Registry::is_enabled(plugin.name()))
+            .filter(|language| self.is_enabled(*language))
     }
 
     /// Whether only the `#!` line of the file at `path` can name its
@@ -1970,13 +2053,13 @@ impl Languages {
     /// `#!` line that starts `text` (`needs_hashbang`).
     pub(crate) fn lookup_text(&self, path: &str, text: &[u8]) -> Option<Language> {
         self.lookup(path)
-            .or_else(|| has_no_extension(path).then(|| by_hashbang(text))?)
+            .or_else(|| has_no_extension(path).then(|| self.plugins.by_hashbang(text))?)
     }
 
     /// The enabled language of a file, by `lookup_text`.
     pub(crate) fn for_text(&self, path: &str, text: &[u8]) -> Option<Language> {
         self.lookup_text(path, text)
-            .filter(|plugin| Registry::is_enabled(plugin.name()))
+            .filter(|language| self.is_enabled(*language))
     }
 
     /// The enabled language of a file, or the enabled dialect its `source`
@@ -1986,9 +2069,29 @@ impl Languages {
         Some(
             language
                 .dialect(source)
-                .filter(|dialect| Registry::is_enabled(dialect.name()))
+                .filter(|dialect| self.is_enabled(*dialect))
                 .unwrap_or(language),
         )
+    }
+
+    /// Whether a language reads the file as a manifest.
+    pub(crate) fn is_manifest(&self, path: &str) -> bool {
+        self.manifest_plugins(file_name(path)).next().is_some()
+    }
+
+    /// What the manifest at `path` declares, `None` when it is not one.
+    fn parse_manifest(&self, path: &str, text: &str) -> Option<Manifest> {
+        let name = file_name(path);
+        self.manifest_plugins(name)
+            .find_map(|plugin| plugin.parse_manifest(name, text))
+    }
+
+    /// The languages that read a file called `name` as a manifest, enabled or
+    /// not.
+    fn manifest_plugins(&self, name: &str) -> impl Iterator<Item = Language> {
+        self.plugins
+            .iter()
+            .filter(move |plugin| plugin.is_manifest_name(name))
     }
 
     /// The entities of a file in document order; `None` when no enabled
@@ -2013,6 +2116,7 @@ impl Languages {
 /// `.gitattributes` deleted from it would cost most of the setup of every
 /// external diff call.
 struct Attributes {
+    plugins: Plugins,
     root: PathBuf,
     repository: gix::ThreadSafeRepository,
     /// What `attribute_files` name: they apply anywhere.
@@ -2094,14 +2198,15 @@ struct Named {
 }
 
 impl Named {
-    fn in_text(text: &[u8]) -> Self {
+    fn in_text(plugins: Plugins, text: &[u8]) -> Self {
         let text = String::from_utf8_lossy(text);
         Self {
             semdiff: text.contains("semdiff"),
             linguist: text
                 .split("linguist-language=")
                 .skip(1)
-                .any(|rest| by_label(rest.split_whitespace().next().unwrap_or_default()).is_some()),
+                .filter_map(|rest| rest.split_whitespace().next())
+                .any(|label| plugins.by_label(label).is_some()),
         }
     }
 
@@ -2114,15 +2219,16 @@ impl Named {
 }
 
 impl Attributes {
-    fn new(repository: &gix::Repository, root: PathBuf) -> Self {
+    fn new(plugins: Plugins, repository: &gix::Repository, root: PathBuf) -> Self {
         let everywhere = attribute_files(repository)
             .unwrap_or_default()
             .into_iter()
             .filter_map(|file| fs::read(file).ok())
             .fold(Named::default(), |named, text| {
-                named.or(Named::in_text(&text))
+                named.or(Named::in_text(plugins, &text))
             });
         Self {
+            plugins,
             root,
             repository: repository.clone().into_sync(),
             everywhere,
@@ -2153,7 +2259,7 @@ impl Attributes {
             .fold(self.everywhere, |named, directory| {
                 named.or(cached(&self.directories, directory, || {
                     match fs::read(self.root.join(directory).join(".gitattributes")) {
-                        Ok(text) => Named::in_text(&text),
+                        Ok(text) => Named::in_text(self.plugins, &text),
                         Err(error) if error.kind() == io::ErrorKind::NotFound => Named::default(),
                         // Unreadable here, so leave it to gix.
                         Err(_) => Named {
@@ -2178,7 +2284,7 @@ impl Attributes {
                 StateRef::Unset => None,
                 StateRef::Value(name) => {
                     let name = name.as_bstr().to_string();
-                    let language = by_name(&name);
+                    let language = self.plugins.by_name(&name);
                     if language.is_none()
                         && REPORTED
                             .lock()
@@ -2191,7 +2297,7 @@ impl Attributes {
                     language
                 }
                 _ => match linguist {
-                    StateRef::Value(label) => by_label(&label.as_bstr().to_string()),
+                    StateRef::Value(label) => self.plugins.by_label(&label.as_bstr().to_string()),
                     _ => None,
                 },
             };
@@ -2207,38 +2313,12 @@ fn has_no_extension(path: &str) -> bool {
     !file_name(path).trim_start_matches('.').contains('.')
 }
 
-/// The language whose interpreter the `#!` line that starts `text` runs:
-/// `bash` of `#!/bin/bash -e` or of `#!/usr/bin/env -S bash`, `python` of
-/// `python3.12`.
-pub(crate) fn by_hashbang(text: &[u8]) -> Option<Language> {
-    let line = text
-        .strip_prefix(b"#!")?
-        .split(|&byte| byte == b'\n')
-        .next()?;
-    let mut words = std::str::from_utf8(line).ok()?.split_whitespace();
-    let mut program = words.next()?.rsplit('/').next()?;
-    if program == "env" {
-        // `env` takes its options and variables before the program.
-        program = words.find(|word| !word.starts_with('-') && !word.contains('='))?;
-    }
-    let program =
-        program.trim_end_matches(|character: char| character.is_ascii_digit() || character == '.');
-    find(|plugin| plugin.interpreters().contains(&program))
-}
-
-/// A language by `LanguagePlugin::name`, enabled or not.
+/// A compiled-in language by its name.
 pub(crate) fn by_name(name: &str) -> Option<Language> {
-    find(|plugin| plugin.name() == name)
+    Plugins::default().by_name(name)
 }
 
-/// A language by `LanguagePlugin::label`, case ignored, enabled or not.
-fn by_label(label: &str) -> Option<Language> {
-    find(|plugin| plugin.label().eq_ignore_ascii_case(label))
-}
-
-static DISABLED: RwLock<Vec<&'static str>> = RwLock::new(Vec::new());
-
-/// A language name that no compiled-in plugin has.
+/// A language name that no plugin has.
 #[derive(Debug, PartialEq, Eq)]
 pub struct UnknownLanguage(pub String);
 
@@ -2250,59 +2330,9 @@ impl std::fmt::Display for UnknownLanguage {
 
 impl std::error::Error for UnknownLanguage {}
 
-/// Which of the compiled-in languages are on. A disabled language is treated
-/// like any unsupported file: no entities, a line diff. The state is
-/// process-wide, set once at startup (from the config file).
-pub struct Registry;
-
-impl Registry {
-    /// The names of the compiled-in languages (`typescript`, `rust`, ...).
-    pub fn names() -> Vec<&'static str> {
-        PLUGINS
-            .iter()
-            .flat_map(|group| group.iter().map(|plugin| plugin.name()))
-            .collect()
-    }
-
-    pub fn disable(name: &str) -> Result<(), UnknownLanguage> {
-        let plugin = by_name(name).ok_or_else(|| UnknownLanguage(name.to_owned()))?;
-        let mut disabled = DISABLED.write().unwrap_or_else(PoisonError::into_inner);
-        if !disabled.contains(&plugin.name()) {
-            disabled.push(plugin.name());
-        }
-        Ok(())
-    }
-
-    pub fn enable(name: &str) -> Result<(), UnknownLanguage> {
-        let plugin = by_name(name).ok_or_else(|| UnknownLanguage(name.to_owned()))?;
-        DISABLED
-            .write()
-            .unwrap_or_else(PoisonError::into_inner)
-            .retain(|disabled| *disabled != plugin.name());
-        Ok(())
-    }
-
-    /// The names of the disabled languages, sorted.
-    pub fn disabled() -> Vec<&'static str> {
-        let mut disabled = DISABLED
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone();
-        disabled.sort_unstable();
-        disabled
-    }
-
-    pub fn is_enabled(name: &str) -> bool {
-        !DISABLED
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .contains(&name)
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{Chain, LanguagePlugin, Languages, Qualifier, References, Registry, Step, by_name};
+    use super::{Chain, LanguagePlugin, Languages, Qualifier, References, Step};
 
     /// `Repository::open` and `Graph::build` take paths relative to their
     /// root, so a root below the working tree's top has no attributes.
@@ -2318,8 +2348,9 @@ mod tests {
         let below = directory.path().join("below");
         std::fs::create_dir(&below)?;
         let name = |languages: Languages| languages.lookup("a.conf").map(LanguagePlugin::name);
-        assert_eq!(name(Languages::of_root(&below)), None);
-        assert_eq!(name(Languages::of_root(directory.path())), Some("json"));
+        let languages = Languages::default();
+        assert_eq!(name(languages.in_root(&below)), None);
+        assert_eq!(name(languages.in_root(directory.path())), Some("json"));
         Ok(())
     }
 
@@ -2378,12 +2409,13 @@ mod tests {
 
     #[test]
     fn names_and_extensions_are_unique_and_resolve_to_their_plugin() {
-        let names = Registry::names();
+        let languages = Languages::default();
+        let names = languages.names();
         for name in &names {
             assert_eq!(names.iter().filter(|other| *other == name).count(), 1);
-            let plugin = by_name(name).expect("by name");
+            let plugin = languages.plugins.by_name(name).expect("by name");
             for extension in plugin.extensions() {
-                let found = Languages::default()
+                let found = languages
                     .for_path(&format!("a.{extension}"))
                     .expect("by path");
                 assert_eq!(found.name(), *name, "{extension}");

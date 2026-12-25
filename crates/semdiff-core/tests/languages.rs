@@ -1,33 +1,28 @@
-//! `Registry` state is process-wide, so everything that changes it is one test
-//! in this binary of its own.
 #![cfg(feature = "lang-python")]
 
-use semdiff_core::{Languages, Registry, UnknownLanguage, diff_contents};
+use semdiff_core::{FileChange, Languages, UnknownLanguage, diff_contents};
 
-fn change() -> semdiff_core::FileChange {
+fn change(languages: &Languages, path: &str) -> FileChange {
     diff_contents(
-        &Languages::default(),
-        Some(("a.py".to_owned(), b"def f():\n    return 1\n".to_vec())),
-        Some(("a.py".to_owned(), b"def f():\n    return 2\n".to_vec())),
+        languages,
+        Some((path.to_owned(), b"def f():\n    return 1\n".to_vec())),
+        Some((path.to_owned(), b"def f():\n    return 2\n".to_vec())),
     )
 }
 
 #[test]
-fn a_disabled_language_falls_back_to_the_line_diff_like_an_unsupported_file() {
-    assert!(Registry::names().contains(&"python"));
-    let enabled = change();
+fn a_disabled_language_falls_back_to_the_line_diff_like_an_unsupported_file()
+-> Result<(), UnknownLanguage> {
+    let mut languages = Languages::default();
+    assert!(languages.names().contains(&"python"));
+    let enabled = change(&languages, "a.py");
     assert!(enabled.supported);
     assert_eq!(enabled.language, Some("python"));
     assert!(!enabled.entities.is_empty());
 
-    Registry::disable("python").expect("known language");
-    assert!(!Registry::is_enabled("python"));
-    let disabled = change();
-    let unsupported = diff_contents(
-        &Languages::default(),
-        Some(("a.unknown".to_owned(), b"def f():\n    return 1\n".to_vec())),
-        Some(("a.unknown".to_owned(), b"def f():\n    return 2\n".to_vec())),
-    );
+    languages.set_enabled("python", false)?;
+    let disabled = change(&languages, "a.py");
+    let unsupported = change(&languages, "a.unknown");
     assert!(!disabled.supported);
     assert_eq!(disabled.language, None);
     assert!(disabled.entities.is_empty());
@@ -35,12 +30,19 @@ fn a_disabled_language_falls_back_to_the_line_diff_like_an_unsupported_file() {
         (disabled.supported, disabled.entities.len()),
         (unsupported.supported, unsupported.entities.len())
     );
+    assert!(change(&Languages::default(), "a.py").supported);
 
-    Registry::enable("python").expect("known language");
-    assert!(change().supported);
+    languages.set_enabled("python", true)?;
+    assert!(change(&languages, "a.py").supported);
+    Ok(())
+}
 
-    assert_eq!(
-        Registry::disable("cobol"),
-        Err(UnknownLanguage("cobol".to_owned()))
-    );
+#[test]
+fn an_unknown_language_can_be_neither_disabled_nor_enabled() {
+    for enabled in [false, true] {
+        assert_eq!(
+            Languages::default().set_enabled("cobol", enabled),
+            Err(UnknownLanguage("cobol".to_owned()))
+        );
+    }
 }

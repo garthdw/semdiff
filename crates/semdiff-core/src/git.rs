@@ -737,10 +737,10 @@ fn with_renames(
 /// two sides to compare. Their languages come from `languages`, by default
 /// the repository's own.
 pub fn read_changes(
+    languages: &Languages,
     directory: &Path,
     source: &DiffSource,
     pathspecs: &[String],
-    languages: Option<&Languages>,
 ) -> Result<(Vec<FileInput>, Vec<String>)> {
     let (repo, workdir) = open_repository(directory)?;
     let pathspecs = rooted(&repo, directory, &workdir, pathspecs)?;
@@ -810,10 +810,7 @@ pub fn read_changes(
         unmerged.dedup();
     }
 
-    let languages = match languages {
-        Some(languages) => languages.clone(),
-        None => Languages::of_repository(&repo, workdir.clone()),
-    };
+    let languages = languages.in_repository(&repo, &workdir);
     let shared = Arc::new(repo.clone().into_sync());
     let mut worktree_files = worktree
         .map(|root| anyhow::Ok((root, WorktreeReader::new(&repo)?)))

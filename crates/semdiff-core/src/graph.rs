@@ -107,9 +107,9 @@ struct Parsed {
 impl Graph {
     /// The graph of the working tree at `root`. See `SourceTree::sources` for
     /// the files it reads.
-    pub fn build(root: &Path) -> Result<Self> {
+    pub fn build(languages: &Languages, root: &Path) -> Result<Self> {
         let tree = SourceTree::Worktree(root.to_path_buf());
-        Ok(Self::of_tree(&tree, &Languages::of_root(root))?.0)
+        Ok(Self::of_tree(&tree, &languages.in_root(root))?.0)
     }
 
     /// The graph of `tree`, with the sources it read and the words of each.
@@ -129,13 +129,16 @@ impl Graph {
     /// The graph of files given as path and text, their languages by
     /// extension; `test_dirs` are directory names that mark a path as a test
     /// path.
-    pub fn from_sources(sources: &BTreeMap<String, String>, test_dirs: &[String]) -> Self {
-        let languages = Languages::default();
+    pub fn from_sources(
+        languages: &Languages,
+        sources: &BTreeMap<String, String>,
+        test_dirs: &[String],
+    ) -> Self {
         let items: Vec<_> = sources.iter().collect();
         let analysed = map_in_parallel(&items, |(path, source)| {
-            analyse(path, source, test_dirs, &languages)
+            analyse(path, source, test_dirs, languages)
         });
-        Self::from_analysed(sources, analysed, None, &languages)
+        Self::from_analysed(sources, analysed, None, languages)
     }
 
     /// The graph of `sources` from what `analyse` found in each, in order;
@@ -296,6 +299,7 @@ impl Graph {
             });
         }
         let mut files = FileIndex::new(
+            languages,
             parsed
                 .iter()
                 .map(|file| (file.path.as_str(), file.language.scope_of(&file.path))),
@@ -3076,7 +3080,7 @@ mod tests {
             .iter()
             .map(|(path, source)| ((*path).to_owned(), (*source).to_owned()))
             .collect();
-        Graph::from_sources(&sources, &[])
+        Graph::from_sources(&Languages::default(), &sources, &[])
     }
 
     fn dependents(graph: &Graph, id: &str) -> Vec<String> {
@@ -3604,7 +3608,7 @@ mod tests {
             "qa/a.py".to_owned(),
             "def check():\n    # @pytest\n    pass\n".to_owned(),
         )]);
-        let graph = Graph::from_sources(&sources, &["QA".to_owned()]);
+        let graph = Graph::from_sources(&Languages::default(), &sources, &["QA".to_owned()]);
         assert!(graph.entities().iter().all(|node| node.is_test));
     }
 
@@ -8670,11 +8674,16 @@ class App(Repo repo)
         let directory = tempfile::TempDir::new()?;
         fs::write(directory.path().join("good.py"), "def f(): pass\n")?;
         fs::write(directory.path().join("binary.py"), [0xff, 0xfe, 0x00])?;
-        assert_eq!(Graph::build(directory.path())?.entities().len(), 1);
+        assert_eq!(
+            Graph::build(&Languages::default(), directory.path())?
+                .entities()
+                .len(),
+            1
+        );
         let blocked = directory.path().join("blocked.py");
         fs::write(&blocked, "def g(): pass\n")?;
         fs::set_permissions(&blocked, fs::Permissions::from_mode(0o000))?;
-        let built = Graph::build(directory.path());
+        let built = Graph::build(&Languages::default(), directory.path());
         fs::set_permissions(&blocked, fs::Permissions::from_mode(0o644))?;
         assert_eq!(built?.entities().len(), 1);
         Ok(())
@@ -8700,7 +8709,7 @@ class App(Repo repo)
             root.join("use.ts"),
             "import { a } from '@/a';\nexport function u() { a() }\n",
         )?;
-        let graph = Graph::build(root)?;
+        let graph = Graph::build(&Languages::default(), root)?;
         assert_eq!(
             dependents(&graph, "src/a.ts::function::a"),
             ["use.ts::function::u"]
@@ -8724,7 +8733,7 @@ class App(Repo repo)
         assert!(made.success());
         fs::write(root.join("tsconfig.json"), "{\"extends\": \"./pipe.json\"}")?;
         fs::write(root.join("a.ts"), "import { x } from 'x';\n")?;
-        let graph = Graph::build(root)?;
+        let graph = Graph::build(&Languages::default(), root)?;
         assert_eq!(graph.tree_reads().get("pipe.json"), Some(&None));
         Ok(())
     }

@@ -17,7 +17,7 @@ use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use xxhash_rust::xxh3::xxh3_64;
 
-use crate::languages::{Language, Languages, is_manifest};
+use crate::languages::{Language, Languages};
 
 /// How a line mentions the name. The order is the strength used to pick one
 /// mention per line and to sort possible callers.
@@ -469,7 +469,7 @@ pub(crate) fn scan_file(
     }
     let language = languages.lookup_text(path, bytes);
     // A manifest in no language of ours (`go.mod`) names no code.
-    if language.is_none() && is_manifest(path) {
+    if language.is_none() && languages.is_manifest(path) {
         return Vec::new();
     }
     let family = family(path, language);

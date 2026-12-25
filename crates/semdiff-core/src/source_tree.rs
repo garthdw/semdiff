@@ -12,7 +12,7 @@ use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use ignore::{WalkBuilder, WalkState};
 
 use crate::git::blobs_of;
-use crate::languages::{Language, Languages, ReadFile, Registry, by_hashbang, is_manifest};
+use crate::languages::{Language, Languages, ReadFile};
 use crate::parallel::map_in_parallel;
 
 /// More than any `#!` line needs.
@@ -96,10 +96,12 @@ impl SourceTree {
         languages: &Languages,
         path: &str,
     ) -> io::Result<Option<Language>> {
-        if !languages.needs_hashbang(path) {
-            return Ok(languages.lookup(path));
-        }
-        Ok(by_hashbang(&self.read_head(path)?))
+        let head = if languages.needs_hashbang(path) {
+            self.read_head(path)?
+        } else {
+            Vec::new()
+        };
+        Ok(languages.lookup_text(path, &head))
     }
 
     /// The text of the files a language takes. Files that are not UTF-8 text
@@ -246,12 +248,12 @@ impl SourceTree {
             .inspect_err(|error| eprintln!("semdiff: cannot read {path}: {error}"))
             .ok()
             .flatten()
-            .filter(|language| Registry::is_enabled(language.name()))
+            .filter(|language| languages.is_enabled(*language))
             // Config can name code.
             .is_some_and(|language| {
                 language.has_consumers() || language.is_data() && !language.is_prose()
             })
-            || is_manifest(path)
+            || languages.is_manifest(path)
     }
 }
 
@@ -546,7 +548,7 @@ mod tests {
         git(root, &["commit", "--quiet", "--message", "base"])?;
 
         let (repository, root) = open_repository(root)?;
-        let languages = Languages::of_repository(&repository, root.clone());
+        let languages = Languages::default().in_repository(&repository, &root);
         let head = repository.head_tree_id()?.detach();
         let commit = SourceTree::Commit(CommitTree::new(&repository, root.clone(), head)?);
         let worktree = SourceTree::Worktree(root.clone());

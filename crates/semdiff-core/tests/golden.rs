@@ -22,7 +22,7 @@ use std::path::Path;
 
 use anyhow::Result;
 use ignore::WalkBuilder;
-use semdiff_core::{EntityRecord, extract_entities};
+use semdiff_core::{EntityRecord, Languages, extract_entities};
 
 #[path = "support/golden.rs"]
 mod golden;
@@ -59,7 +59,8 @@ fn entities_by_file(root: &Path) -> Result<BTreeMap<String, Option<Vec<EntityRec
         .into_iter()
         .map(|file| {
             let source = fs::read_to_string(root.join(&file)).ok();
-            let entities = source.and_then(|source| extract_entities(&file, &source));
+            let entities =
+                source.and_then(|source| extract_entities(&Languages::default(), &file, &source));
             Ok((file, entities))
         })
         .collect()

@@ -2427,7 +2427,7 @@ fn replay_cases(
     limit: usize,
     cases: &mut Vec<ReplayCase>,
 ) -> Result<()> {
-    let languages = Languages::of_directory(root);
+    let languages = Languages::default().in_directory(root);
     let repo = Repository::open(root)?;
     let mut walk = repo.revwalk()?;
     walk.push_head()?;

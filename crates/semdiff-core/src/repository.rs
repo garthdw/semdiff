@@ -109,38 +109,41 @@ fn made_once<T>(
 }
 
 impl Repository {
-    pub fn open(root: &Path) -> Self {
+    pub fn open(languages: &Languages, root: &Path) -> Self {
         Self::with_languages(
             SourceTree::Worktree(root.to_path_buf()),
-            Languages::of_root(root),
+            languages.in_root(root),
         )
     }
 
     /// The working tree that `directory` is in.
-    pub fn discover(directory: &Path) -> Result<Self> {
+    pub fn discover(languages: &Languages, directory: &Path) -> Result<Self> {
         let (repository, root) = open_repository(directory)?;
-        Ok(Self::of_git(&repository, root))
+        Ok(Self::of_git(languages, &repository, root))
     }
 
     /// The files that `source` ends at: those of its last commit, or else of
     /// the working tree that `directory` is in, also for what is staged.
-    pub fn of_diff(directory: &Path, source: &DiffSource) -> Result<Self> {
+    pub fn of_diff(languages: &Languages, directory: &Path, source: &DiffSource) -> Result<Self> {
         let (repository, root) = open_repository(directory)?;
         let Some(tree) = end_tree(&repository, source)? else {
-            return Ok(Self::of_git(&repository, root));
+            return Ok(Self::of_git(languages, &repository, root));
         };
+        let languages = languages.in_repository(&repository, &root);
         Ok(Self::with_languages(
-            SourceTree::Commit(CommitTree::new(&repository, root.clone(), tree)?),
-            Languages::of_repository(&repository, root),
+            SourceTree::Commit(CommitTree::new(&repository, root, tree)?),
+            languages,
         ))
     }
 
     /// The working tree `root` of the opened `repository`.
-    pub(crate) fn of_git(repository: &gix::Repository, root: PathBuf) -> Self {
-        Self::with_languages(
-            SourceTree::Worktree(root.clone()),
-            Languages::of_repository(repository, root),
-        )
+    pub(crate) fn of_git(
+        languages: &Languages,
+        repository: &gix::Repository,
+        root: PathBuf,
+    ) -> Self {
+        let languages = languages.in_repository(repository, &root);
+        Self::with_languages(SourceTree::Worktree(root), languages)
     }
 
     fn with_languages(tree: SourceTree, languages: Languages) -> Self {
@@ -601,7 +604,7 @@ mod tests {
 
     fn impact_of(case: &str, entity_id: &str, depth: usize) -> Result<Impact> {
         let directory = fixture(case)?;
-        Repository::open(directory.path())
+        Repository::open(&Languages::default(), directory.path())
             .impact(entity_id, depth)?
             .with_context(|| format!("{entity_id} not found"))
     }
@@ -647,7 +650,7 @@ mod tests {
             .current_dir(directory.path())
             .status()?;
         ensure!(status.success(), "git init failed");
-        let impact = Repository::open(directory.path())
+        let impact = Repository::open(&Languages::default(), directory.path())
             .impact("a.rs::struct::Total", 1)?
             .context("not found")?;
         let possible: Vec<_> = impact
@@ -831,7 +834,7 @@ mod tests {
     #[test]
     fn an_unknown_entity_has_no_impact() -> Result<()> {
         let directory = fixture("consumers")?;
-        let repository = Repository::open(directory.path());
+        let repository = Repository::open(&Languages::default(), directory.path());
         assert_eq!(repository.impact("src/cart.ts::function::gone", 1)?, None);
         Ok(())
     }
@@ -855,7 +858,7 @@ mod tests {
     #[test]
     fn go_methods_beside_their_type_carry_their_file_ids() -> Result<()> {
         let directory = go_methods_beside_their_type()?;
-        let impact = Repository::open(directory.path())
+        let impact = Repository::open(&Languages::default(), directory.path())
             .impact("vouch.go::type::State::Vouch", 1)?
             .context("Vouch not found")?;
         assert_eq!(impact.entity.id, "vouch.go::type::State::Vouch");
@@ -886,7 +889,7 @@ mod tests {
         }
         #[cfg(unix)]
         std::os::unix::fs::symlink("notes.txt", directory.path().join("link.txt"))?;
-        let hits = Repository::open(directory.path()).grep("^needle$")?;
+        let hits = Repository::open(&Languages::default(), directory.path()).grep("^needle$")?;
         assert_eq!(
             hits,
             [GrepHit {
@@ -904,7 +907,7 @@ mod tests {
         fs::write(directory.path().join("a.py"), "def target(): pass\n")?;
         let long_line = format!("target(){}", " ".repeat(6 * 1024 * 1024 + 1));
         fs::write(directory.path().join("long.py"), format!("{long_line}\n"))?;
-        let impact = Repository::open(directory.path())
+        let impact = Repository::open(&Languages::default(), directory.path())
             .impact("a.py::function::target", 1)?
             .context("target")?;
         assert_eq!(reason_codes(&impact), ["unresolved_calls"]);
@@ -920,7 +923,7 @@ mod tests {
             directory.path().join("README.md"),
             "Call `target_run()`; see getattr(o, 'target_' + name).\n",
         )?;
-        let repository = Repository::open(directory.path());
+        let repository = Repository::open(&Languages::default(), directory.path());
         let id = "a.py::function::target_run";
         let impact = repository.impact(id, 1)?.context("target_run")?;
         assert!(impact.verdict.complete, "{:?}", reason_codes(&impact));
@@ -928,7 +931,7 @@ mod tests {
             directory.path().join("serverless.yml"),
             "functions:\n  run:\n    handler: a.target_run\n",
         )?;
-        let impact = Repository::open(directory.path())
+        let impact = Repository::open(&Languages::default(), directory.path())
             .impact(id, 1)?
             .context("target_run")?;
         assert_eq!(reason_codes(&impact), ["string_keys"]);
@@ -940,7 +943,7 @@ mod tests {
     #[test]
     fn the_entity_at_an_interface_spec_is_the_interface() -> Result<()> {
         let directory = fixture("go_consumers")?;
-        let repository = Repository::open(directory.path());
+        let repository = Repository::open(&Languages::default(), directory.path());
         let at = repository.entity_at("cart/cart.go", 6)?.context("entity")?;
         assert_eq!(at.id, "cart/cart.go::type::Priced");
         Ok(())
@@ -949,7 +952,7 @@ mod tests {
     #[test]
     fn grep_lists_matching_lines_by_file() -> Result<()> {
         let directory = fixture("consumers")?;
-        let repository = Repository::open(directory.path());
+        let repository = Repository::open(&Languages::default(), directory.path());
         let hits: Vec<(String, usize)> = repository
             .grep(r"\bformatPrice\b")?
             .into_iter()

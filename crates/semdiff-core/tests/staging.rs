@@ -9,14 +9,40 @@ use std::path::Path;
 
 use anyhow::{Context, Result, bail, ensure};
 use semdiff_core::{
-    DiffSource, Languages, PatchRequest, RenderOptions, StagingWarning, WarningKind, diff,
-    diff_contents, entities, patch, render, render_patch_stream, stage,
+    DiffSource, EntitiesReport, Languages, PatchRequest, RenderOptions, Report, StageReport,
+    StagedPatch, StagingWarning, WarningKind, diff_contents, render, render_patch_stream,
 };
 use tempfile::TempDir;
 
 #[path = "support/harness.rs"]
 mod harness;
 use harness::{TestRepo, copy_tree, fixture, git, git_with_input, strip_colors};
+
+fn diff(repo: &Path, source: &DiffSource, paths: &[String]) -> Result<Report> {
+    semdiff_core::diff(&Languages::default(), repo, source, paths)
+}
+
+fn entities(repo: &Path, staged: bool, paths: &[String]) -> Result<EntitiesReport> {
+    semdiff_core::entities(&Languages::default(), repo, staged, paths)
+}
+
+fn patch(
+    repo: &Path,
+    staged: bool,
+    request: &PatchRequest,
+    paths: &[String],
+) -> Result<StagedPatch> {
+    semdiff_core::patch(&Languages::default(), repo, staged, request, paths)
+}
+
+fn stage(
+    repo: &Path,
+    staged: bool,
+    request: &PatchRequest,
+    paths: &[String],
+) -> Result<StageReport> {
+    semdiff_core::stage(&Languages::default(), repo, staged, request, paths)
+}
 
 fn changed_paths(repo: &Path) -> Result<Vec<String>> {
     Ok(git(repo, &["diff", "--name-only"])?
@@ -705,7 +731,12 @@ fn the_pager_reads_a_file_checked_out_with_crlf() -> Result<()> {
     let paged = |test_repo: &TestRepo| -> Result<String> {
         let repo = test_repo.path();
         let input = git(repo, &["diff"])?;
-        Ok(render_patch_stream(repo, &input, &RenderOptions::default()))
+        Ok(render_patch_stream(
+            &Languages::default(),
+            repo,
+            &input,
+            &RenderOptions::default(),
+        ))
     };
     let plain = converting_repo(&[], "", TWO_FUNCTIONS, &edited)?;
     let converted = converting_repo(
