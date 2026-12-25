@@ -11,8 +11,8 @@ use tree_sitter::{InputEdit, ParseOptions, ParseState, Parser, Point, Tree};
 use crate::FastMap;
 use crate::data_formats::{self, Spaces};
 use crate::extract::LineIndex;
-use crate::git::line_diff;
 use crate::languages::LanguagePlugin;
+use crate::line_diff::line_diff;
 use crate::model::TokenRange;
 use crate::syntax::{Syntax, SyntaxNode as Node, is_comment};
 

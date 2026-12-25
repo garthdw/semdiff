@@ -11,11 +11,11 @@ use osc1717e::{Breadcrumb, Entity, Line, LineKind, Record};
 use serde::Deserialize;
 use similar::DiffTag;
 
-use crate::git::line_diff;
 use crate::highlight::{self, FileHighlights};
 use crate::images::{self, Drawing, ImageMode, Picture};
 use crate::impact::ImpactSummary;
 use crate::languages::{self, Language, LanguagePlugin};
+use crate::line_diff::line_diff;
 use crate::model::{
     ChangeKind, ChangeUnit, ChangedTokens, EntityChange, FileChange, FileStatus, LinePair,
     LineRange, NestedMember, Report, Span, TokenRange, UnitKind, module_id,

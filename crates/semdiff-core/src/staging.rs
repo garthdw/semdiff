@@ -12,8 +12,8 @@ use similar::{Algorithm, DiffTag, capture_diff_slices};
 
 use crate::diff::Parsed;
 use crate::extract::{Entity, trimmed};
-use crate::git::line_diff;
 use crate::languages::{Body, Language, identifier_kind_ids};
+use crate::line_diff::line_diff;
 use crate::model::{
     ChangeUnit, FileChange, LinePair, LineRange, LineRun, StagingEntity, StagingFile,
     StagingWarning, UnitKind, WarningKind,

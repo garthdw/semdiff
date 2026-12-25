@@ -16,6 +16,7 @@ mod impact;
 mod impact_cache;
 mod integration;
 mod languages;
+mod line_diff;
 mod model;
 mod pairing;
 mod parallel;

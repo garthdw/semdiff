@@ -12,7 +12,6 @@ use anyhow::{Context, Result, bail, ensure};
 use gix::bstr::{BStr, BString};
 use gix::diff::Rewrites;
 use gix::diff::blob::pipeline::{Mode as Conversion, WorktreeRoots};
-use gix::diff::blob::{Algorithm, Diff, InternedInput, diff_with_slider_heuristics};
 use gix::diff::rewrites::Tracker;
 use gix::diff::rewrites::tracker::{self, ChangeKind};
 use gix::filter::plumbing::pipeline::convert::ToGitOutcome;
@@ -988,14 +987,6 @@ fn apply_cached(repo: &Repository, patch: &str) -> Result<()> {
         String::from_utf8_lossy(&output.stderr).trim_end()
     );
     Ok(())
-}
-
-/// The lines of both sides, and what `git diff` changes by default: the line
-/// identities that poorgit's patches use.
-pub(crate) fn line_diff<'a>(old: &'a str, new: &'a str) -> (InternedInput<&'a [u8]>, Diff) {
-    let lines = InternedInput::new(old.as_bytes(), new.as_bytes());
-    let diff = diff_with_slider_heuristics(Algorithm::Myers, &lines);
-    (lines, diff)
 }
 
 /// git's own diff of `path` (relative to the repository root) for `source`.
