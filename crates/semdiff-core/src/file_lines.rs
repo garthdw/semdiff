@@ -2,11 +2,12 @@
 
 use std::ops::{Range, RangeInclusive};
 
-use crate::line_diff::line_diff;
-use crate::model::{ChangeKind, EntityChange, LinePair, Side, Sides, chain};
-use crate::staging::StagePlan;
+use crate::model::{ChangeKind, EntityChange, chain};
 use semdiff_lang_api::extract::Span;
 use semdiff_lang_api::{FastMap, FastSet};
+use semdiff_staging::StagePlan;
+use semdiff_staging::line_diff::line_diff;
+use semdiff_staging::{LinePair, Side, Sides};
 
 /// Both sides of a file and the runs of lines that git's own line diff
 /// changes, as 1-based half-open ranges (old, new).

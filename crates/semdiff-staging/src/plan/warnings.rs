@@ -1,9 +1,9 @@
 //! What staging an entity without its other changes could break.
 
 use crate::model::{Side, StageDirection, StagingWarning};
-use crate::staging::StagePlan;
-use crate::staging::compose::Unit;
-use crate::staging::side_tree::{Names, SideTree};
+use crate::plan::StagePlan;
+use crate::plan::compose::Unit;
+use crate::plan::side_tree::{Names, SideTree};
 use semdiff_lang_api::{FastMap, FastSet};
 
 /// Where an identifier of a unit may be found, for a dependency check.
@@ -22,7 +22,7 @@ struct Dependency<'p> {
 }
 
 /// The identifiers of every container's units, and of its whole spans.
-pub(crate) struct ContainerNames<'p> {
+pub struct ContainerNames<'p> {
     old_whole: Names<'p>,
     new_whole: Names<'p>,
     old_units: Vec<Names<'p>>,
@@ -84,7 +84,7 @@ fn dependencies<'p>(
 
 impl StagePlan {
     /// The identifiers of every container, computed once for `warnings`.
-    pub(crate) fn names(&self) -> Vec<ContainerNames<'_>> {
+    pub fn names(&self) -> Vec<ContainerNames<'_>> {
         fn unit_names<'s>(tree: &'s SideTree, units: &[Unit], side: Side) -> Vec<Names<'s>> {
             units
                 .iter()
@@ -108,7 +108,7 @@ impl StagePlan {
 
     /// The hazards of staging `entity`: units that depend on each other, and
     /// units that leave a syntax error.
-    pub(crate) fn warnings(&self, entity: &str, names: &[ContainerNames]) -> Vec<StagingWarning> {
+    pub fn warnings(&self, entity: &str, names: &[ContainerNames]) -> Vec<StagingWarning> {
         let mut warnings = self.dependency_warnings(entity, names);
         let Some(container) = self
             .container_of
@@ -218,7 +218,7 @@ impl StagePlan {
     /// The dependency warnings that staging (or unstaging) `units` of `entity` runs into. A dependency across entities counts
     /// only when staging: whether the other entity's unit is staged is not
     /// known here.
-    pub(crate) fn applicable_warnings(
+    pub fn applicable_warnings(
         &self,
         entity: &str,
         units: &[usize],

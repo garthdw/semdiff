@@ -540,7 +540,7 @@ fn align<T: Hash + Eq + Ord>(old: &Sliding<T>, new: &Sliding<T>) -> Vec<DiffOp> 
 /// as either one moving past the other. Patience keeps a unique element in
 /// place, even when that marks the longer run (`record(a);` moving into the
 /// next `if` shows as `}` and `if (b) {` moving up); mark the shorter one.
-pub(crate) fn patience<T: Hash + Eq + Ord>(old: &[T], new: &[T]) -> Vec<DiffOp> {
+pub fn patience<T: Hash + Eq + Ord>(old: &[T], new: &[T]) -> Vec<DiffOp> {
     let mut operations = capture_diff_slices(Algorithm::Patience, old, new);
     for at in 1..operations.len().saturating_sub(1) {
         let (
@@ -1129,7 +1129,7 @@ fn diff_by_lines(
 
 /// Merges runs of consecutive leaf indices (the whitespace between adjacent
 /// tokens is included) into single ranges.
-pub fn merge_ranges(leaves: &[Leaf], changed: &[usize]) -> Vec<TokenRange> {
+pub(crate) fn merge_ranges(leaves: &[Leaf], changed: &[usize]) -> Vec<TokenRange> {
     let mut ranges: Vec<TokenRange> = Vec::new();
     let mut previous = None;
     for &index in changed {

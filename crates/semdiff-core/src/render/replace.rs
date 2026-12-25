@@ -6,13 +6,13 @@ use std::ops::Range;
 use similar::DiffTag;
 
 use crate::file_lines::FileLines;
-use crate::model::Side;
 use crate::render::rows::{
     Change, Emphasis, Piece, Row, Run, SEPARATORS, carriage_return, changed_and_kept, context_rows,
     has_code, is_hidden, pair_changed_and_kept, shared_prefix_length, slices, starts_changed,
     unpaired,
 };
-use crate::token_diff::patience;
+use semdiff_staging::Side;
+use semdiff_staging::token_diff::patience;
 
 /// The characters of `text` outside `spans`, whitespace aside, and where each
 /// is.

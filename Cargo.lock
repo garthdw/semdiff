@@ -2272,6 +2272,7 @@ dependencies = [
  "semdiff-lang-api",
  "semdiff-languages",
  "semdiff-source-id",
+ "semdiff-staging",
  "serde",
  "serde_json",
  "similar 3.3.0",
@@ -2463,6 +2464,21 @@ name = "semdiff-source-id"
 version = "0.4.1"
 dependencies = [
  "xxhash-rust",
+]
+
+[[package]]
+name = "semdiff-staging"
+version = "0.4.1"
+dependencies = [
+ "anyhow",
+ "gix",
+ "memchr",
+ "proptest",
+ "semdiff-lang-api",
+ "semdiff-languages",
+ "serde",
+ "similar 3.3.0",
+ "tree-sitter",
 ]
 
 [[package]]

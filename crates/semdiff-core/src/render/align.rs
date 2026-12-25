@@ -8,16 +8,17 @@ use std::ops::{Range, RangeInclusive};
 use similar::DiffTag;
 
 use crate::file_lines::{FileLines, RelinedEnd};
-use crate::model::{FileStatus, Side};
+use crate::model::FileStatus;
 use crate::render::replace::{CLOSERS, replace_rows};
 use crate::render::rows::{
     Change, Emphasis, Piece, Row, Run, SEPARATORS, changed_and_kept, context_rows, has_code,
     one_side, pair_changed_and_kept, starts_changed, unpaired, whole_line,
 };
 use crate::render::style::ChangedLines;
-use crate::token_diff::patience;
 use semdiff_lang_api::FastMap;
 use semdiff_lang_api::tokens::is_word;
+use semdiff_staging::Side;
+use semdiff_staging::token_diff::patience;
 
 /// A run of a block's rows with no `⋯` row in it.
 pub(super) struct RowRun {

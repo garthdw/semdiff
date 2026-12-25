@@ -10,8 +10,8 @@ use similar::{Algorithm, DiffTag, capture_diff_slices};
 
 use crate::line_diff::line_diff;
 use crate::model::{Side, Sides};
-use crate::staging::compose::{Bases, Container, EditId, Frame, Part, Piece, Unit};
-use crate::staging::side_tree::{
+use crate::plan::compose::{Bases, Container, EditId, Frame, Part, Piece, Unit};
+use crate::plan::side_tree::{
     FrameLines, Item, ItemKind, List, Shape, SideTree, encloses, indentation,
 };
 use crate::token_diff::like_pairs;

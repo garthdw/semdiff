@@ -25,6 +25,7 @@ postcard.workspace = true
 regex.workspace = true
 resvg.workspace = true
 semdiff-lang-api.workspace = true
+semdiff-staging.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 similar.workspace = true

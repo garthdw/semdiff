@@ -3,6 +3,8 @@ mod compose;
 mod side_tree;
 mod warnings;
 
+pub use warnings::ContainerNames;
+
 use std::cell::OnceCell;
 use std::collections::BTreeMap;
 use std::fmt;
@@ -15,12 +17,12 @@ use crate::line_diff::reparse_tree;
 use crate::model::{ChangeUnit, LinePair, Side, Sides, StageDirection, UnitKind};
 use crate::pairing::Pair;
 use crate::parsed::Parsed;
-use crate::staging::builder::Builder;
-use crate::staging::compose::{
+use crate::plan::builder::Builder;
+use crate::plan::compose::{
     Bases, Checkpoint, Checkpoints, Composer, Container, EditId, Open, Sites, Step, Unit,
     UnitPlace, claims, edit_spans, innermost, sites,
 };
-use crate::staging::side_tree::{Shape, SideTree, Spans, shapes};
+use crate::plan::side_tree::{Shape, SideTree, Spans, shapes};
 use semdiff_lang_api::Language;
 use semdiff_lang_api::syntax::Syntax;
 use semdiff_lang_api::tokens::parse_tree;
@@ -28,21 +30,21 @@ use semdiff_lang_api::{FastMap, FastSet};
 
 /// How the blank lines of one side of a file are staged.
 #[derive(Default)]
-pub(crate) struct BlankLines<'a> {
+pub struct BlankLines<'a> {
     /// The ones above changed statements that staging them adds or removes,
     /// ascending, each with the entity and unit that stage it.
-    pub(crate) staged: Vec<(usize, (&'a str, Option<usize>))>,
+    pub staged: Vec<(usize, (&'a str, Option<usize>))>,
     /// The lines of the changed statements themselves.
-    pub(crate) inside: Vec<Range<usize>>,
+    pub inside: Vec<Range<usize>>,
 }
 
-pub(crate) struct StagePlan {
+pub struct StagePlan {
     old: SideTree,
     new: SideTree,
     /// `edit_at` of each side.
     edit_spans: Sides<Spans<Option<EditId>>>,
     /// The entity that owns each edit.
-    pub(crate) owners: Vec<String>,
+    pub owners: Vec<String>,
     /// The entities that own an edit, as rendering asks for every entity.
     owning: FastSet<String>,
     /// Index 0 is the file, `1 + n` the `n`th pair of entities.
@@ -138,7 +140,7 @@ impl StagePlan {
     /// `Err` when the file cannot be staged entity by entity; the message is
     /// the reason. `module` is the id of the module entity, and `refused` the
     /// entities that syntax errors keep from being staged, with the reason.
-    pub(crate) fn new(
+    pub fn new(
         language: Language,
         module: String,
         old: Option<Parsed>,
@@ -344,7 +346,6 @@ impl StagePlan {
                     .into_iter()
                     .filter_map(|other| Some((other, pairs.get(other)?)))
                 {
-                    #[cfg(test)]
                     crate::work::did(crate::work::Work::WholeMember);
                     let inside = (
                         within(&old, member.old, &old_span),
@@ -376,7 +377,6 @@ impl StagePlan {
                         .into_iter()
                         .filter_map(|member| Some((member, tree.entities().get(member)?)))
                     {
-                        #[cfg(test)]
                         crate::work::did(crate::work::Work::WholeMember);
                         if !pair_of.contains_key(&member)
                             && entity.id != new_entity.id
@@ -584,7 +584,7 @@ impl StagePlan {
         side.pick(&self.old, &self.new)
     }
 
-    pub(crate) fn compose(&self, selected: &FastSet<EditId>) -> String {
+    pub fn compose(&self, selected: &FastSet<EditId>) -> String {
         let mut out = String::new();
         self.compose_container(0, selected, &mut out, None, None);
         out
@@ -731,7 +731,7 @@ impl StagePlan {
         (ends(&a.1) == ends(&b.1)).then(|| a.1 == b.1)
     }
 
-    pub(crate) fn selection(&self, entity: &str, units: &[usize]) -> Result<FastSet<EditId>> {
+    pub fn selection(&self, entity: &str, units: &[usize]) -> Result<FastSet<EditId>> {
         if let Some(edits) = self.stages_edits.get(entity) {
             if edits.is_empty() || !units.is_empty() {
                 bail!("{entity} has no change units and nothing to stage of its own");
@@ -779,7 +779,7 @@ impl StagePlan {
 
     /// `edits` with the edits they require to be staged too (or, to
     /// be unstaged too, the edits that require them).
-    pub(crate) fn with_required(
+    pub fn with_required(
         &self,
         mut edits: FastSet<EditId>,
         direction: StageDirection,
@@ -802,7 +802,7 @@ impl StagePlan {
         }
     }
 
-    pub(crate) fn change_units(&self, entity: &str) -> Vec<ChangeUnit> {
+    pub fn change_units(&self, entity: &str) -> Vec<ChangeUnit> {
         self.container_of
             .get(entity)
             .and_then(|&index| self.containers.get(index))
@@ -840,7 +840,7 @@ impl StagePlan {
 
     /// Each declaration that sits in one statement on the old side and in
     /// another on the new side, with the sides' parses.
-    pub(crate) fn moved_across(&self) -> impl Iterator<Item = (&Parsed, usize, &Parsed, usize)> {
+    pub fn moved_across(&self) -> impl Iterator<Item = (&Parsed, usize, &Parsed, usize)> {
         self.old
             .parsed
             .as_ref()
@@ -853,17 +853,17 @@ impl StagePlan {
             })
     }
 
-    pub(crate) fn is_inside_statement(&self, entity: &str) -> bool {
+    pub fn is_inside_statement(&self, entity: &str) -> bool {
         self.inside_statement.contains(entity)
     }
 
-    pub(crate) fn owns_edits(&self, entity: &str) -> bool {
+    pub fn owns_edits(&self, entity: &str) -> bool {
         self.owning.contains(entity)
     }
 
     /// Why `entity` can't be staged as a whole: a syntax error touches it, or
     /// an entity whose edits it takes along.
-    pub(crate) fn refusal(&self, entity: &str) -> Option<String> {
+    pub fn refusal(&self, entity: &str) -> Option<String> {
         if self.refused.is_empty() {
             return None;
         }
@@ -874,7 +874,7 @@ impl StagePlan {
     }
 
     /// Why `entity` can't be staged with the `selected` edits.
-    pub(crate) fn refusal_of(&self, entity: &str, selected: &FastSet<EditId>) -> Option<String> {
+    pub fn refusal_of(&self, entity: &str, selected: &FastSet<EditId>) -> Option<String> {
         if let Some(reason) = self.refused.get(entity) {
             return Some(reason.clone());
         }
@@ -891,7 +891,7 @@ impl StagePlan {
     /// Whether the module entity stages a change of its own: whitespace, the
     /// file's end, or a statement, not only declarations inside a statement
     /// (a spec of a `var ( ... )` group), which show as their own entities.
-    pub(crate) fn module_changes_own_text(&self) -> bool {
+    pub fn module_changes_own_text(&self) -> bool {
         let Some(module) = self.containers.first() else {
             return false;
         };
@@ -904,7 +904,7 @@ impl StagePlan {
     /// Whether the entity whose text holds the byte at `at` of a side (the
     /// innermost one, or the module outside every entity) has nothing to
     /// stage.
-    pub(crate) fn stages_nothing_at(&self, side: Side, at: usize) -> bool {
+    pub fn stages_nothing_at(&self, side: Side, at: usize) -> bool {
         let tree = self.tree(side);
         let innermost = tree
             .innermost
@@ -917,7 +917,7 @@ impl StagePlan {
     }
 
     /// The whitespace changes the module entity owns.
-    pub(crate) fn orphan_lines(&self) -> Vec<LinePair> {
+    pub fn orphan_lines(&self) -> Vec<LinePair> {
         self.containers
             .first()
             .map_or_default(|module| self.change_units(&module.owner))
@@ -929,24 +929,20 @@ impl StagePlan {
 
     /// The entity whose edit puts the byte at `at` of a side in or out of the
     /// composed text: the one `semdiff patch` stages that byte with.
-    pub(crate) fn owner_at(&self, side: Side, at: usize) -> Option<&str> {
+    pub fn owner_at(&self, side: Side, at: usize) -> Option<&str> {
         self.owners.get(self.edit_at(side, at)?).map(String::as_str)
     }
 
     /// `owner_at`, with the change unit (1-based) whose lines hold the byte.
     /// A move has no lines.
-    pub(crate) fn owner_and_unit_at(&self, side: Side, at: usize) -> Option<(&str, Option<usize>)> {
+    pub fn owner_and_unit_at(&self, side: Side, at: usize) -> Option<(&str, Option<usize>)> {
         self.owner_and_unit_of(self.edit_at(side, at)?)
     }
 
     /// `owner_and_unit_at` for a line that starts at `at` and whose only change
     /// can be its indentation. In a data format that is part of the entry's
     /// slot, whatever of the entry changed.
-    pub(crate) fn indentation_owner_at(
-        &self,
-        side: Side,
-        at: usize,
-    ) -> Option<(&str, Option<usize>)> {
+    pub fn indentation_owner_at(&self, side: Side, at: usize) -> Option<(&str, Option<usize>)> {
         if self.tree(side).language.info().is_data {
             return None;
         }
@@ -971,7 +967,7 @@ impl StagePlan {
 
     /// The lines (old, new) of each statement that staging keeps while the
     /// blank lines above it change, with the entity that stages those.
-    pub(crate) fn kept_statement_lines(&self) -> Vec<(&str, usize, usize)> {
+    pub fn kept_statement_lines(&self) -> Vec<(&str, usize, usize)> {
         let Some((old_parsed, new_parsed)) = self.old.parsed.as_ref().zip(self.new.parsed.as_ref())
         else {
             return Vec::new();
@@ -998,7 +994,7 @@ impl StagePlan {
     }
 
     /// How a side's blank lines are staged.
-    pub(crate) fn blank_lines(&self, side: Side) -> BlankLines<'_> {
+    pub fn blank_lines(&self, side: Side) -> BlankLines<'_> {
         let mut blank_lines = BlankLines::default();
         let tree = self.tree(side);
         let Some(parsed) = &tree.parsed else {
@@ -1040,7 +1036,7 @@ impl StagePlan {
         self.edit_spans.get(side).at(at)
     }
 
-    pub(crate) fn leaves_error(&self, selected: &FastSet<EditId>) -> bool {
+    pub fn leaves_error(&self, selected: &FastSet<EditId>) -> bool {
         let mut key: Vec<EditId> = selected.iter().copied().collect();
         key.sort_unstable();
         if let Some(&checked) = self.checked().get(&key) {

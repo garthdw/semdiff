@@ -2,13 +2,14 @@
 
 use std::ops::Range;
 
-use crate::model::{FileStatus, Side};
+use crate::model::FileStatus;
 use crate::render::highlight::{FileHighlights, Highlight, highlight_file};
 use crate::render::replace::{added_first, has_markers};
 use crate::render::rows::{Change, Piece, Row};
 use crate::render::style::{DEFAULT_FOREGROUND, DIM, LOST_FOREGROUND, SyntaxMode};
 use crate::render::{Renderer, start_after_operator_gap};
 use semdiff_lang_api::Language;
+use semdiff_staging::Side;
 
 /// New-side syntax highlights for a file (kept as a wrapper so `SyntaxMode::All`
 /// can still tint deleted files without a new side).

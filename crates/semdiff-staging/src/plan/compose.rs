@@ -3,8 +3,8 @@
 use std::ops::Range;
 
 use crate::model::{Side, UnitKind};
-use crate::staging::StagePlan;
-use crate::staging::side_tree::{List, ListItem, SideTree, Spans, encloses};
+use crate::plan::StagePlan;
+use crate::plan::side_tree::{List, ListItem, SideTree, Spans, encloses};
 use semdiff_lang_api::{FastMap, FastSet};
 
 pub(super) type EditId = usize;
@@ -716,7 +716,6 @@ impl<'p> Composer<'p> {
         part: &'p Part,
         steps: &mut Vec<Step<'p>>,
     ) {
-        #[cfg(test)]
         crate::work::did(crate::work::Work::ComposePart);
         let plan = self.plan;
         match part {
