@@ -2,16 +2,18 @@
 
 use std::fs;
 use std::path::Path;
+use std::sync::Arc;
 
 use anyhow::{Context, Result, bail, ensure};
 use semdiff_core::StageDirection::{Stage, Unstage};
 use semdiff_core::{
     DiffSource, EntitiesReport, PatchRequest, Report, StageDirection, StageReport, StagedPatch,
-    StagingWarning, diff_contents,
+    StagingWarning, diff_contents, patch_contents, staging_contents,
 };
 use semdiff_render::{RenderOptions, render, render_patch_stream};
 use semdiff_test_support::{
-    TestRepo, copy_tree, every_language, fixture, git, git_with_input, strip_colors,
+    Applied, FixtureFile, TestRepo, apply_exactly, copy_tree, ensure_applies, every_language,
+    fixture, fixture_files, git, git_with_input, strip_colors,
 };
 use tempfile::TempDir;
 
@@ -153,10 +155,170 @@ fn first_entity(repo: &Path, source: &DiffSource, paths: &[String]) -> Result<Op
         .map(|entity| entity.id.clone()))
 }
 
+fn line_checks(old_text: &str, new_text: &str) -> (impl Fn(&str) -> bool, Option<usize>, bool) {
+    let sides = [old_text.to_owned(), new_text.to_owned()];
+    let longest_blank_run = sides.iter().map(|side| blank_run(side)).max();
+    let crlf_only = !sides.iter().any(|side| has_lf_line(side));
+    let known = move |line: &str| {
+        line.trim().is_empty()
+            || sides
+                .iter()
+                .flat_map(|side| side.lines())
+                .any(|known| known.trim_end_matches(',') == line.trim_end_matches(','))
+    };
+    (known, longest_blank_run, crlf_only)
+}
+
+fn blank_run(text: &str) -> usize {
+    text.lines()
+        .fold((0, 0), |(run, longest), line| {
+            let run = if line.trim().is_empty() { run + 1 } else { 0 };
+            (run, usize::max(longest, run))
+        })
+        .1
+}
+
+fn has_lf_line(text: &str) -> bool {
+    text.replace("\r\n", "").contains('\n')
+}
+
 /// Every entity and every change unit of a fixture gives a patch that git
 /// accepts, that leaves a parseable index (unless a warning said otherwise),
 /// and that unstaging takes away again. Returns how many patches were checked.
 fn check_patches(case: &str) -> Result<usize> {
+    if let Some(files) = fixture_files(case)? {
+        return check_patches_in_memory(case, files);
+    }
+    check_patches_in_repo(case)
+}
+
+fn check_patches_in_memory(case: &str, files: Vec<FixtureFile>) -> Result<usize> {
+    let languages = every_language();
+    let mut checked = 0;
+    let mut batch = Vec::new();
+    for fixture_file in files {
+        let path = fixture_file.path;
+        let old_bytes = fixture_file.old;
+        let new_bytes = fixture_file.new;
+        let file_change = diff_contents(
+            &languages,
+            Some((path.clone(), old_bytes.clone())),
+            Some((path.clone(), new_bytes.clone())),
+        );
+        let staging = staging_contents(&file_change);
+        let was_parseable =
+            !diff_contents(&languages, None, Some((path.clone(), old_bytes.clone())))
+                .parse_errors();
+        let old_text = String::from_utf8_lossy(&old_bytes).into_owned();
+        let new_text = String::from_utf8_lossy(&new_bytes).into_owned();
+        let (known, longest_blank_run, crlf_only) = line_checks(&old_text, &new_text);
+        let base_arc: Arc<str> = Arc::from(old_text.as_str());
+
+        for entity in staging
+            .entities
+            .iter()
+            .filter(|entity| staging.stageable && !is_refused(&entity.warnings))
+        {
+            if !entity.units.is_empty() && entity.kind != "module" {
+                let all: Vec<usize> = entity.units.iter().map(|unit| unit.index).collect();
+                let whole = patch_contents(&file_change, &request(&entity.id, &[], Stage))?.text;
+                let units = patch_contents(&file_change, &request(&entity.id, &all, Stage))?.text;
+                ensure!(
+                    whole == units,
+                    "{case}: {}: all its units are not the entity\n{whole}\n{units}",
+                    entity.id
+                );
+            }
+        }
+        for entity in &staging.entities {
+            let refused = !staging.stageable || is_refused(&entity.warnings);
+            let mut selections: Vec<Vec<usize>> = vec![Vec::new()];
+            selections.extend(entity.units.iter().map(|unit| vec![unit.index]));
+            for units in selections {
+                let label = format!("{case}: {} {units:?}", entity.id);
+                let text = match patch_contents(&file_change, &request(&entity.id, &units, Stage)) {
+                    Ok(staged) => staged.text,
+                    Err(_) if refused => continue,
+                    Err(error) => bail!("{label}: {error:#}"),
+                };
+                ensure!(!refused, "{label}: a refused entity gave a patch");
+                let staged_result = apply_exactly(Some(&old_text), &text)
+                    .with_context(|| format!("{label}: apply_exactly\n{text}"))?;
+                batch.push(Applied {
+                    path: path.clone(),
+                    base: Some(Arc::clone(&base_arc)),
+                    patch: text.clone(),
+                    result: staged_result.clone(),
+                });
+
+                let Some(mut current) = staged_result else {
+                    bail!("{label}: staging a modified file deleted it\n{text}");
+                };
+                let predicted = entity.warnings.iter().any(|warning| {
+                    matches!(warning, StagingWarning::SyntaxError { unit, .. }
+                        if units.is_empty() || *unit == units.first().copied())
+                });
+                if was_parseable && !predicted {
+                    ensure!(
+                        !diff_contents(
+                            &languages,
+                            None,
+                            Some((path.clone(), current.as_bytes().to_vec())),
+                        )
+                        .parse_errors(),
+                        "{label}: leaves a syntax error that no warning predicted\n{text}"
+                    );
+                }
+                ensure!(
+                    INDENTED_BEFORE_EDIT.contains(&case) || current.lines().all(&known),
+                    "{label}: makes a line that is on neither side\n{text}"
+                );
+                ensure!(
+                    Some(blank_run(&current)) <= longest_blank_run,
+                    "{label}: makes more blank lines in a row than a side has\n{text}"
+                );
+                ensure!(
+                    !crlf_only || !has_lf_line(&current),
+                    "{label}: makes an LF line in a CRLF file\n{text}"
+                );
+
+                for _ in 0..30 {
+                    let staged_diff = diff_contents(
+                        &languages,
+                        Some((path.clone(), old_bytes.clone())),
+                        Some((path.clone(), current.as_bytes().to_vec())),
+                    );
+                    let Some(staged_id) =
+                        staged_diff.entities.first().map(|entity| entity.id.clone())
+                    else {
+                        break;
+                    };
+                    let unstage = patch_contents(&staged_diff, &request(&staged_id, &[], Unstage))
+                        .with_context(|| format!("{label}: unstaging"))?
+                        .text;
+                    let unstage_result = apply_exactly(Some(&current), &unstage)
+                        .with_context(|| format!("{label}: unstaging\n{unstage}"))?;
+                    batch.push(Applied {
+                        path: path.clone(),
+                        base: Some(Arc::from(current.as_str())),
+                        patch: unstage.clone(),
+                        result: unstage_result.clone(),
+                    });
+                    current = unstage_result.context("unstaging deleted a modified file")?;
+                }
+                ensure!(
+                    current == old_text,
+                    "{label}: unstaging did not restore original content"
+                );
+                checked += 1;
+            }
+        }
+    }
+    ensure_applies(&batch)?;
+    Ok(checked)
+}
+
+fn check_patches_in_repo(case: &str) -> Result<usize> {
     let mut checked = 0;
     let test_repo = TestRepo::unstaged(case)?;
     let repo = test_repo.path();
@@ -164,30 +326,9 @@ fn check_patches(case: &str) -> Result<usize> {
         let paths = [path.clone()];
         let before = index_entry(repo, &path)?;
         let was_parseable = before.is_empty() || !index_has_syntax_errors(repo, &path)?;
-        let sides = [
-            git(repo, &["show", &format!(":{path}")]).unwrap_or_default(),
-            fs::read_to_string(repo.join(&path)).unwrap_or_default(),
-        ];
-        // A separating comma moves to a neighbour's line, and blank lines are
-        // layout, but no more of them in a row than a side has.
-        let known = |line: &str| {
-            line.trim().is_empty()
-                || sides
-                    .iter()
-                    .flat_map(|side| side.lines())
-                    .any(|known| known.trim_end_matches(',') == line.trim_end_matches(','))
-        };
-        let blank_run = |text: &str| {
-            text.lines()
-                .fold((0, 0), |(run, longest), line| {
-                    let run = if line.trim().is_empty() { run + 1 } else { 0 };
-                    (run, usize::max(longest, run))
-                })
-                .1
-        };
-        let longest_blank_run = sides.iter().map(|side| blank_run(side)).max();
-        let has_lf_line = |text: &str| text.replace("\r\n", "").contains('\n');
-        let crlf_only = !sides.iter().any(|side| has_lf_line(side));
+        let old_text = git(repo, &["show", &format!(":{path}")]).unwrap_or_default();
+        let new_text = fs::read_to_string(repo.join(&path)).unwrap_or_default();
+        let (known, longest_blank_run, crlf_only) = line_checks(&old_text, &new_text);
         for file in entities(repo, false, &paths)?.files {
             for entity in file
                 .entities
@@ -220,33 +361,25 @@ fn check_patches(case: &str) -> Result<usize> {
                         Err(error) => bail!("{label}: {error:#}"),
                     };
                     ensure!(!refused, "{label}: a refused entity gave a patch");
-                    git_with_input(repo, &["apply", "--cached", "--check"], &text)
-                        .with_context(|| label.clone())?;
-                    ensure_stage_matches_apply(
-                        repo,
-                        &request(&entity.id, &units, Stage),
-                        &paths,
-                        &text,
-                    )
-                    .with_context(|| label.clone())?;
-
                     let trial = copy_repo(repo)?;
                     let trial = trial.path();
-                    git_with_input(trial, &["apply", "--cached"], &text)?;
+                    git_with_input(trial, &["apply", "--cached"], &text)
+                        .with_context(|| label.clone())?;
                     let predicted = entity.warnings.iter().any(|warning| {
                         matches!(warning, StagingWarning::SyntaxError { unit, .. }
                             if units.is_empty() || *unit == units.first().copied())
                     });
-                    if was_parseable && !predicted && !index_entry(trial, &path)?.is_empty() {
+                    let trial_entry = index_entry(trial, &path)?;
+                    if was_parseable && !predicted && !trial_entry.is_empty() {
                         ensure!(
                             !index_has_syntax_errors(trial, &path)?,
                             "{label}: leaves a syntax error that no warning predicted\n{text}"
                         );
                     }
-                    if !index_entry(trial, &path)?.is_empty() {
+                    if !trial_entry.is_empty() {
                         let staged = git(trial, &["show", &format!(":{path}")])?;
                         ensure!(
-                            INDENTED_BEFORE_EDIT.contains(&case) || staged.lines().all(known),
+                            INDENTED_BEFORE_EDIT.contains(&case) || staged.lines().all(&known),
                             "{label}: makes a line that is on neither side\n{text}"
                         );
                         ensure!(
@@ -300,6 +433,68 @@ fn check_patches(case: &str) -> Result<usize> {
 /// Staging the entities one at a time ends where `git add` of the file does,
 /// unless a syntax error refuses some of them.
 fn check_one_by_one(case: &str) -> Result<()> {
+    if let Some(files) = fixture_files(case)? {
+        let languages = every_language();
+        for fixture_file in files {
+            let path = fixture_file.path;
+            let mut current = String::from_utf8_lossy(&fixture_file.old).into_owned();
+            let new_bytes = fixture_file.new;
+            let target = String::from_utf8_lossy(&new_bytes).into_owned();
+            let mut rounds = 0;
+            let mut refused = false;
+            loop {
+                let file_change = diff_contents(
+                    &languages,
+                    Some((path.clone(), current.as_bytes().to_vec())),
+                    Some((path.clone(), new_bytes.clone())),
+                );
+                let staging = staging_contents(&file_change);
+                if !staging.stageable {
+                    break;
+                }
+                refused = staging
+                    .entities
+                    .iter()
+                    .any(|entity| is_refused(&entity.warnings));
+                let Some(id) = staging
+                    .entities
+                    .iter()
+                    .find(|entity| !is_refused(&entity.warnings))
+                    .map(|entity| entity.id.clone())
+                else {
+                    break;
+                };
+                let text = patch_contents(&file_change, &request(&id, &[], Stage))
+                    .with_context(|| format!("{case}: {id}"))?
+                    .text;
+                current = apply_exactly(Some(&current), &text)
+                    .with_context(|| format!("{case}: {id}"))?
+                    .context("staging a modified file deleted it")?;
+                rounds += 1;
+                ensure!(rounds < 30, "{case}: {path} does not converge");
+            }
+            if refused {
+                continue;
+            }
+            if rounds == 0 {
+                let file_change = diff_contents(
+                    &languages,
+                    Some((path.clone(), current.as_bytes().to_vec())),
+                    Some((path.clone(), new_bytes.clone())),
+                );
+                ensure!(
+                    !staging_contents(&file_change).stageable,
+                    "{case}: {path} changed but lists no entity to stage"
+                );
+                continue;
+            }
+            ensure!(
+                current == target,
+                "{case}: {path} differs from staging the file after {rounds} entities"
+            );
+        }
+        return Ok(());
+    }
     let test_repo = TestRepo::unstaged(case)?;
     for path in changed_paths(test_repo.path())? {
         let paths = [path.clone()];
@@ -846,6 +1041,85 @@ fn check_stated_lines(case: &str) -> Result<usize> {
         found
     }
     let mut checked = 0;
+    if let Some(files) = fixture_files(case)? {
+        let languages = every_language();
+        for fixture_file in files {
+            let path = fixture_file.path;
+            let old_text = String::from_utf8_lossy(&fixture_file.old).into_owned();
+            let new_text = String::from_utf8_lossy(&fixture_file.new).into_owned();
+            let (old_lines, new_lines): (Vec<_>, Vec<_>) =
+                (old_text.lines().collect(), new_text.lines().collect());
+            let file_change = diff_contents(
+                &languages,
+                Some((path.clone(), fixture_file.old)),
+                Some((path.clone(), fixture_file.new)),
+            );
+            let file = staging_contents(&file_change);
+            for entity in file
+                .entities
+                .iter()
+                .filter(|entity| file.stageable && !is_refused(&entity.warnings))
+            {
+                let staged = patch_contents(&file_change, &request(&entity.id, &[], Stage))?;
+                let text = staged.text;
+                let runs: Vec<_> = file
+                    .entities
+                    .iter()
+                    .filter(|other| other.id == entity.id || staged.also.contains(&other.id))
+                    .flat_map(|other| &other.lines)
+                    .collect();
+                let (mut removed, mut added) = (Vec::new(), Vec::new());
+                for line in text.lines().skip_while(|line| !line.starts_with("@@")) {
+                    if let Some(line) = line.strip_prefix('-') {
+                        removed.push(without_comma(line));
+                    } else if let Some(line) = line.strip_prefix('+') {
+                        added.push(without_comma(line));
+                    }
+                }
+                for lines in [&mut removed, &mut added] {
+                    lines.retain(|text| !matches!(text.trim(), "" | "{" | "}"));
+                }
+                let common: Vec<String> = removed
+                    .iter()
+                    .filter(|text| added.contains(text))
+                    .cloned()
+                    .collect();
+                removed.retain(|text| !common.contains(text));
+                added.retain(|text| !common.contains(text));
+                removed.sort();
+                added.sort();
+                let stated_old = texts(
+                    &old_lines,
+                    runs.iter()
+                        .filter_map(|run| run.old)
+                        .map(|range| (range.start_line, range.end_line)),
+                );
+                let stated_new = texts(
+                    &new_lines,
+                    runs.iter()
+                        .filter_map(|run| run.new)
+                        .map(|range| (range.start_line, range.end_line)),
+                );
+                let (mut stated_old, mut stated_new) = (stated_old, stated_new);
+                let common: Vec<String> = stated_old
+                    .iter()
+                    .filter(|text| stated_new.contains(text))
+                    .cloned()
+                    .collect();
+                stated_old.retain(|text| !common.contains(text));
+                stated_new.retain(|text| !common.contains(text));
+                ensure!(
+                    GIT_ALIGNS_ELSEWHERE.contains(&case)
+                        || INDENTED_BEFORE_EDIT.contains(&case)
+                        || (stated_old == removed && stated_new == added),
+                    "{case}: {} states -{stated_old:?} +{stated_new:?} but its patch changes -{removed:?} +{added:?}",
+                    entity.id
+                );
+                checked += 1;
+            }
+        }
+        return Ok(checked);
+    }
     let test_repo = TestRepo::unstaged(case)?;
     let repo = test_repo.path();
     for path in changed_paths(repo)? {

@@ -4,11 +4,11 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 use git2::DiffFormat;
-use semdiff_core::{DiffSource, FileStatus, Report, staging_contents};
+use semdiff_core::{DiffSource, FileStatus, Report, diff_contents, staging_contents};
 use semdiff_render::{
     Collapse, Colors, ExternalDiff, Icons, ImageMode, RenderOptions, Rgb, Theme, render,
 };
-use semdiff_test_support::{TestRepo, every_language, fixture, git, strip_colors};
+use semdiff_test_support::{TestRepo, every_language, fixture, fixture_files, git, strip_colors};
 use tempfile::TempDir;
 
 fn diff(directory: &Path, source: &DiffSource, pathspecs: &[String]) -> Result<Report> {
@@ -20,6 +20,24 @@ fn render_patch_stream(directory: &Path, input: &str, options: &RenderOptions) -
 }
 
 fn range_report(case: &str) -> Result<Report> {
+    if let Some(files) = fixture_files(case)? {
+        let languages = every_language();
+        let files = files
+            .into_iter()
+            .map(|file| {
+                diff_contents(
+                    &languages,
+                    Some((file.path.clone(), file.old)),
+                    Some((file.path, file.new)),
+                )
+            })
+            .collect();
+        return Ok(Report {
+            schema_version: 1,
+            files,
+            unmerged: Vec::new(),
+        });
+    }
     let test_repo = TestRepo::with_changes(case, false)?;
     test_repo.commit("after")?;
     diff(
@@ -1978,14 +1996,14 @@ fn lines_a_reflow_hid_go_where_they_were_when_units_split_it() -> Result<()> {
 #[test]
 fn an_empty_side_has_no_module_entity() {
     let code = b"export function one(): number {\n  return 1;\n}\n".to_vec();
-    let added = semdiff_core::diff_contents(
+    let added = diff_contents(
         &every_language(),
         Some(("a.ts".to_owned(), Vec::new())),
         Some(("a.ts".to_owned(), code.clone())),
     );
     let ids: Vec<&str> = added.entities.iter().map(|e| e.id.as_str()).collect();
     assert_eq!(ids, ["a.ts::function::one"]);
-    let deleted = semdiff_core::diff_contents(
+    let deleted = diff_contents(
         &every_language(),
         Some(("a.ts".to_owned(), code)),
         Some(("a.ts".to_owned(), Vec::new())),
@@ -2009,11 +2027,7 @@ fn a_statement_swapped_with_its_sibling_is_marked_moved() {
     let after = "export function a() {\n  if (item) {\n  }\n  if (Cart) {\n  }\n}\n";
     let report = Report {
         schema_version: 1,
-        files: vec![semdiff_core::diff_contents(
-            &every_language(),
-            side(before),
-            side(after),
-        )],
+        files: vec![diff_contents(&every_language(), side(before), side(after))],
         unmerged: Vec::new(),
     };
     let rendered = render(&report, &plain());
@@ -2045,11 +2059,7 @@ fn a_statement_replaced_by_another_is_not_marked_moved() {
     let after = "export function a() {\n  done();\n  if (item) {\n    save();\n  }\n}\n";
     let report = Report {
         schema_version: 1,
-        files: vec![semdiff_core::diff_contents(
-            &every_language(),
-            side(before),
-            side(after),
-        )],
+        files: vec![diff_contents(&every_language(), side(before), side(after))],
         unmerged: Vec::new(),
     };
     let rendered = render(&report, &plain());
@@ -2065,7 +2075,7 @@ fn a_comment_stays_with_its_entity_beside_a_member_comment_of_the_same_text() {
     let before =
         "class A {\n  // Reset.\n  reset() {}\n}\n// Reset.\nfunction reset() { return 1; }\n";
     let after = "// Reset.\nfunction reset() { return 2; }\n";
-    let file = semdiff_core::diff_contents(&every_language(), side(before), side(after));
+    let file = diff_contents(&every_language(), side(before), side(after));
     let reset = file
         .entities
         .iter()
@@ -2087,7 +2097,7 @@ fn a_blank_line_beside_a_child_entity_is_the_parents_formatting() {
         "package p\n\nfunc f() int {\n\tconst a = 2\n\tconst b = 3\n\n\treturn a + b\n}\n",
         "package p\n\nfunc f() int {\n\tconst a = 2\n\tconst b = 3\n\treturn  a + b\n}\n",
     ] {
-        let file = semdiff_core::diff_contents(&every_language(), side(before), side(after));
+        let file = diff_contents(&every_language(), side(before), side(after));
         let changes: Vec<_> = file
             .entities
             .iter()
@@ -2107,7 +2117,7 @@ fn a_blank_line_beside_a_child_entity_is_the_parents_formatting() {
 #[test]
 fn an_added_child_does_not_reformat_its_parent() {
     let side = |source: &str| Some(("f.go".to_owned(), source.as_bytes().to_vec()));
-    let file = semdiff_core::diff_contents(
+    let file = diff_contents(
         &every_language(),
         side("package p\n\nfunc f() int {\n\tb := 1\n\treturn b\n}\n"),
         side("package p\n\nfunc f() int {\n\tb := 1\n\tconst a = 2\n\n\treturn b\n}\n"),
@@ -2127,7 +2137,7 @@ fn an_added_child_does_not_reformat_its_parent() {
 }
 
 fn moved_entities(path: &str, old: &str, new: &str) -> Vec<(String, bool)> {
-    semdiff_core::diff_contents(
+    diff_contents(
         &every_language(),
         Some((path.to_owned(), old.as_bytes().to_vec())),
         Some((path.to_owned(), new.as_bytes().to_vec())),
