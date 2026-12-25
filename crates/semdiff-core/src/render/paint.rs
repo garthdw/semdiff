@@ -18,21 +18,19 @@ pub(super) struct FileSyntax {
 
 /// Syntax highlighting applied to a block's rows: dimmed on context lines,
 /// default-background on entire new files / added entities (`whole_added`),
-/// and subtle red/green backgrounds on changed lines (`changes`, with syntax
-/// foregrounds on added lines and monochrome text on removed lines).
+/// and, with `SyntaxMode::All`, subtle red/green backgrounds on changed lines
+/// (syntax foregrounds on added lines and monochrome text on removed lines).
 #[derive(Clone, Copy)]
 pub(super) struct RowHighlights<'a> {
     pub(super) new: Option<&'a FileHighlights>,
     pub(super) whole_added: bool,
-    pub(super) changes: bool,
 }
 
 impl<'a> RowHighlights<'a> {
-    pub(super) fn of(syntax: &'a FileSyntax, whole_added: bool, changes: bool) -> Self {
+    pub(super) fn of(syntax: &'a FileSyntax, whole_added: bool) -> Self {
         Self {
             new: syntax.new.as_ref(),
             whole_added,
-            changes,
         }
     }
 }

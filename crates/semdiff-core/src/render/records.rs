@@ -11,7 +11,7 @@ use crate::model::{ChangeUnit, EntityChange, LinePair, LineRange, Side, UnitKind
 use crate::render::Renderer;
 use crate::render::paint::RowHighlights;
 use crate::render::rows::{Change, Row};
-use crate::render::style::{DEFAULT_FOREGROUND, DIM};
+use crate::render::style::{DEFAULT_FOREGROUND, DIM, SyntaxMode};
 use crate::report::FileChange;
 
 /// Gives each blank changed row that git keeps and no unit has yet the
@@ -286,6 +286,7 @@ impl Renderer<'_> {
         moved: bool,
         highlights: Option<RowHighlights<'_>>,
     ) -> String {
+        let tints_changes = self.options.syntax == SyntaxMode::All;
         let rendered = match (highlights, row) {
             (
                 Some(RowHighlights {
@@ -306,9 +307,7 @@ impl Renderer<'_> {
                 self.highlighted_line(&prefix, text, *line_number, file, false)
             }
             (
-                Some(RowHighlights {
-                    new, changes: true, ..
-                }),
+                Some(RowHighlights { new, .. }),
                 Row::Changed {
                     change,
                     text,
@@ -316,7 +315,7 @@ impl Renderer<'_> {
                     new: new_line,
                     ..
                 },
-            ) if !moved => {
+            ) if tints_changes && !moved => {
                 let syntax = match change.side() {
                     Side::Old => None,
                     Side::New => new.zip(*new_line),
@@ -325,9 +324,7 @@ impl Renderer<'_> {
             }
             (
                 Some(RowHighlights {
-                    new: Some(file),
-                    changes: true,
-                    ..
+                    new: Some(file), ..
                 }),
                 Row::Replaced {
                     before,
@@ -335,7 +332,7 @@ impl Renderer<'_> {
                     new,
                     ..
                 },
-            ) => self.highlighted_replaced(before, pieces, *new, file),
+            ) if tints_changes => self.highlighted_replaced(before, pieces, *new, file),
             (
                 Some(RowHighlights {
                     new: Some(file), ..

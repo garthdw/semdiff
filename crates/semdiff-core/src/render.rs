@@ -1015,13 +1015,9 @@ impl<'a> Renderer<'a> {
                 .supported()
                 .then(|| self.file_syntax(language, new_text, file.status))
                 .flatten();
-            let row_highlights = highlights.as_ref().map(|syntax| {
-                RowHighlights::of(
-                    syntax,
-                    file.status == FileStatus::Added,
-                    self.options.syntax == SyntaxMode::All,
-                )
-            });
+            let row_highlights = highlights
+                .as_ref()
+                .map(|syntax| RowHighlights::of(syntax, file.status == FileStatus::Added));
             return self.line_diff_file(
                 &tags,
                 old_path,
@@ -1893,9 +1889,7 @@ impl<'a> Renderer<'a> {
             tags,
             rows,
             true,
-            highlights.map(|syntax| {
-                RowHighlights::of(syntax, false, self.options.syntax == SyntaxMode::All)
-            }),
+            highlights.map(|syntax| RowHighlights::of(syntax, false)),
         ))
     }
 
@@ -1937,9 +1931,7 @@ impl<'a> Renderer<'a> {
             tags,
             rows,
             true,
-            highlights.map(|syntax| {
-                RowHighlights::of(syntax, false, self.options.syntax == SyntaxMode::All)
-            }),
+            highlights.map(|syntax| RowHighlights::of(syntax, false)),
         )
     }
 
@@ -2043,9 +2035,7 @@ impl<'a> Renderer<'a> {
                     entity,
                     entities,
                     Default::default(),
-                    highlights.map(|syntax| {
-                        RowHighlights::of(syntax, false, self.options.syntax == SyntaxMode::All)
-                    }),
+                    highlights.map(|syntax| RowHighlights::of(syntax, false)),
                 )
             }
             ChangeKind::Deleted => {
@@ -2117,9 +2107,7 @@ impl<'a> Renderer<'a> {
                     entity,
                     entities,
                     around,
-                    highlights.map(|syntax| {
-                        RowHighlights::of(syntax, true, self.options.syntax == SyntaxMode::All)
-                    }),
+                    highlights.map(|syntax| RowHighlights::of(syntax, true)),
                 )
             }
             ChangeKind::Moved if entity.reparented => {
@@ -2309,9 +2297,7 @@ impl<'a> Renderer<'a> {
                     tags,
                     rows,
                     true,
-                    highlights.map(|syntax| {
-                        RowHighlights::of(syntax, false, self.options.syntax == SyntaxMode::All)
-                    }),
+                    highlights.map(|syntax| RowHighlights::of(syntax, false)),
                 )
             }
         }
