@@ -17,6 +17,19 @@ cargo clippy --workspace --all-targets
 cargo test --workspace
 ```
 
+While you work on one crate, run only its tests:
+
+| Command | Runs |
+|---------|------|
+| `cargo test -p semdiff-lang-<name>` | The unit tests of one language. |
+| `cargo test -p semdiff-staging` | The unit tests of pairing, the token diff and the stage plan. |
+| `cargo test -p semdiff-core` | The report, pairing whole files, git, and what extraction finds in every fixture. |
+| `cargo test -p semdiff-render` | The snapshots, and staging on every fixture. |
+| `cargo test -p semdiff-impact` | The graph of consumers and its caches. |
+| `cargo test -p semdiff` | The command line and the config file. |
+
+A change to a language, pairing or staging usually shows in the tests of `semdiff-render` too.
+
 ## Add a fixture
 
 A fixture is a pair of folders that hold the files before and after a change. The difference between them expresses new, deleted and renamed files.
