@@ -66,13 +66,13 @@ semdiff doesn't search for the smallest edit between whole syntax trees. Pairing
 
 ## Rendering
 
-`render.rs` turns the report into text. It does no input or output, which makes its results reproducible in snapshot tests. [Rendering rules](contributing/rendering.md) defines what it draws.
+`render.rs` turns the report into text. It does no input or output, which makes its results reproducible in snapshot tests. [Rendering rules](contributing/rendering.md) defines what it draws. Inside `render/`, `align.rs` and `replace.rs` decide which lines share a row, `window.rs` folds what didn't change, `paint.rs` adds the colours and `records.rs` the records below.
 
 For programs that stage from the rendered text, it adds an invisible record to each row that says which lines, entity and change unit the row shows. [Row records](contributing/row-records.md) describes the format.
 
 ## Staging
 
-`staging.rs` aligns the two versions by entity and statement, and turns the differences into independent edits. Each edit belongs to one entity, and the edits of an entity are its change units. The report uses this plan too, to leave out entities that have nothing to stage.
+`staging.rs` aligns the two versions by entity and statement, and turns the differences into independent edits. Each edit belongs to one entity, and the edits of an entity are its change units. The report uses this plan too, to leave out entities that have nothing to stage. Inside `staging/`, `side_tree.rs` reads one version, `builder.rs` turns the two into edits, `compose.rs` writes the text that a set of edits gives and `warnings.rs` finds what that set could break.
 
 To stage, `patch.rs` applies the chosen edits to the old text and writes the result into the index through gix, after checking that the index still holds the old text. A patch is that result diffed against the old text. Building the text has two benefits over filtering git's hunks:
 
