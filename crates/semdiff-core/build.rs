@@ -26,6 +26,7 @@ const UNHASHED: &[&str] = &[
     "pairing.rs",
     "parsed.rs",
     "render.rs",
+    "render/style.rs",
     "source_tree.rs",
     "staging.rs",
 ];

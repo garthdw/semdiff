@@ -5,7 +5,7 @@ use std::ops::Range;
 use tree_sitter::{Node, Parser, Query, QueryCursor, StreamingIterator, Tree};
 
 use crate::languages::LanguagePlugin;
-use crate::render::Theme;
+use crate::render::style::Theme;
 
 /// Syntax roles mapped from tree-sitter highlight captures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -396,7 +396,8 @@ fn split_by_line(source: &str, spans: &[HighlightSpan]) -> Vec<LineHighlights> {
 mod tests {
     use super::*;
     use crate::languages::{self, Languages};
-    use crate::render::{RenderOptions, Theme};
+    use crate::render::RenderOptions;
+    use crate::render::style::{SyntaxMode, Theme};
     use crate::render_contents;
 
     #[test]
@@ -729,7 +730,7 @@ mod tests {
             &RenderOptions {
                 color: true,
                 theme: Theme::Dark,
-                syntax: crate::render::SyntaxMode::All,
+                syntax: SyntaxMode::All,
                 ..RenderOptions::default()
             },
         );
@@ -760,7 +761,7 @@ mod tests {
             &RenderOptions {
                 color: true,
                 theme: Theme::Dark,
-                syntax: crate::render::SyntaxMode::All,
+                syntax: SyntaxMode::All,
                 ..RenderOptions::default()
             },
         );
@@ -783,7 +784,7 @@ mod tests {
                 color: true,
                 theme: Theme::Dark,
                 emphasis: false,
-                syntax: crate::render::SyntaxMode::All,
+                syntax: SyntaxMode::All,
                 ..RenderOptions::default()
             },
         );

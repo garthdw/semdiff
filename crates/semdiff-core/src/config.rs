@@ -9,7 +9,7 @@ use serde::Deserialize;
 use crate::file_order::FileOrder;
 use crate::git::config_home;
 use crate::languages::Registry;
-use crate::render::{ChangedLines, Collapse, Colors, Icons, SyntaxMode, Theme};
+use crate::render::style::{ChangedLines, Collapse, Colors, Icons, SyntaxMode, Theme};
 
 #[derive(Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -343,7 +343,7 @@ mod tests {
 
     use super::{Config, TemplateSetting, template_settings};
     use crate::languages::Registry;
-    use crate::render::{Collapse, Icons, Theme};
+    use crate::render::style::{Collapse, Icons, Theme};
 
     fn parse(text: &str) -> Result<Config, toml::de::Error> {
         toml::from_str(text)

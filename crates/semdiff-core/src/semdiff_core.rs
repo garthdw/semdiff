@@ -56,9 +56,8 @@ pub use model::{
 };
 use parallel::map_in_parallel;
 use render::Item;
-pub use render::{
-    ChangedLines, Collapse, Colors, Icons, RenderOptions, Rgb, SyntaxMode, Theme, render,
-};
+pub use render::style::{ChangedLines, Collapse, Colors, Icons, Rgb, SyntaxMode, Theme};
+pub use render::{RenderOptions, render};
 pub use staging::{PatchRequest, StagedPatch};
 
 // Fixed-seed foldhash: quick on the short keys of source text, with the same
