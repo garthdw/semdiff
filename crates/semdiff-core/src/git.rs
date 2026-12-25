@@ -34,7 +34,6 @@ use crate::git::open::open_repository;
 use crate::images;
 use crate::languages::Languages;
 use crate::model::FileStatus;
-use crate::staging::FileSide;
 
 /// What to compare, mirroring the `git diff` invocations.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -864,6 +863,14 @@ pub fn read_changes(
         !same_content || input.old_path != input.new_path || input.old_mode != input.new_mode
     });
     Ok((inputs, unmerged))
+}
+
+/// One side of a file, as the index holds it or is to hold it.
+#[derive(Clone, Copy)]
+pub(crate) struct FileSide<'a> {
+    pub path: &'a str,
+    pub text: Option<&'a str>,
+    pub mode: Option<u32>,
 }
 
 /// Puts `result` in the index in place of `base`: what `git apply --cached`

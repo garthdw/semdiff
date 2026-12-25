@@ -6,6 +6,7 @@ mod config;
 mod data_formats;
 mod diff;
 mod extract;
+mod file_lines;
 mod file_order;
 mod git;
 #[doc(hidden)]
@@ -21,6 +22,7 @@ mod model;
 mod pairing;
 mod parallel;
 mod parsed;
+mod patch;
 mod render;
 mod report;
 #[doc(hidden)]
@@ -55,11 +57,11 @@ pub use model::{
     ChangeKind, EntitiesReport, FileStatus, ImpactSummary, StagingFile, StagingWarning, WarningKind,
 };
 use parallel::map_in_parallel;
+pub use patch::{PatchRequest, StagedPatch};
 use render::Item;
 pub use render::style::{ChangedLines, Collapse, Colors, Icons, Rgb, SyntaxMode, Theme};
 pub use render::{RenderOptions, render};
 pub use report::{FileChange, Report};
-pub use staging::{PatchRequest, StagedPatch};
 
 // Fixed-seed foldhash: quick on the short keys of source text, with the same
 // iteration order on every run of a build. The seed is public, so a crafted
@@ -252,7 +254,7 @@ pub fn entities(directory: &Path, staged: bool, pathspecs: &[String]) -> Result<
     let report = diff(directory, &staging_source(staged), pathspecs)?;
     Ok(EntitiesReport {
         schema_version: SCHEMA_VERSION,
-        files: report.files.iter().map(staging::staging_file).collect(),
+        files: report.files.iter().map(patch::staging_file).collect(),
     })
 }
 
@@ -296,7 +298,7 @@ pub fn stage(
     );
     let file = changed_file(directory, staged, request, pathspecs)?;
     ensure_changed_entity(&file, request)?;
-    let staged = staging::staged(&file, request)?;
+    let staged = patch::staged(&file, request)?;
     git::write_index(directory, staged.base, staged.result(), || {
         staged.patch_text()
     })?;
@@ -352,12 +354,12 @@ fn ensure_changed_entity(file: &FileChange, request: &PatchRequest) -> Result<()
 /// them, without a repository.
 #[doc(hidden)]
 pub fn staging_contents(file: &FileChange) -> StagingFile {
-    staging::staging_file(file)
+    patch::staging_file(file)
 }
 
 /// The patch `patch` gives for a diffed file, without a repository.
 #[doc(hidden)]
 pub fn patch_contents(file: &FileChange, request: &PatchRequest) -> Result<StagedPatch> {
     ensure_changed_entity(file, request)?;
-    staging::patch(file, request)
+    patch::patch(file, request)
 }

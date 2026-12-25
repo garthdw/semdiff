@@ -384,3 +384,29 @@ impl ImpactSummary {
         (!parts.is_empty()).then(|| parts.join(" · "))
     }
 }
+
+/// `Cart › removeItem<arrow>deleteItem`: the breadcrumb without the path. An
+/// entity moved to another parent names both chains, `a › x<arrow>b › x`.
+pub(crate) fn chain(entity: &EntityChange, arrow: &str) -> String {
+    let names = entity.breadcrumb.get(1..).unwrap_or_default();
+    if let Some(old) = moved_from(entity) {
+        return format!("{}{arrow}{}", old.join(" › "), names.join(" › "));
+    }
+    let mut names = names.to_vec();
+    if entity.renamed
+        && let Some(old_name) = entity.old_breadcrumb.as_ref().and_then(|old| old.last())
+        && let Some(name) = names.last_mut()
+    {
+        *name = format!("{old_name}{arrow}{name}");
+    }
+    names.join(" › ")
+}
+
+/// The old names, its ancestors' first, of an entity moved to another
+/// parent.
+fn moved_from(entity: &EntityChange) -> Option<&[String]> {
+    entity
+        .reparented
+        .then(|| entity.old_breadcrumb.as_deref()?.get(1..))
+        .flatten()
+}
