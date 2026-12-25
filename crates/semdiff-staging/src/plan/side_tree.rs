@@ -175,16 +175,40 @@ impl SideTree {
         self.text().get(range.clone()).unwrap_or_default()
     }
 
-    /// Whether `member` is on the line that the text of `item`, which holds
-    /// it, starts or ends on.
-    pub(super) fn shares_end_line(&self, item: &Item, member: &Item) -> bool {
-        [
-            item.core.start..member.core.start,
-            member.core.end..item.core.end,
-        ]
-        .iter()
-        .map(|between| self.text_of(between))
-        .any(|text| !text.trim().is_empty() && !text.contains('\n'))
+    /// The code of `item` around `members`, which it holds in this order.
+    pub(super) fn code_outside<'a>(
+        &self,
+        item: &Item,
+        members: impl Iterator<Item = &'a Item> + Clone,
+    ) -> Vec<Range<usize>> {
+        let starts =
+            std::iter::once(item.slot.start).chain(members.clone().map(|member| member.slot.end));
+        let ends = members
+            .map(|member| member.slot.start)
+            .chain(std::iter::once(item.slot.end));
+        starts
+            .zip(ends)
+            .map(|(start, end)| {
+                let code = self.text_of(&(start..end)).trim_start();
+                trimmed(self.text(), end - code.len()..end)
+            })
+            .filter(|code| !code.is_empty())
+            .collect()
+    }
+
+    /// Whether `member` starts or ends on a line with some of `code`, sorted
+    /// ranges outside it.
+    pub(super) fn shares_line(&self, member: &Item, code: &[Range<usize>]) -> bool {
+        let (before, after) =
+            code.split_at(code.partition_point(|code| code.end <= member.core.start));
+        let between = [
+            before.last().map(|code| code.end..member.core.start),
+            after.first().map(|code| member.core.end..code.start),
+        ];
+        between
+            .iter()
+            .flatten()
+            .any(|between| !self.text_of(between).contains('\n'))
     }
 
     /// Where the line that `shape`'s head ends on starts, when its first
