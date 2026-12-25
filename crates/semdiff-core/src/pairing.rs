@@ -4,9 +4,9 @@ use std::cmp::Reverse;
 
 use similar::{Algorithm, DiffTag, capture_diff_slices};
 
-use crate::diff::Parsed;
 use crate::extract::{Entity, scope};
 use crate::languages::Language;
+use crate::parsed::Parsed;
 use crate::{FastMap, FastSet};
 
 pub(crate) const SIMILARITY_THRESHOLD: f64 = 0.5;

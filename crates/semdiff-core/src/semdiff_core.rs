@@ -20,6 +20,7 @@ mod line_diff;
 mod model;
 mod pairing;
 mod parallel;
+mod parsed;
 mod render;
 #[doc(hidden)]
 pub mod repository;

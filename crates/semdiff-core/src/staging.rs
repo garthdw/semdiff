@@ -10,7 +10,6 @@ use gix::diff::blob::UnifiedDiff;
 use gix::diff::blob::unified_diff::{ConsumeHunk, ContextSize, DiffLineKind, HunkHeader};
 use similar::{Algorithm, DiffTag, capture_diff_slices};
 
-use crate::diff::Parsed;
 use crate::extract::{Entity, trimmed};
 use crate::languages::{Body, Language, identifier_kind_ids};
 use crate::line_diff::line_diff;
@@ -19,6 +18,7 @@ use crate::model::{
     StagingWarning, UnitKind, WarningKind,
 };
 use crate::pairing::Pair;
+use crate::parsed::Parsed;
 use crate::render::FileLines;
 use crate::syntax::{Syntax, SyntaxNode, is_comment};
 use crate::tokens::{LeafKind, like_pairs, parse_tree, reparse_tree};
