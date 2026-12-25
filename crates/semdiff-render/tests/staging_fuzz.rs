@@ -3,9 +3,9 @@
 //! `staging.rs`. `git apply` applies the patches, which must leave the
 //! text that `semdiff stage` writes.
 //!
-//! Longer runs: `PROPTEST_CASES=20000 cargo test --profile profiling
-//! -p semdiff-render --test staging_fuzz`; `SEMDIFF_FUZZ_CORPUS=<dir>:<dir>`
-//! adds the `.ts` files under those directories to the seeds.
+//! `scripts/fuzz.py` runs them with many seeds and reduces what they find;
+//! `SEMDIFF_FUZZ_CORPUS=<dir>:<dir>` adds the `.ts` files under those
+//! directories to the seeds.
 //!
 //! `replayed_history_stages_and_renders` runs the same checks on the files of
 //! real commits in every language (`scripts/replay-corpus` fetches a corpus).
@@ -271,12 +271,15 @@ fn choices() -> impl Strategy<Value = Choices> {
         .prop_map(|(order, pair)| Choices { order, pair })
 }
 
-/// The same choices each time, for a pair that is not generated.
-fn fixed_choices() -> Result<Choices> {
-    choices()
-        .new_tree(&mut proptest::test_runner::TestRunner::deterministic())
-        .map(|tree| tree.current())
-        .map_err(|reason| anyhow::anyhow!(reason))
+/// Choices for a pair that is not generated, the same ones each time.
+fn fixed_choices() -> impl Iterator<Item = Result<Choices>> {
+    let mut runner = proptest::test_runner::TestRunner::deterministic();
+    std::iter::repeat_with(move || {
+        choices()
+            .new_tree(&mut runner)
+            .map(|tree| tree.current())
+            .map_err(|reason| anyhow::anyhow!(reason))
+    })
 }
 
 /// Properties named in `SEMDIFF_FUZZ_SKIP` (comma-separated) are not
@@ -814,6 +817,11 @@ fn stage_pair_both_ways(
     Ok(())
 }
 
+/// The language of the texts that the properties make.
+fn is_typescript(path: &str) -> bool {
+    path.ends_with(".ts") || path.ends_with(".tsx")
+}
+
 /// What tells failures apart: the scope and the signature.
 type FailureKind = (String, String);
 
@@ -821,16 +829,19 @@ fn failure_kind(scope: &str, error: &anyhow::Error) -> FailureKind {
     (scope.to_owned(), signature("staging", error))
 }
 
-/// Every failure of a pair, not only the first.
+/// Every failure of a pair, not only the first. Some orders of staging don't
+/// show a failure, so it tries several.
 fn failure_kinds(path: &str, old: &str, new: &str) -> Result<BTreeSet<FailureKind>> {
     let mut kinds = BTreeSet::new();
-    let choices = fixed_choices()?;
-    without_git(|| {
-        check(path, old, new, &choices, &mut |scope, error| {
-            kinds.insert(failure_kind(scope, &error));
-            Ok(())
-        })
-    })?;
+    for choices in fixed_choices().take(16) {
+        let choices = choices?;
+        without_git(|| {
+            check(path, old, new, &choices, &mut |scope, error| {
+                kinds.insert(failure_kind(scope, &error));
+                Ok(())
+            })
+        })?;
+    }
     Ok(kinds)
 }
 
@@ -851,8 +862,7 @@ impl KnownFailures {
         let mut known = BTreeMap::new();
         for case in replayed::OPEN {
             let (path, old, new) = replayed_pair(case)?;
-            // The language of the properties' texts.
-            if !path.ends_with(".ts") && !path.ends_with(".tsx") {
+            if !is_typescript(&path) {
                 continue;
             }
             for kind in failure_kinds(&path, &old, &new)? {
@@ -2332,7 +2342,7 @@ fn replay_checks(path: &str, old: &str, new: &str) -> Vec<(&'static str, Result<
         }
     };
     if old.lines().count() < 1500 {
-        let verdict = fixed_choices().and_then(|choices| {
+        let verdict = fixed_choices().take(1).try_for_each(|choices| {
             without_git(|| {
                 check_diffed(
                     path,
@@ -2341,7 +2351,7 @@ fn replay_checks(path: &str, old: &str, new: &str) -> Vec<(&'static str, Result<
                     file,
                     &rendered,
                     &staging,
-                    &choices,
+                    &choices?,
                     &mut |_, error| Err(error),
                 )
             })
@@ -2733,6 +2743,18 @@ fn replayed_case(case: &str) -> Result<()> {
         .filter_map(|(check, verdict)| verdict.err().map(|error| format!("{check}: {error:#}")))
         .collect();
     ensure!(failures.is_empty(), "{}", failures.join("\n\n"));
+    Ok(())
+}
+
+/// `replayed_case`, which passes only when the properties have nothing left
+/// to pass over for the case either.
+fn open_case(case: &str) -> Result<()> {
+    replayed_case(case)?;
+    let (path, old, new) = replayed_pair(case)?;
+    if is_typescript(&path) {
+        let kinds = failure_kinds(&path, &old, &new)?;
+        ensure!(kinds.is_empty(), "{kinds:#?}");
+    }
     Ok(())
 }
 
@@ -3233,9 +3255,9 @@ macro_rules! replayed {
             $(
                 $(#[$open_attribute])*
                 #[test]
-                #[ignore = "found by replaying history; not fixed yet"]
+                #[ignore = "not fixed yet"]
                 fn $open() -> anyhow::Result<()> {
-                    super::replayed_case(stringify!($open))
+                    super::open_case(stringify!($open))
                 }
             )*
         }

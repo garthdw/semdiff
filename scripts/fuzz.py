@@ -41,8 +41,8 @@ def build():
     """The executable of the test, built from this checkout: it reads the
     fixtures from where it was built, so worktrees can't share one."""
     result = subprocess.run(
-        ["cargo", "test", "--release", "-p", "semdiff-render", "--test", "staging_fuzz", "--no-run"]
-        + ["--message-format", "json-render-diagnostics"],
+        ["cargo", "test", "--profile", "profiling", "-p", "semdiff-render", "--test", "staging_fuzz"]
+        + ["--no-run", "--message-format", "json-render-diagnostics"],
         cwd=ROOT,
         check=True,
         stdout=subprocess.PIPE,
@@ -109,7 +109,8 @@ def find(options):
                 "PROPTEST_CASES": str(options.cases),
                 "PROPTEST_RNG_SEED": str(seed),
                 "PROPTEST_DISABLE_FAILURE_PERSISTENCE": "1",
-                "PROPTEST_MAX_SHRINK_TIME": "10000",
+                # In ms: `reduce` does the rest, once for each kind.
+                "PROPTEST_MAX_SHRINK_TIME": "1000",
             },
             capture_output=True,
             text=True,
@@ -143,9 +144,10 @@ def find(options):
     FOUND.mkdir(parents=True)
     with tempfile.TemporaryDirectory(dir=FOUND) as scratch:
         cases = {}
-        for kind, (extension, old, new_text) in new.items():
-            directory = Path(scratch) / f"pair{len(cases)}"
-            directory.mkdir()
+        for kind, (extension, old, new_text) in sorted(new.items(), key=lambda item: len("".join(item[1]))):
+            if any(kind in kinds for _, kinds in cases.values()):
+                continue
+            directory = Path(tempfile.mkdtemp(dir=scratch))
             (directory / f"old.{extension}").write_text(old)
             (directory / f"new.{extension}").write_text(new_text)
             case = reduce.Case(directory, None, Path(scratch))
@@ -163,7 +165,7 @@ def find(options):
                 continue
             cases[kind] = case, kinds
         kept = cover(
-            {kind: (len("".join(case.old + case.new)), kinds & set(cases)) for kind, (case, kinds) in cases.items()}
+            {kind: (len("".join(case.old + case.new)), kinds & set(new)) for kind, (case, kinds) in cases.items()}
         )
 
     for number, kind in enumerate(kept, 1):
