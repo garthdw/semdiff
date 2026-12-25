@@ -76,21 +76,27 @@ impl Piece {
 }
 
 pub(super) struct Unit {
-    pub(super) kind: UnitKind,
+    pub(super) place: UnitPlace,
     pub(super) edit: EditId,
-    /// Moves the entity: no lines of its own, its header row stands for it.
-    pub(super) moves: bool,
     pub(super) old: Vec<Range<usize>>,
     pub(super) new: Vec<Range<usize>>,
+    /// Also of a header that shares its line with the body (`fn a() { b() }`).
     pub(super) statement_kinds: Vec<u16>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum UnitPlace {
+    Header,
+    /// Moves the entity: no lines of its own, its header row stands for it.
+    Move,
+    Statements,
 }
 
 impl Unit {
     pub(super) fn header(edit: EditId, old: Range<usize>, new: Range<usize>) -> Self {
         Self {
-            kind: UnitKind::Header,
+            place: UnitPlace::Header,
             edit,
-            moves: false,
             old: vec![old],
             new: vec![new],
             statement_kinds: Vec::new(),
@@ -104,13 +110,23 @@ impl Unit {
         statement_kinds: Vec<u16>,
     ) -> Self {
         Self {
-            kind: UnitKind::Statements,
+            place: UnitPlace::Statements,
             edit,
-            moves: false,
             old,
             new,
             statement_kinds,
         }
+    }
+
+    pub(super) fn kind(&self) -> UnitKind {
+        match self.place {
+            UnitPlace::Header | UnitPlace::Move => UnitKind::Header,
+            UnitPlace::Statements => UnitKind::Statements,
+        }
+    }
+
+    pub(super) fn moves(&self) -> bool {
+        self.place == UnitPlace::Move
     }
 }
 

@@ -17,8 +17,8 @@ use crate::pairing::Pair;
 use crate::parsed::Parsed;
 use crate::staging::builder::Builder;
 use crate::staging::compose::{
-    Bases, Checkpoint, Checkpoints, Composer, Container, EditId, Open, Sites, Step, Unit, claims,
-    edit_spans, innermost, sites,
+    Bases, Checkpoint, Checkpoints, Composer, Container, EditId, Open, Sites, Step, Unit,
+    UnitPlace, claims, edit_spans, innermost, sites,
 };
 use crate::staging::side_tree::{Shape, SideTree, Spans, shapes};
 use crate::syntax::Syntax;
@@ -283,7 +283,7 @@ impl StagePlan {
                     .units
                     .iter()
                     .find(|unit| {
-                        unit.kind == UnitKind::Header
+                        unit.kind() == UnitKind::Header
                             && (unit.old.iter().any(|range| range.contains(&old_start))
                                 || unit.new.iter().any(|range| range.contains(&new_start)))
                     })
@@ -298,12 +298,12 @@ impl StagePlan {
                 None => lead,
             };
             if let Some(container) = containers.last_mut() {
-                for (edit, moves) in [(moves, true), (lead, false)] {
+                for (edit, place) in [(moves, UnitPlace::Move), (lead, UnitPlace::Header)] {
                     if let Some(edit) = edit {
                         container.units.insert(
                             0,
                             Unit {
-                                moves,
+                                place,
                                 ..Unit::header(edit, old_start..old_start, new_start..new_start)
                             },
                         );
@@ -565,7 +565,7 @@ impl StagePlan {
             .containers
             .iter()
             .flat_map(|container| &container.units)
-            .filter(|unit| unit.kind == UnitKind::Header && unit.old.iter().all(Range::is_empty))
+            .filter(|unit| unit.kind() == UnitKind::Header && unit.old.iter().all(Range::is_empty))
             .map(|unit| unit.edit)
             .filter(|&edit| plan.changes_nothing(edit, &unselected, &sites, &checkpoints))
             .collect();
@@ -812,9 +812,9 @@ impl StagePlan {
                     .enumerate()
                     .map(|(index, unit)| ChangeUnit {
                         index: index + 1,
-                        kind: unit.kind,
-                        old_lines: self.old.lines(&unit.old).filter(|_| !unit.moves),
-                        new_lines: self.new.lines(&unit.new).filter(|_| !unit.moves),
+                        kind: unit.kind(),
+                        old_lines: self.old.lines(&unit.old).filter(|_| !unit.moves()),
+                        new_lines: self.new.lines(&unit.new).filter(|_| !unit.moves()),
                         statement_kinds: self.statement_kind_names(&unit.statement_kinds),
                     })
                     .collect()
@@ -962,7 +962,7 @@ impl StagePlan {
                 container
                     .units
                     .iter()
-                    .position(|unit| unit.edit == edit && !unit.moves)
+                    .position(|unit| unit.edit == edit && !unit.moves())
             })
             .map(|index| index + 1);
         Some((owner, unit))
