@@ -1,0 +1,496 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "scouts.cfg",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "ferric-content",
+      "entities": [
+        {
+          "id": "scouts.cfg::block::units::Scout",
+          "kind": "definition",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "scouts.cfg",
+            "units",
+            "Scout"
+          ],
+          "oldSpan": {
+            "startLine": 3,
+            "endLine": 16,
+            "startByte": 49,
+            "endByte": 373
+          },
+          "newSpan": {
+            "startLine": 3,
+            "endLine": 17,
+            "startByte": 49,
+            "endByte": 447
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 139,
+                "endByte": 163,
+                "startLine": 6,
+                "startColumn": 25,
+                "endLine": 6,
+                "endColumn": 49
+              }
+            ]
+          }
+        },
+        {
+          "id": "scouts.cfg::block::units::Scout::name",
+          "kind": "field",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "scouts.cfg",
+            "units",
+            "Scout",
+            "name"
+          ],
+          "oldSpan": {
+            "startLine": 4,
+            "endLine": 4,
+            "startByte": 76,
+            "endByte": 90
+          },
+          "newSpan": {
+            "startLine": 4,
+            "endLine": 4,
+            "startByte": 76,
+            "endByte": 95
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 83,
+                "endByte": 88,
+                "startLine": 4,
+                "startColumn": 15,
+                "endLine": 4,
+                "endColumn": 20
+              }
+            ],
+            "new": [
+              {
+                "startByte": 83,
+                "endByte": 93,
+                "startLine": 4,
+                "startColumn": 15,
+                "endLine": 4,
+                "endColumn": 25
+              }
+            ]
+          }
+        },
+        {
+          "id": "scouts.cfg::block::units::Scout::tags",
+          "kind": "field",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "scouts.cfg",
+            "units",
+            "Scout",
+            "tags"
+          ],
+          "oldSpan": {
+            "startLine": 7,
+            "endLine": 7,
+            "startByte": 161,
+            "endByte": 185
+          },
+          "newSpan": {
+            "startLine": 7,
+            "endLine": 7,
+            "startByte": 191,
+            "endByte": 224
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 213,
+                "endByte": 222,
+                "startLine": 7,
+                "startColumn": 30,
+                "endLine": 7,
+                "endColumn": 39
+              }
+            ]
+          }
+        },
+        {
+          "id": "scouts.cfg::block::units::Scout::style",
+          "kind": "block",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "scouts.cfg",
+            "units",
+            "Scout",
+            "style"
+          ],
+          "oldSpan": {
+            "startLine": 8,
+            "endLine": 8,
+            "startByte": 194,
+            "endByte": 227
+          },
+          "newSpan": {
+            "startLine": 8,
+            "endLine": 8,
+            "startByte": 233,
+            "endByte": 269
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 211,
+                "endByte": 215,
+                "startLine": 8,
+                "startColumn": 25,
+                "endLine": 8,
+                "endColumn": 29
+              }
+            ],
+            "new": [
+              {
+                "startByte": 250,
+                "endByte": 257,
+                "startLine": 8,
+                "startColumn": 25,
+                "endLine": 8,
+                "endColumn": 32
+              }
+            ]
+          }
+        },
+        {
+          "id": "scouts.cfg::block::units::Scout::stats::attack::distance",
+          "oldId": "scouts.cfg::block::units::Scout::stats::attack::reach",
+          "kind": "field",
+          "change": "renamed",
+          "renamed": true,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "scouts.cfg",
+            "units",
+            "Scout",
+            "stats",
+            "attack",
+            "distance"
+          ],
+          "oldBreadcrumb": [
+            "scouts.cfg",
+            "units",
+            "Scout",
+            "stats",
+            "attack",
+            "reach"
+          ],
+          "oldSpan": {
+            "startLine": 11,
+            "endLine": 11,
+            "startByte": 281,
+            "endByte": 290
+          },
+          "newSpan": {
+            "startLine": 11,
+            "endLine": 11,
+            "startByte": 323,
+            "endByte": 335
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 281,
+                "endByte": 286,
+                "startLine": 11,
+                "startColumn": 16,
+                "endLine": 11,
+                "endColumn": 21
+              }
+            ],
+            "new": [
+              {
+                "startByte": 323,
+                "endByte": 331,
+                "startLine": 11,
+                "startColumn": 16,
+                "endLine": 11,
+                "endColumn": 24
+              }
+            ]
+          }
+        },
+        {
+          "id": "scouts.cfg::block::units::Scout::stats::attack::range",
+          "kind": "field",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "scouts.cfg",
+            "units",
+            "Scout",
+            "stats",
+            "attack",
+            "range"
+          ],
+          "oldSpan": {
+            "startLine": 12,
+            "endLine": 12,
+            "startByte": 307,
+            "endByte": 316
+          },
+          "newSpan": {
+            "startLine": 12,
+            "endLine": 12,
+            "startByte": 352,
+            "endByte": 361
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 314,
+                "endByte": 315,
+                "startLine": 12,
+                "startColumn": 23,
+                "endLine": 12,
+                "endColumn": 24
+              }
+            ],
+            "new": [
+              {
+                "startByte": 359,
+                "endByte": 360,
+                "startLine": 12,
+                "startColumn": 23,
+                "endLine": 12,
+                "endColumn": 24
+              }
+            ]
+          }
+        },
+        {
+          "id": "scouts.cfg::block::units::Scout::stats::attack::cooldown",
+          "kind": "field",
+          "change": "added",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "scouts.cfg",
+            "units",
+            "Scout",
+            "stats",
+            "attack",
+            "cooldown"
+          ],
+          "newSpan": {
+            "startLine": 14,
+            "endLine": 14,
+            "startByte": 405,
+            "endByte": 417
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "scouts.cfg::block::units::Worker",
+          "kind": "definition",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "scouts.cfg",
+            "units",
+            "Worker"
+          ],
+          "oldSpan": {
+            "startLine": 17,
+            "endLine": 20,
+            "startByte": 378,
+            "endByte": 450
+          },
+          "newSpan": {
+            "startLine": 18,
+            "endLine": 21,
+            "startByte": 452,
+            "endByte": 529
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 378,
+                "endByte": 383,
+                "startLine": 17,
+                "startColumn": 4,
+                "endLine": 17,
+                "endColumn": 9
+              }
+            ],
+            "new": [
+              {
+                "startByte": 452,
+                "endByte": 455,
+                "startLine": 18,
+                "startColumn": 4,
+                "endLine": 18,
+                "endColumn": 7
+              },
+              {
+                "startByte": 463,
+                "endByte": 469,
+                "startLine": 18,
+                "startColumn": 15,
+                "endLine": 18,
+                "endColumn": 21
+              }
+            ]
+          }
+        },
+        {
+          "id": "scouts.cfg::block::units::Raider",
+          "kind": "deletion",
+          "change": "added",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "scouts.cfg",
+            "units",
+            "Raider"
+          ],
+          "newSpan": {
+            "startLine": 23,
+            "endLine": 23,
+            "startByte": 554,
+            "endByte": 568
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "scouts.cfg::block::market",
+          "kind": "block",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "scouts.cfg",
+            "market"
+          ],
+          "oldSpan": {
+            "startLine": 24,
+            "endLine": 24,
+            "startByte": 474,
+            "endByte": 484
+          },
+          "newSpan": {
+            "startLine": 26,
+            "endLine": 28,
+            "startByte": 572,
+            "endByte": 597
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 483,
+                "endByte": 484,
+                "startLine": 24,
+                "startColumn": 9,
+                "endLine": 24,
+                "endColumn": 10
+              }
+            ],
+            "new": [
+              {
+                "startByte": 585,
+                "endByte": 597,
+                "startLine": 27,
+                "startColumn": 4,
+                "endLine": 28,
+                "endColumn": 1
+              }
+            ]
+          }
+        },
+        {
+          "id": "scouts.cfg::block::prices",
+          "kind": "block",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "scouts.cfg",
+            "prices"
+          ],
+          "oldSpan": {
+            "startLine": 26,
+            "endLine": 29,
+            "startByte": 486,
+            "endByte": 551
+          },
+          "newSpan": {
+            "startLine": 30,
+            "endLine": 33,
+            "startByte": 599,
+            "endByte": 664
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 517,
+                "endByte": 519,
+                "startLine": 27,
+                "startColumn": 22,
+                "endLine": 27,
+                "endColumn": 24
+              }
+            ],
+            "new": [
+              {
+                "startByte": 630,
+                "endByte": 632,
+                "startLine": 31,
+                "startColumn": 22,
+                "endLine": 31,
+                "endColumn": 24
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

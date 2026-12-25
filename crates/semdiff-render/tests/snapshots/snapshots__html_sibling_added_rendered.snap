@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+fields.html · HTML · 1 entity
+
+── form L1–13
+  ⋯ 2 unchanged lines
+      <label for="name">Name</label>
+      <input id="name" name="name">
+    </div>
++   <div>
++     <label for="phone">Phone</label>
++     <input id="phone" name="phone">
++   </div>
+    <div>
+      <button>Send</button>
+    </div>
+  </form>

@@ -1,0 +1,296 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "stock.rs",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "rust",
+      "entities": [
+        {
+          "id": "stock.rs::function::restock",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "stock.rs",
+            "restock"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 27,
+            "startByte": 0,
+            "endByte": 991
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 19,
+            "startByte": 0,
+            "endByte": 760
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 58,
+                "endByte": 81,
+                "startLine": 2,
+                "startColumn": 4,
+                "endLine": 2,
+                "endColumn": 27
+              },
+              {
+                "startByte": 82,
+                "endByte": 86,
+                "startLine": 2,
+                "startColumn": 28,
+                "endLine": 2,
+                "endColumn": 32
+              },
+              {
+                "startByte": 88,
+                "endByte": 93,
+                "startLine": 2,
+                "startColumn": 34,
+                "endLine": 2,
+                "endColumn": 39
+              },
+              {
+                "startByte": 94,
+                "endByte": 106,
+                "startLine": 2,
+                "startColumn": 40,
+                "endLine": 2,
+                "endColumn": 52
+              },
+              {
+                "startByte": 131,
+                "endByte": 219,
+                "startLine": 4,
+                "startColumn": 8,
+                "endLine": 5,
+                "endColumn": 75
+              },
+              {
+                "startByte": 229,
+                "endByte": 236,
+                "startLine": 6,
+                "startColumn": 9,
+                "endLine": 6,
+                "endColumn": 16
+              },
+              {
+                "startByte": 238,
+                "endByte": 476,
+                "startLine": 6,
+                "startColumn": 18,
+                "endLine": 12,
+                "endColumn": 23
+              },
+              {
+                "startByte": 477,
+                "endByte": 485,
+                "startLine": 12,
+                "startColumn": 24,
+                "endLine": 12,
+                "endColumn": 32
+              },
+              {
+                "startByte": 486,
+                "endByte": 495,
+                "startLine": 12,
+                "startColumn": 33,
+                "endLine": 12,
+                "endColumn": 42
+              },
+              {
+                "startByte": 497,
+                "endByte": 498,
+                "startLine": 12,
+                "startColumn": 44,
+                "endLine": 12,
+                "endColumn": 45
+              },
+              {
+                "startByte": 511,
+                "endByte": 516,
+                "startLine": 13,
+                "startColumn": 12,
+                "endLine": 13,
+                "endColumn": 17
+              },
+              {
+                "startByte": 519,
+                "endByte": 524,
+                "startLine": 13,
+                "startColumn": 20,
+                "endLine": 13,
+                "endColumn": 25
+              },
+              {
+                "startByte": 526,
+                "endByte": 533,
+                "startLine": 13,
+                "startColumn": 27,
+                "endLine": 13,
+                "endColumn": 34
+              },
+              {
+                "startByte": 555,
+                "endByte": 688,
+                "startLine": 14,
+                "startColumn": 8,
+                "endLine": 16,
+                "endColumn": 26
+              },
+              {
+                "startByte": 724,
+                "endByte": 792,
+                "startLine": 18,
+                "startColumn": 12,
+                "endLine": 19,
+                "endColumn": 19
+              },
+              {
+                "startByte": 833,
+                "endByte": 913,
+                "startLine": 22,
+                "startColumn": 8,
+                "endLine": 24,
+                "endColumn": 10
+              },
+              {
+                "startByte": 940,
+                "endByte": 981,
+                "startLine": 25,
+                "startColumn": 26,
+                "endLine": 25,
+                "endColumn": 67
+              }
+            ],
+            "new": [
+              {
+                "startByte": 58,
+                "endByte": 150,
+                "startLine": 2,
+                "startColumn": 4,
+                "endLine": 3,
+                "endColumn": 26
+              },
+              {
+                "startByte": 151,
+                "endByte": 158,
+                "startLine": 3,
+                "startColumn": 27,
+                "endLine": 3,
+                "endColumn": 34
+              },
+              {
+                "startByte": 160,
+                "endByte": 166,
+                "startLine": 3,
+                "startColumn": 36,
+                "endLine": 3,
+                "endColumn": 42
+              },
+              {
+                "startByte": 168,
+                "endByte": 430,
+                "startLine": 3,
+                "startColumn": 44,
+                "endLine": 8,
+                "endColumn": 29
+              },
+              {
+                "startByte": 464,
+                "endByte": 467,
+                "startLine": 10,
+                "startColumn": 13,
+                "endLine": 10,
+                "endColumn": 16
+              },
+              {
+                "startByte": 483,
+                "endByte": 493,
+                "startLine": 11,
+                "startColumn": 13,
+                "endLine": 11,
+                "endColumn": 23
+              },
+              {
+                "startByte": 494,
+                "endByte": 502,
+                "startLine": 11,
+                "startColumn": 24,
+                "endLine": 11,
+                "endColumn": 32
+              },
+              {
+                "startByte": 516,
+                "endByte": 525,
+                "startLine": 12,
+                "startColumn": 12,
+                "endLine": 12,
+                "endColumn": 21
+              },
+              {
+                "startByte": 538,
+                "endByte": 543,
+                "startLine": 13,
+                "startColumn": 12,
+                "endLine": 13,
+                "endColumn": 17
+              },
+              {
+                "startByte": 546,
+                "endByte": 560,
+                "startLine": 13,
+                "startColumn": 20,
+                "endLine": 13,
+                "endColumn": 34
+              },
+              {
+                "startByte": 574,
+                "endByte": 602,
+                "startLine": 13,
+                "startColumn": 48,
+                "endLine": 13,
+                "endColumn": 76
+              },
+              {
+                "startByte": 612,
+                "endByte": 620,
+                "startLine": 14,
+                "startColumn": 8,
+                "endLine": 14,
+                "endColumn": 16
+              },
+              {
+                "startByte": 630,
+                "endByte": 683,
+                "startLine": 14,
+                "startColumn": 26,
+                "endLine": 14,
+                "endColumn": 79
+              },
+              {
+                "startByte": 742,
+                "endByte": 750,
+                "startLine": 17,
+                "startColumn": 26,
+                "endLine": 17,
+                "endColumn": 34
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

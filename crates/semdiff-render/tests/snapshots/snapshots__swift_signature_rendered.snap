@@ -1,0 +1,32 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+Sources/Shop/Cart.swift · Swift · 4 entities
+
+── Cart L3 added
+  struct Cart {
+  ⋯ 1 unchanged line
++     let owner: String
+
+── Cart › init(items:) → init(items:owner:) L5–9 renamed
+~     init(items: [Item]{+, owner: String+}) {
++         precondition(!owner.isEmpty, "a cart needs an owner")
++         self.owner = owner
+~         self.items = items{+.filter { $0.price > 0 }+}
+      }
+
+── Cart › add(item:) → add(item:quantity:) L11–15 renamed
+~     mutating func add(item: Item{+, quantity: Int+}) {
++         for _ in 0..<quantity {
+              items.append(item)
++         }
+      }
+
+── Cart › add(contentsOf:) → add(contentsOf:quantity:) L17–21 renamed
+~     mutating func add(contentsOf other: [Item]{+, quantity: Int+}) {
+-         items.append(contentsOf: other)
++         for item in other {
++             add(item: item, quantity: quantity)
++         }
+      }

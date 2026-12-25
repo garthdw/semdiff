@@ -1,0 +1,18 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+Sources/Shop/Cart+Extensions.swift · Swift · 3 entities
+
+── Cart: CustomStringConvertible → Cart: CustomStringConvertible, Sendable L7–15 renamed
+~ extension Cart: CustomStringConvertible{+, Sendable+} {
+  ── Cart: CustomStringConvertible, Sendable L8–10
+        var description: String {
+  ~         "Cart(\(items.count) items{+, \(formattedTotal())+})"
+        }
+  
+  ── Cart › formattedTotal() → Cart: CustomStringConvertible, Sendable › formattedTotal() moved L6 → L12, unchanged
+  ›     func formattedTotal() -> String {
+    ⋯ 2 unchanged lines
+    }
+  }

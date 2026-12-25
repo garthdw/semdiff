@@ -1,0 +1,37 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+src/CartPage.tsx · TSX · 2 entities
+
+── L3–17
+  export function CartSummary({ items, total }: SummaryProps) {
+    return (
++     <Card shadow="small">
+        <section className="summary">
+          <h2>Your cart</h2>
+          <ul>
+            {items.map((item) => (
+              <li key={item.id}>{item.name}</li>
+            ))}
+          </ul>
+~         <Price amount={total} {+size="large"+} />
+        </section>
++     </Card>
+    );
+  }
+
+── CartItem L19–36
+  ⋯ 2 unchanged lines
+      <Card className="item">
+        <Quantity
+          value={item.quantity}
++         max={item.product.stock}
+          onChange={onChange}
+        />
+        <Button
+~         variant="{+danger+}[-plain-]"
+          onClick={onRemove}
+          aria-label={`Remove ${item.name}`}
+        >
+  ⋯ 5 unchanged lines

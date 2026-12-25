@@ -1,0 +1,12 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+shapes.py · Python · 1 entity
+
+── Circle › describe → Square › describe moved L8 → L16, unchanged
+  class Square:
+  ⋯ 5 unchanged lines
++ 
+›     def describe(self):
+  ⋯ 1 unchanged line

@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+assertion_line: 442
+expression: "render(& report, & plain())"
+---
+src/flow.ts · TypeScript · 1 entity
+
+── L1–10
+  export function a() {
+›   if (total) {
+›   }
+      if (a) {
+      }
+‹   if (total) {
+‹   }
+    if (total) {
+      const a = 0;
+      const a = 1;
+  ⋯ 2 unchanged lines

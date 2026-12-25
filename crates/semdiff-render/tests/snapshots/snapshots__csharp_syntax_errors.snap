@@ -1,0 +1,89 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Shop/Stock.cs",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "parseErrors": true,
+      "language": "csharp",
+      "entities": [
+        {
+          "id": "Shop/Stock.cs::namespace::Shop::Stock::Count(string)",
+          "kind": "method",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "Shop/Stock.cs",
+            "Shop",
+            "Stock",
+            "Count(string)"
+          ],
+          "oldSpan": {
+            "startLine": 5,
+            "endLine": 8,
+            "startByte": 42,
+            "endByte": 112
+          },
+          "newSpan": {
+            "startLine": 5,
+            "endLine": 8,
+            "startByte": 42,
+            "endByte": 129
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 106,
+                "endByte": 122,
+                "startLine": 7,
+                "startColumn": 28,
+                "endLine": 7,
+                "endColumn": 44
+              }
+            ]
+          }
+        },
+        {
+          "id": "Shop/Stock.cs::namespace::Shop::Stock::Has(string)",
+          "kind": "method",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "parseError": true,
+          "breadcrumb": [
+            "Shop/Stock.cs",
+            "Shop",
+            "Stock",
+            "Has(string)"
+          ],
+          "oldSpan": {
+            "startLine": 10,
+            "endLine": 13,
+            "startByte": 118,
+            "endByte": 190
+          },
+          "newSpan": {
+            "startLine": 10,
+            "endLine": 13,
+            "startByte": 135,
+            "endByte": 206
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

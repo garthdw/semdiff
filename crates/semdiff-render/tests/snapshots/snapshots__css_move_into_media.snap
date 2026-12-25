@@ -1,0 +1,52 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "styles.css",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "css",
+      "entities": [
+        {
+          "id": "styles.css::at_rule::@media (min-width:600px)::.sidebar",
+          "oldId": "styles.css::rule::.sidebar",
+          "kind": "rule",
+          "change": "moved",
+          "renamed": false,
+          "moved": true,
+          "formattingOnly": true,
+          "breadcrumb": [
+            "styles.css",
+            "@media (min-width: 600px)",
+            ".sidebar"
+          ],
+          "oldBreadcrumb": [
+            "styles.css",
+            ".sidebar"
+          ],
+          "oldSpan": {
+            "startLine": 5,
+            "endLine": 8,
+            "startByte": 28,
+            "endByte": 71
+          },
+          "newSpan": {
+            "startLine": 14,
+            "endLine": 17,
+            "startByte": 116,
+            "endByte": 165
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

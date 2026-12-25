@@ -1,0 +1,55 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "query.go",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "go",
+      "entities": [
+        {
+          "id": "query.go::constant::ordersQuery",
+          "kind": "constant",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "query.go",
+            "ordersQuery"
+          ],
+          "oldSpan": {
+            "startLine": 3,
+            "endLine": 7,
+            "startByte": 15,
+            "endByte": 89
+          },
+          "newSpan": {
+            "startLine": 3,
+            "endLine": 9,
+            "startByte": 15,
+            "endByte": 131
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 90,
+                "endByte": 129,
+                "startLine": 7,
+                "startColumn": 2,
+                "endLine": 8,
+                "endColumn": 19
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,102 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "fresh.py",
+      "status": "added",
+      "binary": false,
+      "supported": true,
+      "language": "python",
+      "entities": [
+        {
+          "id": "fresh.py::class::Fresh",
+          "kind": "class",
+          "change": "added",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "fresh.py",
+            "Fresh"
+          ],
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 3,
+            "startByte": 0,
+            "endByte": 53
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    },
+    {
+      "path": "old.py",
+      "status": "deleted",
+      "binary": false,
+      "supported": true,
+      "language": "python",
+      "entities": [
+        {
+          "id": "old.py::module::imports",
+          "kind": "module",
+          "change": "deleted",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "old.py",
+            "module"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 1,
+            "startByte": 0,
+            "endByte": 9
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 0,
+                "endByte": 9,
+                "startLine": 1,
+                "startColumn": 0,
+                "endLine": 1,
+                "endColumn": 9
+              }
+            ],
+            "new": []
+          }
+        },
+        {
+          "id": "old.py::function::old",
+          "kind": "function",
+          "change": "deleted",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "old.py",
+            "old"
+          ],
+          "oldSpan": {
+            "startLine": 4,
+            "endLine": 5,
+            "startByte": 12,
+            "endByte": 45
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

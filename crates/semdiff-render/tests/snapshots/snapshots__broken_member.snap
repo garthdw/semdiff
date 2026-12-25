@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+assertion_line: 115
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/cart.ts",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "parseErrors": true,
+      "language": "typescript",
+      "entities": []
+    }
+  ]
+}

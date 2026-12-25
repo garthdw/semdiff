@@ -1,0 +1,80 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/basket.ts",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "typescript",
+      "entities": [
+        {
+          "id": "src/basket.ts::module::imports",
+          "kind": "module",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/basket.ts",
+            "module"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 23,
+            "startByte": 0,
+            "endByte": 670
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 23,
+            "startByte": 0,
+            "endByte": 670
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 0,
+                "endByte": 111,
+                "startLine": 1,
+                "startColumn": 0,
+                "endLine": 2,
+                "endColumn": 35
+              },
+              {
+                "startByte": 196,
+                "endByte": 272,
+                "startLine": 5,
+                "startColumn": 2,
+                "endLine": 5,
+                "endColumn": 78
+              }
+            ],
+            "new": [
+              {
+                "startByte": 128,
+                "endByte": 204,
+                "startLine": 5,
+                "startColumn": 2,
+                "endLine": 5,
+                "endColumn": 78
+              },
+              {
+                "startByte": 558,
+                "endByte": 670,
+                "startLine": 21,
+                "startColumn": 0,
+                "endLine": 23,
+                "endColumn": 75
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

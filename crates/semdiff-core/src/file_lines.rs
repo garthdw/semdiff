@@ -11,7 +11,7 @@ use semdiff_staging::{LinePair, Side, Sides};
 
 /// Both sides of a file and the runs of lines that git's own line diff
 /// changes, as 1-based half-open ranges (old, new).
-pub(crate) struct FileLines {
+pub struct FileLines {
     changes: Vec<(Range<usize>, Range<usize>)>,
     /// The changed lines that are blank.
     blank_changes: Sides<FastSet<usize>>,
@@ -40,7 +40,7 @@ pub(crate) struct FileLines {
     slid_owners: Option<FastMap<String, SlidLines>>,
     /// The last line of the side without a final line break, when git
     /// changes it only to add or drop that break (or to append a line).
-    pub(crate) relined_end: Option<RelinedEnd>,
+    pub relined_end: Option<RelinedEnd>,
     /// The lines that end in a carriage return: `lines()` drops
     /// it from their text.
     carriage_returns: Sides<FastSet<usize>>,
@@ -52,10 +52,10 @@ pub(crate) struct FileLines {
 /// A line that is the same text on both sides but gained (or lost) the line
 /// break after it, as the last line of the file.
 #[derive(Clone, Copy)]
-pub(crate) struct RelinedEnd {
-    pub(crate) old: usize,
-    pub(crate) new: usize,
-    pub(crate) gained: bool,
+pub struct RelinedEnd {
+    pub old: usize,
+    pub new: usize,
+    pub gained: bool,
 }
 
 impl RelinedEnd {
@@ -63,7 +63,7 @@ impl RelinedEnd {
     /// final line break (the old side when the break was `gained`); its twin
     /// is the line of the same text, but for indentation, among `others`, the
     /// other side's changed lines.
-    pub(crate) fn between<'a>(
+    pub fn between<'a>(
         unbroken: (usize, &str),
         mut others: impl Iterator<Item = (usize, &'a str)>,
         gained: bool,
@@ -118,7 +118,7 @@ type StrayLines = FastMap<usize, Option<String>>;
 
 /// A text's lines without their carriage returns: `str::lines` keeps the one
 /// ending a last line that has no line feed.
-pub(crate) fn text_lines(text: &str) -> impl Iterator<Item = &str> {
+pub fn text_lines(text: &str) -> impl Iterator<Item = &str> {
     text.lines()
         .map(|line| line.strip_suffix('\r').unwrap_or(line))
 }
@@ -189,7 +189,7 @@ fn blank_line_owners(
 }
 
 /// The side and line of a row that shows one side only.
-pub(crate) fn one_sided(old: Option<usize>, new: Option<usize>) -> Option<(Side, usize)> {
+pub fn one_sided(old: Option<usize>, new: Option<usize>) -> Option<(Side, usize)> {
     match (old, new) {
         (Some(line), None) => Some((Side::Old, line)),
         (None, Some(line)) => Some((Side::New, line)),
@@ -203,7 +203,7 @@ type SlidLines = Sides<Vec<usize>>;
 
 impl FileLines {
     /// Whether the old and the new line end in a carriage return.
-    pub(crate) fn carriage_returns(&self, old: usize, new: usize) -> (bool, bool) {
+    pub fn carriage_returns(&self, old: usize, new: usize) -> (bool, bool) {
         (
             self.carriage_returns.old.contains(&old),
             self.carriage_returns.new.contains(&new),
@@ -212,7 +212,7 @@ impl FileLines {
 
     /// The changes are git's own (xdiff, indent heuristic), because those are
     /// the line identities poorgit's patches use.
-    pub(crate) fn new(
+    pub fn new(
         old_text: &str,
         new_text: &str,
         plan: Option<&StagePlan>,
@@ -402,12 +402,12 @@ impl FileLines {
         lines
     }
 
-    pub(crate) fn refuses(&self, entity: &str) -> bool {
+    pub fn refuses(&self, entity: &str) -> bool {
         self.refused.contains(entity)
     }
 
     /// The entity that stages a row's line, its new one first.
-    pub(crate) fn row_owner(
+    pub fn row_owner(
         &self,
         old: Option<usize>,
         new: Option<usize>,
@@ -429,7 +429,7 @@ impl FileLines {
     }
 
     /// The change unit of `entity` that stages a row of one blank line.
-    pub(crate) fn blank_row_unit(
+    pub fn blank_row_unit(
         &self,
         entity: &str,
         old: Option<usize>,
@@ -440,21 +440,13 @@ impl FileLines {
         unit.filter(|_| owner == entity)
     }
 
-    pub(crate) fn blank_line_owner(
-        &self,
-        side: Side,
-        line: usize,
-    ) -> Option<&(String, Option<usize>)> {
+    pub fn blank_line_owner(&self, side: Side, line: usize) -> Option<&(String, Option<usize>)> {
         self.blank_line_owners.get(side).get(&line)
     }
 
     /// The changed entity that stages a row of one blank line, with its
     /// breadcrumb.
-    pub(crate) fn blank_row_owner(
-        &self,
-        old: Option<usize>,
-        new: Option<usize>,
-    ) -> Option<(&str, &str)> {
+    pub fn blank_row_owner(&self, old: Option<usize>, new: Option<usize>) -> Option<(&str, &str)> {
         let (side, line) = one_sided(old, new)?;
         let owner = if self.blank_changes.get(side).contains(&line) {
             let (owner, _) = self
@@ -548,7 +540,7 @@ impl FileLines {
     /// units owns only their lines, as `semdiff patch --entity` changes only
     /// those (not its children's or other entities'). Blank lines go with
     /// the entity that stages them (see `slid_owners`).
-    pub(crate) fn runs_of(
+    pub fn runs_of(
         &self,
         entity: &EntityChange,
         units: &[LinePair],
@@ -697,12 +689,7 @@ impl FileLines {
     /// The lines that an entity added or deleted whole shows on its side: its
     /// span, and past either end each changed line with code that it
     /// stages, with the changed blank lines between.
-    pub(crate) fn whole_lines(
-        &self,
-        entity: &str,
-        span: &Span,
-        side: Side,
-    ) -> RangeInclusive<usize> {
+    pub fn whole_lines(&self, entity: &str, span: &Span, side: Side) -> RangeInclusive<usize> {
         let owner = |line: usize| {
             let owners = self.line_owners.as_ref()?.get(side);
             owners.get(&line).map(|(owner, _)| owner.as_str())
@@ -779,7 +766,7 @@ impl FileLines {
     /// The blank lines (old, new) that moved along above a moved entity:
     /// removed above its old place, added above its new one, and staged with
     /// it.
-    pub(crate) fn blanks_moved_along<'e>(
+    pub fn blanks_moved_along<'e>(
         &'e self,
         entities: &'e [EntityChange],
     ) -> impl Iterator<Item = (usize, usize)> + 'e {
@@ -802,7 +789,7 @@ impl FileLines {
     /// git's changed lines outside the spans of every entity but `module`:
     /// what a module entity whose own tokens did not change (a final
     /// newline) stands for.
-    pub(crate) fn outside(&self, entities: &[EntityChange], module: &str) -> Vec<LinePair> {
+    pub fn outside(&self, entities: &[EntityChange], module: &str) -> Vec<LinePair> {
         // The stretches of `range` that no other entity's span covers.
         let keep = |range: &Range<usize>, span: fn(&EntityChange) -> Option<&Span>| {
             let mut kept: Vec<RangeInclusive<usize>> = Vec::new();
@@ -852,7 +839,7 @@ impl FileLines {
             .collect()
     }
 
-    pub(crate) fn is_changed(&self, old: Option<usize>, new: Option<usize>) -> bool {
+    pub fn is_changed(&self, old: Option<usize>, new: Option<usize>) -> bool {
         let in_old =
             old.is_none_or(|line| self.changes.iter().any(|(range, _)| range.contains(&line)));
         let in_new =
@@ -860,13 +847,13 @@ impl FileLines {
         in_old && in_new
     }
 
-    pub(crate) fn is_stray(&self, old: Option<usize>, new: Option<usize>) -> bool {
+    pub fn is_stray(&self, old: Option<usize>, new: Option<usize>) -> bool {
         old.is_some_and(|line| self.stray_lines.old.contains_key(&line))
             || new.is_some_and(|line| self.stray_lines.new.contains_key(&line))
     }
 
     /// The old line of an unchanged new line; `None` for a changed one.
-    pub(crate) fn old_of(&self, new: usize) -> Option<usize> {
+    pub fn old_of(&self, new: usize) -> Option<usize> {
         let mut shift: isize = 0;
         for (old_lines, new_lines) in &self.changes {
             if new_lines.contains(&new) {
@@ -882,7 +869,7 @@ impl FileLines {
 
     /// Where an old line sits among the new lines: its change's first new
     /// line, or the new line it is unchanged as.
-    pub(crate) fn new_of(&self, old: usize) -> usize {
+    pub fn new_of(&self, old: usize) -> usize {
         let mut shift: isize = 0;
         for (old_lines, new_lines) in &self.changes {
             if old_lines.contains(&old) {
@@ -899,7 +886,7 @@ impl FileLines {
     /// Where a deleted line sits among the new lines, as git's hunk header
     /// states it: the hunk's first new line, or for a pure deletion the line
     /// before it (what poorgit's own parser reads from a raw diff).
-    pub(crate) fn new_position(&self, old: usize) -> usize {
+    pub fn new_position(&self, old: usize) -> usize {
         self.changes
             .iter()
             .find(|(range, _)| range.contains(&old))
@@ -916,7 +903,7 @@ impl FileLines {
     }
 }
 
-pub(crate) fn contains_line(ranges: &[RangeInclusive<usize>], line: usize) -> bool {
+pub fn contains_line(ranges: &[RangeInclusive<usize>], line: usize) -> bool {
     let after = ranges.partition_point(|range| *range.end() < line);
     ranges
         .get(after)

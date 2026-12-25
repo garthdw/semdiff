@@ -1,0 +1,14 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+assertion_line: 570
+expression: "render(& report, & plain())"
+---
+src/checkout.ts · TypeScript · 1 entity
+
+── L1–7
+  export function checkout(cart: Cart) {
+‹   const total = cart.total();
+  ⋯ 3 unchanged lines
+›   const total = cart.total();
+    log(format(total));
+  }

@@ -3,11 +3,8 @@
 use std::process::{Command, Output};
 
 use anyhow::Result;
+use semdiff_test_support::TestRepo;
 use tempfile::TempDir;
-
-#[path = "../../semdiff-core/tests/support/harness.rs"]
-mod harness;
-use harness::TestRepo;
 
 #[path = "support/cli.rs"]
 mod cli;

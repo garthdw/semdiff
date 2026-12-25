@@ -1,0 +1,110 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/edges.ts",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "typescript",
+      "entities": [
+        {
+          "id": "src/edges.ts::class::Twins",
+          "kind": "class",
+          "change": "deleted",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/edges.ts",
+            "Twins"
+          ],
+          "oldSpan": {
+            "startLine": 7,
+            "endLine": 15,
+            "startByte": 57,
+            "endByte": 148
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "src/edges.ts::class::Keep::z#1",
+          "oldId": "src/edges.ts::class::Twins::z#1",
+          "kind": "method",
+          "change": "moved",
+          "renamed": false,
+          "moved": true,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/edges.ts",
+            "Keep",
+            "z"
+          ],
+          "oldBreadcrumb": [
+            "src/edges.ts",
+            "Twins",
+            "z"
+          ],
+          "oldSpan": {
+            "startLine": 8,
+            "endLine": 10,
+            "startByte": 80,
+            "endByte": 111
+          },
+          "newSpan": {
+            "startLine": 6,
+            "endLine": 8,
+            "startByte": 57,
+            "endByte": 88
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "src/edges.ts::class::Keep::z#2",
+          "oldId": "src/edges.ts::class::Twins::z#2",
+          "kind": "method",
+          "change": "moved",
+          "renamed": false,
+          "moved": true,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/edges.ts",
+            "Keep",
+            "z"
+          ],
+          "oldBreadcrumb": [
+            "src/edges.ts",
+            "Twins",
+            "z"
+          ],
+          "oldSpan": {
+            "startLine": 12,
+            "endLine": 14,
+            "startByte": 115,
+            "endByte": 146
+          },
+          "newSpan": {
+            "startLine": 10,
+            "endLine": 12,
+            "startByte": 92,
+            "endByte": 123
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

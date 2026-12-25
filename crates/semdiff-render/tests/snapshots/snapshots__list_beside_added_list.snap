@@ -1,0 +1,64 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/make.ts",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "typescript",
+      "entities": [
+        {
+          "id": "src/make.ts::function::build",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/make.ts",
+            "build"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 3,
+            "startByte": 0,
+            "endByte": 67
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 4,
+            "startByte": 0,
+            "endByte": 84
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 51,
+                "endByte": 61,
+                "startLine": 2,
+                "startColumn": 25,
+                "endLine": 2,
+                "endColumn": 35
+              }
+            ],
+            "new": [
+              {
+                "startByte": 58,
+                "endByte": 82,
+                "startLine": 3,
+                "startColumn": 2,
+                "endLine": 3,
+                "endColumn": 26
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

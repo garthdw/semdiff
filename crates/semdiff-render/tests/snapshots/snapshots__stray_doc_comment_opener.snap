@@ -1,0 +1,79 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/cart.ts",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "typescript",
+      "entities": [
+        {
+          "id": "src/cart.ts::module::imports",
+          "kind": "module",
+          "change": "deleted",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/cart.ts",
+            "module"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 7,
+            "startByte": 0,
+            "endByte": 94
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 0,
+                "endByte": 28,
+                "startLine": 1,
+                "startColumn": 0,
+                "endLine": 1,
+                "endColumn": 28
+              },
+              {
+                "startByte": 91,
+                "endByte": 94,
+                "startLine": 7,
+                "startColumn": 0,
+                "endLine": 7,
+                "endColumn": 3
+              }
+            ],
+            "new": []
+          }
+        },
+        {
+          "id": "src/cart.ts::function::clear",
+          "kind": "function",
+          "change": "deleted",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/cart.ts",
+            "clear"
+          ],
+          "oldSpan": {
+            "startLine": 3,
+            "endLine": 5,
+            "startByte": 30,
+            "endByte": 89
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

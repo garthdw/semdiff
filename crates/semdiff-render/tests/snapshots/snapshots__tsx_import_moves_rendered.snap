@@ -1,0 +1,12 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+src/a.tsx · TSX · 1 entity
+
+── module L4–6
+‹ import React from "react";
+‹ import { Button } from "./Button";
+› import { Button } from "./Button";
++ 
+› import React from "react";

@@ -1,0 +1,52 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(&report, &options).replace('\\x1b', \"␛\")"
+---
+␛[1msrc/cart.ts␛[0m␛[2m · TypeScript · 9 entities␛[0m
+
+  ␛[38;2;154;103;0m↕ Cart › clear␛[0m   ␛[38;2;14;116;144m→ Cart › removeItem⇢deleteItem␛[0m   ␛[2m≡ Cart › total␛[0m
+
+␛[2m── ␛[0m␛[1mmodule␛[0m␛[2m L1–2␛[0m
+␛[2m  ␛[38;2;130;80;223mimport␛[39m { ␛[38;2;154;103;0mItem␛[39m } ␛[38;2;130;80;223mfrom␛[39m ␛[38;2;17;99;41m"./item"␛[39m;␛[0m
+␛[38;2;20;100;40m~ import { log␛[48;2;150;220;160m, warn␛[49m } from "./log";␛[0m
+
+␛[2m──␛[0m␛[2m L4–6␛[0m
+␛[38;2;20;100;40m~ export function formatPrice(cents: number␛[48;2;150;220;160m, currency = "$"␛[49m): string {␛[0m
+␛[39m~   return ␛[48;2;150;220;160mcurrency␛[48;2;255;160;160;9m"$"␛[49;29m + (cents / 100).toFixed(2);␛[0m
+␛[2m  }␛[0m
+
+␛[2m──␛[0m␛[2m L8–10 deleted␛[0m
+␛[38;2;150;24;32m- export function legacyTotal(items: Item[]): number {␛[0m
+␛[38;2;150;24;32m-   return items.reduce((sum, item) => sum + item.price, 0);␛[0m
+␛[38;2;150;24;32m- }␛[0m
+
+␛[2m── ␛[0m␛[1mCart › clear␛[0m␛[38;2;154;103;0m moved L35 → L11, unchanged␛[0m
+
+␛[2m── ␛[0m␛[1mCart␛[0m␛[2m L15–22␛[0m
+␛[38;2;20;100;40m~   addItem(item: Item␛[48;2;150;220;160m, quantity = 1␛[49m): void {␛[0m
+␛[39m~     if (␛[48;2;255;160;160;9mitem.␛[49;29mquantity␛[49m <= 0) {␛[0m
+␛[38;2;150;24;32m-       throw new Error("invalid quantity");␛[0m
+␛[38;2;20;100;40m+       warn("invalid quantity for " + item.name);␛[0m
+␛[38;2;20;100;40m+       return;␛[0m
+␛[2m      }␛[0m
+␛[38;2;20;100;40m~     this.items.push(␛[48;2;150;220;160m{ ...␛[49mitem␛[48;2;150;220;160m, quantity }␛[49m);␛[0m
+␛[39m~     log("added "␛[48;2;255;160;160;9m + item.name␛[49;29m);␛[0m
+␛[2m    }␛[0m
+
+␛[2m── ␛[0m␛[1mCart › removeItem → deleteItem␛[0m␛[2m L24–26␛[0m␛[38;2;14;116;144m renamed, body unchanged␛[0m
+␛[2m── ␛[0m␛[1mCart › total␛[0m␛[2m L28–32 formatting only␛[0m
+
+␛[2m── ␛[0m␛[1mCart␛[0m␛[2m L34–40␛[0m
+␛[2m    ␛[38;2;5;80;174msummary␛[39m(): ␛[38;2;154;103;0mstring␛[39m {␛[0m
+␛[2;38;2;154;103;0m‹     const names = this.items.map((item) => item.name);␛[0m
+␛[2m      ␛[38;2;130;80;223mif␛[39m (␛[38;2;14;116;144mthis␛[39m.␛[38;2;14;116;144mitems␛[39m.␛[38;2;14;116;144mlength␛[39m === ␛[38;2;149;56;0m0␛[39m) {␛[0m
+␛[2m        ␛[38;2;130;80;223mreturn␛[39m ␛[38;2;17;99;41m"empty"␛[39m;␛[0m
+␛[2m      }␛[0m
+␛[38;2;154;103;0m›     const names = this.items.map((item) => item.name);␛[0m
+␛[2m      ␛[38;2;130;80;223mreturn␛[39m names.␛[38;2;5;80;174mjoin␛[39m(␛[38;2;17;99;41m", "␛[39m);␛[0m
+␛[2m    }␛[0m
+
+␛[2m── ␛[0m␛[1mCart␛[0m␛[2m L42–44 added␛[0m
+␛[38;2;20;100;40m+␛[39m   ␛[38;2;5;80;174misEmpty␛[39m(): ␛[38;2;154;103;0mboolean␛[39m {␛[0m
+␛[38;2;20;100;40m+␛[39m     ␛[38;2;130;80;223mreturn␛[39m ␛[38;2;14;116;144mthis␛[39m.␛[38;2;14;116;144mitems␛[39m.␛[38;2;14;116;144mlength␛[39m === ␛[38;2;149;56;0m0␛[39m;␛[0m
+␛[38;2;20;100;40m+␛[39m   }␛[0m

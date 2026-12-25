@@ -23,12 +23,14 @@ scripts/example cart
 
 | Path | Holds |
 | --- | --- |
-| `crates/semdiff-core` | The report, its rendering, the graph of consumers and git |
+| `crates/semdiff-render` | The text of a report, and of the diffs that git and other programs hand over |
+| `crates/semdiff-core` | The report, the graph of consumers and git |
 | `crates/semdiff-staging` | Pairing, the token diff and the plan that staging follows |
 | `crates/semdiff-lang-<name>` | One plugin for each language |
 | `crates/semdiff-lang-api` | What a plugin implements and is written with |
 | `crates/semdiff-languages` | The languages of a build |
-| `crates/semdiff` | The command line |
+| `crates/semdiff` | The command line and its config file |
+| `crates/semdiff-test-support` | Temporary repositories for the tests |
 | `tests/fixtures/` | Examples of changes, which the tests run on |
 | `docs/` | The docs, which `docs-site/` builds into a site |
 | `plugins/claude-code/` | The [Claude Code plugin](plugins/claude-code/README.md) |

@@ -1,0 +1,330 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/config.rs",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "rust",
+      "entities": [
+        {
+          "id": "src/config.rs::function::load",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/config.rs",
+            "load"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 5,
+            "startByte": 0,
+            "endByte": 121
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 5,
+            "startByte": 0,
+            "endByte": 121
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 54,
+                "endByte": 56,
+                "startLine": 2,
+                "startColumn": 18,
+                "endLine": 2,
+                "endColumn": 20
+              }
+            ],
+            "new": [
+              {
+                "startByte": 54,
+                "endByte": 56,
+                "startLine": 2,
+                "startColumn": 18,
+                "endLine": 2,
+                "endColumn": 20
+              }
+            ]
+          }
+        },
+        {
+          "id": "src/config.rs::function::pixels",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/config.rs",
+            "pixels"
+          ],
+          "oldSpan": {
+            "startLine": 7,
+            "endLine": 10,
+            "startByte": 123,
+            "endByte": 227
+          },
+          "newSpan": {
+            "startLine": 7,
+            "endLine": 10,
+            "startByte": 123,
+            "endByte": 229
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 187,
+                "endByte": 190,
+                "startLine": 8,
+                "startColumn": 8,
+                "endLine": 8,
+                "endColumn": 11
+              },
+              {
+                "startByte": 197,
+                "endByte": 198,
+                "startLine": 8,
+                "startColumn": 18,
+                "endLine": 8,
+                "endColumn": 19
+              }
+            ],
+            "new": [
+              {
+                "startByte": 208,
+                "endByte": 215,
+                "startLine": 8,
+                "startColumn": 29,
+                "endLine": 8,
+                "endColumn": 36
+              }
+            ]
+          }
+        },
+        {
+          "id": "src/config.rs::function::label",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/config.rs",
+            "label"
+          ],
+          "oldSpan": {
+            "startLine": 12,
+            "endLine": 16,
+            "startByte": 229,
+            "endByte": 378
+          },
+          "newSpan": {
+            "startLine": 12,
+            "endLine": 16,
+            "startByte": 231,
+            "endByte": 384
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 288,
+                "endByte": 298,
+                "startLine": 13,
+                "startColumn": 21,
+                "endLine": 13,
+                "endColumn": 31
+              },
+              {
+                "startByte": 323,
+                "endByte": 342,
+                "startLine": 14,
+                "startColumn": 22,
+                "endLine": 14,
+                "endColumn": 41
+              }
+            ],
+            "new": [
+              {
+                "startByte": 285,
+                "endByte": 295,
+                "startLine": 13,
+                "startColumn": 16,
+                "endLine": 13,
+                "endColumn": 26
+              },
+              {
+                "startByte": 300,
+                "endByte": 308,
+                "startLine": 13,
+                "startColumn": 31,
+                "endLine": 13,
+                "endColumn": 39
+              },
+              {
+                "startByte": 328,
+                "endByte": 336,
+                "startLine": 14,
+                "startColumn": 17,
+                "endLine": 14,
+                "endColumn": 25
+              },
+              {
+                "startByte": 341,
+                "endByte": 348,
+                "startLine": 14,
+                "startColumn": 30,
+                "endLine": 14,
+                "endColumn": 37
+              }
+            ]
+          }
+        },
+        {
+          "id": "src/config.rs::function::diff_rows",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/config.rs",
+            "diff_rows"
+          ],
+          "oldSpan": {
+            "startLine": 18,
+            "endLine": 33,
+            "startByte": 380,
+            "endByte": 1149
+          },
+          "newSpan": {
+            "startLine": 18,
+            "endLine": 41,
+            "startByte": 386,
+            "endByte": 1429
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 696,
+                "endByte": 783,
+                "startLine": 24,
+                "startColumn": 12,
+                "endLine": 24,
+                "endColumn": 99
+              },
+              {
+                "startByte": 815,
+                "endByte": 819,
+                "startLine": 25,
+                "startColumn": 31,
+                "endLine": 25,
+                "endColumn": 35
+              },
+              {
+                "startByte": 910,
+                "endByte": 914,
+                "startLine": 26,
+                "startColumn": 31,
+                "endLine": 26,
+                "endColumn": 35
+              },
+              {
+                "startByte": 993,
+                "endByte": 1000,
+                "startLine": 27,
+                "startColumn": 21,
+                "endLine": 27,
+                "endColumn": 28
+              },
+              {
+                "startByte": 1012,
+                "endByte": 1017,
+                "startLine": 27,
+                "startColumn": 40,
+                "endLine": 27,
+                "endColumn": 45
+              },
+              {
+                "startByte": 1128,
+                "endByte": 1147,
+                "startLine": 32,
+                "startColumn": 4,
+                "endLine": 32,
+                "endColumn": 23
+              }
+            ],
+            "new": [
+              {
+                "startByte": 534,
+                "endByte": 590,
+                "startLine": 20,
+                "startColumn": 4,
+                "endLine": 20,
+                "endColumn": 60
+              },
+              {
+                "startByte": 782,
+                "endByte": 789,
+                "startLine": 25,
+                "startColumn": 31,
+                "endLine": 25,
+                "endColumn": 38
+              },
+              {
+                "startByte": 880,
+                "endByte": 885,
+                "startLine": 26,
+                "startColumn": 31,
+                "endLine": 26,
+                "endColumn": 36
+              },
+              {
+                "startByte": 964,
+                "endByte": 969,
+                "startLine": 27,
+                "startColumn": 21,
+                "endLine": 27,
+                "endColumn": 26
+              },
+              {
+                "startByte": 981,
+                "endByte": 988,
+                "startLine": 27,
+                "startColumn": 38,
+                "endLine": 27,
+                "endColumn": 45
+              },
+              {
+                "startByte": 1010,
+                "endByte": 1235,
+                "startLine": 28,
+                "startColumn": 16,
+                "endLine": 32,
+                "endColumn": 24
+              },
+              {
+                "startByte": 1357,
+                "endByte": 1427,
+                "startLine": 37,
+                "startColumn": 4,
+                "endLine": 40,
+                "endColumn": 8
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

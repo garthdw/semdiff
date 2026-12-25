@@ -1,0 +1,18 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+src/c.ts · TypeScript · 2 entities
+
+  ≡ f
+
+── module L1–2 whitespace between entities
+~ import { x } from "./x";{+␍+}
+~ {+␍+}
+
+── f L3–5 formatting only
+
+── module L5–7 whitespace between entities
+~ }{+␍+}
+~ {+␍+}
+~ const a = 1;{+␍+}

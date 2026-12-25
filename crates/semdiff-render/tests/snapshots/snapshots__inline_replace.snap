@@ -1,0 +1,316 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/status.ts",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "typescript",
+      "entities": [
+        {
+          "id": "src/status.ts::function::connectionLabel",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/status.ts",
+            "connectionLabel"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 4,
+            "startByte": 0,
+            "endByte": 205
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 4,
+            "startByte": 0,
+            "endByte": 208
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 132,
+                "endByte": 144,
+                "startLine": 2,
+                "startColumn": 48,
+                "endLine": 2,
+                "endColumn": 60
+              },
+              {
+                "startByte": 196,
+                "endByte": 200,
+                "startLine": 3,
+                "startColumn": 48,
+                "endLine": 3,
+                "endColumn": 52
+              }
+            ],
+            "new": [
+              {
+                "startByte": 132,
+                "endByte": 142,
+                "startLine": 2,
+                "startColumn": 48,
+                "endLine": 2,
+                "endColumn": 58
+              },
+              {
+                "startByte": 194,
+                "endByte": 203,
+                "startLine": 3,
+                "startColumn": 48,
+                "endLine": 3,
+                "endColumn": 57
+              }
+            ]
+          }
+        },
+        {
+          "id": "src/status.ts::function::pageSize",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/status.ts",
+            "pageSize"
+          ],
+          "oldSpan": {
+            "startLine": 6,
+            "endLine": 9,
+            "startByte": 207,
+            "endByte": 281
+          },
+          "newSpan": {
+            "startLine": 6,
+            "endLine": 9,
+            "startByte": 210,
+            "endByte": 284
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 260,
+                "endByte": 262,
+                "startLine": 7,
+                "startColumn": 16,
+                "endLine": 7,
+                "endColumn": 18
+              }
+            ],
+            "new": [
+              {
+                "startByte": 263,
+                "endByte": 265,
+                "startLine": 7,
+                "startColumn": 16,
+                "endLine": 7,
+                "endColumn": 18
+              }
+            ]
+          }
+        },
+        {
+          "id": "src/status.ts::function::formatPrice",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/status.ts",
+            "formatPrice"
+          ],
+          "oldSpan": {
+            "startLine": 11,
+            "endLine": 13,
+            "startByte": 283,
+            "endByte": 378
+          },
+          "newSpan": {
+            "startLine": 11,
+            "endLine": 13,
+            "startByte": 286,
+            "endByte": 404
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 345,
+                "endByte": 348,
+                "startLine": 12,
+                "startColumn": 9,
+                "endLine": 12,
+                "endColumn": 12
+              }
+            ],
+            "new": [
+              {
+                "startByte": 327,
+                "endByte": 345,
+                "startLine": 11,
+                "startColumn": 41,
+                "endLine": 11,
+                "endColumn": 59
+              },
+              {
+                "startByte": 366,
+                "endByte": 374,
+                "startLine": 12,
+                "startColumn": 9,
+                "endLine": 12,
+                "endColumn": 17
+              }
+            ]
+          }
+        },
+        {
+          "id": "src/status.ts::function::describe",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/status.ts",
+            "describe"
+          ],
+          "oldSpan": {
+            "startLine": 15,
+            "endLine": 17,
+            "startByte": 380,
+            "endByte": 496
+          },
+          "newSpan": {
+            "startLine": 15,
+            "endLine": 17,
+            "startByte": 406,
+            "endByte": 536
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 461,
+                "endByte": 465,
+                "startLine": 16,
+                "startColumn": 15,
+                "endLine": 16,
+                "endColumn": 19
+              },
+              {
+                "startByte": 487,
+                "endByte": 491,
+                "startLine": 16,
+                "startColumn": 41,
+                "endLine": 16,
+                "endColumn": 45
+              }
+            ],
+            "new": [
+              {
+                "startByte": 487,
+                "endByte": 498,
+                "startLine": 16,
+                "startColumn": 15,
+                "endLine": 16,
+                "endColumn": 26
+              },
+              {
+                "startByte": 520,
+                "endByte": 531,
+                "startLine": 16,
+                "startColumn": 48,
+                "endLine": 16,
+                "endColumn": 59
+              }
+            ]
+          }
+        },
+        {
+          "id": "src/status.ts::function::spacing",
+          "kind": "function",
+          "change": "formattingOnly",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": true,
+          "breadcrumb": [
+            "src/status.ts",
+            "spacing"
+          ],
+          "oldSpan": {
+            "startLine": 19,
+            "endLine": 21,
+            "startByte": 498,
+            "endByte": 573
+          },
+          "newSpan": {
+            "startLine": 19,
+            "endLine": 21,
+            "startByte": 538,
+            "endByte": 611
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "src/status.ts::function::firstMatch",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/status.ts",
+            "firstMatch"
+          ],
+          "oldSpan": {
+            "startLine": 23,
+            "endLine": 25,
+            "startByte": 575,
+            "endByte": 706
+          },
+          "newSpan": {
+            "startLine": 23,
+            "endLine": 25,
+            "startByte": 613,
+            "endByte": 748
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 672,
+                "endByte": 676,
+                "startLine": 24,
+                "startColumn": 15,
+                "endLine": 24,
+                "endColumn": 19
+              }
+            ],
+            "new": [
+              {
+                "startByte": 710,
+                "endByte": 718,
+                "startLine": 24,
+                "startColumn": 15,
+                "endLine": 24,
+                "endColumn": 23
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

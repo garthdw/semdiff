@@ -1,0 +1,10 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+lua/inline.lua · Lua · 1 entity
+
+── M L3–5
+  function M.greet(name)
+~   return "hello " .. name .. ", you have " .. {+total+}[-count-] .. " messages"
+  end

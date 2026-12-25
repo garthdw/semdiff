@@ -22,13 +22,15 @@ cargo test --workspace
 A fixture is a pair of folders that hold the files before and after a change. The difference between them expresses new, deleted and renamed files.
 
 1. Create `tests/fixtures/m1/<case>/before/` and `tests/fixtures/m1/<case>/after/`. Start the name with the language, such as `rust_`, `go_`, `py_`, `lua_` or `css_`. Cases without a prefix are TypeScript.
-2. Add `snapshot_case!(<case>)` to `crates/semdiff-core/tests/snapshots.rs`. The test `every_fixture_has_its_tests` fails until you do.
+2. Add `snapshot_case!(<case>)` to `crates/semdiff-render/tests/snapshots.rs`. The test `every_fixture_has_its_tests` fails until you do.
 3. Run the tests. New or changed output lands in `*.snap.new` files.
 4. Read every difference against the [rendering rules](rendering.md), then accept it with `cargo insta review`.
 
 Use small, generic examples, such as a shopping cart. Don't copy code from other projects.
 
-The tests of `semdiff-core` always have every language. In `crates/semdiff`, a test that parses a language sits behind that language's `lang-*` feature, so that every feature builds alone.
+Put a test in the highest crate that it uses: one that renders goes in `semdiff-render`, even when it is about pairing or staging. `semdiff-test-support` makes temporary repositories from the fixtures for all of them.
+
+The tests of the libraries always have every language. In `crates/semdiff`, a test that parses a language sits behind that language's `lang-*` feature, so that every feature builds alone.
 
 | Folder in `tests/fixtures` | Holds |
 |--------|-------|
@@ -39,7 +41,7 @@ The tests of `semdiff-core` always have every language. In `crates/semdiff`, a t
 
 ## What the staging tests prove
 
-`crates/semdiff-core/tests/staging.rs` runs on every fixture. For each entity and change unit, it checks that the patch applies with `git apply --cached`, that `semdiff stage` leaves the same index as that patch does, and that unstaging restores the index exactly. Its `stage_*` tests run `semdiff stage` on indexes with each feature git can write: version 4, a split index, the untracked cache, `index.skipHash`, resolve-undo data, a sparse index and `core.sharedRepository`.
+`crates/semdiff-render/tests/staging.rs` runs on every fixture. For each entity and change unit, it checks that the patch applies with `git apply --cached`, that `semdiff stage` leaves the same index as that patch does, and that unstaging restores the index exactly. Its `stage_*` tests run `semdiff stage` on indexes with each feature git can write: version 4, a split index, the untracked cache, `index.skipHash`, resolve-undo data, a sparse index and `core.sharedRepository`.
 
 ## Try a change
 
@@ -80,7 +82,7 @@ They stage and unstage each entity and unit of every file. Each patch must apply
 Try more generated edits than the default:
 
 ```sh
-PROPTEST_CASES=20000 cargo test --profile profiling -p semdiff-core --test staging_fuzz -- --ignored stage_and_unstage
+PROPTEST_CASES=20000 cargo test --profile profiling -p semdiff-render --test staging_fuzz -- --ignored stage_and_unstage
 ```
 
 Replay real commits on your branch and on the commit of `main` that it left, and see which failures are new:
@@ -97,7 +99,7 @@ The script keeps the results in `~/.cache/semdiff/replay-results`. All worktrees
 To replay only your checkout, without the cache:
 
 ```sh
-SEMDIFF_REPLAY=<repo>:<repo> cargo test --profile profiling -p semdiff-core --test staging_fuzz \
+SEMDIFF_REPLAY=<repo>:<repo> cargo test --profile profiling -p semdiff-render --test staging_fuzz \
   replayed_history_stages_and_renders -- --ignored --nocapture
 ```
 

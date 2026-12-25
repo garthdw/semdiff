@@ -1,0 +1,13 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+src/shapes.ts · TypeScript · 2 entities
+
+── Square L8–10
+    describe() {
+~     return "{+a +}square";
+    }
+
+── L13 syntax error, line diff
+~ export const broken = [-1-];

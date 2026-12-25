@@ -1,0 +1,20 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+index.html · HTML · 2 entities
+
+── L10–19 added
+    <body>
+  ⋯ 3 unchanged lines
++     <main>
+  ⋯ section "Offers", unchanged
+  ⋯ section "Opening hours"
++     </main>
+      <footer>
+
+── main › section "Opening hours" L15–18
+        <section>
+          <h2>Opening hours</h2>
+~         <p>We open at {+ten+}[-nine-].</p>
+        </section>

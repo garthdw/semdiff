@@ -1,0 +1,29 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+cart.py · Python · 4 entities
+
+── module L1–7
+  """Shopping cart."""
+  import os
++ import sys
+  from dataclasses import dataclass
+  
+~ MAX_ITEMS = {+50+}[-100-]
+  TAX_RATE = 0.2
+
+── Cart L24–28
+      def add(self, item):
+          if len(self.items) >= MAX_ITEMS:
+~             raise ValueError("cart {+is +}full")
+          self.items.append(item)
++         self.touch()
+
+── Cart L32–33 deleted
+-     def clear(self):
+-         self.items = []
+
+── Cart L34–35 added
++     def touch(self):
++         sys.stdout.write("touched\n")

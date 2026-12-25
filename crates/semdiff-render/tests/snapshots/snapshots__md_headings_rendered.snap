@@ -1,0 +1,15 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+assertion_line: 400
+expression: "render(& report, & plain())"
+---
+guide.md · Markdown · 2 entities
+
+  → Guide › Setup⇢Installation
+
+── Guide › Setup → Installation L5–11 renamed, body unchanged
+
+── Guide L17–19 added
++ ## Troubleshooting
++ 
++ Check that git is on your path.

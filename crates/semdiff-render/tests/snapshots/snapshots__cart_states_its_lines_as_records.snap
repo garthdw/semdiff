@@ -1,0 +1,53 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+assertion_line: 1608
+expression: visible(&text)
+---
+␛]1717;1␇␛]1717;1;f;;;src/cart.ts␇src/cart.ts · TypeScript · 9 entities
+
+  ↕ Cart › clear   → Cart › removeItem⇢deleteItem   ≡ Cart › total
+
+␛]1717;1;s;;src/cart.ts::module::imports;src/cart.ts␇␛]1717;1;b;src/cart.ts::module::imports;module;src/cart.ts␇␛]1717;1;e;2-2;2-2;src/cart.ts␇── module L1–2
+␛]1717;1;s;;src/cart.ts::module::imports;src/cart.ts␇␛]1717;1;c;1;;src/cart.ts␇       import { Item } from "./item";
+␛]1717;1;s;1;src/cart.ts::module::imports;src/cart.ts␇␛]1717;1;e;2-2;2-2;src/cart.ts␇u1 ─ ~ import { log{+, warn+} } from "./log";
+
+␛]1717;1;s;;src/cart.ts::function::formatPrice;src/cart.ts␇␛]1717;1;b;src/cart.ts::function::formatPrice;formatPrice;src/cart.ts␇␛]1717;1;e;4-5;4-5;src/cart.ts␇── L4–6
+␛]1717;1;s;1;src/cart.ts::function::formatPrice;src/cart.ts␇␛]1717;1;e;4-4;4-4;src/cart.ts␇u1 ─ ~ export function formatPrice(cents: number{+, currency = "$"+}): string {
+␛]1717;1;s;2;src/cart.ts::function::formatPrice;src/cart.ts␇␛]1717;1;e;5-5;5-5;src/cart.ts␇u2 ─ ~   return {+currency+}[-"$"-] + (cents / 100).toFixed(2);
+␛]1717;1;s;;src/cart.ts::function::formatPrice;src/cart.ts␇␛]1717;1;c;6;;src/cart.ts␇       }
+
+␛]1717;1;s;;src/cart.ts::function::legacyTotal;src/cart.ts␇␛]1717;1;b;src/cart.ts::function::legacyTotal;legacyTotal;src/cart.ts␇␛]1717;1;e;;8-10;src/cart.ts␇── L8–10 deleted
+␛]1717;1;s;;src/cart.ts::function::legacyTotal;src/cart.ts␇␛]1717;1;d;4;8;src/cart.ts␇- export function legacyTotal(items: Item[]): number {
+␛]1717;1;s;;src/cart.ts::function::legacyTotal;src/cart.ts␇␛]1717;1;d;4;9;src/cart.ts␇-   return items.reduce((sum, item) => sum + item.price, 0);
+␛]1717;1;s;;src/cart.ts::function::legacyTotal;src/cart.ts␇␛]1717;1;d;6;10;src/cart.ts␇- }
+
+␛]1717;1;s;;src/cart.ts::class::Cart::clear;src/cart.ts␇␛]1717;1;b;src/cart.ts::class::Cart::clear;Cart %E2%80%BA clear;src/cart.ts␇␛]1717;1;e;11-14;;src/cart.ts␇␛]1717;1;e;;35-38;src/cart.ts␇── Cart › clear moved L35 → L11, unchanged
+
+␛]1717;1;s;;src/cart.ts::class::Cart::addItem;src/cart.ts␇␛]1717;1;b;src/cart.ts::class::Cart::addItem;Cart %E2%80%BA addItem;src/cart.ts␇␛]1717;1;e;15-18;15-17;src/cart.ts␇␛]1717;1;e;20-21;19-20;src/cart.ts␇── Cart L15–22
+␛]1717;1;s;1;src/cart.ts::class::Cart::addItem;src/cart.ts␇␛]1717;1;e;15-15;15-15;src/cart.ts␇u1 ─ ~   addItem(item: Item{+, quantity = 1+}): void {
+␛]1717;1;s;2;src/cart.ts::class::Cart::addItem;src/cart.ts␇␛]1717;1;e;16-16;16-16;src/cart.ts␇u2 ┌ ~     if ([-item.-]quantity <= 0) {
+␛]1717;1;s;2;src/cart.ts::class::Cart::addItem;src/cart.ts␇␛]1717;1;d;11;17;src/cart.ts␇   │ -       throw new Error("invalid quantity");
+␛]1717;1;s;2;src/cart.ts::class::Cart::addItem;src/cart.ts␇␛]1717;1;a;17;;src/cart.ts␇   │ +       warn("invalid quantity for " + item.name);
+␛]1717;1;s;2;src/cart.ts::class::Cart::addItem;src/cart.ts␇␛]1717;1;a;18;;src/cart.ts␇   │ +       return;
+␛]1717;1;s;2;src/cart.ts::class::Cart::addItem;src/cart.ts␇␛]1717;1;c;19;;src/cart.ts␇   └       }
+␛]1717;1;s;3;src/cart.ts::class::Cart::addItem;src/cart.ts␇␛]1717;1;e;20-20;19-19;src/cart.ts␇u3 ─ ~     this.items.push({+{ ...+}item{+, quantity }+});
+␛]1717;1;s;4;src/cart.ts::class::Cart::addItem;src/cart.ts␇␛]1717;1;e;21-21;20-20;src/cart.ts␇u4 ─ ~     log("added "[- + item.name-]);
+␛]1717;1;s;;src/cart.ts::class::Cart::addItem;src/cart.ts␇␛]1717;1;c;22;;src/cart.ts␇         }
+
+␛]1717;1;s;1;src/cart.ts::class::Cart::deleteItem;src/cart.ts␇␛]1717;1;b;src/cart.ts::class::Cart::deleteItem;Cart %E2%80%BA removeItem %E2%86%92 deleteItem;src/cart.ts␇␛]1717;1;e;24-24;23-23;src/cart.ts␇── Cart › removeItem → deleteItem L24–26 renamed, body unchanged
+␛]1717;1;s;1;src/cart.ts::class::Cart::total;src/cart.ts␇␛]1717;1;b;src/cart.ts::class::Cart::total;Cart %E2%80%BA total;src/cart.ts␇␛]1717;1;e;30-30;29-31;src/cart.ts␇── Cart › total L28–32 formatting only
+
+␛]1717;1;s;;src/cart.ts::class::Cart::summary;src/cart.ts␇␛]1717;1;b;src/cart.ts::class::Cart::summary;Cart %E2%80%BA summary;src/cart.ts␇␛]1717;1;e;;40-40;src/cart.ts␇␛]1717;1;e;38-38;;src/cart.ts␇── Cart L34–40
+␛]1717;1;s;;src/cart.ts::class::Cart::summary;src/cart.ts␇␛]1717;1;c;34;;src/cart.ts␇         summary(): string {
+␛]1717;1;s;1;src/cart.ts::class::Cart::summary;src/cart.ts␇␛]1717;1;d;34;40;src/cart.ts␇u1 ┌ ‹     const names = this.items.map((item) => item.name);
+␛]1717;1;s;;src/cart.ts::class::Cart::summary;src/cart.ts␇␛]1717;1;c;35;;src/cart.ts␇   │       if (this.items.length === 0) {
+␛]1717;1;s;;src/cart.ts::class::Cart::summary;src/cart.ts␇␛]1717;1;c;36;;src/cart.ts␇   │         return "empty";
+␛]1717;1;s;;src/cart.ts::class::Cart::summary;src/cart.ts␇␛]1717;1;c;37;;src/cart.ts␇   │       }
+␛]1717;1;s;1;src/cart.ts::class::Cart::summary;src/cart.ts␇␛]1717;1;a;38;;src/cart.ts␇   └ ›     const names = this.items.map((item) => item.name);
+␛]1717;1;s;;src/cart.ts::class::Cart::summary;src/cart.ts␇␛]1717;1;c;39;;src/cart.ts␇           return names.join(", ");
+␛]1717;1;s;;src/cart.ts::class::Cart::summary;src/cart.ts␇␛]1717;1;c;40;;src/cart.ts␇         }
+
+␛]1717;1;s;;src/cart.ts::class::Cart::isEmpty;src/cart.ts␇␛]1717;1;b;src/cart.ts::class::Cart::isEmpty;Cart %E2%80%BA isEmpty;src/cart.ts␇␛]1717;1;e;42-44;;src/cart.ts␇── Cart L42–44 added
+␛]1717;1;s;;src/cart.ts::class::Cart::isEmpty;src/cart.ts␇␛]1717;1;a;42;;src/cart.ts␇+   isEmpty(): boolean {
+␛]1717;1;s;;src/cart.ts::class::Cart::isEmpty;src/cart.ts␇␛]1717;1;a;43;;src/cart.ts␇+     return this.items.length === 0;
+␛]1717;1;s;;src/cart.ts::class::Cart::isEmpty;src/cart.ts␇␛]1717;1;a;44;;src/cart.ts␇+   }

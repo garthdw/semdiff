@@ -31,7 +31,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-TEST_FILE = "crates/semdiff-core/tests/staging_fuzz.rs"
+TEST_FILE = "crates/*/tests/staging_fuzz.rs"
 CLOSERS = ("}", ")", "]", "end", "fi", "done", "esac", "</")
 
 

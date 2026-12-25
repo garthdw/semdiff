@@ -1,0 +1,29 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+install.html · HTML · 4 entities
+
+── L1–6
+  <div id="indented">
+    <pre>
+  shop open
+~   {+  +}--tea
+    </pre>
+  </div>
+
+── L8–9
+~ <div id="aligned"><pre>tea     {+ +}1.50
+~ coffee  {+ +}2.50</pre></div>
+
+── L11–13
+  <div id="note">
+~   <textarea name="note">{+ +}Leave at the door</textarea>
+  </div>
+
+── L15–19
+  <div id="steps">
+    <pre><code>brew
++ 
+  pour</code></pre>
+  </div>

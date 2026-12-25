@@ -1,0 +1,10 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+src.rs · Rust · 2 entities
+
+  → Cart⇢Basket
+
+── Cart → Basket L1–3 renamed, body unchanged
+── Cart → Basket L5–13 renamed, body unchanged

@@ -1,0 +1,15 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+assertion_line: 173
+expression: "render(& report, & plain())"
+---
+src/w.ts · TypeScript · 1 entity
+
+── L1–6
+  export function a(id) {
+-   log(id);
++   if (id) {
++     config = found;
++   }
+~   return {+ok(+}config{+)+};
+  }

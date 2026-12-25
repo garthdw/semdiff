@@ -1,0 +1,17 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+src/w.ts · TypeScript · 1 entity
+
+── L1–10
+  export function a(id) {
+    if (id) {
+      const found = find(id);
+      if (!found) {
+~       {+return err+}[-throw new Error-]('missing');
+      }
+      config = found;
+    }
+~   return {+ok(+}config{+)+};
+  }

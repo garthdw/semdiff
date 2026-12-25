@@ -39,7 +39,7 @@ struct PairedFile {
 /// Whether diffing `path`, whose new side starts with `head`, takes both
 /// sides' contents (its language's entities, an image's preview) rather than
 /// git's line changes alone.
-pub(crate) fn reads_contents(languages: &Languages, path: &str, head: &[u8]) -> bool {
+pub fn reads_contents(languages: &Languages, path: &str, head: &[u8]) -> bool {
     languages.for_text(path, head).is_some() || images::format_of(path).is_some()
 }
 
@@ -1709,10 +1709,10 @@ mod tests {
     use std::time::Duration;
 
     use super::changed_entity_ids;
+    use crate::diff_contents;
     use crate::git::FileInput;
     use crate::languages::every_language;
     use crate::report::{FallbackReason, FileMode};
-    use crate::{RenderOptions, diff_contents, render_contents};
     use semdiff_lang_api::tokens::with_parse_budget;
 
     /// tree-sitter puts the `fi` it finds missing at the very end, past the
@@ -1827,16 +1827,6 @@ mod tests {
             assert!(file.minified() && !file.supported(), "{file:?}");
             assert_eq!(file.entities.len(), 0);
         }
-        let rendered = render_contents(
-            &every_language(),
-            side(&bundle),
-            side(&edited),
-            &RenderOptions::default(),
-        );
-        assert!(
-            rendered.starts_with("cart.js · JavaScript · minified, line diff\n"),
-            "{rendered}"
-        );
     }
 
     #[test]
@@ -1854,16 +1844,8 @@ mod tests {
         let old = "fn a() {\n    b(1, 2, 3);\n}\n".repeat(50);
         let new = old.replacen("b(1", "b(4", 1);
         let side = |text: &str| Some(("lib.rs".to_owned(), text.as_bytes().to_vec()));
-        let (file, rendered) = with_parse_budget(Duration::ZERO, || {
-            (
-                diff_contents(&every_language(), side(&old), side(&new)),
-                render_contents(
-                    &every_language(),
-                    side(&old),
-                    side(&new),
-                    &RenderOptions::default(),
-                ),
-            )
+        let file = with_parse_budget(Duration::ZERO, || {
+            diff_contents(&every_language(), side(&old), side(&new))
         });
         assert!(
             matches!(
@@ -1873,14 +1855,6 @@ mod tests {
             "{file:?}"
         );
         assert_eq!(file.language_name(), Some("rust"));
-        assert!(
-            rendered.starts_with("lib.rs · Rust · too slow to parse, line diff\n"),
-            "{rendered}"
-        );
-        assert!(
-            rendered.contains("~     b({+4+}[-1-], 2, 3);\n"),
-            "{rendered}"
-        );
     }
 }
 

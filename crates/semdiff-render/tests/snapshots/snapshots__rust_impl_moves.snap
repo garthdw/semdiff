@@ -1,0 +1,48 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/shape.rs",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "rust",
+      "entities": [
+        {
+          "id": "src/shape.rs::impl::Circle#1::diameter",
+          "oldId": "src/shape.rs::impl::Circle#2::diameter",
+          "kind": "method",
+          "change": "moved",
+          "renamed": false,
+          "moved": true,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/shape.rs",
+            "Circle",
+            "diameter"
+          ],
+          "oldSpan": {
+            "startLine": 20,
+            "endLine": 22,
+            "startByte": 306,
+            "endByte": 369
+          },
+          "newSpan": {
+            "startLine": 14,
+            "endLine": 16,
+            "startByte": 209,
+            "endByte": 272
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,59 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+deep.conf · line diff
+
+  config {
+~     name: "{+b+}[-a-]";
+      version: 1;
+      extra: 0;
+      layout {
+  ⋯ 10 unchanged lines
+── deep.conf › config › layout › panel › row › cell
+      pad7: 0;
+      stats {
+          hp: 10;
+~         armor: {+5+}[-2-];
+          speed: 3;
+      }
+  }
+  ⋯ 4 unchanged lines
+
+menu.conf · line diff
+
+  ⋯ 8 unchanged lines
+── menu.conf › menu › main › items
+              }
+              quit {
+                  label: "Quit";
+~                 key: "{+x+}[-q-]";
+              }
+          }
+      }
+  ⋯ 2 unchanged lines
+── menu.conf › menu › pause
+          resume: true;
+          save: true;
+          load: true;
+~         options: {+false+}[-true-];
+      }
+  }
+
+outline.txt · line diff
+
+  ⋯ 4 unchanged lines
+          plums
+          figs
+          limes
+-         dates
++         grapes
+      Bread
+
+top.conf · line diff
+
+  ⋯ 4 unchanged lines
+  e = 5
+  f = 6
+  g = 7
+~ h = {+9+}[-8-]

@@ -1,0 +1,36 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+src/status.ts · TypeScript · 6 entities
+
+  ≡ spacing
+
+── L1–4
+  export async function connectionLabel(result: { current: string }): Promise<void> {
+~   await expect.poll(() => result.current).toBe('[-re-]connecting');
+~   await expect.poll(() => result.current).toBe('{+connected+}[-open-]');
+  }
+
+── L6–9
+  export function pageSize(): number {
+~   const limit = {+20+}[-10-];
+    return limit;
+  }
+
+── L11–13
+~ export function formatPrice(cents: number{+, currency: string+}): string {
+~   return {+currency+}[-"$"-] + (cents / 100).toFixed(2);
+  }
+
+── L15–17
+  export function describe(first: string, second: string): string {
+~   return first.{+toLowerCase+}[-trim-]() + " and " + second.{+toUpperCase+}[-trim-]();
+  }
+
+── spacing L19–21 formatting only
+
+── L23–25
+  export function firstMatch(items: string[], wanted: string): string | undefined {
+~   return items.find{+Last+}((item) => item === wanted);
+  }

@@ -1,0 +1,72 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/CartItem.tsx",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "tsx",
+      "entities": [
+        {
+          "id": "src/CartItem.tsx::function::CartItem",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/CartItem.tsx",
+            "CartItem"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 8,
+            "startByte": 0,
+            "endByte": 241
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 17,
+            "startByte": 0,
+            "endByte": 354
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 181,
+                "endByte": 188,
+                "startLine": 5,
+                "startColumn": 14,
+                "endLine": 5,
+                "endColumn": 21
+              }
+            ],
+            "new": [
+              {
+                "startByte": 160,
+                "endByte": 176,
+                "startLine": 6,
+                "startColumn": 8,
+                "endLine": 6,
+                "endColumn": 24
+              },
+              {
+                "startByte": 263,
+                "endByte": 297,
+                "startLine": 11,
+                "startColumn": 8,
+                "endLine": 11,
+                "endColumn": 42
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

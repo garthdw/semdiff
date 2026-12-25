@@ -1,0 +1,48 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "cart.ts",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "parseErrors": true,
+      "language": "typescript",
+      "entities": [
+        {
+          "id": "cart.ts::function::total",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "parseError": true,
+          "breadcrumb": [
+            "cart.ts",
+            "total"
+          ],
+          "oldSpan": {
+            "startLine": 3,
+            "endLine": 6,
+            "startByte": 34,
+            "endByte": 178
+          },
+          "newSpan": {
+            "startLine": 3,
+            "endLine": 5,
+            "startByte": 34,
+            "endByte": 182
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

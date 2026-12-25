@@ -1,0 +1,147 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "greet.go",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "go",
+      "entities": [
+        {
+          "id": "greet.go::type::Greeter::Hello",
+          "kind": "method",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "greet.go",
+            "Greeter",
+            "Hello"
+          ],
+          "oldSpan": {
+            "startLine": 9,
+            "endLine": 11,
+            "startByte": 67,
+            "endByte": 166
+          },
+          "newSpan": {
+            "startLine": 9,
+            "endLine": 11,
+            "startByte": 67,
+            "endByte": 215
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 106,
+                "endByte": 126,
+                "startLine": 9,
+                "startColumn": 39,
+                "endLine": 9,
+                "endColumn": 59
+              },
+              {
+                "startByte": 128,
+                "endByte": 129,
+                "startLine": 9,
+                "startColumn": 61,
+                "endLine": 9,
+                "endColumn": 62
+              },
+              {
+                "startByte": 135,
+                "endByte": 143,
+                "startLine": 9,
+                "startColumn": 68,
+                "endLine": 9,
+                "endColumn": 76
+              },
+              {
+                "startByte": 173,
+                "endByte": 175,
+                "startLine": 10,
+                "startColumn": 27,
+                "endLine": 10,
+                "endColumn": 29
+              },
+              {
+                "startByte": 194,
+                "endByte": 207,
+                "startLine": 10,
+                "startColumn": 48,
+                "endLine": 10,
+                "endColumn": 61
+              },
+              {
+                "startByte": 208,
+                "endByte": 213,
+                "startLine": 10,
+                "startColumn": 62,
+                "endLine": 10,
+                "endColumn": 67
+              }
+            ]
+          }
+        },
+        {
+          "id": "greet.go::function::Yell",
+          "oldId": "greet.go::function::Shout",
+          "kind": "function",
+          "change": "renamed",
+          "renamed": true,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "greet.go",
+            "Yell"
+          ],
+          "oldBreadcrumb": [
+            "greet.go",
+            "Shout"
+          ],
+          "oldSpan": {
+            "startLine": 13,
+            "endLine": 15,
+            "startByte": 168,
+            "endByte": 221
+          },
+          "newSpan": {
+            "startLine": 13,
+            "endLine": 15,
+            "startByte": 217,
+            "endByte": 269
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 173,
+                "endByte": 178,
+                "startLine": 13,
+                "startColumn": 5,
+                "endLine": 13,
+                "endColumn": 10
+              }
+            ],
+            "new": [
+              {
+                "startByte": 222,
+                "endByte": 226,
+                "startLine": 13,
+                "startColumn": 5,
+                "endLine": 13,
+                "endColumn": 9
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

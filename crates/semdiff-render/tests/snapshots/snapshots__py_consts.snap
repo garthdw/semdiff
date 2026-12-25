@@ -1,0 +1,88 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "config.py",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "python",
+      "entities": [
+        {
+          "id": "config.py::module::imports",
+          "kind": "module",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "config.py",
+            "module"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 14,
+            "startByte": 0,
+            "endByte": 148
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 14,
+            "startByte": 0,
+            "endByte": 154
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 19,
+                "endByte": 24,
+                "startLine": 3,
+                "startColumn": 8,
+                "endLine": 3,
+                "endColumn": 13
+              },
+              {
+                "startByte": 60,
+                "endByte": 62,
+                "startLine": 6,
+                "startColumn": 10,
+                "endLine": 6,
+                "endColumn": 12
+              }
+            ],
+            "new": [
+              {
+                "startByte": 19,
+                "endByte": 23,
+                "startLine": 3,
+                "startColumn": 8,
+                "endLine": 3,
+                "endColumn": 12
+              },
+              {
+                "startByte": 59,
+                "endByte": 61,
+                "startLine": 6,
+                "startColumn": 10,
+                "endLine": 6,
+                "endColumn": 12
+              },
+              {
+                "startByte": 146,
+                "endByte": 153,
+                "startLine": 14,
+                "startColumn": 19,
+                "endLine": 14,
+                "endColumn": 26
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

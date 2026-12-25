@@ -4,14 +4,8 @@ use std::collections::BTreeSet;
 
 use anyhow::Result;
 use semdiff_core::repository::{ReasonCode, Repository};
-use semdiff_core::{
-    DiffSource, ImpactReport, ImpactSummary, RenderOptions, diff, impact_diff, impact_entity,
-    render,
-};
-
-#[path = "support/harness.rs"]
-mod harness;
-use harness::{TestRepo, every_language, git};
+use semdiff_core::{DiffSource, ImpactReport, ImpactSummary, impact_diff, impact_entity};
+use semdiff_test_support::{TestRepo, every_language, git};
 
 const FORMAT_PRICE: &str = "src/cart.ts::function::formatPrice";
 const ADD_ITEM: &str = "src/cart.ts::class::Cart::addItem";
@@ -222,44 +216,6 @@ fn tests_say_whether_they_are_direct() -> Result<()> {
 }
 
 #[test]
-fn headers_carry_the_badge_of_a_warm_summary() -> Result<()> {
-    let case = TestRepo::unstaged("consumers")?;
-    let source = DiffSource::WorkingTreeVsIndex;
-    let impact = impact_diff(
-        &Repository::discover(&every_language(), case.path())?,
-        case.path(),
-        &source,
-        1,
-    )?
-    .reports
-    .into_iter()
-    .map(|report| (report.entity.id.clone(), report.summary()))
-    .collect();
-    let report = diff(&every_language(), case.path(), &source, &[])?;
-    let rendered = render(
-        &report,
-        &RenderOptions {
-            impact,
-            ..RenderOptions::default()
-        },
-    );
-    let headers: Vec<&str> = rendered
-        .lines()
-        .filter(|line| line.starts_with("── "))
-        .collect();
-    assert_eq!(
-        headers,
-        [
-            "── L1–3  ↳ 3 consumers · 1 test · 1 possible",
-            "── L5–7 deleted  ↳ ~1 consumer still references it",
-            "── Cart L8–10  ↳ 1 consumer",
-        ]
-    );
-    assert!(!render(&report, &RenderOptions::default()).contains('↳'));
-    Ok(())
-}
-
-#[test]
 fn rust_test_functions_count_as_tests_not_consumers() -> Result<()> {
     let case = TestRepo::unstaged("rust_consumers")?;
     let report = consumers(&case, "src/cart.rs::function::format_price", 1)?;
@@ -422,41 +378,6 @@ fn go_interface_method_calls_are_resolved_through_the_interface() -> Result<()> 
     Ok(())
 }
 
-#[test]
-fn go_headers_carry_test_and_possible_badges() -> Result<()> {
-    let case = TestRepo::unstaged("go_consumers")?;
-    let source = DiffSource::WorkingTreeVsIndex;
-    let impact = impact_diff(
-        &Repository::discover(&every_language(), case.path())?,
-        case.path(),
-        &source,
-        1,
-    )?
-    .reports
-    .into_iter()
-    .map(|report| (report.entity.id.clone(), report.summary()))
-    .collect();
-    let report = diff(&every_language(), case.path(), &source, &[])?;
-    let options = RenderOptions {
-        impact,
-        ..RenderOptions::default()
-    };
-    let rendered = render(&report, &options);
-    let headers: Vec<&str> = rendered
-        .lines()
-        .filter(|line| line.starts_with("── "))
-        .collect();
-    assert_eq!(
-        headers,
-        [
-            "── L13–15  ↳ 2 consumers · 3 tests",
-            "── Cart L21–27  ↳ 3 consumers",
-            "── L33 deleted",
-        ]
-    );
-    Ok(())
-}
-
 /// Reports name a method declared outside its type's file by the id that
 /// extracting its own file gives, for the target and its dependents alike.
 #[test]
@@ -520,41 +441,6 @@ fn python_calls_on_an_untyped_receiver_are_possible_callers() -> Result<()> {
 }
 
 #[test]
-fn python_headers_carry_test_and_possible_badges() -> Result<()> {
-    let case = TestRepo::unstaged("py_consumers")?;
-    let source = DiffSource::WorkingTreeVsIndex;
-    let impact = impact_diff(
-        &Repository::discover(&every_language(), case.path())?,
-        case.path(),
-        &source,
-        1,
-    )?
-    .reports
-    .into_iter()
-    .map(|report| (report.entity.id.clone(), report.summary()))
-    .collect();
-    let report = diff(&every_language(), case.path(), &source, &[])?;
-    let options = RenderOptions {
-        impact,
-        ..RenderOptions::default()
-    };
-    let rendered = render(&report, &options);
-    let headers: Vec<&str> = rendered
-        .lines()
-        .filter(|line| line.starts_with("── "))
-        .collect();
-    assert_eq!(
-        headers,
-        [
-            "── L8–9  ↳ 3 consumers · 3 tests",
-            "── Cart L19–20  ↳ 2 consumers · 1 test · 1 possible",
-            "── L26–27 deleted",
-        ]
-    );
-    Ok(())
-}
-
-#[test]
 fn lua_callers_through_required_tables_are_consumers_and_never_complete() -> Result<()> {
     let case = TestRepo::unstaged("lua_consumers")?;
     let report = consumers(&case, "lua/cart/init.lua::function::M.format_price", 1)?;
@@ -602,41 +488,6 @@ fn lua_calls_sem_resolves_stay_consumers_and_the_report_stays_incomplete() -> Re
     );
     assert!(!report.complete());
     assert!(report.possible_callers.is_empty());
-    Ok(())
-}
-
-#[test]
-fn lua_headers_carry_possible_badges() -> Result<()> {
-    let case = TestRepo::unstaged("lua_consumers")?;
-    let source = DiffSource::WorkingTreeVsIndex;
-    let impact = impact_diff(
-        &Repository::discover(&every_language(), case.path())?,
-        case.path(),
-        &source,
-        1,
-    )?
-    .reports
-    .into_iter()
-    .map(|report| (report.entity.id.clone(), report.summary()))
-    .collect();
-    let report = diff(&every_language(), case.path(), &source, &[])?;
-    let options = RenderOptions {
-        impact,
-        ..RenderOptions::default()
-    };
-    let rendered = render(&report, &options);
-    let headers: Vec<&str> = rendered
-        .lines()
-        .filter(|line| line.starts_with("── "))
-        .collect();
-    assert_eq!(
-        headers,
-        [
-            "── M L7–9  ↳ 1 consumer · 2 tests · 1 possible",
-            "── M › total L11–17  ↳ 1 consumer · 2 possible",
-            "── M L19–21 deleted",
-        ]
-    );
     Ok(())
 }
 

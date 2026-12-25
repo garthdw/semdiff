@@ -1,0 +1,417 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "index.html",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "html",
+      "entities": [
+        {
+          "id": "index.html::module::imports",
+          "kind": "module",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "index.html",
+            "page"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 52,
+            "startByte": 0,
+            "endByte": 1118
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 57,
+            "startByte": 0,
+            "endByte": 1268
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 1093,
+                "endByte": 1096,
+                "startLine": 50,
+                "startColumn": 23,
+                "endLine": 50,
+                "endColumn": 26
+              }
+            ],
+            "new": [
+              {
+                "startByte": 1242,
+                "endByte": 1246,
+                "startLine": 55,
+                "startColumn": 23,
+                "endLine": 55,
+                "endColumn": 27
+              }
+            ]
+          }
+        },
+        {
+          "id": "index.html::element::head",
+          "kind": "element",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "index.html",
+            "head"
+          ],
+          "oldSpan": {
+            "startLine": 3,
+            "endLine": 7,
+            "startByte": 35,
+            "endByte": 146
+          },
+          "newSpan": {
+            "startLine": 3,
+            "endLine": 8,
+            "startByte": 35,
+            "endByte": 206
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 80,
+                "endByte": 84,
+                "startLine": 5,
+                "startColumn": 11,
+                "endLine": 5,
+                "endColumn": 15
+              }
+            ],
+            "new": [
+              {
+                "startByte": 73,
+                "endByte": 124,
+                "startLine": 5,
+                "startColumn": 4,
+                "endLine": 5,
+                "endColumn": 55
+              },
+              {
+                "startByte": 136,
+                "endByte": 144,
+                "startLine": 6,
+                "startColumn": 11,
+                "endLine": 6,
+                "endColumn": 19
+              }
+            ]
+          }
+        },
+        {
+          "id": "index.html::element::header",
+          "kind": "element",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "index.html",
+            "header"
+          ],
+          "oldSpan": {
+            "startLine": 9,
+            "endLine": 12,
+            "startByte": 173,
+            "endByte": 255
+          },
+          "newSpan": {
+            "startLine": 10,
+            "endLine": 13,
+            "startByte": 233,
+            "endByte": 320
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 252,
+                "endByte": 256,
+                "startLine": 10,
+                "startColumn": 23,
+                "endLine": 10,
+                "endColumn": 27
+              }
+            ]
+          }
+        },
+        {
+          "id": "index.html::element::nav \"Main\"",
+          "kind": "element",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "index.html",
+            "nav \"Main\""
+          ],
+          "oldSpan": {
+            "startLine": 14,
+            "endLine": 20,
+            "startByte": 261,
+            "endByte": 442
+          },
+          "newSpan": {
+            "startLine": 15,
+            "endLine": 22,
+            "startByte": 326,
+            "endByte": 555
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 361,
+                "endByte": 364,
+                "startLine": 17,
+                "startColumn": 27,
+                "endLine": 17,
+                "endColumn": 30
+              }
+            ],
+            "new": [
+              {
+                "startByte": 426,
+                "endByte": 435,
+                "startLine": 18,
+                "startColumn": 27,
+                "endLine": 18,
+                "endColumn": 36
+              },
+              {
+                "startByte": 499,
+                "endByte": 532,
+                "startLine": 20,
+                "startColumn": 8,
+                "endLine": 20,
+                "endColumn": 41
+              }
+            ]
+          }
+        },
+        {
+          "id": "index.html::element::main::div#deals",
+          "oldId": "index.html::element::main::div#offers",
+          "kind": "element",
+          "change": "renamed",
+          "renamed": true,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "index.html",
+            "main",
+            "div#deals"
+          ],
+          "oldBreadcrumb": [
+            "index.html",
+            "main",
+            "div#offers"
+          ],
+          "oldSpan": {
+            "startLine": 23,
+            "endLine": 26,
+            "startByte": 461,
+            "endByte": 573
+          },
+          "newSpan": {
+            "startLine": 25,
+            "endLine": 28,
+            "startByte": 574,
+            "endByte": 685
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 470,
+                "endByte": 476,
+                "startLine": 23,
+                "startColumn": 15,
+                "endLine": 23,
+                "endColumn": 21
+              }
+            ],
+            "new": [
+              {
+                "startByte": 583,
+                "endByte": 588,
+                "startLine": 25,
+                "startColumn": 15,
+                "endLine": 25,
+                "endColumn": 20
+              }
+            ]
+          }
+        },
+        {
+          "id": "index.html::element::main::section \"Get in touch\"",
+          "oldId": "index.html::element::main::section \"Contact\"",
+          "kind": "element",
+          "change": "renamed",
+          "renamed": true,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "index.html",
+            "main",
+            "section \"Get in touch\""
+          ],
+          "oldBreadcrumb": [
+            "index.html",
+            "main",
+            "section \"Contact\""
+          ],
+          "oldSpan": {
+            "startLine": 34,
+            "endLine": 38,
+            "startByte": 732,
+            "endByte": 856
+          },
+          "newSpan": {
+            "startLine": 30,
+            "endLine": 34,
+            "startByte": 693,
+            "endByte": 822
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 754,
+                "endByte": 761,
+                "startLine": 35,
+                "startColumn": 12,
+                "endLine": 35,
+                "endColumn": 19
+              }
+            ],
+            "new": [
+              {
+                "startByte": 715,
+                "endByte": 727,
+                "startLine": 31,
+                "startColumn": 12,
+                "endLine": 31,
+                "endColumn": 24
+              }
+            ]
+          }
+        },
+        {
+          "id": "index.html::element::main::section \"Opening hours\"",
+          "kind": "element",
+          "change": "moved",
+          "renamed": false,
+          "moved": true,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "index.html",
+            "main",
+            "section \"Opening hours\""
+          ],
+          "oldSpan": {
+            "startLine": 28,
+            "endLine": 32,
+            "startByte": 581,
+            "endByte": 724
+          },
+          "newSpan": {
+            "startLine": 36,
+            "endLine": 40,
+            "startByte": 830,
+            "endByte": 973
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "index.html::element::main::section \"Delivery\"",
+          "kind": "element",
+          "change": "formattingOnly",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": true,
+          "breadcrumb": [
+            "index.html",
+            "main",
+            "section \"Delivery\""
+          ],
+          "oldSpan": {
+            "startLine": 40,
+            "endLine": 43,
+            "startByte": 864,
+            "endByte": 991
+          },
+          "newSpan": {
+            "startLine": 42,
+            "endLine": 48,
+            "startByte": 981,
+            "endByte": 1138
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "index.html::element::aside",
+          "kind": "element",
+          "change": "deleted",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "index.html",
+            "aside"
+          ],
+          "oldSpan": {
+            "startLine": 46,
+            "endLine": 48,
+            "startByte": 1009,
+            "endByte": 1068
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "index.html::element::footer",
+          "kind": "element",
+          "change": "added",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "index.html",
+            "footer"
+          ],
+          "newSpan": {
+            "startLine": 51,
+            "endLine": 53,
+            "startByte": 1156,
+            "endByte": 1217
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

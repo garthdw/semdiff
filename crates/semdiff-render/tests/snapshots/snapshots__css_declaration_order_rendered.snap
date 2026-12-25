@@ -1,0 +1,21 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+styles.css · CSS · 2 entities
+
+── L1–5
+  .price {
+›   color: oklch(60% 0.2 30);
+    color: red;
+‹   color: oklch(60% 0.2 30);
+    margin: 0;
+  }
+
+── L7–11
+  .item {
+›   margin: 0;
+    margin-left: 4px;
+    padding: 2px;
+‹   margin: 0;
+  }

@@ -101,7 +101,8 @@ impl Languages {
     }
 
     /// These, by the attributes of `repository`, whose working tree is `root`.
-    pub(crate) fn in_repository(&self, repository: &gix::Repository, root: &Path) -> Self {
+    #[must_use]
+    pub fn in_repository(&self, repository: &gix::Repository, root: &Path) -> Self {
         // What has been looked up in the same repository stays known.
         if self
             .attributes

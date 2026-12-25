@@ -2243,13 +2243,15 @@ version = "0.4.1"
 dependencies = [
  "anyhow",
  "clap",
- "git2",
  "osc1717e",
  "semdiff-core",
  "semdiff-languages",
+ "semdiff-render",
+ "semdiff-test-support",
  "serde",
  "serde_json",
  "tempfile",
+ "toml",
 ]
 
 [[package]]
@@ -2257,27 +2259,22 @@ name = "semdiff-core"
 version = "0.4.1"
 dependencies = [
  "anyhow",
- "base64",
  "git2",
  "gix",
  "ignore",
- "image",
  "insta",
  "memchr",
- "osc1717e",
  "postcard",
- "proptest",
  "regex",
- "resvg",
  "semdiff-lang-api",
  "semdiff-languages",
  "semdiff-source-id",
  "semdiff-staging",
+ "semdiff-test-support",
  "serde",
  "serde_json",
  "similar 3.3.0",
  "tempfile",
- "toml",
  "tree-sitter",
  "xxhash-rust",
 ]
@@ -2460,6 +2457,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "semdiff-render"
+version = "0.4.1"
+dependencies = [
+ "anyhow",
+ "base64",
+ "git2",
+ "gix",
+ "image",
+ "insta",
+ "osc1717e",
+ "proptest",
+ "resvg",
+ "semdiff-core",
+ "semdiff-lang-api",
+ "semdiff-languages",
+ "semdiff-staging",
+ "semdiff-test-support",
+ "serde",
+ "serde_json",
+ "similar 3.3.0",
+ "tempfile",
+ "tree-sitter",
+ "xxhash-rust",
+]
+
+[[package]]
 name = "semdiff-source-id"
 version = "0.4.1"
 dependencies = [
@@ -2479,6 +2502,17 @@ dependencies = [
  "serde",
  "similar 3.3.0",
  "tree-sitter",
+]
+
+[[package]]
+name = "semdiff-test-support"
+version = "0.4.1"
+dependencies = [
+ "anyhow",
+ "git2",
+ "semdiff-core",
+ "semdiff-languages",
+ "tempfile",
 ]
 
 [[package]]

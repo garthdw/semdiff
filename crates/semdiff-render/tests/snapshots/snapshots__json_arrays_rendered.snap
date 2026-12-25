@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+matrix.json · JSON · 3 entities
+
+── L2
+~   "os": ["linux", "macos"{+, "windows"+}],
+
+── include[1] L8–11 added
+    "include": [
+  ⋯ 4 unchanged lines
++     {
++       "name": "types",
++       "run": "npm run typecheck"
++     },
+
+── include[2] L14
+~       "run": "npm test{+ -- --coverage+}"

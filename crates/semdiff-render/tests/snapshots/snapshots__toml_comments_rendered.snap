@@ -1,0 +1,22 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+app.toml · TOML · 5 entities
+
+── L1–2
+  # Application settings.
+~ name = "shop" # the {+shown+}[-display-] name
+
+── L4–6
+~ # Where to listen{+, and on what+}.
+  [server]
+  ── server L6
+  ~ port = {+9090+}[-8080-]
+
+── L8–11
+~ # How to log {+things+}.
+  [log]
+  ── log L10–11
+  ~ # Verbosity {+from error to trace+}.
+  ~ level = "{+debug+}[-info-]"

@@ -1,0 +1,37 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "deep.conf",
+      "status": "modified",
+      "binary": false,
+      "supported": false,
+      "entities": []
+    },
+    {
+      "path": "menu.conf",
+      "status": "modified",
+      "binary": false,
+      "supported": false,
+      "entities": []
+    },
+    {
+      "path": "outline.txt",
+      "status": "modified",
+      "binary": false,
+      "supported": false,
+      "entities": []
+    },
+    {
+      "path": "top.conf",
+      "status": "modified",
+      "binary": false,
+      "supported": false,
+      "entities": []
+    }
+  ]
+}

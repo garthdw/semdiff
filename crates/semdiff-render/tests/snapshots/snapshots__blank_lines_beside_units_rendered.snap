@@ -1,0 +1,71 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+src/checkout.ts · TypeScript · 7 entities
+
+── L1–9
+  export function addBetween(cart: Cart) {
+    cart.open();
+  
++   cart.weigh();
++ 
++   cart.label();
++ 
+    cart.close();
+  }
+
+── L11–17
+  export function addAtEnd(cart: Cart) {
+    cart.load();
++ 
++   cart.count();
++ 
++   cart.sort();
+  }
+
+── L19–25
+  export function addAtStart(cart: Cart) {
++   cart.pack();
++ 
++   cart.seal();
++ 
+    cart.send();
+  }
+
+── L27–33
+  export function addAboveEdit(cart: Cart) {
+    cart.scan();
+  
++   cart.round();
++ 
+~   cart.discount({+10+}[-5-]);
+  }
+
+── L35–40
+  export function editGainsBlank(cart: Cart) {
+    cart.lock();
++   cart.verify();
++ 
+~   cart.charge({+2+}[-1-]);
+  }
+
+── L42–50
+  export function addTwoBlanks(cart: Cart) {
+    cart.begin();
+  
+  
++   cart.audit();
++ 
++ 
+    cart.finish();
+  }
+
+── L52–56
+  export function removeBetween(cart: Cart) {
+    cart.fetch();
+  
+-   cart.trace();
+- 
+    cart.store();
+  }

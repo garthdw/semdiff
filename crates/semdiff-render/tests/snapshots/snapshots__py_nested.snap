@@ -1,0 +1,113 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "outer.py",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "python",
+      "entities": [
+        {
+          "id": "outer.py::function::outer::inner",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "outer.py",
+            "outer",
+            "inner"
+          ],
+          "oldSpan": {
+            "startLine": 2,
+            "endLine": 3,
+            "startByte": 23,
+            "endByte": 65
+          },
+          "newSpan": {
+            "startLine": 2,
+            "endLine": 3,
+            "startByte": 23,
+            "endByte": 65
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 64,
+                "endByte": 65,
+                "startLine": 3,
+                "startColumn": 23,
+                "endLine": 3,
+                "endColumn": 24
+              }
+            ],
+            "new": [
+              {
+                "startByte": 64,
+                "endByte": 65,
+                "startLine": 3,
+                "startColumn": 23,
+                "endLine": 3,
+                "endColumn": 24
+              }
+            ]
+          }
+        },
+        {
+          "id": "outer.py::function::outer::Local::run",
+          "kind": "method",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "outer.py",
+            "outer",
+            "Local",
+            "run"
+          ],
+          "oldSpan": {
+            "startLine": 6,
+            "endLine": 7,
+            "startByte": 92,
+            "endByte": 127
+          },
+          "newSpan": {
+            "startLine": 6,
+            "endLine": 7,
+            "startByte": 92,
+            "endByte": 127
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 126,
+                "endByte": 127,
+                "startLine": 7,
+                "startColumn": 19,
+                "endLine": 7,
+                "endColumn": 20
+              }
+            ],
+            "new": [
+              {
+                "startByte": 126,
+                "endByte": 127,
+                "startLine": 7,
+                "startColumn": 19,
+                "endLine": 7,
+                "endColumn": 20
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

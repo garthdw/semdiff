@@ -9,7 +9,7 @@ weight: 10
 
 These rules define semdiff's output. [Row rules](rendering-rows.md) covers the lines inside a block. [Reading a diff](../reading-a-diff.md) explains the result to users.
 
-The snapshots in `crates/semdiff-core/tests/snapshots` hold the code to these rules. Agree on a change to a rule before you change the code, and update this page with it. Each rule names a fixture that shows it, which you can run with `scripts/example <fixture>`.
+The snapshots in `crates/semdiff-render/tests/snapshots` hold the code to these rules. Agree on a change to a rule before you change the code, and update this page with it. Each rule names a fixture that shows it, which you can run with `scripts/example <fixture>`.
 
 ## File header
 

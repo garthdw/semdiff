@@ -1,0 +1,53 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "shapes.py",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "python",
+      "entities": [
+        {
+          "id": "shapes.py::class::Square::describe",
+          "oldId": "shapes.py::class::Circle::describe",
+          "kind": "method",
+          "change": "moved",
+          "renamed": false,
+          "moved": true,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "shapes.py",
+            "Square",
+            "describe"
+          ],
+          "oldBreadcrumb": [
+            "shapes.py",
+            "Circle",
+            "describe"
+          ],
+          "oldSpan": {
+            "startLine": 8,
+            "endLine": 9,
+            "startByte": 140,
+            "endByte": 209
+          },
+          "newSpan": {
+            "startLine": 16,
+            "endLine": 17,
+            "startByte": 262,
+            "endByte": 331
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

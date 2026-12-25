@@ -1,0 +1,55 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/greek.ts",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "typescript",
+      "entities": [
+        {
+          "id": "src/greek.ts::function::gamma",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": true,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/greek.ts",
+            "gamma"
+          ],
+          "oldSpan": {
+            "startLine": 9,
+            "endLine": 11,
+            "startByte": 120,
+            "endByte": 169
+          },
+          "newSpan": {
+            "startLine": 13,
+            "endLine": 16,
+            "startByte": 171,
+            "endByte": 234
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 221,
+                "endByte": 232,
+                "startLine": 15,
+                "startColumn": 2,
+                "endLine": 15,
+                "endColumn": 13
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

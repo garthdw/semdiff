@@ -1,0 +1,10 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+src/greeter.ts · TypeScript · 1 entity
+
+── module L6–7
+‹ import { keep } from "./keep";
++ 
+› import { keep } from "./keep";

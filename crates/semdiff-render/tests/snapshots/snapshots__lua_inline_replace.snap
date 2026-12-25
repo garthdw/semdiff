@@ -1,0 +1,65 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "lua/inline.lua",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "lua",
+      "entities": [
+        {
+          "id": "lua/inline.lua::function::M.greet",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "lua/inline.lua",
+            "M",
+            "greet"
+          ],
+          "oldSpan": {
+            "startLine": 3,
+            "endLine": 5,
+            "startByte": 14,
+            "endByte": 107
+          },
+          "newSpan": {
+            "startLine": 3,
+            "endLine": 5,
+            "startByte": 14,
+            "endByte": 107
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 83,
+                "endByte": 88,
+                "startLine": 4,
+                "startColumn": 46,
+                "endLine": 4,
+                "endColumn": 51
+              }
+            ],
+            "new": [
+              {
+                "startByte": 83,
+                "endByte": 88,
+                "startLine": 4,
+                "startColumn": 46,
+                "endLine": 4,
+                "endColumn": 51
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

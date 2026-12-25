@@ -1,0 +1,12 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+assertion_line: 149
+expression: "render(& report, & plain())"
+---
+src/shapes.ts · TypeScript · 3 entities
+
+  ↕ Square   → Square › area⇢area2   → Circle › area⇢area2
+
+── Square moved L15 → L1
+── Square › area → area2 L2–4 renamed, body unchanged
+── Circle › area → area2 L8–10 renamed, body unchanged

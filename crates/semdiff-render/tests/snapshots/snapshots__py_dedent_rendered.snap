@@ -1,0 +1,15 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+assertion_line: 291
+expression: "render(& report, & plain())"
+---
+loop.py · Python · 1 entity
+
+── drain L1–7
+  ⋯ 2 unchanged lines
+          item = queue.pop()
+          if item:
+              handle(item)
+-             log(item)
++         log(item)
+      return None

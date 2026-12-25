@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize, Serializer};
 pub const SCHEMA_VERSION: u32 = 1;
 
 /// The id of the module entity of the file at `path`.
-pub(crate) fn module_id(path: &str) -> String {
+pub fn module_id(path: &str) -> String {
     format!("{path}::module::imports")
 }
 
@@ -226,7 +226,7 @@ impl ImpactSummary {
 
 /// `Cart › removeItem<arrow>deleteItem`: the breadcrumb without the path. An
 /// entity moved to another parent names both chains, `a › x<arrow>b › x`.
-pub(crate) fn chain(entity: &EntityChange, arrow: &str) -> String {
+pub fn chain(entity: &EntityChange, arrow: &str) -> String {
     let names = entity.breadcrumb.get(1..).unwrap_or_default();
     if let Some(old) = moved_from(entity) {
         return format!("{}{arrow}{}", old.join(" › "), names.join(" › "));

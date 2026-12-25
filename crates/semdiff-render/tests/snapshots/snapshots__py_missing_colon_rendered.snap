@@ -1,0 +1,9 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+draft.py · Python · 2 entities
+
+── Box L6–7 syntax error, line diff
+~     def size(self)[-:-]
+~         return {+4+}[-2-]

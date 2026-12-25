@@ -1,0 +1,178 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "lua/cart.lua",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "lua",
+      "entities": [
+        {
+          "id": "lua/cart.lua::function::round",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "lua/cart.lua",
+            "round"
+          ],
+          "oldSpan": {
+            "startLine": 3,
+            "endLine": 5,
+            "startByte": 14,
+            "endByte": 92
+          },
+          "newSpan": {
+            "startLine": 3,
+            "endLine": 5,
+            "startByte": 14,
+            "endByte": 94
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 85,
+                "endByte": 88,
+                "startLine": 4,
+                "startColumn": 42,
+                "endLine": 4,
+                "endColumn": 45
+              }
+            ],
+            "new": [
+              {
+                "startByte": 85,
+                "endByte": 90,
+                "startLine": 4,
+                "startColumn": 42,
+                "endLine": 4,
+                "endColumn": 47
+              }
+            ]
+          }
+        },
+        {
+          "id": "lua/cart.lua::function::M.format_price",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "lua/cart.lua",
+            "M",
+            "format_price"
+          ],
+          "oldSpan": {
+            "startLine": 7,
+            "endLine": 10,
+            "startByte": 94,
+            "endByte": 203
+          },
+          "newSpan": {
+            "startLine": 7,
+            "endLine": 10,
+            "startByte": 96,
+            "endByte": 208
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 121,
+                "endByte": 123,
+                "startLine": 7,
+                "startColumn": 25,
+                "endLine": 7,
+                "endColumn": 27
+              }
+            ]
+          }
+        },
+        {
+          "id": "lua/cart.lua::function::M.add",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "lua/cart.lua",
+            "M",
+            "add"
+          ],
+          "oldSpan": {
+            "startLine": 12,
+            "endLine": 15,
+            "startByte": 205,
+            "endByte": 279
+          },
+          "newSpan": {
+            "startLine": 12,
+            "endLine": 16,
+            "startByte": 210,
+            "endByte": 328
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 240,
+                "endByte": 281,
+                "startLine": 13,
+                "startColumn": 2,
+                "endLine": 13,
+                "endColumn": 43
+              }
+            ]
+          }
+        },
+        {
+          "id": "lua/cart.lua::function::M:total",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "lua/cart.lua",
+            "M",
+            "total"
+          ],
+          "oldSpan": {
+            "startLine": 17,
+            "endLine": 23,
+            "startByte": 281,
+            "endByte": 427
+          },
+          "newSpan": {
+            "startLine": 18,
+            "endLine": 24,
+            "startByte": 330,
+            "endByte": 493
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 472,
+                "endByte": 488,
+                "startLine": 23,
+                "startColumn": 19,
+                "endLine": 23,
+                "endColumn": 35
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

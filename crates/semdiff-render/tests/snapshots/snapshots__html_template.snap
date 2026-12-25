@@ -1,0 +1,112 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "orders.html",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "html",
+      "entities": [
+        {
+          "id": "orders.html::element::section#orders",
+          "kind": "element",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "orders.html",
+            "section#orders"
+          ],
+          "oldSpan": {
+            "startLine": 4,
+            "endLine": 13,
+            "startByte": 47,
+            "endByte": 366
+          },
+          "newSpan": {
+            "startLine": 4,
+            "endLine": 15,
+            "startByte": 47,
+            "endByte": 410
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 181,
+                "endByte": 202,
+                "startLine": 8,
+                "startColumn": 13,
+                "endLine": 8,
+                "endColumn": 34
+              },
+              {
+                "startByte": 267,
+                "endByte": 271,
+                "startLine": 9,
+                "startColumn": 38,
+                "endLine": 9,
+                "endColumn": 42
+              },
+              {
+                "startByte": 308,
+                "endByte": 319,
+                "startLine": 12,
+                "startColumn": 5,
+                "endLine": 12,
+                "endColumn": 16
+              }
+            ],
+            "new": [
+              {
+                "startByte": 116,
+                "endByte": 123,
+                "startLine": 6,
+                "startColumn": 24,
+                "endLine": 6,
+                "endColumn": 31
+              },
+              {
+                "startByte": 188,
+                "endByte": 209,
+                "startLine": 8,
+                "startColumn": 13,
+                "endLine": 8,
+                "endColumn": 34
+              },
+              {
+                "startByte": 274,
+                "endByte": 282,
+                "startLine": 9,
+                "startColumn": 38,
+                "endLine": 9,
+                "endColumn": 46
+              },
+              {
+                "startByte": 301,
+                "endByte": 331,
+                "startLine": 11,
+                "startColumn": 2,
+                "endLine": 12,
+                "endColumn": 18
+              },
+              {
+                "startByte": 365,
+                "endByte": 376,
+                "startLine": 14,
+                "startColumn": 18,
+                "endLine": 14,
+                "endColumn": 29
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

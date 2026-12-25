@@ -17,8 +17,10 @@ clap.workspace = true
 osc1717e.workspace = true
 semdiff-core.workspace = true
 semdiff-languages.workspace = true
+semdiff-render.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+toml.workspace = true
 
 [lints]
 workspace = true
@@ -58,5 +60,5 @@ lang-shell = ["semdiff-languages/lang-shell"]
 lang-csharp = ["semdiff-languages/lang-csharp"]
 
 [dev-dependencies]
-git2.workspace = true
+semdiff-test-support.workspace = true
 tempfile.workspace = true

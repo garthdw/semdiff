@@ -1,0 +1,49 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "lua/broken.lua",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "parseErrors": true,
+      "language": "lua",
+      "entities": [
+        {
+          "id": "lua/broken.lua::function::M.a",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "parseError": true,
+          "breadcrumb": [
+            "lua/broken.lua",
+            "M",
+            "a"
+          ],
+          "oldSpan": {
+            "startLine": 3,
+            "endLine": 5,
+            "startByte": 14,
+            "endByte": 43
+          },
+          "newSpan": {
+            "startLine": 3,
+            "endLine": 5,
+            "startByte": 14,
+            "endByte": 44
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,155 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "rust",
+      "entities": [
+        {
+          "id": "src/lib.rs::module::imports",
+          "kind": "module",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/lib.rs",
+            "module"
+          ],
+          "oldSpan": {
+            "startLine": 12,
+            "endLine": 12,
+            "startByte": 162,
+            "endByte": 177
+          },
+          "newSpan": {
+            "startLine": 12,
+            "endLine": 12,
+            "startByte": 175,
+            "endByte": 190
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 165,
+                "endByte": 168,
+                "startLine": 12,
+                "startColumn": 3,
+                "endLine": 12,
+                "endColumn": 6
+              }
+            ],
+            "new": [
+              {
+                "startByte": 178,
+                "endByte": 181,
+                "startLine": 12,
+                "startColumn": 3,
+                "endLine": 12,
+                "endColumn": 6
+              }
+            ]
+          }
+        },
+        {
+          "id": "src/lib.rs::function::double",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/lib.rs",
+            "double"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 5,
+            "startByte": 0,
+            "endByte": 89
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 5,
+            "startByte": 0,
+            "endByte": 102
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 16,
+                "endByte": 21,
+                "startLine": 1,
+                "startColumn": 16,
+                "endLine": 1,
+                "endColumn": 21
+              },
+              {
+                "startByte": 80,
+                "endByte": 86,
+                "startLine": 3,
+                "startColumn": 16,
+                "endLine": 3,
+                "endColumn": 22
+              }
+            ]
+          }
+        },
+        {
+          "id": "src/lib.rs::function::triple",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/lib.rs",
+            "triple"
+          ],
+          "oldSpan": {
+            "startLine": 7,
+            "endLine": 10,
+            "startByte": 91,
+            "endByte": 160
+          },
+          "newSpan": {
+            "startLine": 7,
+            "endLine": 10,
+            "startByte": 104,
+            "endByte": 173
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 98,
+                "endByte": 101,
+                "startLine": 7,
+                "startColumn": 7,
+                "endLine": 7,
+                "endColumn": 10
+              }
+            ],
+            "new": [
+              {
+                "startByte": 111,
+                "endByte": 114,
+                "startLine": 7,
+                "startColumn": 7,
+                "endLine": 7,
+                "endColumn": 10
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

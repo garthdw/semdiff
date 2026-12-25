@@ -1,0 +1,10 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+assertion_line: 151
+expression: "render(& report, & plain())"
+---
+src/shapes.ts · TypeScript · 1 entity
+
+  ≡ area
+
+── area L1–3 formatting only

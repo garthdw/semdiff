@@ -195,7 +195,7 @@ impl ImageSource {
         Self(Origin::Memory(bytes))
     }
 
-    pub(crate) fn read(&self) -> Result<Cow<'_, [u8]>> {
+    pub fn read(&self) -> Result<Cow<'_, [u8]>> {
         Ok(match &self.0 {
             Origin::Blob { repository, id } => Cow::Owned(
                 repository
@@ -231,10 +231,7 @@ impl std::fmt::Debug for ImageSource {
 }
 
 /// `$XDG_CONFIG_HOME` (an empty one counts as unset), else `~/.config`.
-pub(crate) fn config_home(
-    xdg_config_home: Option<OsString>,
-    home: Option<OsString>,
-) -> Option<PathBuf> {
+pub fn config_home(xdg_config_home: Option<OsString>, home: Option<OsString>) -> Option<PathBuf> {
     xdg_config_home
         .filter(|directory| !directory.is_empty())
         .map(PathBuf::from)
@@ -244,20 +241,20 @@ pub(crate) fn config_home(
 /// Reads files of the working tree as git would store them: with the line
 /// endings, encoding and clean filters that the configuration and the
 /// attributes ask for.
-pub(crate) struct WorktreeReader<'repo> {
+pub struct WorktreeReader<'repo> {
     filters: gix::filter::Pipeline<'repo>,
     /// Whether git converts CRLF can depend on what the index holds.
     index: IndexPersistedOrInMemory,
 }
 
 impl<'repo> WorktreeReader<'repo> {
-    pub(crate) fn new(repo: &'repo Repository) -> Result<Self> {
+    pub fn new(repo: &'repo Repository) -> Result<Self> {
         let (filters, index) = repo.filter_pipeline(None)?;
         Ok(Self { filters, index })
     }
 
     /// `path` is relative to the top of the working tree, `file` its place on disk.
-    pub(crate) fn read(&mut self, path: &Path, file: &Path) -> Result<Vec<u8>> {
+    pub fn read(&mut self, path: &Path, file: &Path) -> Result<Vec<u8>> {
         let mut read = || -> Result<Vec<u8>> {
             let mut bytes = Vec::new();
             match self
@@ -985,7 +982,7 @@ fn apply_cached(repo: &Repository, patch: &str) -> Result<()> {
 }
 
 /// git's own diff of `path` (relative to the repository root) for `source`.
-pub(crate) fn git_display(
+pub fn git_display(
     directory: &Path,
     source: &DiffSource,
     path: &str,

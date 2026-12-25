@@ -1,0 +1,92 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "index.html",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "html",
+      "entities": [
+        {
+          "id": "index.html::element::main",
+          "kind": "element",
+          "change": "added",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "index.html",
+            "main"
+          ],
+          "newSpan": {
+            "startLine": 10,
+            "endLine": 19,
+            "startByte": 136,
+            "endByte": 343
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "index.html::element::main::section \"Opening hours\"",
+          "oldId": "index.html::element::section \"Opening hours\"",
+          "kind": "element",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "index.html",
+            "main",
+            "section \"Opening hours\""
+          ],
+          "oldBreadcrumb": [
+            "index.html",
+            "section \"Opening hours\""
+          ],
+          "oldSpan": {
+            "startLine": 14,
+            "endLine": 17,
+            "startByte": 222,
+            "endByte": 305
+          },
+          "newSpan": {
+            "startLine": 15,
+            "endLine": 18,
+            "startByte": 243,
+            "endByte": 331
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 281,
+                "endByte": 285,
+                "startLine": 16,
+                "startColumn": 20,
+                "endLine": 16,
+                "endColumn": 24
+              }
+            ],
+            "new": [
+              {
+                "startByte": 306,
+                "endByte": 309,
+                "startLine": 17,
+                "startColumn": 22,
+                "endLine": 17,
+                "endColumn": 25
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

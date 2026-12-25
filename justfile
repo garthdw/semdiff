@@ -14,7 +14,7 @@ check:
 fmt:
     cargo fmt
 
-# Run the tests, such as `just test -p semdiff-core --test staging`
+# Run the tests, such as `just test -p semdiff-render --test staging`
 test *args:
     cargo test "$@"
 

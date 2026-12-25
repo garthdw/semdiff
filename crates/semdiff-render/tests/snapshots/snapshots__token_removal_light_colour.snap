@@ -1,0 +1,14 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(&report, &options).replace('\\x1b', \"␛\")"
+---
+␛[1msrc/mod.ts␛[0m␛[2m · TypeScript · 2 entities␛[0m
+
+␛[2m── ␛[0m␛[1mmodule␛[0m␛[2m L1␛[0m
+␛[39m~ import { log␛[48;2;255;160;160;9m, warn␛[49;29m } from "./log";␛[0m
+
+␛[2m──␛[0m␛[2m L3–6␛[0m
+␛[39m~ export function run(items: string[]␛[48;2;255;160;160;9m, verbose: boolean␛[49;29m): void {␛[0m
+␛[39m~   log("start"␛[48;2;255;160;160;9m, items.length␛[49;29m);␛[0m
+␛[38;2;20;100;40m~   warn("careful" + items.join(",␛[48;2;150;220;160m ␛[49m"));␛[0m
+␛[2m  }␛[0m

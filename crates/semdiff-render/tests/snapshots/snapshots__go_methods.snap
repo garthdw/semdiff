@@ -1,0 +1,76 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "shapes.go",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "go",
+      "entities": [
+        {
+          "id": "shapes.go::type::Square::Describe",
+          "kind": "method",
+          "change": "moved",
+          "renamed": false,
+          "moved": true,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "shapes.go",
+            "Square",
+            "Describe"
+          ],
+          "oldSpan": {
+            "startLine": 23,
+            "endLine": 25,
+            "startByte": 280,
+            "endByte": 335
+          },
+          "newSpan": {
+            "startLine": 15,
+            "endLine": 17,
+            "startByte": 165,
+            "endByte": 220
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "shapes.go::type::Circle::Grow",
+          "kind": "method",
+          "change": "moved",
+          "renamed": false,
+          "moved": true,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "shapes.go",
+            "Circle",
+            "Grow"
+          ],
+          "oldSpan": {
+            "startLine": 15,
+            "endLine": 17,
+            "startByte": 165,
+            "endByte": 218
+          },
+          "newSpan": {
+            "startLine": 23,
+            "endLine": 25,
+            "startByte": 282,
+            "endByte": 335
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

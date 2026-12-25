@@ -1,0 +1,11 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+src/cart.ts · TypeScript · syntax error, line diff
+
+  export class Cart {
+~   addItem(item: Item{+ { peek(+}) {
+      this.items.push(item);
+    }
+  ⋯ 13 unchanged lines

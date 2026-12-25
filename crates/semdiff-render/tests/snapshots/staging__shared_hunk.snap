@@ -1,0 +1,119 @@
+---
+source: crates/semdiff-render/tests/staging.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/pair.ts",
+      "status": "modified",
+      "stageable": true,
+      "warnings": [],
+      "entities": [
+        {
+          "id": "src/pair.ts::function::first",
+          "kind": "function",
+          "change": "modified",
+          "breadcrumb": [
+            "src/pair.ts",
+            "first"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 3,
+            "startByte": 0,
+            "endByte": 47
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 3,
+            "startByte": 0,
+            "endByte": 48
+          },
+          "lines": [
+            {
+              "old": {
+                "startLine": 2,
+                "endLine": 2
+              },
+              "new": {
+                "startLine": 2,
+                "endLine": 2
+              }
+            }
+          ],
+          "units": [
+            {
+              "index": 1,
+              "kind": "statements",
+              "oldLines": {
+                "startLine": 2,
+                "endLine": 2
+              },
+              "newLines": {
+                "startLine": 2,
+                "endLine": 2
+              },
+              "statementKinds": [
+                "return_statement"
+              ]
+            }
+          ],
+          "warnings": []
+        },
+        {
+          "id": "src/pair.ts::function::second",
+          "kind": "function",
+          "change": "modified",
+          "breadcrumb": [
+            "src/pair.ts",
+            "second"
+          ],
+          "oldSpan": {
+            "startLine": 4,
+            "endLine": 6,
+            "startByte": 48,
+            "endByte": 96
+          },
+          "newSpan": {
+            "startLine": 4,
+            "endLine": 6,
+            "startByte": 49,
+            "endByte": 98
+          },
+          "lines": [
+            {
+              "old": {
+                "startLine": 5,
+                "endLine": 5
+              },
+              "new": {
+                "startLine": 5,
+                "endLine": 5
+              }
+            }
+          ],
+          "units": [
+            {
+              "index": 1,
+              "kind": "statements",
+              "oldLines": {
+                "startLine": 5,
+                "endLine": 5
+              },
+              "newLines": {
+                "startLine": 5,
+                "endLine": 5
+              },
+              "statementKinds": [
+                "return_statement"
+              ]
+            }
+          ],
+          "warnings": []
+        }
+      ]
+    }
+  ]
+}

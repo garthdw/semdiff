@@ -4,7 +4,7 @@ use std::thread;
 const MAX_WORKERS: usize = 8;
 
 /// How many threads to share work between.
-pub(crate) fn worker_limit() -> usize {
+pub fn worker_limit() -> usize {
     thread::available_parallelism()
         .map_or(1, usize::from)
         .min(MAX_WORKERS)

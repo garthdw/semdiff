@@ -1,0 +1,71 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "lua/cart.lua",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "lua",
+      "entities": [
+        {
+          "id": "lua/cart.lua::function::M.format_money",
+          "oldId": "lua/cart.lua::function::M.format_price",
+          "kind": "function",
+          "change": "renamed",
+          "renamed": true,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "lua/cart.lua",
+            "M",
+            "format_money"
+          ],
+          "oldBreadcrumb": [
+            "lua/cart.lua",
+            "M",
+            "format_price"
+          ],
+          "oldSpan": {
+            "startLine": 7,
+            "endLine": 10,
+            "startByte": 94,
+            "endByte": 203
+          },
+          "newSpan": {
+            "startLine": 7,
+            "endLine": 10,
+            "startByte": 94,
+            "endByte": 203
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 139,
+                "endByte": 151,
+                "startLine": 8,
+                "startColumn": 11,
+                "endLine": 8,
+                "endColumn": 23
+              }
+            ],
+            "new": [
+              {
+                "startByte": 139,
+                "endByte": 151,
+                "startLine": 8,
+                "startColumn": 11,
+                "endLine": 8,
+                "endColumn": 23
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

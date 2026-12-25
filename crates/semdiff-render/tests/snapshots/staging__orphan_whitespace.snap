@@ -1,0 +1,76 @@
+---
+source: crates/semdiff-render/tests/staging.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/shapes.ts",
+      "status": "modified",
+      "stageable": true,
+      "warnings": [],
+      "entities": [
+        {
+          "id": "src/shapes.ts::module::imports",
+          "kind": "module",
+          "change": "modified",
+          "breadcrumb": [
+            "src/shapes.ts",
+            "module"
+          ],
+          "lines": [
+            {
+              "new": {
+                "startLine": 4,
+                "endLine": 4
+              }
+            },
+            {
+              "old": {
+                "startLine": 7,
+                "endLine": 7
+              }
+            },
+            {
+              "new": {
+                "startLine": 14,
+                "endLine": 14
+              }
+            }
+          ],
+          "units": [
+            {
+              "index": 1,
+              "kind": "statements",
+              "newLines": {
+                "startLine": 4,
+                "endLine": 4
+              },
+              "statementKinds": []
+            },
+            {
+              "index": 2,
+              "kind": "statements",
+              "oldLines": {
+                "startLine": 7,
+                "endLine": 7
+              },
+              "statementKinds": []
+            },
+            {
+              "index": 3,
+              "kind": "statements",
+              "newLines": {
+                "startLine": 14,
+                "endLine": 14
+              },
+              "statementKinds": []
+            }
+          ],
+          "warnings": []
+        }
+      ]
+    }
+  ]
+}

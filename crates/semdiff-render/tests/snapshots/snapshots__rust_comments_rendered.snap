@@ -1,0 +1,21 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+src/lib.rs · Rust · 3 entities
+
+── L1–5
+~ /// Doubles the {+given+} value.
+  pub fn double(value: i32) -> i32 {
+~     // multiply {+by two+}
+      value * 2
+  }
+
+── L7–10
+~ /* the {+new+}[-old-] note */
+  pub fn triple(value: i32) -> i32 {
+      value * 3
+  }
+
+── module L12
+~ // {+new+}[-old-] detached

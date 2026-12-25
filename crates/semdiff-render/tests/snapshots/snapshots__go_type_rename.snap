@@ -1,0 +1,175 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "cart.go",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "go",
+      "entities": [
+        {
+          "id": "cart.go::type::Basket",
+          "oldId": "cart.go::type::Cart",
+          "kind": "type",
+          "change": "renamed",
+          "renamed": true,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "cart.go",
+            "Basket"
+          ],
+          "oldBreadcrumb": [
+            "cart.go",
+            "Cart"
+          ],
+          "oldSpan": {
+            "startLine": 3,
+            "endLine": 5,
+            "startByte": 14,
+            "endByte": 50
+          },
+          "newSpan": {
+            "startLine": 3,
+            "endLine": 5,
+            "startByte": 14,
+            "endByte": 52
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 19,
+                "endByte": 23,
+                "startLine": 3,
+                "startColumn": 5,
+                "endLine": 3,
+                "endColumn": 9
+              }
+            ],
+            "new": [
+              {
+                "startByte": 19,
+                "endByte": 25,
+                "startLine": 3,
+                "startColumn": 5,
+                "endLine": 3,
+                "endColumn": 11
+              }
+            ]
+          }
+        },
+        {
+          "id": "cart.go::type::Basket::Add",
+          "oldId": "cart.go::type::Cart::Add",
+          "kind": "method",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "cart.go",
+            "Basket",
+            "Add"
+          ],
+          "oldBreadcrumb": [
+            "cart.go",
+            "Cart",
+            "Add"
+          ],
+          "oldSpan": {
+            "startLine": 7,
+            "endLine": 9,
+            "startByte": 52,
+            "endByte": 120
+          },
+          "newSpan": {
+            "startLine": 7,
+            "endLine": 9,
+            "startByte": 54,
+            "endByte": 124
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 61,
+                "endByte": 65,
+                "startLine": 7,
+                "startColumn": 9,
+                "endLine": 7,
+                "endColumn": 13
+              }
+            ],
+            "new": [
+              {
+                "startByte": 63,
+                "endByte": 69,
+                "startLine": 7,
+                "startColumn": 9,
+                "endLine": 7,
+                "endColumn": 15
+              }
+            ]
+          }
+        },
+        {
+          "id": "cart.go::type::Basket::Len",
+          "oldId": "cart.go::type::Cart::Len",
+          "kind": "method",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "cart.go",
+            "Basket",
+            "Len"
+          ],
+          "oldBreadcrumb": [
+            "cart.go",
+            "Cart",
+            "Len"
+          ],
+          "oldSpan": {
+            "startLine": 11,
+            "endLine": 13,
+            "startByte": 122,
+            "endByte": 170
+          },
+          "newSpan": {
+            "startLine": 11,
+            "endLine": 13,
+            "startByte": 126,
+            "endByte": 176
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 130,
+                "endByte": 134,
+                "startLine": 11,
+                "startColumn": 8,
+                "endLine": 11,
+                "endColumn": 12
+              }
+            ],
+            "new": [
+              {
+                "startByte": 134,
+                "endByte": 140,
+                "startLine": 11,
+                "startColumn": 8,
+                "endLine": 11,
+                "endColumn": 14
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

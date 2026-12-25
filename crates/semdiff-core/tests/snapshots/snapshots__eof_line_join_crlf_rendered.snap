@@ -1,9 +1,0 @@
----
-source: crates/semdiff-core/tests/snapshots.rs
-expression: "render(& report, & plain())"
----
-src/load.ts · TypeScript · 1 entity
-
-── module L4–5 added
-+ import { a } from "./a";
-+ import { b } from "./b";

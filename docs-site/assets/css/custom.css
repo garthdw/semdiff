@@ -6,7 +6,7 @@
   cursor: pointer;
 }
 
-/* The `LIGHT` and `DARK` tints of crates/semdiff-core/src/render.rs. */
+/* The `LIGHT` and `DARK` tints of crates/semdiff-render/src/render/style.rs. */
 .semdiff {
   --sd-removed-foreground: #961820;
   --sd-removed-emphasis: #ffa0a0;
@@ -36,7 +36,7 @@
 .semdiff del { background: var(--sd-removed-emphasis); text-decoration: line-through; }
 
 /* The classes of semdiff-settings.html, which scripts/docs_settings.py writes.
-   The syntax colours are `Highlight::sgr` in crates/semdiff-core/src/render/highlight.rs. */
+   The syntax colours are `Highlight::sgr` in crates/semdiff-render/src/render/highlight.rs. */
 .semdiff {
   --sd-removed-background: #ffebe9;
   --sd-added-background: #e6ffec;
@@ -61,7 +61,7 @@
   --sd-property: #56b6c2;
 }
 
-/* `syntax = "all"` has fainter emphasis: `Palette::new` in render.rs. */
+/* `syntax = "all"` has fainter emphasis: `Palette::new` in style.rs. */
 .semdiff.sd-light.sd-all { --sd-removed-emphasis: #ffcecb; --sd-added-emphasis: #aceebb; }
 .semdiff.sd-dark.sd-all { --sd-removed-emphasis: #60222a; --sd-added-emphasis: #245234; }
 

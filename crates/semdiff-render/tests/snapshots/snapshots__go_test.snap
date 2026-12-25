@@ -1,0 +1,118 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "math_test.go",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "go",
+      "entities": [
+        {
+          "id": "math_test.go::function::TestDouble",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "math_test.go",
+            "TestDouble"
+          ],
+          "oldSpan": {
+            "startLine": 5,
+            "endLine": 9,
+            "startByte": 32,
+            "endByte": 106
+          },
+          "newSpan": {
+            "startLine": 5,
+            "endLine": 11,
+            "startByte": 32,
+            "endByte": 150
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 75,
+                "endByte": 76,
+                "startLine": 6,
+                "startColumn": 11,
+                "endLine": 6,
+                "endColumn": 12
+              },
+              {
+                "startByte": 81,
+                "endByte": 82,
+                "startLine": 6,
+                "startColumn": 17,
+                "endLine": 6,
+                "endColumn": 18
+              }
+            ],
+            "new": [
+              {
+                "startByte": 65,
+                "endByte": 99,
+                "startLine": 6,
+                "startColumn": 1,
+                "endLine": 6,
+                "endColumn": 35
+              },
+              {
+                "startByte": 112,
+                "endByte": 113,
+                "startLine": 7,
+                "startColumn": 12,
+                "endLine": 7,
+                "endColumn": 13
+              },
+              {
+                "startByte": 118,
+                "endByte": 121,
+                "startLine": 7,
+                "startColumn": 18,
+                "endLine": 7,
+                "endColumn": 21
+              },
+              {
+                "startByte": 147,
+                "endByte": 148,
+                "startLine": 10,
+                "startColumn": 1,
+                "endLine": 10,
+                "endColumn": 2
+              }
+            ]
+          }
+        },
+        {
+          "id": "math_test.go::function::BenchmarkDouble",
+          "kind": "function",
+          "change": "added",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "math_test.go",
+            "BenchmarkDouble"
+          ],
+          "newSpan": {
+            "startLine": 13,
+            "endLine": 17,
+            "startByte": 152,
+            "endByte": 233
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

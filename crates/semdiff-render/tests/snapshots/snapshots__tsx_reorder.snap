@@ -1,0 +1,76 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/Save.tsx",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "tsx",
+      "entities": [
+        {
+          "id": "src/Save.tsx::function::Save",
+          "kind": "function",
+          "change": "formattingOnly",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": true,
+          "reordered": true,
+          "breadcrumb": [
+            "src/Save.tsx",
+            "Save"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 3,
+            "startByte": 0,
+            "endByte": 140
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 3,
+            "startByte": 0,
+            "endByte": 140
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "src/Save.tsx::function::Cancel",
+          "kind": "function",
+          "change": "formattingOnly",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": true,
+          "reordered": true,
+          "breadcrumb": [
+            "src/Save.tsx",
+            "Cancel"
+          ],
+          "oldSpan": {
+            "startLine": 5,
+            "endLine": 14,
+            "startByte": 142,
+            "endByte": 301
+          },
+          "newSpan": {
+            "startLine": 5,
+            "endLine": 14,
+            "startByte": 142,
+            "endByte": 301
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

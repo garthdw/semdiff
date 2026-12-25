@@ -1,0 +1,15 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+src/t.ts · TypeScript · 2 entities
+
+── L1–3 deleted
+- export function foo() {
+-   return 1;
+- }
+
+── L4–6
+  export function bar() {
+~   return {+1+}[-3-];
+  }

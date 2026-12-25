@@ -2,10 +2,7 @@
 
 use semdiff_core::{ChangeKind, diff_contents};
 use semdiff_lang_api::testing::entities;
-
-#[path = "support/harness.rs"]
-mod harness;
-use harness::every_language;
+use semdiff_test_support::every_language;
 
 /// Namesakes edited in place keep their own partners: ranking them by
 /// likeness must not cross them into moves.

@@ -1,0 +1,14 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+assertion_line: 444
+expression: "render(& report, & plain())"
+---
+a.ts · TypeScript · 1 entity
+
+── L1–5
+  export function f() {
+-   start(a, b);
+~   x(1{+, 2+});
++   start(c);
+    end();
+  }
