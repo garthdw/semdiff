@@ -11,12 +11,13 @@ use crate::git::{FileContent, FileInput, ImageSource};
 use crate::images;
 use crate::languages::{Language, Languages};
 use crate::model::{
-    ChangeKind, ChangedTokens, EntityChange, FileChange, FileStatus, NestedMember, Span, module_id,
+    ChangeKind, ChangedTokens, EntityChange, FileStatus, NestedMember, Span, module_id,
 };
 use crate::pairing::{
     Pair, SIMILARITY_THRESHOLD, kept_lines, pair_file, rename_deleted_twins, words,
 };
 use crate::parsed::{Parsed, parse};
+use crate::report::FileChange;
 use crate::staging::StagePlan;
 use crate::tokens::{Side, TokenDiff, diff_tokens, leaf_range, parse_tree, reparse_tree};
 use crate::{FastMap, FastSet};

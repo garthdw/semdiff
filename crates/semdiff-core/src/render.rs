@@ -12,17 +12,17 @@ use similar::DiffTag;
 
 use crate::highlight::{self, FileHighlights};
 use crate::images::{self, Drawing, ImageMode, Picture};
-use crate::impact::ImpactSummary;
 use crate::languages::{self, Language, LanguagePlugin};
 use crate::line_diff::line_diff;
 use crate::model::{
-    ChangeKind, ChangeUnit, ChangedTokens, EntityChange, FileChange, FileStatus, LinePair,
-    LineRange, NestedMember, Report, Span, TokenRange, UnitKind, module_id,
+    ChangeKind, ChangeUnit, ChangedTokens, EntityChange, FileStatus, ImpactSummary, LinePair,
+    LineRange, NestedMember, Span, TokenRange, UnitKind, module_id,
 };
 use crate::render::style::{
     BOLD, ChangedLines, Collapse, Colors, DEFAULT_FOREGROUND, DIM, Icons, LOST_FOREGROUND, Palette,
     SyntaxMode, Theme,
 };
+use crate::report::{FileChange, Report};
 use crate::staging::StagePlan;
 use crate::tokens::{is_word, patience};
 use crate::{FastMap, FastSet, completeness};

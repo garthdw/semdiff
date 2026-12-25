@@ -22,6 +22,7 @@ mod pairing;
 mod parallel;
 mod parsed;
 mod render;
+mod report;
 #[doc(hidden)]
 pub mod repository;
 mod source_tree;
@@ -43,21 +44,21 @@ pub use file_order::{FileOrder, order_by_dependency};
 pub use git::DiffSource;
 pub use images::ImageMode;
 pub use impact::{
-    ImpactBasis, ImpactDiffReport, ImpactFailure, ImpactItem, ImpactReport, ImpactSummary,
-    ImpactTarget, impact_diff, impact_entity,
+    ImpactBasis, ImpactDiffReport, ImpactFailure, ImpactItem, ImpactReport, ImpactTarget,
+    impact_diff, impact_entity,
 };
 pub use impact_cache::{cached_summaries, warm as warm_impact_cache};
 pub use integration::{ContentsDiff, ExternalDiff, render_patch_stream};
 pub use languages::{Languages, Registry, UnknownLanguage};
 use model::SCHEMA_VERSION;
 pub use model::{
-    ChangeKind, EntitiesReport, FileChange, FileStatus, Report, StagingFile, StagingWarning,
-    WarningKind,
+    ChangeKind, EntitiesReport, FileStatus, ImpactSummary, StagingFile, StagingWarning, WarningKind,
 };
 use parallel::map_in_parallel;
 use render::Item;
 pub use render::style::{ChangedLines, Collapse, Colors, Icons, Rgb, SyntaxMode, Theme};
 pub use render::{RenderOptions, render};
+pub use report::{FileChange, Report};
 pub use staging::{PatchRequest, StagedPatch};
 
 // Fixed-seed foldhash: quick on the short keys of source text, with the same

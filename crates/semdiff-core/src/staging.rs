@@ -14,12 +14,13 @@ use crate::extract::{Entity, trimmed};
 use crate::languages::{Body, Language, identifier_kind_ids};
 use crate::line_diff::line_diff;
 use crate::model::{
-    ChangeUnit, FileChange, LinePair, LineRange, LineRun, StagingEntity, StagingFile,
-    StagingWarning, UnitKind, WarningKind,
+    ChangeUnit, LinePair, LineRange, LineRun, StagingEntity, StagingFile, StagingWarning, UnitKind,
+    WarningKind,
 };
 use crate::pairing::Pair;
 use crate::parsed::Parsed;
 use crate::render::FileLines;
+use crate::report::FileChange;
 use crate::syntax::{Syntax, SyntaxNode, is_comment};
 use crate::tokens::{LeafKind, like_pairs, parse_tree, reparse_tree};
 use crate::{FastMap, FastSet};
