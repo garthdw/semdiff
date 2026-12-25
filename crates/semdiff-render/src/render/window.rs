@@ -3,10 +3,11 @@
 
 use std::ops::RangeInclusive;
 
-use crate::render::rows::{Change, Row, text_line};
+use crate::render::rows::{Change, Row, one_side, text_line};
 use semdiff_core::file_lines::{FileLines, contains_line};
 use semdiff_core::model::{ChangeKind, EntityChange, NestedMember};
 use semdiff_lang_api::FastMap;
+use semdiff_lang_api::extract::Span;
 use semdiff_staging::Side;
 
 /// The name of the block each hunk of a line diff is in, by the index of the
@@ -272,7 +273,9 @@ fn flush_hidden<'a>(windowed: &mut Vec<Row<'a>>, hidden: &mut Vec<Row<'a>>, nest
 /// an `Elided` row, and the unchanged lines of other entities (`nested`) too.
 /// A run of one line is shown rather than elided. The lines of a changed
 /// entity inside (`changed_inside`, its lines and the row naming it) are
-/// that row instead, so that no elision calls them unchanged.
+/// that row instead, so that no elision calls them unchanged; a changed line
+/// that the block's own entity shares with it stays, above that row, unless
+/// the entity inside shows all of it.
 /// `git_lines`: with records, git's changed lines; a context row git changes
 /// (a reindented line) is staged by its unit, so it is never folded.
 pub(super) fn window<'a>(
@@ -288,17 +291,27 @@ pub(super) fn window<'a>(
     let mut named = None;
     for row in rows {
         let (old_line, new_line) = row.lines().unwrap_or_default();
-        let inside = changed_inside.iter().position(|inside| {
-            let line = match inside.side {
-                Side::New => new_line,
-                Side::Old => old_line,
-            };
-            line.is_some_and(|line| inside.lines.contains(&line))
-        });
-        if let Some(index) = inside {
-            if named != Some(index)
-                && let Some(inside) = changed_inside.get(index)
+        let inside = changed_inside
+            .iter()
+            .enumerate()
+            .find_map(|(index, inside)| {
+                let line = inside.side.pick(old_line, new_line)?;
+                inside
+                    .lines
+                    .contains(&line)
+                    .then_some((index, inside, line))
+            });
+        if let Some((index, inside, line)) = inside {
+            let nested = inside.side.pick(old_nested, nested);
+            let shown_in_full = inside.whole && one_side(&row).is_some();
+            if inside.keeps_shared
+                && row.is_change()
+                && !shown_in_full
+                && !contains_line(nested, line)
             {
+                rows_outside.push(row);
+            }
+            if named != Some(index) {
                 rows_outside.push(inside.row());
             }
             named = Some(index);
@@ -419,10 +432,15 @@ fn change_word(change: ChangeKind) -> &'static str {
 }
 
 /// Children of an entity with blocks of their own, on one side, that changed
-/// alike with no line between them: their lines, and the row naming them.
+/// alike with no other line between them: their lines, and the row naming them.
 pub(super) struct Inside {
     pub(super) side: Side,
     pub(super) lines: RangeInclusive<usize>,
+    /// Whether the entity shows a line that it has code on too. Not in a line
+    /// diff, which would show the child's change as the entity's.
+    keeps_shared: bool,
+    /// Added or deleted whole, so that their blocks show all of each line.
+    whole: bool,
     label: String,
     ids: Vec<String>,
 }
@@ -436,51 +454,55 @@ impl Inside {
     }
 }
 
-/// The lines of the changed entities other than `entity` whose lines on a
+/// Whether `inner` lies within `outer` and is not the same span. Told by bytes,
+/// as an entity and its member can be on one line.
+pub(super) fn encloses(outer: &Span, inner: &Span) -> bool {
+    (outer.start_byte, outer.end_byte) != (inner.start_byte, inner.end_byte)
+        && outer.start_byte <= inner.start_byte
+        && inner.end_byte <= outer.end_byte
+}
+
+/// The lines of the changed entities other than `entity` whose span on a
 /// side `contains` takes as its own, outermost only, in order, and the row
 /// that names them there: new lines, or old lines (`Side::Old`) for a
 /// child deleted.
 pub(super) fn changed_inside(
     entity: &EntityChange,
     entities: &[EntityChange],
-    contains: impl Fn(Side, &RangeInclusive<usize>) -> bool,
+    contains: impl Fn(Side, &Span) -> bool,
 ) -> Vec<Inside> {
     let mut rows = Vec::new();
     for side in [Side::Old, Side::New] {
-        let span_of = |change: &EntityChange| match side {
-            Side::New => change.new_span.clone(),
-            Side::Old => change.new_span.is_none().then(|| change.old_span.clone())?,
-        };
-        let inside: Vec<(RangeInclusive<usize>, &EntityChange)> = entities
+        let inside: Vec<(&Span, &EntityChange)> = entities
             .iter()
             .filter(|other| other.id != entity.id)
             .filter_map(|other| {
-                let span = span_of(other)?;
-                let lines = span.start_line..=span.end_line;
-                contains(side, &lines).then_some((lines, other))
+                let span = match side {
+                    Side::New => other.new_span.as_ref()?,
+                    Side::Old if other.new_span.is_none() => other.old_span.as_ref()?,
+                    Side::Old => return None,
+                };
+                contains(side, span).then_some((span, other))
             })
             .collect();
-        let mut outermost: Vec<&(RangeInclusive<usize>, &EntityChange)> = inside
+        let mut outermost: Vec<&(&Span, &EntityChange)> = inside
             .iter()
-            .filter(|(lines, _)| {
-                !inside.iter().any(|(other, _)| {
-                    other != lines && other.start() <= lines.start() && lines.end() <= other.end()
-                })
-            })
+            .filter(|(span, _)| !inside.iter().any(|(other, _)| encloses(other, span)))
             .collect();
-        outermost.sort_by_key(|(lines, _)| *lines.start());
-        // Children with no line between them that changed alike share a row.
+        outermost.sort_by_key(|(span, _)| span.start_byte);
+        // Children with no line between them, or on one line, that changed
+        // alike share a row.
         let mut groups: Vec<(RangeInclusive<usize>, Vec<&EntityChange>, &str)> = Vec::new();
-        for (lines, other) in outermost {
+        for (span, other) in outermost {
             let word = change_word(other.change);
             match groups.last_mut() {
                 Some((group, members, group_word))
-                    if group.end() + 1 == *lines.start() && *group_word == word =>
+                    if span.start_line <= group.end() + 1 && *group_word == word =>
                 {
-                    *group = *group.start()..=*lines.end();
+                    *group = *group.start()..=span.end_line;
                     members.push(other);
                 }
-                _ => groups.push((lines.clone(), vec![other], word)),
+                _ => groups.push((span.start_line..=span.end_line, vec![other], word)),
             }
         }
         rows.extend(groups.into_iter().map(|(lines, members, word)| {
@@ -490,6 +512,10 @@ pub(super) fn changed_inside(
                 .collect();
             Inside {
                 side,
+                keeps_shared: !entity.parse_error,
+                whole: members
+                    .iter()
+                    .all(|member| matches!(member.change, ChangeKind::Added | ChangeKind::Deleted)),
                 lines,
                 label: format!("{}, {word} below", names.join(", ")),
                 ids: members.iter().map(|member| member.id.clone()).collect(),

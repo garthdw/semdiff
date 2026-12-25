@@ -3439,6 +3439,10 @@ replayed!(
         object_method_deleted_without_trailing_comma,
         object_methods_on_one_line_reflowed,
         object_property_moved_context,
+        one_line_class_and_member_edited,
+        one_line_class_indented_and_edited,
+        one_line_class_moved_and_edited,
+        one_line_class_moved_and_members_edited,
         overloads_do_not_converge,
         python_nested_def_wrapped_in_if,
         reexport_added,
@@ -3466,6 +3470,7 @@ replayed!(
         test_call_in_if_added,
         test_inserted_inside_test,
         test_with_semicolon_added,
+        top_level_if_indented,
         top_level_test_with_semicolon_added,
         trailing_comment_added_to_statement,
         trailing_comment_own_unit,
@@ -3541,15 +3546,12 @@ replayed!(
         method_moved_to_class_below, // #229
         method_replaced_by_one_above_sibling,
         object_tail_row_without_unit,
-        one_line_class_indented_and_edited, // #230
-        one_line_class_moved_and_edited, // #231
         one_line_method_deleted, // #232
         reflow_row_other_unit,
         reindented_if_unchanged_twin, // #1
         statement_added_beside_variable_on_its_line,
         swift_struct_became_class_with_member_added,
         template_const_moved_below_function, // #233
-        top_level_if_indented, // #234
         top_level_ifs_swapped, // #235
         twin_if_and_parameter_added, // #236
         type_moved_above_interface_twins, // #237

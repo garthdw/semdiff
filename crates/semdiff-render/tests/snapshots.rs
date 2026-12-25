@@ -2789,6 +2789,57 @@ fn rendered_edit(path: &str, before: &str, after: &str) -> String {
     semdiff_render::render_contents(&every_language(), side(before), side(after), &plain())
 }
 
+#[test]
+fn an_edit_on_a_line_shared_with_its_class_or_object_shows() {
+    let class = "export class Tax { rate() { return 1; } }\n";
+    let edited = "export class Tax { rate() { return 2; } }\n";
+    let sibling = "export class Order {\n}\n";
+    for (before, after) in [
+        (class.to_owned(), format!("  {edited}")),
+        (format!("{class}{sibling}"), format!("{sibling}{edited}")),
+        (
+            "export const tax = { rate() { return 1; } };\n".to_owned(),
+            "  export const tax = { rate() { return 2; } };\n".to_owned(),
+        ),
+    ] {
+        let text = rendered_edit("shop.ts", &before, &after);
+        assert_eq!(text.matches("return {+2+}[-1-];").count(), 1, "{text}");
+    }
+}
+
+#[test]
+fn members_and_their_class_edited_on_one_line_each_mark_their_own_change() {
+    let text = rendered_edit(
+        "shop.ts",
+        "export class Tax { rate() { return 1; } base() { return 2; } }\n",
+        "class Tax { rate() { return 3; } base() { return 4; } }\n",
+    );
+    assert_rows(
+        &text,
+        &[
+            "~ [-export-] class Tax { rate() { return 1; } base() { return 2; } }",
+            "  - export class Tax { rate() { return [-1-]; } base() { return 2; } }",
+            "  + class Tax { rate() { return {+3+}; } base() { return 4; } }",
+            "  - export class Tax { rate() { return 1; } base() { return [-2-]; } }",
+            "  + class Tax { rate() { return 3; } base() { return {+4+}; } }",
+        ],
+    );
+}
+
+#[test]
+fn an_added_member_shows_the_lines_it_shares_once() {
+    let first = "  if (test('adds', () => {\n    add();\n  })) passed++;\n";
+    let second = "  if (test('clears', () => {\n    clear();\n  })) failed++;\n";
+    let text = rendered_edit(
+        "cart.test.js",
+        &format!("function runTests() {{\n{first}}}\n"),
+        &format!("function runTests() {{\n{first}{second}}}\n"),
+    );
+    for line in second.lines() {
+        assert_eq!(text.matches(line.trim_start()).count(), 1, "{text}");
+    }
+}
+
 /// `f` edited in the file at `path`, whose `source` stands for a chain of
 /// operators by `{chain}`. Operators chained this long nest one node per
 /// operator, deeper than a thread's stack holds the frames of a recursive
