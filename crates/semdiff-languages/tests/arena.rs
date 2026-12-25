@@ -3,6 +3,8 @@
 
 use std::hash::Hasher;
 use std::ops::Range;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread;
 
 use semdiff_lang_api::extract::compute_hashes;
 use semdiff_lang_api::syntax::{Syntax, SyntaxNode, is_comment};
@@ -84,11 +86,43 @@ fn assert_flattens_as_the_cursor_does(name: &str, source: &str) {
     }
 }
 
+fn map_fixtures<R: Send>(work: impl Fn(&(String, String)) -> R + Sync) -> Vec<R> {
+    let sources = fixture_sources(ALL);
+    let workers = thread::available_parallelism()
+        .map_or(1, usize::from)
+        .min(8)
+        .min(sources.len().max(1));
+    let next = AtomicUsize::new(0);
+    thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut out = Vec::new();
+                    loop {
+                        let index = next.fetch_add(1, Ordering::Relaxed);
+                        let Some(item) = sources.get(index) else {
+                            break;
+                        };
+                        out.push(work(item));
+                    }
+                    out
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .flat_map(|handle| {
+                handle
+                    .join()
+                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+            })
+            .collect()
+    })
+}
+
 #[test]
 fn the_arena_is_the_cursor_walks_for_every_fixture() {
-    for (path, source) in fixture_sources(ALL) {
-        assert_flattens_as_the_cursor_does(&path, &source);
-    }
+    map_fixtures(|(path, source)| assert_flattens_as_the_cursor_does(path, source));
 }
 
 /// `SEMDIFF_FLATTEN_DIR=<dir>`: every file of a known language in it.
@@ -267,9 +301,7 @@ fn the_shape_of_a_name_does_not_count_in_the_hash() {
 
 #[test]
 fn the_arena_answers_as_tree_sitter_does_for_every_fixture() {
-    for (path, source) in fixture_sources(ALL) {
-        assert_matches_tree_sitter(&path, &source);
-    }
+    map_fixtures(|(path, source)| assert_matches_tree_sitter(path, source));
 }
 
 /// Asserts that every entity's hash, computed after the arena was
@@ -307,10 +339,10 @@ fn assert_hashes_outlive_a_release(path: &str, source: &str) -> usize {
 
 #[test]
 fn deferred_hashes_outlive_a_release_for_every_fixture() {
-    let checked: usize = fixture_sources(ALL)
-        .iter()
-        .map(|(path, source)| assert_hashes_outlive_a_release(path, source))
-        .sum();
+    let checked: usize =
+        map_fixtures(|(path, source)| assert_hashes_outlive_a_release(path, source))
+            .into_iter()
+            .sum();
     assert!(checked > 0);
 }
 

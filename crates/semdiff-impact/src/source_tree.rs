@@ -484,6 +484,11 @@ mod tests {
 
     fn git(directory: &Path, arguments: &[&str]) -> Result<()> {
         let status = Command::new("git")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env(
+                "GIT_CONFIG_GLOBAL",
+                if cfg!(windows) { "NUL" } else { "/dev/null" },
+            )
             .args(["-c", "user.name=test", "-c", "user.email=test@example.com"])
             .args(arguments)
             .current_dir(directory)

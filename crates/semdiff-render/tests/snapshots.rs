@@ -1743,11 +1743,10 @@ type ChangedLines = HashMap<String, (BTreeSet<usize>, BTreeSet<usize>)>;
 type DeletionPositions = HashMap<String, HashMap<usize, usize>>;
 
 fn git_changed_lines(test_repo: &TestRepo) -> Result<(ChangedLines, DeletionPositions)> {
-    let output = std::process::Command::new("git")
-        .args(["diff", "-U0", "-M", "--no-color", "HEAD~1", "HEAD"])
-        .current_dir(test_repo.path())
-        .output()?;
-    let text = String::from_utf8(output.stdout)?;
+    let text = git(
+        test_repo.path(),
+        &["diff", "-U0", "-M", "--no-color", "HEAD~1", "HEAD"],
+    )?;
     let mut changed = ChangedLines::new();
     let mut positions = DeletionPositions::new();
     let (mut path, mut old_line, mut new_line, mut raw_new_line) = (String::new(), 0, 0, 0);
@@ -1806,9 +1805,11 @@ fn git_changed_lines(test_repo: &TestRepo) -> Result<(ChangedLines, DeletionPosi
 
 #[test]
 fn every_record_names_lines_that_git_changed() -> Result<()> {
-    for entry in fs::read_dir(fixture("cart", "before").join("../.."))? {
-        let case = entry?.file_name().to_string_lossy().into_owned();
-        let test_repo = TestRepo::with_changes(&case, false)?;
+    let cases: Vec<String> = fs::read_dir(fixture("cart", "before").join("../.."))?
+        .map(|entry| Ok(entry?.file_name().to_string_lossy().into_owned()))
+        .collect::<Result<_>>()?;
+    semdiff_core::parallel::map_in_parallel(&cases, |case| -> Result<()> {
+        let test_repo = TestRepo::with_changes(case, false)?;
         test_repo.commit("after")?;
         let report = diff(
             test_repo.path(),
@@ -1901,7 +1902,10 @@ fn every_record_names_lines_that_git_changed() -> Result<()> {
                 }
             }
         }
-    }
+        Ok(())
+    })
+    .into_iter()
+    .collect::<Result<Vec<_>>>()?;
     Ok(())
 }
 

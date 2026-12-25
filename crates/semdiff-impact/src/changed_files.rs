@@ -463,7 +463,14 @@ mod tests {
 
         fn git(&self, arguments: &[&str]) -> Result<()> {
             let mut command = std::process::Command::new("git");
-            command.args(arguments).current_dir(self.directory.path());
+            command
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .env(
+                    "GIT_CONFIG_GLOBAL",
+                    if cfg!(windows) { "NUL" } else { "/dev/null" },
+                )
+                .args(arguments)
+                .current_dir(self.directory.path());
             git::output_of(command)?;
             Ok(())
         }
@@ -671,6 +678,11 @@ mod tests {
         let git = |arguments: &[&str]| {
             let mut command = std::process::Command::new("git");
             command
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .env(
+                    "GIT_CONFIG_GLOBAL",
+                    if cfg!(windows) { "NUL" } else { "/dev/null" },
+                )
                 .args(["-c", "user.name=test", "-c", "user.email=test@example.com"])
                 .args(arguments)
                 .current_dir(root);

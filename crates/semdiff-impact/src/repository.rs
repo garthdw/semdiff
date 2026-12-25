@@ -585,6 +585,11 @@ mod tests {
             .join("after");
         copy_tree(&source, directory.path())?;
         let status = Command::new("git")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env(
+                "GIT_CONFIG_GLOBAL",
+                if cfg!(windows) { "NUL" } else { "/dev/null" },
+            )
             .args(["init", "-q"])
             .current_dir(directory.path())
             .status()?;
@@ -635,6 +640,11 @@ mod tests {
             fs::write(directory.path().join(file), source)?;
         }
         let status = Command::new("git")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env(
+                "GIT_CONFIG_GLOBAL",
+                if cfg!(windows) { "NUL" } else { "/dev/null" },
+            )
             .args(["init", "-q"])
             .current_dir(directory.path())
             .status()?;
