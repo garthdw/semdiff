@@ -64,8 +64,14 @@ An unbroken run of `-` and `+` rows shows all its removed lines and then all its
 +   let saved = saved.iter().rev();
 ```
 
-- A `~` row, an unchanged line, a moved line or another change unit ends the run.
-- When each removed line is directly followed by the one line that replaced it, the run keeps its pairs (`rust_inline_replace`).
+- A `~` row or an unchanged line ends the run.
+- Statements that touch are one run, even when that puts the rows of a change unit apart (`rust_interwoven_statements`).
+- A moved line is part of the run only between lines of one change unit.
+- An edited line at the start or end of its statement, with marks on both its rows, keeps its place and its marks (`rust_edits_beside_lines`). With `emphasis = false` there are no marks to compare, so it joins the run.
+
+### Added lines first
+
+With `changed_lines = "added-first"`, the `+` rows of each run come before its `-` rows. When an edited line keeps its place beside the run, its two rows swap places. Only the order differs, so marks, moves and change units stay the same.
 
 ### Smaller marks
 

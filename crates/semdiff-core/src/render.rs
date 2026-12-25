@@ -91,6 +91,27 @@ impl FromStr for SyntaxMode {
     }
 }
 
+/// Which side of a change comes first where both are whole lines.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ChangedLines {
+    #[default]
+    RemovedFirst,
+    AddedFirst,
+}
+
+impl FromStr for ChangedLines {
+    type Err = anyhow::Error;
+
+    fn from_str(name: &str) -> anyhow::Result<Self> {
+        match name {
+            "removed-first" => Ok(Self::RemovedFirst),
+            "added-first" => Ok(Self::AddedFirst),
+            _ => bail!("unknown order {name}, expected removed-first or added-first"),
+        }
+    }
+}
+
 /// A colour written `#rrggbb`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(try_from = "String")]
@@ -191,6 +212,7 @@ pub struct RenderOptions {
     /// Syntax-highlight entire new files, entire added entities and context
     /// lines (or all lines with red/green backgrounds) when colour is on.
     pub syntax: SyntaxMode,
+    pub changed_lines: ChangedLines,
     /// Columns available for the file header's entity list.
     pub width: usize,
     /// Unchanged lines kept around each change; the rest are elided.
@@ -216,6 +238,7 @@ impl Default for RenderOptions {
             collapse: Collapse::default(),
             emphasis: true,
             syntax: SyntaxMode::Added,
+            changed_lines: ChangedLines::RemovedFirst,
             width: 120,
             context: 3,
             osc1717: false,
@@ -1630,6 +1653,9 @@ struct Tags<'a> {
     path: &'a str,
     lines: Option<&'a FileLines>,
     entity: Option<EntityTag<'a>>,
+    /// The same whether or not the rows are tagged with it, for what has to
+    /// look alike in both views.
+    staged: Option<EntityTag<'a>>,
     /// Added or deleted whole.
     whole: bool,
     /// Bytes of indentation to strip from the rows in place of their own
@@ -1660,6 +1686,21 @@ impl Tags<'_> {
         containing
             .find(|&unit| staging == Some(unit))
             .or(Some(first))
+    }
+
+    fn units_of(&self, rows: &[Row]) -> Vec<Option<usize>> {
+        let mut unit_of: Vec<Option<usize>> = rows
+            .iter()
+            .map(|row| {
+                let (old, new) = row.lines()?;
+                self.unit_of(old, new)
+                    .or_else(|| self.lines?.blank_row_unit(self.entity?.id, old, new))
+            })
+            .collect();
+        if let Some((lines, entity)) = self.lines.zip(self.entity) {
+            lines.label_slid_blanks(entity.id, rows, &mut unit_of);
+        }
+        unit_of
     }
 }
 
@@ -2805,32 +2846,55 @@ impl<'a> Renderer<'a> {
             None
         };
         let units = tags.entity.map_or(&[][..], |entity| entity.units);
-        let mut unit_of: Vec<Option<usize>> = rows
-            .iter()
-            .map(|row| {
-                let (old, new) = row.lines()?;
-                tags.unit_of(old, new)
-                    .or_else(|| tags.lines?.blank_row_unit(tags.entity?.id, old, new))
-            })
-            .collect();
-        if let Some((lines, entity)) = tags.lines.zip(tags.entity) {
-            lines.label_slid_blanks(entity.id, &rows, &mut unit_of);
+        let unit_of = tags.units_of(&rows);
+        let staged_by = Tags {
+            entity: tags.staged,
+            ..*tags
         }
-        let (margins, margin) = self.unit_margins(units, &unit_of, tags.margin);
+        .units_of(&rows);
         let moved = if one_block {
             moved_rows(&rows)
         } else {
             vec![false; rows.len()]
         };
-        group_rewritten_lines(&mut rows, &unit_of, &moved);
-        let runs = if one_block {
-            row_runs(&rows, &moved, &unit_of, tags.lines)
-        } else {
-            Vec::new()
-        };
         unemphasise_one_sided_runs(&mut rows, &moved);
         unemphasise_mostly_changed(&mut rows);
         unemphasise_unmatched(&mut rows);
+        // Rows of one part are next to each other in the file.
+        let parts = if one_block {
+            row_parts(&rows, &moved, &unit_of, tags.lines)
+        } else {
+            Vec::new()
+        };
+        let mut placed: Vec<PlacedRow> = rows
+            .into_iter()
+            .zip(unit_of)
+            .zip(staged_by)
+            .zip(moved)
+            .map(|(((row, unit), staged_by), moved)| PlacedRow {
+                row,
+                unit,
+                staged_by,
+                moved,
+            })
+            .collect();
+        if one_block {
+            for part in &parts {
+                let part = placed.get_mut(part.clone()).unwrap_or_default();
+                order_changed_rows(part, self.options);
+            }
+        } else {
+            order_changed_rows(&mut placed, self.options);
+        }
+        let ((rows, unit_of), moved): ((Vec<Row>, Vec<_>), Vec<_>) = placed
+            .into_iter()
+            .map(|placed| ((placed.row, placed.unit), placed.moved))
+            .unzip();
+        let (margins, margin) = self.unit_margins(units, &unit_of, tags.margin);
+        let runs = parts
+            .into_iter()
+            .filter_map(|part| row_run(part, &rows, &moved, tags.lines))
+            .collect();
         Block {
             lines: rows
                 .iter()
@@ -3086,6 +3150,7 @@ impl<'a> Renderer<'a> {
                 path: &file.path,
                 lines: None,
                 entity: None,
+                staged: None,
                 whole: false,
                 dedent: None,
                 margin: 0,
@@ -3119,20 +3184,21 @@ impl<'a> Renderer<'a> {
             holders,
             highlights,
         } = *view;
-        // The module's rows are its units in both views. Another entity that
-        // a syntax error keeps from being staged shows none.
+        // An entity that a syntax error keeps from being staged has none.
         let units = plan
-            .filter(|_| self.options.osc1717 || entity.id == module)
             .filter(|_| {
                 entity.id == module || tags.lines.is_none_or(|lines| !lines.refuses(&entity.id))
             })
             .map(|plan| plan.change_units(&entity.id));
+        let staged = units.as_deref().map(|units| EntityTag {
+            id: &entity.id,
+            units,
+            inside_statement: plan.is_some_and(|plan| plan.is_inside_statement(&entity.id)),
+        });
         let tags = Tags {
-            entity: units.as_deref().map(|units| EntityTag {
-                id: &entity.id,
-                units,
-                inside_statement: plan.is_some_and(|plan| plan.is_inside_statement(&entity.id)),
-            }),
+            // The module's rows are its units in both views.
+            entity: staged.filter(|_| self.options.osc1717 || entity.id == module),
+            staged,
             whole: matches!(entity.change, ChangeKind::Added | ChangeKind::Deleted),
             ..tags
         };
@@ -3352,6 +3418,7 @@ impl<'a> Renderer<'a> {
             path: &file.path,
             lines: Some(&source),
             entity: None,
+            staged: None,
             whole: false,
             dedent: None,
             margin: 0,
@@ -5436,16 +5503,16 @@ fn moved_rows(rows: &[Row]) -> Vec<bool> {
     moved
 }
 
-/// A block's runs of rows: it splits at a `⋯` row and where its rows skip
+/// The rows of a block's runs: it splits at a `⋯` row and where its rows skip
 /// lines (other entities', whitespace between them), except inside a move
 /// with one end shown or a change unit. A run of context alone, with no line
 /// git changes, joins the run beside it.
-fn row_runs(
+fn row_parts(
     rows: &[Row],
     moved: &[bool],
     unit_of: &[Option<usize>],
     lines: Option<&FileLines>,
-) -> Vec<RowRun> {
+) -> Vec<Range<usize>> {
     let mut parts: Vec<Range<usize>> = Vec::new();
     let mut start = 0;
     // Moved lines with one end shown so far, by text.
@@ -5517,41 +5584,45 @@ fn row_runs(
         }
     }
     merged
-        .into_iter()
-        .filter_map(|range| {
-            let part = rows.get(range.clone())?;
-            let part_moved = moved.get(range.clone())?;
-            // A moved line is where its `›` end is; another removed one where
-            // git removes it.
-            let first_change = part
-                .iter()
-                .zip(part_moved)
-                .filter(|(row, moved)| {
-                    row.is_change() && !(**moved && one_side(row) == Some(Side::Removed))
-                })
-                .filter_map(|(row, _)| row_position(row, lines))
-                .min()
-                .or_else(|| part.iter().filter_map(|row| row_position(row, lines)).min());
-            // The new lines it shows; the old ones when it only removes.
-            let side_lines = |new: bool| {
-                let shown = part.iter().filter_map(|row| {
-                    let (old_line, new_line) = row.lines()?;
-                    if new { new_line } else { old_line }
-                });
-                shown
-                    .clone()
-                    .min()
-                    .zip(shown.max())
-                    .map(|(first, last)| first..=last)
-            };
-            Some(RowRun {
-                rows: range,
-                first_change,
-                lines: side_lines(true).or_else(|| side_lines(false)),
-                row_lines: part.iter().filter_map(Row::lines).collect(),
-            })
+}
+
+fn row_run(
+    range: Range<usize>,
+    rows: &[Row],
+    moved: &[bool],
+    lines: Option<&FileLines>,
+) -> Option<RowRun> {
+    let part = rows.get(range.clone())?;
+    let part_moved = moved.get(range.clone())?;
+    // A moved line is where its `›` end is; another removed one where
+    // git removes it.
+    let first_change = part
+        .iter()
+        .zip(part_moved)
+        .filter(|(row, moved)| {
+            row.is_change() && !(**moved && one_side(row) == Some(Side::Removed))
         })
-        .collect()
+        .filter_map(|(row, _)| row_position(row, lines))
+        .min()
+        .or_else(|| part.iter().filter_map(|row| row_position(row, lines)).min());
+    // The new lines it shows; the old ones when it only removes.
+    let side_lines = |new: bool| {
+        let shown = part.iter().filter_map(|row| {
+            let (old_line, new_line) = row.lines()?;
+            if new { new_line } else { old_line }
+        });
+        shown
+            .clone()
+            .min()
+            .zip(shown.max())
+            .map(|(first, last)| first..=last)
+    };
+    Some(RowRun {
+        rows: range,
+        first_change,
+        lines: side_lines(true).or_else(|| side_lines(false)),
+        row_lines: part.iter().filter_map(Row::lines).collect(),
+    })
 }
 
 /// Where a row is in the new file: a removed one where git removes it.
@@ -5649,45 +5720,131 @@ fn kept_pair<'a>(
     })
 }
 
-/// Puts the removed rows of each unbroken run of removed and added ones before
-/// the added ones, so that rewritten code reads as the old and then the new.
-/// Lines that pair there share only scraps, and their emphasis means nothing
-/// apart. A run of single lines each replaced by one keeps its pairs. A run
-/// ends with its change unit, so that a unit's rows stay together, and at a
-/// moved row.
-fn group_rewritten_lines(rows: &mut [Row], unit_of: &[Option<usize>], moved: &[bool]) {
-    let labels: Vec<Option<(Side, Option<usize>)>> = rows
-        .iter()
-        .zip(unit_of)
-        .zip(moved)
-        .map(|((row, unit), moved)| one_side(row).filter(|_| !moved).map(|side| (side, *unit)))
-        .collect();
-    let same_run = |one: &Option<(Side, Option<usize>)>, other: &Option<(Side, Option<usize>)>| {
-        one.zip(*other)
-            .is_some_and(|((_, unit), (_, other_unit))| unit == other_unit)
-    };
-    let mut start = 0;
-    for run in labels.chunk_by(same_run) {
-        let range = start..start + run.len();
-        start = range.end;
-        let sides: Vec<Side> = run.iter().flatten().map(|(side, _)| *side).collect();
-        let grouped = sides.is_sorted_by_key(|side| *side == Side::Added);
-        let one_for_one = sides
-            .chunks(2)
-            .all(|pair| pair == [Side::Removed, Side::Added]);
-        if grouped || one_for_one {
-            continue;
-        }
-        let Some(run_rows) = rows.get_mut(range) else {
-            continue;
-        };
-        run_rows.sort_by_key(|row| one_side(row) == Some(Side::Added));
-        for row in run_rows {
-            if let Row::Changed { spans, .. } = row {
-                spans.clear();
+/// A row with what has to follow it when it changes places.
+struct PlacedRow<'a> {
+    row: Row<'a>,
+    /// The unit it is tagged with, and the one that stages it in either view.
+    unit: Option<usize>,
+    staged_by: Option<usize>,
+    moved: bool,
+}
+
+impl PlacedRow<'_> {
+    fn is(&self, side: Side) -> bool {
+        one_side(&self.row) == Some(side)
+    }
+
+    fn has_emphasis(&self) -> bool {
+        !self.moved && matches!(&self.row, Row::Changed { spans, .. } if !spans.is_empty())
+    }
+}
+
+/// Puts the sides of each block of removed and added rows in the order of
+/// `changed_lines`, so that rewritten code reads as a whole old and a whole new
+/// version. Lines that pair within it share only scraps, and their emphasis
+/// means nothing apart.
+fn order_changed_rows(rows: &mut [PlacedRow], options: &RenderOptions) {
+    for block in changed_blocks(rows, options.emphasis) {
+        let block = rows.get_mut(block).unwrap_or_default();
+        if !block.is_sorted_by_key(|row| row.is(Side::Added)) {
+            block.sort_by_key(|row| row.is(Side::Added));
+            for placed in block.iter_mut() {
+                if let Row::Changed { spans, .. } = &mut placed.row {
+                    spans.clear();
+                }
             }
         }
+        if options.changed_lines == ChangedLines::AddedFirst {
+            block.sort_by_key(|row| row.is(Side::Removed));
+        }
     }
+}
+
+/// The blocks of removed and added rows that each read as one change. An edited
+/// line beside the rewritten code of its statement, with emphasis on both its
+/// rows, is a block of its own where emphasis is drawn (`emphasis`) to say what
+/// differs. All other rows that touch are one block, except for moved rows
+/// outside a statement.
+fn changed_blocks(rows: &[PlacedRow], emphasis: bool) -> Vec<Range<usize>> {
+    let edited = |pair: &[PlacedRow]| {
+        emphasis
+            && matches!(pair, [old, new] if old.is(Side::Removed) && new.is(Side::Added))
+            && pair.iter().all(PlacedRow::has_emphasis)
+    };
+    let mut blocks: Vec<Range<usize>> = Vec::new();
+    // Where the last block ends, while it can still grow.
+    let mut open_end = None;
+    for run in statement_runs(rows) {
+        let statement = rows.get(run.clone()).unwrap_or_default();
+        let above = 2 * statement
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .take_while(|pair| edited(pair.as_slice()))
+            .count();
+        let rest = statement.get(above..).unwrap_or_default();
+        let below = 2 * rest
+            .as_rchunks::<2>()
+            .1
+            .iter()
+            .rev()
+            .take_while(|pair| edited(pair.as_slice()))
+            .count();
+        let rewritten = run.start + above..run.end - below;
+        let pairs = |lines: Range<usize>| lines.step_by(2).map(|start| start..start + 2);
+
+        blocks.extend(pairs(run.start..rewritten.start));
+        if !rewritten.is_empty() {
+            let is_statement = statement.iter().any(|row| !row.moved);
+            match blocks.last_mut() {
+                Some(block) if is_statement && open_end == Some(rewritten.start) => {
+                    block.end = rewritten.end;
+                }
+                _ => blocks.push(rewritten.clone()),
+            }
+            open_end = is_statement.then_some(rewritten.end);
+        }
+        blocks.extend(pairs(rewritten.end..run.end));
+    }
+    blocks
+}
+
+/// The runs of neighbouring removed and added rows, ended where no change unit
+/// goes on below. A moved row is in a run only between the rows of a unit.
+fn statement_runs(rows: &[PlacedRow]) -> Vec<Range<usize>> {
+    let changed = |row: &PlacedRow| one_side(&row.row).is_some();
+    let last_of: FastMap<usize, usize> = rows
+        .iter()
+        .enumerate()
+        .filter(|(_, row)| changed(row) && !row.moved)
+        .filter_map(|(index, row)| Some((row.staged_by?, index)))
+        .collect();
+    let mut runs = Vec::new();
+    let mut start = 0;
+    // The last row of the units met so far.
+    let mut reached = 0;
+    for (index, row) in rows.iter().enumerate() {
+        if !changed(row) {
+            start = index + 1;
+            continue;
+        }
+        if let Some(last) = row
+            .staged_by
+            .filter(|_| !row.moved)
+            .and_then(|unit| last_of.get(&unit))
+        {
+            reached = reached.max(*last);
+        }
+        let goes_on = rows.get(index + 1).is_some_and(|next| {
+            let without_unit = |row: &PlacedRow| row.staged_by.is_none() && !row.moved;
+            changed(next) && (reached > index || without_unit(row) && without_unit(next))
+        });
+        if !goes_on {
+            runs.push(start..index + 1);
+            start = index + 1;
+        }
+    }
+    runs
 }
 
 /// Clears the emphasis of a run of removed or added rows with no row of the
@@ -8267,8 +8424,8 @@ mod tests {
             on_line(Change::Removed, "B", 3),
             on_line(Change::Added, "E", 4),
         ];
-        let runs = row_runs(&rows, &[false; 5], &[None; 5], Some(&lines));
-        assert_eq!(runs.len(), 1);
+        let parts = row_parts(&rows, &[false; 5], &[None; 5], Some(&lines));
+        assert_eq!(parts.len(), 1);
     }
 
     #[test]
@@ -8279,9 +8436,8 @@ mod tests {
             on_line(Change::Removed, "d", 4),
             on_line(Change::Added, "D", 4),
         ];
-        let runs = row_runs(&rows, &[false; 3], &[None; 3], Some(&lines));
-        let ranges: Vec<Range<usize>> = runs.iter().map(|run| run.rows.clone()).collect();
-        assert_eq!(ranges, vec![Range { start: 0, end: 3 }]);
+        let parts = row_parts(&rows, &[false; 3], &[None; 3], Some(&lines));
+        assert_eq!(parts, vec![Range { start: 0, end: 3 }]);
     }
 
     #[test]

@@ -1,0 +1,67 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "order.rs": [
+    {
+      "id": "order.rs::function::label",
+      "kind": "function",
+      "name": "label",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 5,
+      "startByte": 0,
+      "endByte": 141,
+      "structuralHash": "80f728f95a4dd2bb"
+    },
+    {
+      "id": "order.rs::function::order",
+      "kind": "function",
+      "name": "order",
+      "parent": null,
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 13,
+      "startByte": 143,
+      "endByte": 312,
+      "structuralHash": "8816282804489118"
+    },
+    {
+      "id": "order.rs::function::invoice",
+      "kind": "function",
+      "name": "invoice",
+      "parent": null,
+      "receiver": null,
+      "startLine": 15,
+      "endLine": 22,
+      "startByte": 314,
+      "endByte": 497,
+      "structuralHash": "109526383f80852c"
+    },
+    {
+      "id": "order.rs::function::send",
+      "kind": "function",
+      "name": "send",
+      "parent": null,
+      "receiver": null,
+      "startLine": 24,
+      "endLine": 27,
+      "startByte": 499,
+      "endByte": 597,
+      "structuralHash": "426d1a5c19df593a"
+    },
+    {
+      "id": "order.rs::function::list",
+      "kind": "function",
+      "name": "list",
+      "parent": null,
+      "receiver": null,
+      "startLine": 29,
+      "endLine": 36,
+      "startByte": 599,
+      "endByte": 868,
+      "structuralHash": "205229b4bb872e68"
+    }
+  ]
+}

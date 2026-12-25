@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "stock.rs": [
+    {
+      "id": "stock.rs::function::restock",
+      "kind": "function",
+      "name": "restock",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 19,
+      "startByte": 0,
+      "endByte": 760,
+      "structuralHash": "befb7e2ff1906380"
+    }
+  ]
+}

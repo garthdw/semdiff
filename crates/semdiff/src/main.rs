@@ -12,8 +12,8 @@ use clap::parser::ValueSource;
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 use semdiff_core::repository::Repository;
 use semdiff_core::{
-    Config, ContentsDiff, DiffSource, ExternalDiff, FileOrder, Icons, ImageMode, PatchRequest,
-    RenderOptions, StagingWarning, SyntaxMode, Theme,
+    ChangedLines, Config, ContentsDiff, DiffSource, ExternalDiff, FileOrder, Icons, ImageMode,
+    PatchRequest, RenderOptions, StagingWarning, SyntaxMode, Theme,
 };
 use serde::Serialize;
 
@@ -100,6 +100,10 @@ struct Args {
     /// Disable syntax highlighting (same as --syntax=off)
     #[arg(long, overrides_with = "syntax")]
     no_syntax: bool,
+
+    /// Which side of a change comes first where both are whole lines: removed-first or added-first [default: removed-first]
+    #[arg(long, value_name = "ORDER")]
+    changed_lines: Option<ChangedLines>,
 
     /// Order of the files: path, or dependency (the code that the other changes
     /// use first, then tests, then prose and generated files) [default: path]
@@ -455,6 +459,10 @@ fn render_options(args: &Args, config: Config) -> RenderOptions {
             args.syntax.or(config.syntax)
         }
         .unwrap_or(defaults.syntax),
+        changed_lines: args
+            .changed_lines
+            .or(config.changed_lines)
+            .unwrap_or(defaults.changed_lines),
         width: args
             .width
             .or_else(|| std::env::var("COLUMNS").ok()?.parse().ok())

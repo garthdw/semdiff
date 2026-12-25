@@ -1449,6 +1449,10 @@ per_fixture! {
     #[cfg(feature = "lang-rust")]
     rust_rewritten_branch: 1, 1;
     #[cfg(feature = "lang-rust")]
+    rust_edits_beside_lines: 4, 4;
+    #[cfg(feature = "lang-rust")]
+    rust_interwoven_statements: 1, 1;
+    #[cfg(feature = "lang-rust")]
     rust_statements_move: 3, 1;
     #[cfg(feature = "lang-rust")]
     rust_block_statements: 3, 1;

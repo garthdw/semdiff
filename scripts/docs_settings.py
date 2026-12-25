@@ -2,9 +2,10 @@
 
 usage: python3 scripts/docs_settings.py
 
-Runs semdiff on the cart fixture with each `syntax` and `emphasis`, and writes
-the rows that the page shows to docs-site/assets/semdiff-settings.html, with a
-class for each colour that docs-site/assets/css/custom.css gives a value.
+Runs semdiff on the cart fixture with each `syntax`, `emphasis` and
+`changed_lines`, and writes the rows that the page shows to
+docs-site/assets/semdiff-settings.html, with a class for each colour that
+docs-site/assets/css/custom.css gives a value.
 scripts/docs-images runs it. Fails when the page's example is out of date.
 """
 
@@ -15,6 +16,7 @@ import pathlib
 import re
 import subprocess
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 
 import ansi2svg
 
@@ -60,15 +62,21 @@ def main():
         config.flush()
         if not example(config.name, "--color=never").startswith(shown + "\n"):
             raise SystemExit(f"{PAGE}: the example under 'Try the settings' is out of date")
-        states = []
-        for syntax, emphasis in itertools.product(["off", "added", "all"], ["true", "false"]):
+
+        def record(setting):
+            syntax, emphasis, order = setting
             flag = "--emphasis" if emphasis == "true" else "--no-emphasis"
-            rows = ansi2svg.parse(example(config.name, "--color=always", f"--syntax={syntax}", flag))
+            rows = ansi2svg.parse(example(config.name, "--color=always", f"--syntax={syntax}", flag, f"--changed-lines={order}"))
             lines = [
                 "".join(markup(look, "".join(text for _, text in cells)) for _, _, cells, look in runs)
                 for runs, _ in rows[:shown.count("\n") + 1]
             ]
-            states.append(f'<template data-syntax="{syntax}" data-emphasis="{emphasis}">' + "\n".join(lines) + "</template>\n")
+            state = f'data-syntax="{syntax}" data-emphasis="{emphasis}" data-changed-lines="{order}"'
+            return f"<template {state}>" + "\n".join(lines) + "</template>\n"
+
+        settings = itertools.product(["off", "added", "all"], ["true", "false"], ["removed-first", "added-first"])
+        with ThreadPoolExecutor(4) as pool:
+            states = list(pool.map(record, settings))
     OUT.write_text("".join(states), "utf-8")
 
 
