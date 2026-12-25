@@ -821,6 +821,19 @@ fn failure_kind(scope: &str, error: &anyhow::Error) -> FailureKind {
     (scope.to_owned(), signature("staging", error))
 }
 
+/// Every failure of a pair, not only the first.
+fn failure_kinds(path: &str, old: &str, new: &str) -> Result<BTreeSet<FailureKind>> {
+    let mut kinds = BTreeSet::new();
+    let choices = fixed_choices()?;
+    without_git(|| {
+        check(path, old, new, &choices, &mut |scope, error| {
+            kinds.insert(failure_kind(scope, &error));
+            Ok(())
+        })
+    })?;
+    Ok(kinds)
+}
+
 struct KnownFailure {
     case: &'static str,
     /// How often a property has met it.
@@ -842,16 +855,9 @@ impl KnownFailures {
             if !path.ends_with(".ts") && !path.ends_with(".tsx") {
                 continue;
             }
-            let choices = fixed_choices()?;
-            without_git(|| {
-                check(&path, &old, &new, &choices, &mut |scope, error| {
-                    known
-                        .entry(failure_kind(scope, &error))
-                        .or_insert(KnownFailure { case, count: 0 });
-                    Ok(())
-                })
-            })
-            .with_context(|| format!("checking {case}"))?;
+            for kind in failure_kinds(&path, &old, &new)? {
+                known.entry(kind).or_insert(KnownFailure { case, count: 0 });
+            }
         }
         Ok(Self(RefCell::new(known)))
     }
@@ -864,7 +870,8 @@ impl KnownFailures {
             return Ok(());
         }
         let (scope, signature) = kind;
-        Err(error.context(format!("a new failure, {scope} {signature}")))
+        // `scripts/fuzz.py` reads the first line.
+        Err(error.context(format!("new failure: {scope} {signature}\n")))
     }
 }
 
@@ -2746,6 +2753,22 @@ fn case_signatures() -> Result<()> {
     );
     for (signature, _) in checked_pair(&every_language(), &name, &old, &new) {
         println!("signature: {signature}");
+    }
+    Ok(())
+}
+
+/// `case_signatures` with the checks of the fuzz properties, for
+/// `scripts/fuzz.py`: every failure, as `KnownFailures` tells them apart.
+#[test]
+#[ignore = "run by scripts/fuzz.py"]
+fn case_failures() -> Result<()> {
+    let (extension, old, new) = read_pair(Path::new(&std::env::var("SEMDIFF_CASE")?))?;
+    let name = format!("case.{extension}");
+    let accepted =
+        |text: &str| !has_syntax_errors(&name, text) && !has_duplicate_declarations(&name, text);
+    println!("parses: old {} new {}", accepted(&old), accepted(&new));
+    for (scope, signature) in failure_kinds(&name, &old, &new)? {
+        println!("signature: {scope} {signature}");
     }
     Ok(())
 }
