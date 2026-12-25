@@ -11,8 +11,7 @@ use anyhow::{Context, Result, bail, ensure};
 use semdiff_core::StageDirection::{Stage, Unstage};
 use semdiff_core::{
     DiffSource, EntitiesReport, Languages, PatchRequest, RenderOptions, Report, StageDirection,
-    StageReport, StagedPatch, StagingWarning, WarningKind, diff_contents, render,
-    render_patch_stream,
+    StageReport, StagedPatch, StagingWarning, diff_contents, render, render_patch_stream,
 };
 use tempfile::TempDir;
 
@@ -146,7 +145,7 @@ fn index_has_syntax_errors(repo: &Path, path: &str) -> Result<bool> {
 fn is_refused(warnings: &[StagingWarning]) -> bool {
     warnings
         .iter()
-        .any(|warning| warning.kind == WarningKind::Unstageable)
+        .any(|warning| matches!(warning, StagingWarning::Unstageable { .. }))
 }
 
 /// The path and id of the first changed entity of the diff of `repo`.
@@ -239,8 +238,8 @@ fn check_patches(case: &str) -> Result<usize> {
                     let trial = trial.path();
                     git_with_input(trial, &["apply", "--cached"], &text)?;
                     let predicted = entity.warnings.iter().any(|warning| {
-                        warning.kind == WarningKind::SyntaxError
-                            && (units.is_empty() || warning.unit == units.first().copied())
+                        matches!(warning, StagingWarning::SyntaxError { unit, .. }
+                            if units.is_empty() || *unit == units.first().copied())
                     });
                     if was_parseable && !predicted && !index_entry(trial, &path)?.is_empty() {
                         ensure!(

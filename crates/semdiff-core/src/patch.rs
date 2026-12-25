@@ -49,7 +49,7 @@ pub(crate) fn staging_file(file: &FileChange) -> StagingFile {
                     .collect(),
                 units,
                 warnings: plan.map_or_default(|plan| match plan.refusal(&entity.id) {
-                    Some(reason) => vec![StagingWarning::unstageable(reason)],
+                    Some(message) => vec![StagingWarning::Unstageable { message }],
                     None => plan.warnings(&entity.id, &names),
                 }),
             }
@@ -68,7 +68,7 @@ pub(crate) fn staging_file(file: &FileChange) -> StagingFile {
         status: file.status,
         stageable: plan.is_some(),
         warnings: warning
-            .map(StagingWarning::unstageable)
+            .map(|message| StagingWarning::Unstageable { message })
             .into_iter()
             .collect(),
         entities,

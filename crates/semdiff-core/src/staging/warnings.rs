@@ -1,6 +1,6 @@
 //! What staging an entity without its other changes could break.
 
-use crate::model::{Side, StageDirection, StagingWarning, WarningKind};
+use crate::model::{Side, StageDirection, StagingWarning};
 use crate::staging::StagePlan;
 use crate::staging::compose::Unit;
 use crate::staging::side_tree::{Names, SideTree};
@@ -229,27 +229,23 @@ impl StagePlan {
             .get(entity)
             .and_then(|&index| self.containers.get(index))
             .map_or(0, |container| container.units.len());
-        let selected = |unit: Option<usize>| {
-            unit.is_some_and(|unit| units.contains(&unit) || (units.is_empty() && unit <= count))
-        };
+        let selected = |unit: usize| units.contains(&unit) || (units.is_empty() && unit <= count);
         self.dependency_warnings(entity, &self.names())
             .into_iter()
             .filter(|warning| {
-                let across = warning.related_entity.is_some();
-                match (warning.kind, direction) {
-                    (WarningKind::UsesIntroduced, StageDirection::Stage) => {
-                        selected(warning.unit) && (across || !selected(warning.related_unit))
+                let (StagingWarning::UsesIntroduced(found)
+                | StagingWarning::RemovesStillUsed(found)) = warning
+                else {
+                    return false;
+                };
+                let across = found.related_entity.is_some();
+                match direction {
+                    StageDirection::Stage => {
+                        selected(found.unit) && (across || !selected(found.related_unit))
                     }
-                    (WarningKind::UsesIntroduced, StageDirection::Unstage) => {
-                        !across && !selected(warning.unit) && selected(warning.related_unit)
+                    StageDirection::Unstage => {
+                        !across && !selected(found.unit) && selected(found.related_unit)
                     }
-                    (WarningKind::RemovesStillUsed, StageDirection::Stage) => {
-                        selected(warning.unit) && (across || !selected(warning.related_unit))
-                    }
-                    (WarningKind::RemovesStillUsed, StageDirection::Unstage) => {
-                        !across && !selected(warning.unit) && selected(warning.related_unit)
-                    }
-                    _ => false,
                 }
             })
             .collect()

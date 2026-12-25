@@ -43,7 +43,7 @@ pub use languages::{Languages, UnknownLanguage};
 use model::SCHEMA_VERSION;
 pub use model::{
     ChangeKind, EntitiesReport, FileStatus, ImpactSummary, StageDirection, StagingFile,
-    StagingWarning, WarningKind,
+    StagingWarning, UnitDependency,
 };
 use parallel::map_in_parallel;
 pub use patch::{PatchRequest, StagedPatch};

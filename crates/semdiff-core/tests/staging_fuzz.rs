@@ -32,8 +32,8 @@ use proptest::test_runner::TestCaseError;
 use semdiff_core::StageDirection::{Stage, Unstage};
 use semdiff_core::{
     FileChange, Languages, ParsedSide, PatchRequest, RenderOptions, Report, StageDirection,
-    StagingFile, WarningKind, diff_contents, diff_contents_reusing, parse_contents, patch_contents,
-    render, staging_contents,
+    StagingFile, StagingWarning, diff_contents, diff_contents_reusing, parse_contents,
+    patch_contents, render, staging_contents,
 };
 
 #[path = "support/harness.rs"]
@@ -395,7 +395,7 @@ fn stage(
         syntax_warning: staged
             .warnings
             .iter()
-            .any(|warning| warning.kind == WarningKind::SyntaxError),
+            .any(|warning| matches!(warning, StagingWarning::SyntaxError { .. })),
         patch: staged.text,
         also: staged.also,
     })
