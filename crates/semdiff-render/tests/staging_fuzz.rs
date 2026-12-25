@@ -295,19 +295,16 @@ fn plain() -> RenderOptions {
     }
 }
 
-fn check(path: &str, old: &str, new: &str, choices: &Choices) -> Result<()> {
+fn check(path: &str, old: &str, new: &str, choices: &Choices, on_failure: OnFailure) -> Result<()> {
     let report = report(path, old, new);
     let file = &report.files[0];
     let rendered = render(&report, &plain());
+    let staging = match stageable(file) {
+        Ok(staging) => staging,
+        Err(error) => return on_failure("file", error),
+    };
     check_diffed(
-        path,
-        old,
-        new,
-        file,
-        &rendered,
-        &stageable(file)?,
-        choices,
-        &mut |_, error| Err(error),
+        path, old, new, file, &rendered, &staging, choices, on_failure,
     )
 }
 
@@ -814,10 +811,118 @@ fn stage_pair_both_ways(
     Ok(())
 }
 
-fn run(path: &str, old: &str, new: &str, choices: &Choices) -> Result<(), TestCaseError> {
+/// What tells failures apart: the scope and the signature.
+type FailureKind = (String, String);
+
+fn failure_kind(scope: &str, error: &anyhow::Error) -> FailureKind {
+    (scope.to_owned(), signature("staging", error))
+}
+
+struct KnownFailure {
+    case: &'static str,
+    /// How often a property has met it.
+    count: usize,
+}
+
+/// The failures of the `open` cases of `replayed!`.
+///
+/// A property goes on past them. It would otherwise stop at, and shrink, the
+/// same few bugs in each run, and shrink new ones into them.
+struct KnownFailures(RefCell<BTreeMap<FailureKind, KnownFailure>>);
+
+impl KnownFailures {
+    fn of_open_cases() -> Result<Self> {
+        let mut known = BTreeMap::new();
+        for case in replayed::OPEN {
+            let (path, old, new) = replayed_pair(case)?;
+            // The language of the properties' texts.
+            if !path.ends_with(".ts") && !path.ends_with(".tsx") {
+                continue;
+            }
+            let choices = fixed_choices()?;
+            without_git(|| {
+                check(&path, &old, &new, &choices, &mut |scope, error| {
+                    known
+                        .entry(failure_kind(scope, &error))
+                        .or_insert(KnownFailure { case, count: 0 });
+                    Ok(())
+                })
+            })
+            .with_context(|| format!("checking {case}"))?;
+        }
+        Ok(Self(RefCell::new(known)))
+    }
+
+    /// Counts a known failure; gives back any other.
+    fn pass(&self, scope: &str, error: anyhow::Error) -> Result<()> {
+        let kind = failure_kind(scope, &error);
+        if let Some(known) = self.0.borrow_mut().get_mut(&kind) {
+            known.count += 1;
+            return Ok(());
+        }
+        let (scope, signature) = kind;
+        Err(error.context(format!("a new failure, {scope} {signature}")))
+    }
+}
+
+impl Drop for KnownFailures {
+    /// Also for a property that fails. Not with `eprintln!`, whose output the
+    /// test harness hides when the property passes.
+    fn drop(&mut self) {
+        let mut summary = String::new();
+        for ((scope, signature), KnownFailure { case, count }) in self.0.get_mut() {
+            if *count > 0 {
+                summary += &format!("{count:6}  {case}: {scope} {signature}\n");
+            }
+        }
+        if summary.is_empty() {
+            return;
+        }
+        let summary = format!("\nknown failures passed over, by open case:\n{summary}");
+        if let Err(error) = std::io::stderr().write_all(summary.as_bytes()) {
+            eprintln!("{error}{summary}");
+        }
+    }
+}
+
+#[test]
+fn only_a_known_failure_is_passed_over() {
+    let error = |message: &str| anyhow::anyhow!(message.to_owned()).context("a.ts::function::a");
+    let known = KnownFailures(RefCell::new(BTreeMap::from([(
+        failure_kind("function", &error("line 3 is \"a\"")),
+        KnownFailure {
+            case: "case",
+            count: 0,
+        },
+    )])));
+
+    assert!(known.pass("function", error("line 12 is \"b\"")).is_ok());
+    assert!(known.pass("class", error("line 3 is \"a\"")).is_err());
+    assert!(known.pass("function", error("line 3 is gone")).is_err());
+
+    let counts: Vec<usize> = known
+        .0
+        .take()
+        .into_values()
+        .map(|known| known.count)
+        .collect();
+    assert_eq!(counts, [1]);
+}
+
+fn run(
+    known: &KnownFailures,
+    path: &str,
+    old: &str,
+    new: &str,
+    choices: &Choices,
+) -> Result<(), TestCaseError> {
     prop_assume!(old != new);
     with_fixed_sides(path, &[old, new], || {
-        applied_by_git(|| check(path, old, new, choices))
+        applied_by_git(|| {
+            check(path, old, new, choices, &mut |scope, error| {
+                known.pass(scope, error)
+            })
+        })
     })
     .map_err(|error| {
         TestCaseError::fail(format!(
@@ -1812,27 +1917,35 @@ fn mutated_pair() -> impl Strategy<Value = (String, String, String)> {
     )
 }
 
-proptest! {
-    #![proptest_config(ProptestConfig {
+fn property_config() -> ProptestConfig {
+    ProptestConfig {
         cases: 64,
         ..ProptestConfig::default()
-    })]
+    }
+}
 
-    #[test]
-    #[ignore = "finds staging bugs not fixed yet; run with --ignored"]
-    fn generated_modules_stage_and_unstage((old, new) in generated_pair(), choices in choices()) {
+#[test]
+#[ignore = "finds staging bugs not fixed yet; run with --ignored"]
+fn generated_modules_stage_and_unstage() -> Result<()> {
+    let known = KnownFailures::of_open_cases()?;
+    proptest!(property_config(), |((old, new) in generated_pair(), choices in choices())| {
         prop_assert!(!has_syntax_errors("fuzz.ts", &old), "generated a syntax error:\n{old}");
         prop_assert!(!has_syntax_errors("fuzz.ts", &new), "generated a syntax error:\n{new}");
         prop_assert!(!has_duplicate_declarations("fuzz.ts", &old), "generated a duplicate:\n{old}");
         prop_assert!(!has_duplicate_declarations("fuzz.ts", &new), "generated a duplicate:\n{new}");
-        run("fuzz.ts", &old, &new, &choices)?;
-    }
+        run(&known, "fuzz.ts", &old, &new, &choices)?;
+    });
+    Ok(())
+}
 
-    #[test]
-    #[ignore = "finds staging bugs not fixed yet; run with --ignored"]
-    fn mutated_seeds_stage_and_unstage((path, old, new) in mutated_pair(), choices in choices()) {
-        run(&path, &old, &new, &choices)?;
-    }
+#[test]
+#[ignore = "finds staging bugs not fixed yet; run with --ignored"]
+fn mutated_seeds_stage_and_unstage() -> Result<()> {
+    let known = KnownFailures::of_open_cases()?;
+    proptest!(property_config(), |((path, old, new) in mutated_pair(), choices in choices())| {
+        run(&known, &path, &old, &new, &choices)?;
+    });
+    Ok(())
 }
 
 #[test]
@@ -3073,7 +3186,8 @@ fn replay_pair() -> Result<()> {
     Ok(())
 }
 
-/// `fixed:` cases pass; `open:` cases still fail and are ignored. Fixing a
+/// `fixed:` cases pass; `open:` cases still fail and are ignored, and the
+/// properties pass over failures like theirs (`KnownFailures`). Fixing a
 /// case moves it from `open` to `fixed`. A case in another language than
 /// TypeScript carries its `#[cfg(feature = ...)]`.
 macro_rules! replayed {
@@ -3082,6 +3196,7 @@ macro_rules! replayed {
         open: [$($(#[$open_attribute:meta])* $open:ident),* $(,)?] $(,)?
     ) => {
         mod replayed {
+            pub const OPEN: &[&str] = &[$(stringify!($open)),*];
             $(
                 $(#[$fixed_attribute])*
                 #[test]
