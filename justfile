@@ -41,6 +41,8 @@ docs-images:
 # Test the scripts
 test-scripts:
     uv run scripts/ansi2svg_test.py
+    uv run scripts/fuzz_test.py
+    uv run scripts/reduce_test.py
 
 # Check the Claude Code plugin and run its tests
 test-plugin:
