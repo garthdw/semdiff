@@ -389,7 +389,7 @@ impl<'a> Renderer<'a> {
         unemphasise_unmatched(&mut rows);
         // Rows of one part are next to each other in the file.
         let parts = if one_block {
-            row_parts(&rows, &moved, &unit_of, tags.lines)
+            row_parts(&rows, &moved, &staged_by, tags.lines)
         } else {
             Vec::new()
         };

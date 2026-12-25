@@ -2840,6 +2840,30 @@ fn an_added_member_shows_the_lines_it_shares_once() {
     }
 }
 
+#[test]
+fn added_lines_come_first_below_a_line_added_in_the_same_hunk() -> Result<()> {
+    let side = |text: &str| Some(("shop.ts".to_owned(), text.as_bytes().to_vec()));
+    let text = semdiff_render::render_contents(
+        &every_language(),
+        side("export class Cart { total() { return 1; } }\n"),
+        side("export const rate = 1;\nclass Cart { total() { return 2; } }\n"),
+        &RenderOptions {
+            changed_lines: semdiff_render::ChangedLines::AddedFirst,
+            ..plain()
+        },
+    );
+    let position = |row: &str| {
+        text.lines()
+            .position(|line| line.trim_start().starts_with(row))
+            .with_context(|| format!("no {row} in {text}"))
+    };
+    assert!(
+        position("+ class Cart")? < position("- export class Cart")?,
+        "{text}"
+    );
+    Ok(())
+}
+
 /// `f` edited in the file at `path`, whose `source` stands for a chain of
 /// operators by `{chain}`. Operators chained this long nest one node per
 /// operator, deeper than a thread's stack holds the frames of a recursive
