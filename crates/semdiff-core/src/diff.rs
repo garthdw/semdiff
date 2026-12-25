@@ -300,7 +300,8 @@ fn refusals(
 }
 
 /// The ids of what impact runs on: the entities `diff_file` reports changed,
-/// in its order, but not those of files without consumers or of kind `module`.
+/// in its order, except those of files without consumers and the synthetic
+/// module entity for changes outside every entity.
 pub(crate) fn changed_entity_ids(input: FileInput, split_sides: bool) -> Vec<String> {
     if input
         .languages
@@ -326,7 +327,6 @@ pub(crate) fn changed_entity_ids(input: FileInput, split_sides: bool) -> Vec<Str
         .changed
         .iter()
         .map(Changed::entity)
-        .filter(|entity| entity.kind != "module")
         .map(|entity| entity.id.clone())
         .collect()
 }
@@ -1712,6 +1712,7 @@ mod tests {
     use crate::diff_contents;
     use crate::git::FileInput;
     use crate::languages::every_language;
+    use crate::model::module_id;
     use crate::report::{FallbackReason, FileMode};
     use semdiff_lang_api::tokens::with_parse_budget;
 
@@ -1747,6 +1748,7 @@ mod tests {
         assert_eq!(
             ids(Some(("lib.rs", rust_old)), Some(("lib.rs", rust_new)), true),
             [
+                "lib.rs::module::inner",
                 "lib.rs::module::inner::kept",
                 "lib.rs::function::moved",
                 "lib.rs::function::edited",
@@ -1780,7 +1782,7 @@ mod tests {
             let expected: Vec<String> = file
                 .entities
                 .into_iter()
-                .filter(|entity| has_impact && entity.kind != "module")
+                .filter(|entity| has_impact && entity.id != module_id(&file.path))
                 .map(|entity| entity.id)
                 .collect();
             for split_sides in [true, false] {
