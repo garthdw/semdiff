@@ -222,6 +222,7 @@ fn a_reader_that_stops_early_is_not_an_error() -> Result<()> {
 
 /// A repo with `attributes` as its `.gitattributes` and each of `files`
 /// (path, old text, new text) committed with its old text, then rewritten.
+#[cfg(any(feature = "lang-json", feature = "lang-yaml"))]
 fn attributed_repo(attributes: &str, files: &[(&str, &str, &str)]) -> Result<TempDir> {
     let directory = TempDir::new()?;
     let git = |args: &[&str]| git(directory.path(), args);
@@ -242,7 +243,9 @@ fn attributed_repo(attributes: &str, files: &[(&str, &str, &str)]) -> Result<Tem
     Ok(directory)
 }
 
+#[cfg(feature = "lang-json")]
 const JSON_OLD: &str = "{\n  \"a\": 1\n}\n";
+#[cfg(feature = "lang-json")]
 const JSON_NEW: &str = "{\n  \"a\": 2\n}\n";
 
 #[cfg(feature = "lang-json")]
