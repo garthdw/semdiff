@@ -11,8 +11,8 @@ Sources/Shop/Cart.swift · Swift · 2 entities
 
 ── Cart › add(contentsOf:) L8–12
       mutating func add(contentsOf other: [Item]) {
-+         for item in other {
 -         items.append(contentsOf: other)
++         for item in other {
 +             add(item)
 +         }
       }

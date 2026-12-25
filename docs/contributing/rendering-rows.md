@@ -51,6 +51,22 @@ A line that keeps under half of its tokens has no partner when a line it shares 
 
 Lines without a partner come in groups, removed lines before added lines. Siblings that now take more lines each keep their own group (`tsx_reflow_neighbours`).
 
+### Rewritten code
+
+An unbroken run of `-` and `+` rows shows all its removed lines and then all its added lines, without marks, even when some of the lines have a partner (`rust_rewritten_branch`):
+
+```semdiff
+-   if let Some(place) = self.place {
+-     self.place = place.checked_sub(1);
+-     let item = self.place.and_then(|at| saved.iter().rev().nth(at));
+-   }
++   let older = key == Key::Up;
++   let saved = saved.iter().rev();
+```
+
+- A `~` row, an unchanged line, a moved line or another change unit ends the run.
+- When each removed line is directly followed by the one line that replaced it, the run keeps its pairs (`rust_inline_replace`).
+
 ### Smaller marks
 
 - When the new text starts or ends with the old text, or the reverse, semdiff marks only the difference: `return 3{+3+};`.
@@ -66,6 +82,7 @@ A mark tells the reader that the rest of the line stayed the same. semdiff leave
 - On a line that is wholly added or removed.
 - In a run of `-` rows with no `+` row beside it, or the reverse.
 - In a run that has both, when only one side would have marks.
+- In [rewritten code](#rewritten-code).
 
 ## Code on more or fewer lines
 
