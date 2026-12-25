@@ -20,9 +20,11 @@ use crate::completeness::{
     decorators, dynamic_prefixes, is_identifier, occurrences, scan_file,
 };
 pub use crate::completeness::{Kind, PossibleCaller, Reason, Site, Verdict};
-use crate::git::{DiffSource, end_tree, open_repository};
+use crate::git::open::open_repository;
+use crate::git::{DiffSource, end_tree};
 use crate::graph::{Graph, Node};
-use crate::languages::{LanguagePlugin, Languages, Mentioned, map_in_parallel};
+use crate::languages::{LanguagePlugin, Languages, Mentioned, ReadFile};
+use crate::parallel::map_in_parallel;
 use crate::source_tree::{CommitTree, SourceTree};
 
 /// More files than this mentioning a name are not all classified.

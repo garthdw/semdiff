@@ -20,7 +20,7 @@ use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, RgbaIm
 use resvg::{tiny_skia, usvg};
 use xxhash_rust::xxh3::xxh3_64;
 
-use crate::render::{Rgb, Theme};
+use crate::render::style::{Rgb, Theme};
 
 /// How image files are previewed.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

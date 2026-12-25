@@ -1,7 +1,10 @@
+pub(crate) mod open;
+
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 use std::convert::Infallible;
+use std::ffi::OsString;
 use std::io::Read as _;
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
@@ -12,7 +15,6 @@ use anyhow::{Context, Result, bail, ensure};
 use gix::bstr::{BStr, BString};
 use gix::diff::Rewrites;
 use gix::diff::blob::pipeline::{Mode as Conversion, WorktreeRoots};
-use gix::diff::blob::{Algorithm, Diff, InternedInput, diff_with_slider_heuristics};
 use gix::diff::rewrites::Tracker;
 use gix::diff::rewrites::tracker::{self, ChangeKind};
 use gix::filter::plumbing::pipeline::convert::ToGitOutcome;
@@ -28,10 +30,10 @@ use gix::worktree::IndexPersistedOrInMemory;
 use gix::worktree::stack::state::attributes::Source;
 use gix::{ObjectId, Repository};
 
+use crate::git::open::open_repository;
 use crate::images;
 use crate::languages::Languages;
 use crate::model::FileStatus;
-use crate::staging::FileSide;
 
 /// What to compare, mirroring the `git diff` invocations.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -228,28 +230,15 @@ impl std::fmt::Debug for ImageSource {
     }
 }
 
-/// The repository containing `directory` and its working directory, both by
-/// their real paths.
-pub(crate) fn open_repository(directory: &Path) -> Result<(Repository, PathBuf)> {
-    let repo = gix::discover_opts(
-        directory.canonicalize()?,
-        gix::discover::upwards::Options::default(),
-        open_options(),
-    )
-    .context("not in a git repository")?;
-    let workdir = repo
-        .workdir()
-        .context("bare repositories are not supported")?
-        .to_owned();
-    Ok((repo, workdir))
-}
-
-/// Like git, refuses another user's repository unless `safe.directory` has it.
-pub(crate) fn open_options() -> gix::open::Options {
-    gix::open::Options::default()
-        .bail_if_untrusted(true)
-        // It makes `git add` refuse a file, but `git diff` only warns.
-        .config_overrides(["core.safecrlf=false"])
+/// `$XDG_CONFIG_HOME` (an empty one counts as unset), else `~/.config`.
+pub(crate) fn config_home(
+    xdg_config_home: Option<OsString>,
+    home: Option<OsString>,
+) -> Option<PathBuf> {
+    xdg_config_home
+        .filter(|directory| !directory.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| home.map(|home| PathBuf::from(home).join(".config")))
 }
 
 /// Reads files of the working tree as git would store them: with the line
@@ -876,6 +865,14 @@ pub fn read_changes(
     Ok((inputs, unmerged))
 }
 
+/// One side of a file, as the index holds it or is to hold it.
+#[derive(Clone, Copy)]
+pub(crate) struct FileSide<'a> {
+    pub path: &'a str,
+    pub text: Option<&'a str>,
+    pub mode: Option<u32>,
+}
+
 /// Puts `result` in the index in place of `base`: what `git apply --cached`
 /// does with the patch from one to the other. gix can't write a V4 index or
 /// resolve-undo data, so those go to `git apply --cached` with `patch`.
@@ -988,14 +985,6 @@ fn apply_cached(repo: &Repository, patch: &str) -> Result<()> {
         String::from_utf8_lossy(&output.stderr).trim_end()
     );
     Ok(())
-}
-
-/// The lines of both sides, and what `git diff` changes by default: the line
-/// identities that poorgit's patches use.
-pub(crate) fn line_diff<'a>(old: &'a str, new: &'a str) -> (InternedInput<&'a [u8]>, Diff) {
-    let lines = InternedInput::new(old.as_bytes(), new.as_bytes());
-    let diff = diff_with_slider_heuristics(Algorithm::Myers, &lines);
-    (lines, diff)
 }
 
 /// git's own diff of `path` (relative to the repository root) for `source`.

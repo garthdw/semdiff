@@ -2,16 +2,19 @@
 //! that no longer exists in its files (deleted) is answered by what still
 //! mentions its name.
 
+pub(crate) mod cache;
+
 use std::collections::HashSet;
 use std::path::Path;
 use std::thread;
 
 use anyhow::{Result, bail};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use crate::git::DiffSource;
-use crate::languages::{Language, Registry, TestCandidate, map_in_parallel};
-use crate::model::SCHEMA_VERSION;
+use crate::languages::{Language, Registry, TestCandidate};
+use crate::model::{ImpactSummary, SCHEMA_VERSION};
+use crate::parallel::map_in_parallel;
 use crate::repository::{Entity, Impact, Kind, PossibleCaller, Reason, Repository, Site};
 use crate::{diff, map_changes};
 
@@ -111,51 +114,6 @@ fn gathered<T>(ids: &[String], results: Vec<Result<T>>) -> Result<(Vec<T>, Vec<I
         );
     }
     Ok((reports, failures))
-}
-
-/// What a badge says about one entity: direct consumers, direct tests,
-/// places that may call it, and whether the counts come from a name search.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ImpactSummary {
-    pub consumers: usize,
-    pub tests: usize,
-    pub possible: usize,
-    pub approximate: bool,
-}
-
-fn plural(count: usize, noun: &str) -> String {
-    format!("{count} {noun}{}", if count == 1 { "" } else { "s" })
-}
-
-impl ImpactSummary {
-    /// The text after `↳ `, or `None` when there is nothing to say.
-    pub fn badge(&self, deleted: bool) -> Option<String> {
-        let mut parts = Vec::new();
-        if self.consumers > 0 {
-            let approximate = if self.approximate { "~" } else { "" };
-            let still = match (deleted, self.consumers) {
-                (false, _) => "",
-                (true, 1) => " still references it",
-                (true, _) => " still reference it",
-            };
-            parts.push(format!(
-                "{approximate}{}{still}",
-                plural(self.consumers, "consumer")
-            ));
-        }
-        if self.tests > 0 {
-            parts.push(plural(self.tests, "test"));
-        }
-        if self.possible > 0 {
-            let count = if self.possible > 99 {
-                "99+".to_owned()
-            } else {
-                self.possible.to_string()
-            };
-            parts.push(format!("{count} possible"));
-        }
-        (!parts.is_empty()).then(|| parts.join(" · "))
-    }
 }
 
 impl ImpactReport {
@@ -406,8 +364,8 @@ fn textual_report(repository: &Repository, id: &str, depth: usize) -> Result<Imp
 pub(crate) fn report_in(repository: &Repository, id: &str, depth: usize) -> Result<ImpactReport> {
     let (file, _, _) = split_id(id);
     let language = repository
-        .languages()
-        .lookup_file(repository.tree(), file)?;
+        .tree()
+        .language_of(repository.languages(), file)?;
     if let Some(language) = language {
         if !Registry::is_enabled(language.name()) {
             bail!("language {} is disabled", language.name());

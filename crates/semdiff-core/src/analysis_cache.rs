@@ -39,9 +39,10 @@ use xxhash_rust::xxh3::Xxh3;
 
 use crate::analysis::{Analysed, Inputs, analyse};
 use crate::completeness::Words;
-use crate::git::open_repository;
-use crate::impact_cache::{cache_directory, create_cache_directory, write_atomically};
-use crate::languages::{Languages, map_in_parallel};
+use crate::git::open::open_repository;
+use crate::impact::cache::{cache_directory, create_cache_directory, write_atomically};
+use crate::languages::Languages;
+use crate::parallel::map_in_parallel;
 
 /// Bump when the shape of what is stored changes: it names the files. A
 /// change in what `analyse` returns for the same input is covered by the

@@ -6,6 +6,7 @@ mod config;
 mod data_formats;
 mod diff;
 mod extract;
+mod file_lines;
 mod file_order;
 mod git;
 #[doc(hidden)]
@@ -16,9 +17,14 @@ mod impact;
 mod impact_cache;
 mod integration;
 mod languages;
+mod line_diff;
 mod model;
 mod pairing;
+mod parallel;
+mod parsed;
+mod patch;
 mod render;
+mod report;
 #[doc(hidden)]
 pub mod repository;
 mod source_tree;
@@ -40,23 +46,22 @@ pub use file_order::{FileOrder, order_by_dependency};
 pub use git::DiffSource;
 pub use images::ImageMode;
 pub use impact::{
-    ImpactBasis, ImpactDiffReport, ImpactFailure, ImpactItem, ImpactReport, ImpactSummary,
-    ImpactTarget, impact_diff, impact_entity,
+    ImpactBasis, ImpactDiffReport, ImpactFailure, ImpactItem, ImpactReport, ImpactTarget,
+    impact_diff, impact_entity,
 };
 pub use impact_cache::{cached_summaries, warm as warm_impact_cache};
 pub use integration::{ContentsDiff, ExternalDiff, render_patch_stream};
-use languages::map_in_parallel;
 pub use languages::{Languages, Registry, UnknownLanguage};
 use model::SCHEMA_VERSION;
 pub use model::{
-    ChangeKind, EntitiesReport, FileChange, FileStatus, Report, StagingFile, StagingWarning,
-    WarningKind,
+    ChangeKind, EntitiesReport, FileStatus, ImpactSummary, StagingFile, StagingWarning, WarningKind,
 };
+use parallel::map_in_parallel;
+pub use patch::{PatchRequest, StagedPatch};
 use render::Item;
-pub use render::{
-    ChangedLines, Collapse, Colors, Icons, RenderOptions, Rgb, SyntaxMode, Theme, render,
-};
-pub use staging::{PatchRequest, StagedPatch};
+pub use render::style::{ChangedLines, Collapse, Colors, Icons, Rgb, SyntaxMode, Theme};
+pub use render::{RenderOptions, render};
+pub use report::{FileChange, Report};
 
 // Fixed-seed foldhash: quick on the short keys of source text, with the same
 // iteration order on every run of a build. The seed is public, so a crafted
@@ -249,7 +254,7 @@ pub fn entities(directory: &Path, staged: bool, pathspecs: &[String]) -> Result<
     let report = diff(directory, &staging_source(staged), pathspecs)?;
     Ok(EntitiesReport {
         schema_version: SCHEMA_VERSION,
-        files: report.files.iter().map(staging::staging_file).collect(),
+        files: report.files.iter().map(patch::staging_file).collect(),
     })
 }
 
@@ -293,7 +298,7 @@ pub fn stage(
     );
     let file = changed_file(directory, staged, request, pathspecs)?;
     ensure_changed_entity(&file, request)?;
-    let staged = staging::staged(&file, request)?;
+    let staged = patch::staged(&file, request)?;
     git::write_index(directory, staged.base, staged.result(), || {
         staged.patch_text()
     })?;
@@ -349,12 +354,12 @@ fn ensure_changed_entity(file: &FileChange, request: &PatchRequest) -> Result<()
 /// them, without a repository.
 #[doc(hidden)]
 pub fn staging_contents(file: &FileChange) -> StagingFile {
-    staging::staging_file(file)
+    patch::staging_file(file)
 }
 
 /// The patch `patch` gives for a diffed file, without a repository.
 #[doc(hidden)]
 pub fn patch_contents(file: &FileChange, request: &PatchRequest) -> Result<StagedPatch> {
     ensure_changed_entity(file, request)?;
-    staging::patch(file, request)
+    patch::patch(file, request)
 }

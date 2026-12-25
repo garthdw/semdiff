@@ -14,10 +14,13 @@ use gix::{Repository, ThreadSafeRepository};
 use serde::Deserialize;
 
 use crate::diff;
-use crate::git::{WorktreeReader, open_repository};
-use crate::languages::{Languages, worker_limit};
-use crate::model::{FileChange, FileStatus};
+use crate::git::WorktreeReader;
+use crate::git::open::open_repository;
+use crate::languages::Languages;
+use crate::model::FileStatus;
+use crate::parallel::worker_limit;
 use crate::render::{Hunk, HunkFile, HunkLine, ItemWriter, Origin, RenderOptions, Renderer};
+use crate::report::FileChange;
 use crate::{diff_contents, render_contents};
 
 /// One call of `GIT_EXTERNAL_DIFF`: `path old-file old-hex old-mode new-file

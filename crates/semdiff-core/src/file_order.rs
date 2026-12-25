@@ -9,7 +9,8 @@ use serde::Deserialize;
 
 use crate::analysis::is_test_path;
 use crate::languages::LanguagePlugin;
-use crate::model::{ChangeKind, Report};
+use crate::model::ChangeKind;
+use crate::report::Report;
 use crate::repository::Repository;
 use crate::source_tree::is_excluded;
 

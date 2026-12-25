@@ -20,9 +20,9 @@ use crate::completeness::Words;
 use crate::extract::Entity;
 use crate::languages::{
     Chain, Export, FileIndex, Implements, Import, Language, LanguagePlugin, Languages, Name, Names,
-    Qualifier, Reference, Returned, Start, Step, TypeElement, UsedAs, map_in_parallel,
-    signature_key,
+    Qualifier, ReadFile, Reference, Returned, Start, Step, TypeElement, UsedAs, signature_key,
 };
+use crate::parallel::map_in_parallel;
 use crate::source_tree::SourceTree;
 
 /// The most entities `Graph::impact_bounded` returns.
@@ -300,7 +300,7 @@ impl Graph {
                 .iter()
                 .map(|file| (file.path.as_str(), file.language.scope_of(&file.path))),
             sources,
-            tree,
+            tree.map(|tree| tree as &dyn ReadFile),
         );
         for file in &parsed {
             files.name_modules(&file.path, &file.module_files);

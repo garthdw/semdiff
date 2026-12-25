@@ -12,7 +12,8 @@ use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use ignore::{WalkBuilder, WalkState};
 
 use crate::git::blobs_of;
-use crate::languages::{Languages, Registry, is_manifest, map_in_parallel};
+use crate::languages::{Language, Languages, ReadFile, Registry, by_hashbang, is_manifest};
+use crate::parallel::map_in_parallel;
 
 /// More than any `#!` line needs.
 const HASHBANG_LIMIT: u64 = 256;
@@ -60,20 +61,21 @@ fn is_ignored(ignored: &Gitignore, path: &str) -> bool {
         || ignored.matched(path, false).is_ignore()
 }
 
+impl ReadFile for SourceTree {
+    fn read(&self, path: &str) -> io::Result<Option<Vec<u8>>> {
+        match self {
+            Self::Worktree(root) => read_regular_file(&root.join(path)),
+            Self::Commit(commit) => commit.read(path),
+        }
+    }
+}
+
 impl SourceTree {
     /// The top of the working tree.
     pub(crate) fn root(&self) -> &Path {
         match self {
             Self::Worktree(root) => root,
             Self::Commit(commit) => &commit.root,
-        }
-    }
-
-    /// The bytes of the regular file at `path`, `None` when there is none.
-    pub(crate) fn read(&self, path: &str) -> io::Result<Option<Vec<u8>>> {
-        match self {
-            Self::Worktree(root) => read_regular_file(&root.join(path)),
-            Self::Commit(commit) => commit.read(path),
         }
     }
 
@@ -84,6 +86,20 @@ impl SourceTree {
             Self::Worktree(root) => read_head(&root.join(path)),
             Self::Commit(commit) => Ok(commit.read(path)?.unwrap_or_default()),
         }
+    }
+
+    /// The language of the file at `path`, enabled or not. Its `#!` line is
+    /// read only when nothing else can name the language. A file that is not
+    /// there has none.
+    pub(crate) fn language_of(
+        &self,
+        languages: &Languages,
+        path: &str,
+    ) -> io::Result<Option<Language>> {
+        if !languages.needs_hashbang(path) {
+            return Ok(languages.lookup(path));
+        }
+        Ok(by_hashbang(&self.read_head(path)?))
     }
 
     /// The text of the files a language takes. Files that are not UTF-8 text
@@ -226,8 +242,7 @@ impl SourceTree {
                 .iter()
                 .any(|suffix| lower.ends_with(suffix));
         };
-        languages
-            .lookup_file(self, path)
+        self.language_of(languages, path)
             .inspect_err(|error| eprintln!("semdiff: cannot read {path}: {error}"))
             .ok()
             .flatten()
@@ -466,7 +481,7 @@ mod tests {
     use tempfile::TempDir;
 
     use super::*;
-    use crate::git::open_repository;
+    use crate::git::open::open_repository;
 
     fn git(directory: &Path, arguments: &[&str]) -> Result<()> {
         let status = Command::new("git")
