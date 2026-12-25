@@ -3237,7 +3237,8 @@ fn replay_pair() -> Result<()> {
 /// `fixed:` cases pass; `open:` cases still fail and are ignored, and the
 /// properties pass over failures like theirs (`KnownFailures`). Fixing a
 /// case moves it from `open` to `fixed`. A case in another language than
-/// TypeScript carries its `#[cfg(feature = ...)]`.
+/// TypeScript carries its `#[cfg(feature = ...)]`. A comment beside an open
+/// case names its issue.
 macro_rules! replayed {
     (
         fixed: [$($(#[$fixed_attribute:meta])* $fixed:ident),* $(,)?],
@@ -3426,23 +3427,64 @@ replayed!(
         yaml_trailing_spaces_after_key,
     ],
     open: [
+        body_wrapped_in_if, // #1
         bom_added,
-        const_moved_below_new_import,
+        class_deleted_and_methods_swapped, // #1
+        class_members_reversed, // #1
+        class_moved_below_import_and_function, // #1
+        classes_swapped_below_blank_line, // #1
+        commented_class_deleted_above_comment, // #1
+        commented_const_deleted_above_twin_comment, // #1
+        commented_function_deleted_above_comment, // #1
+        commented_interface_moved_below_class, // #1
+        commented_type_deleted_above_twin_comment, // #1
+        const_indented_and_twin_deleted, // #1
+        const_moved_below_new_import, // #1
+        const_moved_between_added_functions, // #1
+        const_replaced_by_twin_below, // #1
+        const_swapped_with_call, // #1
+        const_swapped_with_if_holding_twin, // #1
         const_twin_function_renamed_above,
+        consts_moved_above_interface, // #1
+        consts_reversed_below_function, // #1
         crlf_became_lf,
-        else_unwrapped_above_blank_line,
+        else_unwrapped_above_blank_line, // #140
         field_moved_beside_its_twin,
+        function_became_method, // #1
+        function_body_added_beside_swapped_functions, // #1
+        function_moved_below_commented_import, // #1
+        function_renamed_and_inner_const_deleted, // #1
+        functions_reversed_and_one_filled, // #1
+        if_deleted_beside_swapped_functions, // #1
         if_moved_into_block_below,
+        if_moved_into_emptied_class, // #1
+        import_and_call_swapped_around_const, // #1
+        import_deleted_and_const_moved_below, // #1
+        interface_moved_below_const_and_blank_line, // #1
+        interface_twins_swapped_below_import, // #1
+        interfaces_reversed_with_twin, // #1
         json_key_inserted_on_shared_line,
         jsx_line_moved_across_units,
         md_list_item_added_before_first,
         md_subheading_splits_section,
+        method_became_function, // #1
+        method_deleted_above_edited_one, // #1
+        method_indented_in_swapped_classes, // #1
+        method_moved_to_class_below, // #1
         method_replaced_by_one_above_sibling,
         object_tail_row_without_unit,
+        one_line_class_indented_and_edited, // #1
+        one_line_class_moved_and_edited, // #1
+        one_line_method_deleted, // #1
         reflow_row_other_unit,
-        reindented_if_unchanged_twin,
+        reindented_if_unchanged_twin, // #1
         statement_added_beside_variable_on_its_line,
         swift_struct_became_class_with_member_added,
+        template_const_moved_below_function, // #1
+        top_level_if_indented, // #1
+        top_level_ifs_swapped, // #1
+        twin_if_and_parameter_added, // #1
+        type_moved_above_interface_twins, // #1
         type_renamed_to_its_twin,
         unindented_twin_deleted,
         yaml_item_paired_past_deleted_sibling,
