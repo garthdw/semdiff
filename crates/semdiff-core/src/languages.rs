@@ -29,7 +29,6 @@ use xxhash_rust::xxh3::xxh3_64;
 
 use crate::extract::{Entity, compute_hashes};
 use crate::git::open::{open_options, open_repository};
-use crate::source_tree::SourceTree;
 use crate::syntax::{Syntax, SyntaxNode};
 use crate::tokens::{self, LeafKind, Tokens};
 
@@ -1120,6 +1119,12 @@ pub(crate) struct PathMap {
     pub wildcards: Vec<(String, String, Vec<String>)>,
 }
 
+/// The tree a `FileIndex` reads the files that its sources leave out from.
+pub(crate) trait ReadFile: Sync {
+    /// The bytes of the regular file at `path`, `None` when there is none.
+    fn read(&self, path: &str) -> io::Result<Option<Vec<u8>>>;
+}
+
 /// The files of the tree, for resolving a module path.
 pub(crate) struct FileIndex<'a> {
     /// The scope of each file.
@@ -1132,7 +1137,7 @@ pub(crate) struct FileIndex<'a> {
     packages: HashMap<&'a str, HashMap<String, Option<&'a str>>>,
     sources: &'a BTreeMap<String, String>,
     /// The tree the sources come from, if any.
-    tree: Option<&'a SourceTree>,
+    tree: Option<&'a dyn ReadFile>,
     /// What `text` read from the tree, by path.
     tree_reads: Mutex<BTreeMap<String, Option<Vec<u8>>>>,
     /// Each file by every tail of its path that starts after a `/`.
@@ -1149,7 +1154,7 @@ impl<'a> FileIndex<'a> {
     pub(crate) fn new(
         files: impl Iterator<Item = (&'a str, &'a str)>,
         sources: &'a BTreeMap<String, String>,
-        tree: Option<&'a SourceTree>,
+        tree: Option<&'a dyn ReadFile>,
     ) -> Self {
         let mut index = Self {
             files: HashMap::new(),
@@ -1968,20 +1973,6 @@ impl Languages {
             .or_else(|| has_no_extension(path).then(|| by_hashbang(text))?)
     }
 
-    /// The language of the file at `path` in `tree`, enabled or not, by
-    /// `lookup_text`: its `#!` line is read only when `needs_hashbang`. A
-    /// file that is not there has none.
-    pub(crate) fn lookup_file(
-        &self,
-        tree: &SourceTree,
-        path: &str,
-    ) -> io::Result<Option<Language>> {
-        if !self.needs_hashbang(path) {
-            return Ok(self.lookup(path));
-        }
-        Ok(by_hashbang(&tree.read_head(path)?))
-    }
-
     /// The enabled language of a file, by `lookup_text`.
     pub(crate) fn for_text(&self, path: &str, text: &[u8]) -> Option<Language> {
         self.lookup_text(path, text)
@@ -2219,7 +2210,7 @@ fn has_no_extension(path: &str) -> bool {
 /// The language whose interpreter the `#!` line that starts `text` runs:
 /// `bash` of `#!/bin/bash -e` or of `#!/usr/bin/env -S bash`, `python` of
 /// `python3.12`.
-fn by_hashbang(text: &[u8]) -> Option<Language> {
+pub(crate) fn by_hashbang(text: &[u8]) -> Option<Language> {
     let line = text
         .strip_prefix(b"#!")?
         .split(|&byte| byte == b'\n')
