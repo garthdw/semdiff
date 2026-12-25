@@ -227,13 +227,14 @@ pub fn stage(
     request: &PatchRequest,
     pathspecs: &[String],
 ) -> Result<StageReport> {
+    let (repo, workdir) = git::open::open_repository(directory)?;
     let staged = request.direction == StageDirection::Unstage;
-    let file = changed_file(languages, directory, staged, request, pathspecs)?;
+    let file = changed_file_in(
+        &repo, &workdir, languages, directory, staged, request, pathspecs,
+    )?;
     ensure_changed_entity(&file, request)?;
     let staged = patch::staged(&file, request)?;
-    git::write_index(directory, staged.base, staged.result(), || {
-        staged.patch_text()
-    })?;
+    git::write_index(&repo, staged.base, staged.result(), || staged.patch_text())?;
     Ok(StageReport {
         warnings: staged.warnings,
         also: staged.also,
@@ -248,21 +249,43 @@ fn changed_file(
     request: &PatchRequest,
     pathspecs: &[String],
 ) -> Result<FileChange> {
-    let input = git::read_changes(languages, directory, &staging_source(staged), pathspecs)?
-        .0
-        .into_iter()
-        .find(|input| {
-            [&input.old_path, &input.new_path]
-                .into_iter()
-                .flatten()
-                .any(|path| {
-                    request
-                        .entity
-                        .strip_prefix(path.as_str())
-                        .is_some_and(|rest| rest.starts_with("::"))
-                })
-        })
-        .with_context(|| format!("no changed entity {}", request.entity))?;
+    let (repo, workdir) = git::open::open_repository(directory)?;
+    changed_file_in(
+        &repo, &workdir, languages, directory, staged, request, pathspecs,
+    )
+}
+
+fn changed_file_in(
+    repo: &gix::Repository,
+    workdir: &Path,
+    languages: &Languages,
+    directory: &Path,
+    staged: bool,
+    request: &PatchRequest,
+    pathspecs: &[String],
+) -> Result<FileChange> {
+    let input = git::read_changes_in(
+        repo,
+        workdir,
+        languages,
+        directory,
+        &staging_source(staged),
+        pathspecs,
+    )?
+    .0
+    .into_iter()
+    .find(|input| {
+        [&input.old_path, &input.new_path]
+            .into_iter()
+            .flatten()
+            .any(|path| {
+                request
+                    .entity
+                    .strip_prefix(path.as_str())
+                    .is_some_and(|rest| rest.starts_with("::"))
+            })
+    })
+    .with_context(|| format!("no changed entity {}", request.entity))?;
     Ok(diff::diff_file(input, true))
 }
 
