@@ -19,7 +19,7 @@ struct Toml;
 
 static GRAMMAR: LazyLock<Grammar> = LazyLock::new(|| tree_sitter_toml_ng::LANGUAGE.into());
 static HIGHLIGHTS: LazyLock<Option<Query>> = LazyLock::new(|| {
-    crate::highlight::compile_query(&GRAMMAR, tree_sitter_toml_ng::HIGHLIGHTS_QUERY)
+    crate::languages::compile_query(&GRAMMAR, tree_sitter_toml_ng::HIGHLIGHTS_QUERY)
 });
 
 impl LanguagePlugin for Toml {

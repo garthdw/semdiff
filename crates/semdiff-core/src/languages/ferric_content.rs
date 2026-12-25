@@ -19,7 +19,7 @@ struct FerricContent;
 
 static GRAMMAR: LazyLock<Grammar> = LazyLock::new(|| tree_sitter_ferric_content::LANGUAGE.into());
 static HIGHLIGHTS: LazyLock<Option<Query>> = LazyLock::new(|| {
-    crate::highlight::compile_query(&GRAMMAR, tree_sitter_ferric_content::HIGHLIGHTS_QUERY)
+    crate::languages::compile_query(&GRAMMAR, tree_sitter_ferric_content::HIGHLIGHTS_QUERY)
 });
 
 /// The kinds of node with a body of statements.

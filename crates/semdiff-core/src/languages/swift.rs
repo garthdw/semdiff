@@ -19,7 +19,7 @@ struct Swift;
 
 static GRAMMAR: LazyLock<Grammar> = LazyLock::new(|| tree_sitter_swift::LANGUAGE.into());
 static HIGHLIGHTS: LazyLock<Option<Query>> = LazyLock::new(|| {
-    crate::highlight::compile_query(&GRAMMAR, tree_sitter_swift::HIGHLIGHTS_QUERY)
+    crate::languages::compile_query(&GRAMMAR, tree_sitter_swift::HIGHLIGHTS_QUERY)
 });
 
 /// Entity kinds whose functions are methods.

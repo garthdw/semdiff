@@ -17,7 +17,7 @@ use regex::bytes::Regex as BytesRegex;
 
 use crate::completeness::{
     DYNAMIC_PATTERN, DynamicPrefix, Enclosing, Mention, Target, Words, alias_hop, assess,
-    decorators, dynamic_prefixes, is_identifier, occurrences, scan_file,
+    decorators, dynamic_prefixes, scan_file,
 };
 pub use crate::completeness::{Kind, PossibleCaller, Reason, Site, Verdict};
 use crate::git::open::open_repository;
@@ -26,6 +26,7 @@ use crate::graph::{Graph, Node};
 use crate::languages::{LanguagePlugin, Languages, Mentioned, ReadFile};
 use crate::parallel::map_in_parallel;
 use crate::source_tree::{CommitTree, SourceTree};
+use crate::tokens::{is_identifier, occurrences};
 
 /// More files than this mentioning a name are not all classified.
 const MAX_SCANNED_FILES: usize = 4000;

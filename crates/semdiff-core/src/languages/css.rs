@@ -15,7 +15,7 @@ struct Css;
 
 static GRAMMAR: LazyLock<Grammar> = LazyLock::new(|| tree_sitter_css::LANGUAGE.into());
 static HIGHLIGHTS: LazyLock<Option<Query>> =
-    LazyLock::new(|| crate::highlight::compile_query(&GRAMMAR, tree_sitter_css::HIGHLIGHTS_QUERY));
+    LazyLock::new(|| crate::languages::compile_query(&GRAMMAR, tree_sitter_css::HIGHLIGHTS_QUERY));
 
 /// Not `is_data`: config pairs within one parent, and a rule moves into a
 /// `@media` block and out of it.

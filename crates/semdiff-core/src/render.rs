@@ -1,5 +1,6 @@
 //! Pure rendering of a report to text (optionally ANSI): no I/O.
 
+pub(crate) mod images;
 pub(crate) mod style;
 
 use std::borrow::Cow;
@@ -12,20 +13,21 @@ use similar::DiffTag;
 
 use crate::file_lines::{FileLines, RelinedEnd, contains_line, one_sided, text_lines};
 use crate::highlight::{self, FileHighlights};
-use crate::images::{self, Drawing, ImageMode, Picture};
+use crate::images::format_of;
 use crate::languages::{self, Language, LanguagePlugin};
 use crate::model::{
     ChangeKind, ChangeUnit, ChangedTokens, EntityChange, FileStatus, ImpactSummary, LinePair,
     LineRange, NestedMember, Span, TokenRange, UnitKind, chain, module_id,
 };
+use crate::render::images::{Drawing, ImageMode, Picture};
 use crate::render::style::{
     BOLD, ChangedLines, Collapse, Colors, DEFAULT_FOREGROUND, DIM, Icons, LOST_FOREGROUND, Palette,
     SyntaxMode, Theme,
 };
 use crate::report::{FileChange, Report};
 use crate::staging::StagePlan;
-use crate::tokens::{is_word, patience};
-use crate::{FastMap, FastSet, completeness};
+use crate::tokens::{is_word, occurrences, patience};
+use crate::{FastMap, FastSet};
 
 #[derive(Debug, Clone)]
 pub struct RenderOptions {
@@ -1788,8 +1790,7 @@ impl<'a> Renderer<'a> {
             bytes: Option<&'bytes [u8]>,
         ) -> Option<(usize, Option<Picture<'bytes>>)> {
             let bytes = bytes?;
-            let picture =
-                images::format_of(path).and_then(|format| images::probe(bytes, format).ok());
+            let picture = format_of(path).and_then(|format| images::probe(bytes, format).ok());
             Some((bytes.len(), picture))
         }
         // A side that no longer reads, such as a working-tree file deleted
@@ -6919,7 +6920,7 @@ fn first_rows_name(body: &[String], comment_lines: usize, name: &str) -> bool {
         .map(|row| visible_text(row))
         .take(comment_lines + 1)
         .take_while(|text| !text.trim_start().starts_with('⋯'))
-        .any(|text| !completeness::occurrences(text.as_bytes(), name).is_empty())
+        .any(|text| !occurrences(text.as_bytes(), name).is_empty())
 }
 
 /// How many lines at the start of the entity's span (old for a deleted one)

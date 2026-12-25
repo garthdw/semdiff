@@ -18,7 +18,7 @@ struct Html;
 
 static GRAMMAR: LazyLock<Grammar> = LazyLock::new(|| tree_sitter_html::LANGUAGE.into());
 static HIGHLIGHTS: LazyLock<Option<Query>> =
-    LazyLock::new(|| crate::highlight::compile_query(&GRAMMAR, tree_sitter_html::HIGHLIGHTS_QUERY));
+    LazyLock::new(|| crate::languages::compile_query(&GRAMMAR, tree_sitter_html::HIGHLIGHTS_QUERY));
 
 const ELEMENT_KINDS: &[&str] = &["element", "script_element", "style_element"];
 

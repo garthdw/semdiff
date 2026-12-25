@@ -216,13 +216,6 @@ fn collect_inline_captures(
     }
 }
 
-/// Compiles `source` against `grammar`, returning `None` if the query is
-/// invalid.
-#[cfg(feature = "any-language")]
-pub(crate) fn compile_query(grammar: &tree_sitter::Language, source: &str) -> Option<Query> {
-    Query::new(grammar, source).ok()
-}
-
 #[derive(Clone, Copy)]
 enum CaptureStyle {
     Highlight(Highlight),

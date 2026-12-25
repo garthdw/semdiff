@@ -44,7 +44,6 @@ pub use diff::ParsedSide;
 use extract::StructuralHash;
 pub use file_order::{FileOrder, order_by_dependency};
 pub use git::DiffSource;
-pub use images::ImageMode;
 pub use impact::{
     ImpactBasis, ImpactDiffReport, ImpactFailure, ImpactItem, ImpactReport, ImpactTarget,
     impact_diff, impact_entity,
@@ -59,6 +58,7 @@ pub use model::{
 use parallel::map_in_parallel;
 pub use patch::{PatchRequest, StagedPatch};
 use render::Item;
+pub use render::images::ImageMode;
 pub use render::style::{ChangedLines, Collapse, Colors, Icons, Rgb, SyntaxMode, Theme};
 pub use render::{RenderOptions, render};
 pub use report::{FileChange, Report};

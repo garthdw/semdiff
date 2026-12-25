@@ -18,6 +18,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use xxhash_rust::xxh3::xxh3_64;
 
 use crate::languages::{Language, Languages};
+use crate::tokens::{is_identifier, occurrences};
 
 /// How a line mentions the name. The order is the strength used to pick one
 /// mention per line and to sort possible callers.
@@ -265,10 +266,6 @@ fn lex(family: Family, source: &[u8]) -> Lexed {
     Lexed { class, strings }
 }
 
-pub(crate) fn is_identifier(byte: u8) -> bool {
-    byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'$'
-}
-
 /// The runs of identifier bytes of a text, as sorted hashes: a collision
 /// only adds a file that `scan_file` reads anyway.
 pub(crate) struct Words(Vec<u64>);
@@ -318,22 +315,6 @@ impl<'de> Deserialize<'de> for Words {
         }
         Ok(Self(hashes))
     }
-}
-
-/// Every whole-word occurrence of `name` in `source`.
-pub(crate) fn occurrences(source: &[u8], name: &str) -> Vec<usize> {
-    let needle = name.as_bytes();
-    if needle.is_empty() {
-        return Vec::new();
-    }
-    memchr::memmem::find_iter(source, needle)
-        .filter(|&at| {
-            let before = at.checked_sub(1).and_then(|index| source.get(index));
-            let after = source.get(at + needle.len());
-            before.is_none_or(|&byte| !is_identifier(byte))
-                && after.is_none_or(|&byte| !is_identifier(byte))
-        })
-        .collect()
 }
 
 fn line_bounds(source: &[u8], at: usize) -> (usize, usize) {

@@ -99,6 +99,13 @@ static PLUGINS: &[&[&dyn LanguagePlugin]] = &[
     csharp::PLUGINS,
 ];
 
+/// Compiles `source` against `grammar`, returning `None` if the query is
+/// invalid.
+#[cfg(feature = "any-language")]
+pub(crate) fn compile_query(grammar: &Grammar, source: &str) -> Option<Query> {
+    Query::new(grammar, source).ok()
+}
+
 /// A language semdiff can diff structurally. Every method but the identity
 /// ones and `extract_entities` has a default that suits a braced language.
 pub(crate) trait LanguagePlugin: Sync {
