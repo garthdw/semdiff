@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use crate::model::UnitKind;
+use crate::model::{Side, UnitKind};
 use crate::staging::StagePlan;
 use crate::staging::side_tree::{List, ListItem, SideTree, Spans, encloses};
 use crate::{FastMap, FastSet};
@@ -50,7 +50,7 @@ pub(super) enum Piece {
         trail: Range<usize>,
         child: Option<usize>,
         edit: EditId,
-        is_new: bool,
+        side: Side,
     },
 }
 
@@ -143,17 +143,18 @@ pub(super) struct Container {
 
 impl Container {
     /// The edits of the statements of a side that hold `span`.
-    pub(super) fn statement_edits(&self, is_new: bool, span: &Range<usize>) -> FastSet<EditId> {
+    pub(super) fn statement_edits(&self, side: Side, span: &Range<usize>) -> FastSet<EditId> {
         self.statement_pieces()
             .filter(|(old, new, _)| {
-                if is_new { new } else { old }.is_some_and(|range| encloses(range, span))
+                side.pick(old, new)
+                    .is_some_and(|range| encloses(range, span))
             })
             .map(|(_, _, edit)| edit)
             .collect()
     }
 
-    fn frame(&self, is_new: bool) -> &Frame {
-        if is_new { &self.new } else { &self.old }
+    fn frame(&self, side: Side) -> &Frame {
+        side.pick(&self.old, &self.new)
     }
 
     /// Each changed statement's old and new range, with its edit.
@@ -183,8 +184,8 @@ impl Container {
 }
 
 /// What precedes `start` on its line, when that is only indentation.
-fn base(side: &SideTree, start: usize) -> Option<String> {
-    let text = side.text_of(&(0..start));
+fn base(tree: &SideTree, start: usize) -> Option<String> {
+    let text = tree.text_of(&(0..start));
     let line = text
         .get(text.rfind('\n').map_or(0, |at| at + 1)..)
         .unwrap_or_default();
@@ -208,7 +209,7 @@ impl Bases {
         old_start: usize,
         new_start: usize,
     ) -> Option<Self> {
-        let base = |side: &SideTree, start: usize| base(side, start).unwrap_or_default();
+        let base = |tree: &SideTree, start: usize| base(tree, start).unwrap_or_default();
         let bases = Self {
             old: base(old, old_start),
             new: base(new, new_start),
@@ -231,12 +232,8 @@ impl Bases {
     }
 
     /// Text of one side as it reads indented from the other side's base.
-    pub(super) fn rebase(&self, text: &str, from_new: bool, at_line_start: bool) -> String {
-        let (from, to) = if from_new {
-            (&self.new, &self.old)
-        } else {
-            (&self.old, &self.new)
-        };
+    pub(super) fn rebase(&self, text: &str, side: Side, at_line_start: bool) -> String {
+        let (from, to) = side.pick((&self.old, &self.new), (&self.new, &self.old));
         let mut out = String::with_capacity(text.len());
         for (index, line) in text.split_inclusive('\n').enumerate() {
             match line.strip_prefix(from.as_str()) {
@@ -264,13 +261,10 @@ pub(super) enum Claim {
 /// tried: by container, its head, header and parts in turn, and last the
 /// entities placed elsewhere, whose lines come from their own container,
 /// unchanged ones with no edit, but placing them moves them.
-pub(super) fn claims(containers: &[Container], is_new: bool) -> Vec<(Range<usize>, Claim)> {
-    fn pick<T>(is_new: bool, old: T, new: T) -> T {
-        if is_new { new } else { old }
-    }
+pub(super) fn claims(containers: &[Container], side: Side) -> Vec<(Range<usize>, Claim)> {
     let mut claims = Vec::new();
     for container in containers {
-        let frame = pick(is_new, &container.old, &container.new);
+        let frame = side.pick(&container.old, &container.new);
         let (head, edited) = (&frame.head, &frame.edited_head);
         if container.head_changed {
             // The head without its edited part.
@@ -294,7 +288,7 @@ pub(super) fn claims(containers: &[Container], is_new: bool) -> Vec<(Range<usize
                     old,
                     new,
                     edit: Some(edit),
-                } => claims.push((pick(is_new, old, new).clone(), Claim::Edit(*edit))),
+                } => claims.push((side.pick(old, new).clone(), Claim::Edit(*edit))),
                 Part::Entity {
                     old_lead,
                     new_lead,
@@ -304,8 +298,8 @@ pub(super) fn claims(containers: &[Container], is_new: bool) -> Vec<(Range<usize
                     ..
                 } => claims.extend(
                     [
-                        pick(is_new, old_lead, new_lead),
-                        pick(is_new, old_trail, new_trail),
+                        side.pick(old_lead, new_lead),
+                        side.pick(old_trail, new_trail),
                     ]
                     .map(|range| (range.clone(), Claim::Edit(*edit))),
                 ),
@@ -313,7 +307,7 @@ pub(super) fn claims(containers: &[Container], is_new: bool) -> Vec<(Range<usize
                     for piece in pieces {
                         match piece {
                             Piece::Statement { old, new, edit } => {
-                                if let Some(range) = pick(is_new, old, new) {
+                                if let Some(range) = side.pick(old, new) {
                                     claims.push((range.clone(), Claim::Edit(*edit)));
                                 }
                             }
@@ -321,9 +315,9 @@ pub(super) fn claims(containers: &[Container], is_new: bool) -> Vec<(Range<usize
                                 text,
                                 trail,
                                 edit,
-                                is_new: piece_is_new,
+                                side: piece_side,
                                 ..
-                            } if *piece_is_new == is_new => claims.extend(
+                            } if *piece_side == side => claims.extend(
                                 [text, trail].map(|range| (range.clone(), Claim::Edit(*edit))),
                             ),
                             Piece::Entity { .. } => {}
@@ -348,8 +342,8 @@ pub(super) fn claims(containers: &[Container], is_new: bool) -> Vec<(Range<usize
                 trail,
                 child: Some(_),
                 edit,
-                is_new: piece_is_new,
-            } if *piece_is_new == is_new => Some((text.start..trail.end, Claim::Edit(*edit))),
+                side: piece_side,
+            } if *piece_side == side => Some((text.start..trail.end, Claim::Edit(*edit))),
             _ => None,
         });
     claims.extend(placed);
@@ -394,7 +388,7 @@ pub(super) fn edit_spans(claims: &[(Range<usize>, Claim)]) -> Spans<Option<EditI
 #[derive(Clone, Default)]
 pub(super) struct Joiner<'a> {
     /// The joint of the entry being placed, until its text is.
-    joint: Option<(bool, Range<usize>)>,
+    joint: Option<(Side, Range<usize>)>,
     /// The joint text the last entry placed takes if another follows (the
     /// list's when empty), and where it goes in the output.
     owed: Option<(&'a str, usize)>,
@@ -403,18 +397,18 @@ pub(super) struct Joiner<'a> {
 impl<'a> Joiner<'a> {
     /// Before placing an entry of a side, whose joint is `joint` and whose
     /// list joins entries with `list_joint`.
-    fn entry(&mut self, out: &mut String, is_new: bool, joint: &Range<usize>, list_joint: &str) {
+    fn entry(&mut self, out: &mut String, side: Side, joint: &Range<usize>, list_joint: &str) {
         if let Some((text, at)) = self.owed.take() {
             out.insert_str(at, if text.is_empty() { list_joint } else { text });
         }
-        self.joint = Some((is_new, joint.clone()));
+        self.joint = Some((side, joint.clone()));
     }
 
     /// The joint of the entry being placed, when it lies in `range` of its
     /// side: the text is placed without it.
-    fn take_joint(&mut self, is_new: bool, range: &Range<usize>) -> Option<Range<usize>> {
+    fn take_joint(&mut self, side: Side, range: &Range<usize>) -> Option<Range<usize>> {
         self.joint
-            .take_if(|(joint_is_new, joint)| *joint_is_new == is_new && encloses(range, joint))
+            .take_if(|(joint_side, joint)| *joint_side == side && encloses(range, joint))
             .map(|(_, joint)| joint)
     }
 
@@ -482,7 +476,7 @@ impl<'p> Checkpoint<'p> {
 
 /// A container's rebase and its checkpoint before each part.
 pub(super) struct Visit<'p> {
-    pub(super) rebase: Option<(&'p Bases, bool)>,
+    pub(super) rebase: Option<(&'p Bases, Side)>,
     pub(super) parts: Vec<Option<Checkpoint<'p>>>,
 }
 
@@ -499,7 +493,7 @@ impl<'p> Checkpoints<'p> {
     pub(super) fn visit(
         &mut self,
         index: usize,
-        rebase: Option<(&'p Bases, bool)>,
+        rebase: Option<(&'p Bases, Side)>,
         parts: Vec<Option<Checkpoint<'p>>>,
     ) {
         if self.revisited.contains(&index)
@@ -561,10 +555,17 @@ pub(super) struct Composer<'p> {
     pub(super) container: &'p Container,
     /// The bases of the moved entity being composed and the side it is
     /// placed on, whose indentation the other side's text takes.
-    pub(super) rebase: Option<(&'p Bases, bool)>,
-    /// Whether the container's header edit is selected.
-    header: bool,
+    pub(super) rebase: Option<(&'p Bases, Side)>,
+    /// The side that the container's head and tail come from.
+    header: Side,
     pub(super) joiner: Joiner<'p>,
+}
+
+fn side_with(selected: &FastSet<EditId>, edit: Option<EditId>) -> Side {
+    match edit {
+        Some(edit) if selected.contains(&edit) => Side::New,
+        _ => Side::Old,
+    }
 }
 
 impl<'p> Composer<'p> {
@@ -572,7 +573,7 @@ impl<'p> Composer<'p> {
         plan: &'p StagePlan,
         index: usize,
         selected: &'p FastSet<EditId>,
-        rebase: Option<(&'p Bases, bool)>,
+        rebase: Option<(&'p Bases, Side)>,
     ) -> Option<Self> {
         let container = plan.containers.get(index)?;
         Some(Self {
@@ -580,22 +581,21 @@ impl<'p> Composer<'p> {
             selected,
             container,
             rebase,
-            header: container
-                .header
-                .is_some_and(|edit| selected.contains(&edit)),
+            header: side_with(selected, container.header),
             joiner: Joiner::default(),
         })
     }
 
-    fn on(&self, edit: Option<EditId>) -> bool {
-        edit.is_some_and(|edit| self.selected.contains(&edit))
+    /// The side that what `edit` changes comes from.
+    fn side_of(&self, edit: Option<EditId>) -> Side {
+        side_with(self.selected, edit)
     }
 
-    fn push(&self, out: &mut String, is_new: bool, text: &str) {
+    fn push(&self, out: &mut String, side: Side, text: &str) {
         match self.rebase {
-            Some((bases, onto_new)) if is_new != onto_new => {
+            Some((bases, onto)) if side != onto => {
                 let at_line_start = out.is_empty() || out.ends_with('\n');
-                out.push_str(&bases.rebase(text, is_new, at_line_start));
+                out.push_str(&bases.rebase(text, side, at_line_start));
             }
             _ => out.push_str(text),
         }
@@ -606,7 +606,7 @@ impl<'p> Composer<'p> {
         self.push(
             out,
             self.header,
-            self.plan.side(self.header).text_of(&frame.head),
+            self.plan.tree(self.header).text_of(&frame.head),
         );
     }
 
@@ -615,7 +615,7 @@ impl<'p> Composer<'p> {
         self.push(
             out,
             self.header,
-            self.plan.side(self.header).text_of(&frame.tail),
+            self.plan.tree(self.header).text_of(&frame.tail),
         );
     }
 
@@ -625,55 +625,55 @@ impl<'p> Composer<'p> {
     /// starts a line on its side, the side's first one too, and is placed
     /// after it brings the line break. An empty one places nothing to break
     /// for.
-    fn begin_item(&mut self, out: &mut String, is_new: bool, item: Range<usize>) {
-        let side = self.plan.side(is_new);
+    fn begin_item(&mut self, out: &mut String, side: Side, item: Range<usize>) {
+        let tree = self.plan.tree(side);
         let start = item.start;
-        let list = &self.container.frame(is_new).list;
+        let list = &self.container.frame(side).list;
         if let Some(ListItem::Entry(joint)) = list.items.get(&start) {
-            self.joiner.entry(out, is_new, joint, &list.joint);
+            self.joiner.entry(out, side, joint, &list.joint);
         }
         let starts_line = !item.is_empty()
             && start
                 .checked_sub(1)
-                .is_none_or(|before| side.text().get(before..start) == Some("\n"));
+                .is_none_or(|before| tree.text().get(before..start) == Some("\n"));
         if starts_line && !out.is_empty() && !out.ends_with('\n') {
-            out.push_str(side.line_break);
+            out.push_str(tree.line_break);
         }
     }
 
     /// A trail whose line break closes the last line of its side's block
     /// closes nothing when the item placed last brought its own.
-    fn push_part(&self, out: &mut String, is_new: bool, part: &Range<usize>, is_trail: bool) {
-        let side = self.plan.side(is_new);
+    fn push_part(&self, out: &mut String, side: Side, part: &Range<usize>, is_trail: bool) {
+        let tree = self.plan.tree(side);
         let closes_line = is_trail
             && part
                 .start
                 .checked_sub(1)
-                .is_some_and(|before| side.text().get(before..part.start) != Some("\n"));
-        let text = side.text_of(part);
-        let text = match text.strip_prefix(side.line_break) {
+                .is_some_and(|before| tree.text().get(before..part.start) != Some("\n"));
+        let text = tree.text_of(part);
+        let text = match text.strip_prefix(tree.line_break) {
             Some(rest) if closes_line && out.ends_with('\n') => rest,
             _ => text,
         };
-        self.push(out, is_new, text);
+        self.push(out, side, text);
     }
 
     /// Places `range` of a side, without the joint of the entry it holds.
     pub(super) fn place(
         &mut self,
         out: &mut String,
-        is_new: bool,
+        side: Side,
         range: &Range<usize>,
         is_trail: bool,
     ) {
-        match self.joiner.take_joint(is_new, range) {
+        match self.joiner.take_joint(side, range) {
             Some(joint) => {
-                self.push_part(out, is_new, &(range.start..joint.start), is_trail);
-                let separator = self.plan.side(is_new).text_of(&joint);
+                self.push_part(out, side, &(range.start..joint.start), is_trail);
+                let separator = self.plan.tree(side).text_of(&joint);
                 self.joiner.owe(separator, out.len());
-                self.push_part(out, is_new, &(joint.end..range.end), is_trail);
+                self.push_part(out, side, &(joint.end..range.end), is_trail);
             }
-            None => self.push_part(out, is_new, range, is_trail),
+            None => self.push_part(out, side, range, is_trail),
         }
     }
 
@@ -705,10 +705,10 @@ impl<'p> Composer<'p> {
         let plan = self.plan;
         match part {
             Part::Statement { old, new, edit } => {
-                let is_new = self.on(*edit);
-                let range = if is_new { new } else { old };
-                self.begin_item(out, is_new, range.clone());
-                self.place(out, is_new, range, false);
+                let side = self.side_of(*edit);
+                let range = side.pick(old, new);
+                self.begin_item(out, side, range.clone());
+                self.place(out, side, range, false);
             }
             Part::Entity {
                 old_lead,
@@ -719,27 +719,27 @@ impl<'p> Composer<'p> {
                 trail_edit,
                 child,
             } => {
-                let is_new = self.on(*edit);
-                let trail_is_new = trail_edit.map_or(is_new, |edit| self.on(Some(edit)));
+                let side = self.side_of(*edit);
+                let trail_side = trail_edit.map_or(side, |edit| self.side_of(Some(edit)));
                 let (lead, trail) = (
-                    if is_new { new_lead } else { old_lead },
-                    if trail_is_new { new_trail } else { old_trail },
+                    side.pick(old_lead, new_lead),
+                    trail_side.pick(old_trail, new_trail),
                 );
-                let item_end = if is_new { new_trail.end } else { old_trail.end };
-                self.begin_item(out, is_new, lead.start..item_end);
-                self.push(out, is_new, plan.side(is_new).text_of(lead));
+                let item_end = side.pick(old_trail.end, new_trail.end);
+                self.begin_item(out, side, lead.start..item_end);
+                self.push(out, side, plan.tree(side).text_of(lead));
                 // A member placed on the side its moved container is
                 // placed on sits at its own indentation there.
-                let rebase = self.rebase.map(|(bases, onto_new)| {
+                let rebase = self.rebase.map(|(bases, onto)| {
                     let own = plan
                         .containers
                         .get(*child)
                         .and_then(|child| child.bases.as_ref())
-                        .filter(|_| is_new == onto_new);
-                    (own.unwrap_or(bases), onto_new)
+                        .filter(|_| side == onto);
+                    (own.unwrap_or(bases), onto)
                 });
                 steps.push(Step::Trail {
-                    is_new: trail_is_new,
+                    side: trail_side,
                     range: trail,
                 });
                 steps.push(Step::Container {
@@ -761,10 +761,10 @@ impl<'p> Composer<'p> {
         let plan = self.plan;
         match piece {
             Piece::Statement { old, new, edit } => {
-                let is_new = self.selected.contains(edit);
-                if let Some(range) = if is_new { new } else { old } {
-                    self.begin_item(out, is_new, range.clone());
-                    self.place(out, is_new, range, false);
+                let side = self.side_of(Some(*edit));
+                if let Some(range) = side.pick(old, new) {
+                    self.begin_item(out, side, range.clone());
+                    self.place(out, side, range, false);
                 }
             }
             Piece::Entity {
@@ -772,12 +772,12 @@ impl<'p> Composer<'p> {
                 trail,
                 child,
                 edit,
-                is_new,
-            } if self.selected.contains(edit) == *is_new => {
-                self.begin_item(out, *is_new, text.start..trail.end);
-                self.push(out, *is_new, plan.side(*is_new).text_of(text));
+                side,
+            } if self.side_of(Some(*edit)) == *side => {
+                self.begin_item(out, *side, text.start..trail.end);
+                self.push(out, *side, plan.tree(*side).text_of(text));
                 steps.push(Step::Trail {
-                    is_new: *is_new,
+                    side: *side,
                     range: trail,
                 });
                 if let Some(child) = child {
@@ -785,7 +785,7 @@ impl<'p> Composer<'p> {
                         .containers
                         .get(*child)
                         .and_then(|child| child.bases.as_ref())
-                        .map(|bases| (bases, *is_new));
+                        .map(|bases| (bases, *side));
                     steps.push(Step::Container {
                         index: *child,
                         rebase: placed.or(self.rebase),
@@ -810,13 +810,13 @@ pub(super) enum Step<'p> {
     Piece(&'p Piece),
     /// The trail of an entity, after its container.
     Trail {
-        is_new: bool,
+        side: Side,
         range: &'p Range<usize>,
     },
     /// A container opened inside the innermost one.
     Container {
         index: usize,
-        rebase: Option<(&'p Bases, bool)>,
+        rebase: Option<(&'p Bases, Side)>,
     },
     /// The tail of the innermost container, which closes it.
     Close,

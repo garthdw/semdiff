@@ -5,6 +5,52 @@ use serde::{Deserialize, Serialize};
 
 pub const SCHEMA_VERSION: u32 = 1;
 
+/// One side of a diff.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(crate) enum Side {
+    Old,
+    New,
+}
+
+impl Side {
+    pub(crate) const BOTH: [Self; 2] = [Self::Old, Self::New];
+
+    pub(crate) fn other(self) -> Self {
+        self.pick(Self::New, Self::Old)
+    }
+
+    pub(crate) fn pick<T>(self, old: T, new: T) -> T {
+        match self {
+            Self::Old => old,
+            Self::New => new,
+        }
+    }
+}
+
+/// Something that each side of a diff has.
+#[derive(Debug, Default)]
+pub(crate) struct Sides<T> {
+    pub(crate) old: T,
+    pub(crate) new: T,
+}
+
+impl<T> Sides<T> {
+    pub(crate) fn of(mut each: impl FnMut(Side) -> T) -> Self {
+        Self {
+            old: each(Side::Old),
+            new: each(Side::New),
+        }
+    }
+
+    pub(crate) fn get(&self, side: Side) -> &T {
+        side.pick(&self.old, &self.new)
+    }
+
+    pub(crate) fn get_mut(&mut self, side: Side) -> &mut T {
+        side.pick(&mut self.old, &mut self.new)
+    }
+}
+
 /// The id of the module entity of the file at `path`.
 pub(crate) fn module_id(path: &str) -> String {
     format!("{path}::module::imports")

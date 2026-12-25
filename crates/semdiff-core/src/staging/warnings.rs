@@ -1,6 +1,6 @@
 //! What staging an entity without its other changes could break.
 
-use crate::model::{StagingWarning, WarningKind};
+use crate::model::{Side, StagingWarning, WarningKind};
 use crate::staging::StagePlan;
 use crate::staging::compose::Unit;
 use crate::staging::side_tree::{Names, SideTree};
@@ -85,10 +85,10 @@ fn dependencies<'p>(
 impl StagePlan {
     /// The identifiers of every container, computed once for `warnings`.
     pub(crate) fn names(&self) -> Vec<ContainerNames<'_>> {
-        fn unit_names<'s>(side: &'s SideTree, units: &[Unit], is_new: bool) -> Vec<Names<'s>> {
+        fn unit_names<'s>(tree: &'s SideTree, units: &[Unit], side: Side) -> Vec<Names<'s>> {
             units
                 .iter()
-                .map(|unit| side.identifiers(if is_new { &unit.new } else { &unit.old }))
+                .map(|unit| tree.identifiers(side.pick(&unit.old, &unit.new)))
                 .collect()
         }
         self.containers
@@ -100,8 +100,8 @@ impl StagePlan {
                 new_whole: self
                     .new
                     .identifiers(std::slice::from_ref(&container.new.span)),
-                old_units: unit_names(&self.old, &container.units, false),
-                new_units: unit_names(&self.new, &container.units, true),
+                old_units: unit_names(&self.old, &container.units, Side::Old),
+                new_units: unit_names(&self.new, &container.units, Side::New),
             })
             .collect()
     }

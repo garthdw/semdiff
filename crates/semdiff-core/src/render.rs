@@ -21,7 +21,7 @@ use crate::images::format_of;
 use crate::languages::{self, Language, LanguagePlugin};
 use crate::model::{
     ChangeKind, ChangeUnit, ChangedTokens, EntityChange, FileStatus, ImpactSummary, LinePair,
-    LineRange, Span, TokenRange, UnitKind, chain, module_id,
+    LineRange, Side, Span, TokenRange, UnitKind, chain, module_id,
 };
 use crate::render::align::{
     HunkFile, PlacedRow, RowRun, diff_rows, hunk_rows, insert_removed, mark_relined_end,
@@ -34,7 +34,7 @@ use crate::render::paint::{FileSyntax, RowHighlights};
 use crate::render::records::{EntityTag, Tags, kept_blank, starts_with_entity, unit_contains};
 use crate::render::replace::{line_end_row, mark_whitespace};
 use crate::render::rows::{
-    Change, Emphasis, Row, Run, Side, carriage_return, dedent_deep_rows, deep_length, has_code,
+    Change, Emphasis, Row, Run, carriage_return, dedent_deep_rows, deep_length, has_code,
     range_lines, shared_prefix_length, span_lines, text_line, whole_line,
 };
 use crate::render::style::{
@@ -1072,19 +1072,12 @@ impl<'a> Renderer<'a> {
             is_field_kind(entity, language) && !moved_in_list(entity, language)
         };
         let groups = field_groups(&file.entities, &module, is_field, start);
-        let holders = [false, true].map(|is_new| {
+        let holders = Side::BOTH.map(|side| {
             Holders::new(
                 file.entities
                     .iter()
                     .filter(|entity| entity.id != module)
-                    .filter_map(|entity| {
-                        if is_new {
-                            &entity.new_span
-                        } else {
-                            &entity.old_span
-                        }
-                        .as_ref()
-                    }),
+                    .filter_map(|entity| side.pick(&entity.old_span, &entity.new_span).as_ref()),
             )
         });
         let highlights = self.file_syntax(language, new_text, file.status);
@@ -1817,8 +1810,8 @@ impl<'a> Renderer<'a> {
         // their own.
         let children = changed_inside(entity, entities, |side, lines| {
             let (text, unit_lines): (_, fn(&ChangeUnit) -> Option<LineRange>) = match side {
-                Side::Added => (new_text, |unit| unit.new_lines),
-                Side::Removed => (old_text, |unit| unit.old_lines),
+                Side::New => (new_text, |unit| unit.new_lines),
+                Side::Old => (old_text, |unit| unit.old_lines),
             };
             let indented = lines
                 .start()
@@ -1878,8 +1871,8 @@ impl<'a> Renderer<'a> {
             // A declaration staged apart from its statement has no rows here.
             for child in &children {
                 let segment = match child.side {
-                    Side::Added => new,
-                    Side::Removed => old,
+                    Side::New => new,
+                    Side::Old => old,
                 };
                 if segment
                     .as_ref()
@@ -1984,8 +1977,8 @@ impl<'a> Renderer<'a> {
         };
         let side = change.side();
         let nested = match side {
-            Side::Added => &entity.nested_lines,
-            Side::Removed => &entity.old_nested_lines,
+            Side::New => &entity.nested_lines,
+            Side::Old => &entity.old_nested_lines,
         };
         let members = member_labels(&entity.members, entities, side);
         let placed = before.len();
@@ -1993,8 +1986,8 @@ impl<'a> Renderer<'a> {
         for (number, text) in (first..).zip(lines) {
             if !contains_line(nested, number) {
                 let (old, new) = match side {
-                    Side::Added => (None, Some(number)),
-                    Side::Removed => (Some(number), None),
+                    Side::New => (None, Some(number)),
+                    Side::Old => (Some(number), None),
                 };
                 rows.push(Row::Changed {
                     change,
@@ -2046,16 +2039,16 @@ impl<'a> Renderer<'a> {
         let (old_first, new_first) = (first_line(old_span), first_line(new_span));
         // The span of an entity added or deleted whole, with the lines that it
         // stages next to it.
-        let whole_span = |span: Option<&Span>, is_new: bool| {
+        let whole_span = |span: Option<&Span>, side: Side| {
             span.map(|span| {
                 tags.lines.map_or(span.start_line..=span.end_line, |lines| {
-                    lines.whole_lines(&entity.id, span, is_new)
+                    lines.whole_lines(&entity.id, span, side)
                 })
             })
         };
         match entity.change {
             ChangeKind::Deleted if !collapse.deleted => {
-                let lines = whole_span(old_span, false);
+                let lines = whole_span(old_span, Side::Old);
                 self.whole_rows(
                     tags,
                     range_lines(old_text, lines.as_ref()),
@@ -2118,7 +2111,7 @@ impl<'a> Renderer<'a> {
                     before.clear();
                 }
                 // Rows that place the entity already show what is above it.
-                let lines = whole_span(new_span, true).map(|lines| {
+                let lines = whole_span(new_span, Side::New).map(|lines| {
                     if before.is_empty() {
                         lines
                     } else {
@@ -2162,8 +2155,8 @@ impl<'a> Renderer<'a> {
                 };
                 let changed_inside = changed_inside(entity, entities, |side, lines| {
                     let outer = match side {
-                        Side::Added => new_span,
-                        Side::Removed => old_span,
+                        Side::New => new_span,
+                        Side::Old => old_span,
                     };
                     outer.is_some_and(|outer| {
                         outer.start_line <= *lines.start() && *lines.end() <= outer.end_line
@@ -2187,8 +2180,8 @@ impl<'a> Renderer<'a> {
                         .collect();
                     let unit_of_text = |side: Side| -> FastMap<&str, usize> {
                         let (lines, first) = match side {
-                            Side::Removed => (old_lines, old_first),
-                            Side::Added => (new_lines, new_first),
+                            Side::Old => (old_lines, old_first),
+                            Side::New => (new_lines, new_first),
                         };
                         (first..)
                             .zip(lines)
@@ -2196,15 +2189,14 @@ impl<'a> Renderer<'a> {
                             .filter(|(_, text)| split.contains(text))
                             .filter_map(|(number, text)| {
                                 let unit = match side {
-                                    Side::Removed => unit_of(Some(number), None),
-                                    Side::Added => unit_of(None, Some(number)),
+                                    Side::Old => unit_of(Some(number), None),
+                                    Side::New => unit_of(None, Some(number)),
                                 };
                                 Some((text, unit?))
                             })
                             .collect()
                     };
-                    let (old_units, new_units) =
-                        (unit_of_text(Side::Removed), unit_of_text(Side::Added));
+                    let (old_units, new_units) = (unit_of_text(Side::Old), unit_of_text(Side::New));
                     split.retain(|text| old_units.get(text) != new_units.get(text));
                     let moved = moved
                         .into_keys()
@@ -2240,8 +2232,8 @@ impl<'a> Renderer<'a> {
                             new: Some(new),
                             ..
                         } if unit_of(Some(old), None) != unit_of(None, Some(new)) => {
-                            whole.push(whole_line(Side::Removed, old_text, old));
-                            whole.push(whole_line(Side::Added, new_text, new));
+                            whole.push(whole_line(Side::Old, old_text, old));
+                            whole.push(whole_line(Side::New, new_text, new));
                         }
                         Row::Replaced {
                             old,
@@ -2253,9 +2245,9 @@ impl<'a> Renderer<'a> {
                             .any(|&old| unit_of(Some(old), None) != unit_of(None, Some(new))) =>
                         {
                             for &line in std::iter::once(&old).chain(hidden) {
-                                whole.push(whole_line(Side::Removed, old_text, line));
+                                whole.push(whole_line(Side::Old, old_text, line));
                             }
-                            whole.push(whole_line(Side::Added, new_text, new));
+                            whole.push(whole_line(Side::New, new_text, new));
                         }
                         Row::Context {
                             text,
@@ -2274,7 +2266,7 @@ impl<'a> Renderer<'a> {
                             for line in std::iter::once(old).chain(hidden) {
                                 insert_removed(&mut whole, old_text, line);
                             }
-                            whole.push(whole_line(Side::Added, new_text, new));
+                            whole.push(whole_line(Side::New, new_text, new));
                         }
                         row => whole.push(row),
                     }

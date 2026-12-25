@@ -3,10 +3,10 @@
 use std::ops::Range;
 
 use crate::languages::Language;
-use crate::model::FileStatus;
+use crate::model::{FileStatus, Side};
 use crate::render::highlight::{FileHighlights, Highlight, highlight_file};
 use crate::render::replace::{added_first, has_markers};
-use crate::render::rows::{Change, Piece, Row, Side};
+use crate::render::rows::{Change, Piece, Row};
 use crate::render::style::{DEFAULT_FOREGROUND, DIM, LOST_FOREGROUND, SyntaxMode};
 use crate::render::{Renderer, start_after_operator_gap};
 
@@ -122,10 +122,10 @@ impl Renderer<'_> {
     fn marked(&self, change: Change, moved: bool, text: &str, spans: &[Range<usize>]) -> String {
         let palette = &self.palette;
         let (marker, tint) = match (moved, change.side()) {
-            (true, Side::Removed) => ('‹', &palette.moved_from),
-            (true, Side::Added) => ('›', &palette.moved_to),
-            (false, Side::Removed) => (change.marker(), &palette.removed),
-            (false, Side::Added) => (change.marker(), &palette.added),
+            (true, Side::Old) => ('‹', &palette.moved_from),
+            (true, Side::New) => ('›', &palette.moved_to),
+            (false, Side::Old) => (change.marker(), &palette.removed),
+            (false, Side::New) => (change.marker(), &palette.added),
         };
         // The line's foreground and that of the rest of it when it has spans.
         let foregrounds = self.options.color.then(|| {
@@ -146,7 +146,7 @@ impl Renderer<'_> {
                 format!("\x1b[{}{strike_on}m", self.palette.span_start(tint)),
                 format!("\x1b[{}{strike_off}m", self.palette.span_end(rest)),
             )
-        } else if change.side() == Side::Removed {
+        } else if change.side() == Side::Old {
             ("[-".to_owned(), "-]".to_owned())
         } else {
             ("{+".to_owned(), "+}".to_owned())

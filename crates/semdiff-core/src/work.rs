@@ -111,7 +111,7 @@ mod tests {
         let line_starts = (0..new.len()).filter(|&at| at == 0 || new.get(at - 1..at) == Some("\n"));
         assert_bounded(steps(Work::ReadStagedSpan, || {
             for at in line_starts {
-                plan.stages_nothing_at(true, at);
+                plan.stages_nothing_at(crate::model::Side::New, at);
             }
         }));
     }

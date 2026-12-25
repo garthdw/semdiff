@@ -7,10 +7,10 @@ use osc1717e::{Breadcrumb, Entity, Line, LineKind, Record};
 
 use crate::FastSet;
 use crate::file_lines::{FileLines, contains_line, one_sided};
-use crate::model::{ChangeUnit, EntityChange, LinePair, LineRange, UnitKind, chain};
+use crate::model::{ChangeUnit, EntityChange, LinePair, LineRange, Side, UnitKind, chain};
 use crate::render::Renderer;
 use crate::render::paint::RowHighlights;
-use crate::render::rows::{Change, Row, Side};
+use crate::render::rows::{Change, Row};
 use crate::render::style::{DEFAULT_FOREGROUND, DIM};
 use crate::report::FileChange;
 
@@ -28,7 +28,7 @@ fn label_slid_blanks(lines: &FileLines, entity: &str, rows: &[Row], unit_of: &mu
         if unit_of.get(index) != Some(&None) || kept_blank(lines, row).is_none() {
             continue;
         }
-        let Some((is_new, _)) = row.lines().and_then(|(old, new)| one_sided(old, new)) else {
+        let Some((side, _)) = row.lines().and_then(|(old, new)| one_sided(old, new)) else {
             continue;
         };
         let staged_beside = |mut beside: Box<dyn Iterator<Item = usize>>| {
@@ -37,8 +37,8 @@ fn label_slid_blanks(lines: &FileLines, entity: &str, rows: &[Row], unit_of: &mu
                 match *row {
                     Row::Changed { old, new, .. } if one_sided(old, new).is_some() => None,
                     Row::Context { old, new, .. } if row.is_blank() => {
-                        let line = if is_new { new } else { old };
-                        match lines.blank_line_owner(is_new, line) {
+                        let line = side.pick(old, new);
+                        match lines.blank_line_owner(side, line) {
                             Some((owner, Some(unit))) if owner == entity => {
                                 (!taken.contains(&at)).then_some(Some((at, *unit)))
                             }
@@ -66,14 +66,13 @@ pub(super) fn kept_blank(lines: &FileLines, row: &Row) -> Option<(usize, usize)>
     let Row::Changed { text, old, new, .. } = row else {
         return None;
     };
-    let (is_new, line) = one_sided(*old, *new).filter(|_| text.trim().is_empty())?;
-    if lines.blank_line_owner(is_new, line).is_some() {
+    let (side, line) = one_sided(*old, *new).filter(|_| text.trim().is_empty())?;
+    if lines.blank_line_owner(side, line).is_some() {
         return None;
     }
-    if is_new {
-        Some((lines.old_of(line)?, line))
-    } else {
-        (!lines.is_changed(Some(line), None)).then(|| (line, lines.new_of(line)))
+    match side {
+        Side::Old => (!lines.is_changed(Some(line), None)).then(|| (line, lines.new_of(line))),
+        Side::New => Some((lines.old_of(line)?, line)),
     }
 }
 
@@ -319,8 +318,8 @@ impl Renderer<'_> {
                 },
             ) if !moved => {
                 let syntax = match change.side() {
-                    Side::Removed => None,
-                    Side::Added => new.zip(*new_line),
+                    Side::Old => None,
+                    Side::New => new.zip(*new_line),
                 };
                 self.highlighted_changed(*change, text, spans, syntax)
             }

@@ -3,7 +3,7 @@
 use std::ops::{Range, RangeInclusive};
 
 use crate::line_diff::line_diff;
-use crate::model::{ChangeKind, EntityChange, LinePair, Span, chain};
+use crate::model::{ChangeKind, EntityChange, LinePair, Side, Sides, Span, chain};
 use crate::staging::StagePlan;
 use crate::{FastMap, FastSet};
 
@@ -11,37 +11,37 @@ use crate::{FastMap, FastSet};
 /// changes, as 1-based half-open ranges (old, new).
 pub(crate) struct FileLines {
     changes: Vec<(Range<usize>, Range<usize>)>,
-    /// The changed lines that are blank, (old, new).
-    blank_changes: (FastSet<usize>, FastSet<usize>),
-    /// The entity that stages each changed line (old, new), when the file has
-    /// a stage plan to say so: the one whose edit takes in the line's first
+    /// The changed lines that are blank.
+    blank_changes: Sides<FastSet<usize>>,
+    /// The entity that stages each changed line, when the file has a stage
+    /// plan to say so: the one whose edit takes in the line's first
     /// non-blank byte, or its start when it is blank.
     /// With the owner's change unit that stages the line.
-    line_owners: Option<(LineOwners, LineOwners)>,
-    /// The changed blank lines (old, new) between statements, with the
+    line_owners: Option<Sides<LineOwners>>,
+    /// The changed blank lines between statements, with the
     /// entity and change unit that stage each.
-    blank_line_owners: (LineOwners, LineOwners),
+    blank_line_owners: Sides<LineOwners>,
     /// The added, deleted or moved entity that takes along each blank line
-    /// (old, new) that git keeps: a row can show one as changed all the same.
-    kept_blank_owners: (FastMap<usize, String>, FastMap<usize, String>),
+    /// that git keeps: a row can show one as changed all the same.
+    kept_blank_owners: Sides<FastMap<usize, String>>,
     /// The breadcrumbs of the file's changed entities by id: an edit of any
     /// other entity (a member reindented with its class) has no rows of its
     /// own.
     changed: FastMap<String, String>,
-    /// The changed lines (old, new) that no edit takes in and whose entity
+    /// The changed lines that no edit takes in and whose entity
     /// has nothing to stage: git's alignment slid them out of a neighbour.
     /// Each with the entity that stages an identical line next to it, when
     /// one does (git took one copy of a repeated line for the other).
-    stray_lines: (StrayLines, StrayLines),
+    stray_lines: Sides<StrayLines>,
     /// The blank changed lines each entity stages, when the file has a stage
     /// plan to say so.
     slid_owners: Option<FastMap<String, SlidLines>>,
     /// The last line of the side without a final line break, when git
     /// changes it only to add or drop that break (or to append a line).
     pub(crate) relined_end: Option<RelinedEnd>,
-    /// The lines that end in a carriage return, (old, new): `lines()` drops
+    /// The lines that end in a carriage return: `lines()` drops
     /// it from their text.
-    carriage_returns: (FastSet<usize>, FastSet<usize>),
+    carriage_returns: Sides<FastSet<usize>>,
     /// The changed entities that a syntax error keeps from being staged: no
     /// row stages them.
     refused: FastSet<String>,
@@ -134,7 +134,7 @@ fn blank_line_owners(
     plan: &StagePlan,
     text: &str,
     changes: &[(Range<usize>, Range<usize>)],
-    is_new: bool,
+    side: Side,
 ) -> LineOwners {
     let lines: Vec<&str> = text_lines(text).collect();
     let is_blank = |line: usize| {
@@ -142,14 +142,14 @@ fn blank_line_owners(
             .and_then(|index| lines.get(index))
             .is_some_and(|text| text.trim().is_empty())
     };
-    let blank_lines = plan.blank_lines(is_new);
+    let blank_lines = plan.blank_lines(side);
     let mut owners: LineOwners = blank_lines
         .staged
         .iter()
         .filter(|(line, (owner, _))| {
             !changes
                 .iter()
-                .any(|(old, new)| (if is_new { new } else { old }).contains(line))
+                .any(|(old, new)| side.pick(old, new).contains(line))
                 // A refused entity is staged by git's lines, which leave
                 // this one out.
                 && plan.refusal(owner).is_none()
@@ -157,7 +157,7 @@ fn blank_line_owners(
         .map(|&(line, (owner, unit))| (line, (owner.to_owned(), unit)))
         .collect();
     for (old, new) in changes {
-        let changed = if is_new { new } else { old };
+        let changed = side.pick(old, new);
         let shown: Vec<usize> = changed
             .clone()
             .filter(|&line| {
@@ -186,29 +186,25 @@ fn blank_line_owners(
     owners
 }
 
-/// The side (new or not) and line of a row that shows one side only.
-pub(crate) fn one_sided(old: Option<usize>, new: Option<usize>) -> Option<(bool, usize)> {
+/// The side and line of a row that shows one side only.
+pub(crate) fn one_sided(old: Option<usize>, new: Option<usize>) -> Option<(Side, usize)> {
     match (old, new) {
-        (Some(line), None) => Some((false, line)),
-        (None, Some(line)) => Some((true, line)),
+        (Some(line), None) => Some((Side::Old, line)),
+        (None, Some(line)) => Some((Side::New, line)),
         _ => None,
     }
 }
 
 /// git's changed lines of each side that one entity stages outside the lines of
 /// its units, ascending: blank lines, and what they moved past.
-#[derive(Default)]
-struct SlidLines {
-    old: Vec<usize>,
-    new: Vec<usize>,
-}
+type SlidLines = Sides<Vec<usize>>;
 
 impl FileLines {
     /// Whether the old and the new line end in a carriage return.
     pub(crate) fn carriage_returns(&self, old: usize, new: usize) -> (bool, bool) {
         (
-            self.carriage_returns.0.contains(&old),
-            self.carriage_returns.1.contains(&new),
+            self.carriage_returns.old.contains(&old),
+            self.carriage_returns.new.contains(&new),
         )
     }
 
@@ -226,11 +222,12 @@ impl FileLines {
             .hunks()
             .map(|hunk| (one_based(hunk.before), one_based(hunk.after)))
             .collect();
-        let blank_changes = |text: &str, is_old: bool| {
+        let blank_changes = |side: Side| {
+            let text = side.pick(old_text, new_text);
             let lines: Vec<&str> = text_lines(text).collect();
             changes
                 .iter()
-                .flat_map(|(old, new)| if is_old { old.clone() } else { new.clone() })
+                .flat_map(|(old, new)| side.pick(old, new).clone())
                 .filter(|line| {
                     lines
                         .get(line.wrapping_sub(1))
@@ -238,17 +235,10 @@ impl FileLines {
                 })
                 .collect()
         };
-        let blank_changes = (
-            blank_changes(old_text, true),
-            blank_changes(new_text, false),
-        );
+        let blank_changes: Sides<FastSet<usize>> = Sides::of(blank_changes);
         let line_owners = plan.map(|plan| {
-            let owners = |text: &str, is_new: bool| {
-                let blanks: &FastSet<usize> = if is_new {
-                    &blank_changes.1
-                } else {
-                    &blank_changes.0
-                };
+            let owners = |text: &str, side: Side| {
+                let blanks = blank_changes.get(side);
                 let mut start = 0;
                 let starts: Vec<(usize, &str)> = text
                     .split_inclusive('\n')
@@ -278,7 +268,7 @@ impl FileLines {
                             if other_text != text || text.is_empty() {
                                 return None;
                             }
-                            if let Some(owner) = plan.owner_at(is_new, byte) {
+                            if let Some(owner) = plan.owner_at(side, byte) {
                                 return Some(owner.to_owned());
                             }
                         }
@@ -288,20 +278,20 @@ impl FileLines {
                 let mut stray = FastMap::default();
                 for number in changes
                     .iter()
-                    .flat_map(|(old, new)| if is_new { new.clone() } else { old.clone() })
+                    .flat_map(|(old, new)| side.pick(old, new).clone())
                 {
                     let Some((byte, text)) = at(number) else {
                         continue;
                     };
                     let indentation = || {
                         let &(start, _) = starts.get(number - 1)?;
-                        plan.indentation_owner_at(is_new, start)
+                        plan.indentation_owner_at(side, start)
                     };
-                    match plan.owner_and_unit_at(is_new, byte).or_else(indentation) {
+                    match plan.owner_and_unit_at(side, byte).or_else(indentation) {
                         Some((owner, unit)) => {
                             owned.insert(number, (owner.to_owned(), unit));
                         }
-                        None if plan.stages_nothing_at(is_new, byte) => {
+                        None if plan.stages_nothing_at(side, byte) => {
                             stray.insert(number, twin_owner(number, text));
                         }
                         None => {}
@@ -310,14 +300,20 @@ impl FileLines {
                 (owned, stray)
             };
             let ((old_owned, old_stray), (new_owned, new_stray)) =
-                (owners(old_text, false), owners(new_text, true));
-            ((old_owned, new_owned), (old_stray, new_stray))
+                (owners(old_text, Side::Old), owners(new_text, Side::New));
+            (
+                Sides {
+                    old: old_owned,
+                    new: new_owned,
+                },
+                Sides {
+                    old: old_stray,
+                    new: new_stray,
+                },
+            )
         });
         let blank_line_owners = plan.map_or_default(|plan| {
-            (
-                blank_line_owners(plan, old_text, &changes, false),
-                blank_line_owners(plan, new_text, &changes, true),
-            )
+            Sides::of(|side| blank_line_owners(plan, side.pick(old_text, new_text), &changes, side))
         });
         let kept_blank_owners = plan.map_or_default(|plan| {
             // Placing or removing an entity takes along the blank lines above
@@ -329,7 +325,8 @@ impl FileLines {
                 })
                 .map(|entity| entity.id.as_str())
                 .collect();
-            let owners = |text: &str, is_new: bool, changed: &FastSet<usize>| {
+            let owners = |side: Side| {
+                let (text, changed) = (side.pick(old_text, new_text), blank_changes.get(side));
                 let mut start = 0;
                 (1..)
                     .zip(text.split_inclusive('\n'))
@@ -339,19 +336,16 @@ impl FileLines {
                         if !line.trim().is_empty() || changed.contains(&number) {
                             return None;
                         }
-                        let owner = plan.owner_at(is_new, at)?;
+                        let owner = plan.owner_at(side, at)?;
                         placed.contains(owner).then(|| (number, owner.to_owned()))
                     })
                     .collect()
             };
-            (
-                owners(old_text, false, &blank_changes.0),
-                owners(new_text, true, &blank_changes.1),
-            )
+            Sides::of(owners)
         });
         let (line_owners, stray_lines) = match line_owners {
             Some((owners, stray)) => (Some(owners), stray),
-            None => (None, (FastMap::default(), FastMap::default())),
+            None => (None, Sides::default()),
         };
         let relined_end = RelinedEnd::of_texts(old_text, new_text, &changes);
         let carriage_returns = |text: &str| {
@@ -361,7 +355,7 @@ impl FileLines {
                 .map(|(index, _)| index + 1)
                 .collect()
         };
-        let carriage_returns = (carriage_returns(old_text), carriage_returns(new_text));
+        let carriage_returns = Sides::of(|side| carriage_returns(side.pick(old_text, new_text)));
         let mut lines = Self {
             carriage_returns,
             blank_changes,
@@ -396,9 +390,9 @@ impl FileLines {
                 }
             }
             for slid in owned.values_mut() {
-                for side in [&mut slid.old, &mut slid.new] {
-                    side.sort_unstable();
-                    side.dedup();
+                for lines in [&mut slid.old, &mut slid.new] {
+                    lines.sort_unstable();
+                    lines.dedup();
                 }
             }
             owned
@@ -416,18 +410,18 @@ impl FileLines {
         old: Option<usize>,
         new: Option<usize>,
     ) -> Option<(&str, Option<usize>)> {
-        new.and_then(|line| self.owner_and_unit(true, line))
-            .or_else(|| old.and_then(|line| self.owner_and_unit(false, line)))
+        new.and_then(|line| self.owner_and_unit(Side::New, line))
+            .or_else(|| old.and_then(|line| self.owner_and_unit(Side::Old, line)))
     }
 
-    fn owner(&self, is_new: bool, line: usize) -> Option<&str> {
-        self.owner_and_unit(is_new, line).map(|(owner, _)| owner)
+    fn owner(&self, side: Side, line: usize) -> Option<&str> {
+        self.owner_and_unit(side, line).map(|(owner, _)| owner)
     }
 
     /// The entity that stages the line, and its change unit that does.
-    fn owner_and_unit(&self, is_new: bool, line: usize) -> Option<(&str, Option<usize>)> {
-        let (old, new) = self.line_owners.as_ref()?;
-        (if is_new { new } else { old })
+    fn owner_and_unit(&self, side: Side, line: usize) -> Option<(&str, Option<usize>)> {
+        let owners = self.line_owners.as_ref()?.get(side);
+        owners
             .get(&line)
             .map(|(owner, unit)| (owner.as_str(), *unit))
     }
@@ -439,18 +433,17 @@ impl FileLines {
         old: Option<usize>,
         new: Option<usize>,
     ) -> Option<usize> {
-        let (is_new, line) = one_sided(old, new)?;
-        let (owner, unit) = self.blank_line_owner(is_new, line)?;
+        let (side, line) = one_sided(old, new)?;
+        let (owner, unit) = self.blank_line_owner(side, line)?;
         unit.filter(|_| owner == entity)
     }
 
     pub(crate) fn blank_line_owner(
         &self,
-        is_new: bool,
+        side: Side,
         line: usize,
     ) -> Option<&(String, Option<usize>)> {
-        let (old, new) = &self.blank_line_owners;
-        (if is_new { new } else { old }).get(&line)
+        self.blank_line_owners.get(side).get(&line)
     }
 
     /// The changed entity that stages a row of one blank line, with its
@@ -460,18 +453,16 @@ impl FileLines {
         old: Option<usize>,
         new: Option<usize>,
     ) -> Option<(&str, &str)> {
-        let (is_new, line) = one_sided(old, new)?;
-        let (old_blanks, new_blanks) = &self.blank_changes;
-        let owner = if (if is_new { new_blanks } else { old_blanks }).contains(&line) {
-            let (owner, _) = self.slid_owners.as_ref()?.iter().find(|(_, lines)| {
-                (if is_new { &lines.new } else { &lines.old })
-                    .binary_search(&line)
-                    .is_ok()
-            })?;
+        let (side, line) = one_sided(old, new)?;
+        let owner = if self.blank_changes.get(side).contains(&line) {
+            let (owner, _) = self
+                .slid_owners
+                .as_ref()?
+                .iter()
+                .find(|(_, lines)| lines.get(side).binary_search(&line).is_ok())?;
             owner
         } else {
-            let (old, new) = &self.kept_blank_owners;
-            (if is_new { new } else { old }).get(&line)?
+            self.kept_blank_owners.get(side).get(&line)?
         };
         let breadcrumb = self.changed.get(owner)?;
         Some((owner, breadcrumb))
@@ -487,24 +478,19 @@ impl FileLines {
     /// line of its change that one does, the one above on a tie, else with
     /// the entity staging an identical line next to it.
     fn slid_owners(&self) -> FastMap<String, SlidLines> {
-        let (old_blanks, new_blanks) = &self.blank_changes;
         // Each changed line of one side, whether it may slide (blank, or
         // stray) and who stages it.
-        let owners = |numbers: &Range<usize>, is_new: bool, one_sided: bool| {
-            let (blanks, stray) = if is_new {
-                (new_blanks, &self.stray_lines.1)
-            } else {
-                (old_blanks, &self.stray_lines.0)
-            };
+        let owners = |numbers: &Range<usize>, side: Side, one_sided: bool| {
+            let (blanks, stray) = (self.blank_changes.get(side), self.stray_lines.get(side));
             numbers
                 .clone()
                 .map(|number| {
                     let slides =
                         blanks.contains(&number) || one_sided && stray.contains_key(&number);
                     let owner = self
-                        .blank_line_owner(is_new, number)
+                        .blank_line_owner(side, number)
                         .map(|(owner, _)| owner.as_str())
-                        .or_else(|| self.owner(is_new, number));
+                        .or_else(|| self.owner(side, number));
                     (number, slides, owner)
                 })
                 .collect::<Vec<_>>()
@@ -512,43 +498,40 @@ impl FileLines {
         let mut owned: FastMap<String, SlidLines> = FastMap::default();
         for (old, new) in &self.changes {
             let one_sided = old.is_empty() || new.is_empty();
-            let (old_side, new_side) =
-                (owners(old, false, one_sided), owners(new, true, one_sided));
+            let (old_side, new_side) = (
+                owners(old, Side::Old, one_sided),
+                owners(new, Side::New, one_sided),
+            );
             let slid = |&(_, slides, _): &(usize, bool, Option<&str>)| slides;
             if !old_side.iter().chain(&new_side).any(slid) {
                 continue;
             }
             fn nearest<'o>(
-                side: &[(usize, bool, Option<&'o str>)],
+                lines: &[(usize, bool, Option<&'o str>)],
                 number: usize,
             ) -> Option<&'o str> {
-                side.iter()
+                lines
+                    .iter()
                     .filter_map(|&(other, _, owner)| Some((other.abs_diff(number), owner?)))
                     .min_by_key(|&(distance, _)| distance)
                     .map(|(_, owner)| owner)
             }
-            for (side, other, is_new) in
-                [(&old_side, &new_side, false), (&new_side, &old_side, true)]
-            {
-                let stray = if is_new {
-                    &self.stray_lines.1
-                } else {
-                    &self.stray_lines.0
-                };
-                for &(number, _, owner) in side.iter().filter(|line| slid(line)) {
+            for side in Side::BOTH {
+                let (own, other) = side.pick((&old_side, &new_side), (&new_side, &old_side));
+                let stray = self.stray_lines.get(side);
+                for &(number, _, owner) in own.iter().filter(|line| slid(line)) {
                     let Some(owner) = owner
-                        .or_else(|| nearest(side, number))
+                        .or_else(|| nearest(own, number))
                         .or_else(|| other.iter().find_map(|&(.., owner)| owner))
                         .or_else(|| stray.get(&number).and_then(Option::as_deref))
                     else {
                         continue;
                     };
-                    let lines = owned.entry(owner.to_owned()).or_default();
-                    if is_new {
-                        lines.new.push(number);
-                    } else {
-                        lines.old.push(number);
-                    }
+                    owned
+                        .entry(owner.to_owned())
+                        .or_default()
+                        .get_mut(side)
+                        .push(number);
                 }
             }
         }
@@ -569,14 +552,14 @@ impl FileLines {
         units: &[LinePair],
     ) -> Vec<(Range<usize>, Range<usize>)> {
         if matches!(entity.change, ChangeKind::Added | ChangeKind::Deleted) {
-            let own_runs = |span: &Option<Span>, nested: &[RangeInclusive<usize>], is_new: bool| {
+            let own_runs = |span: &Option<Span>, nested: &[RangeInclusive<usize>], side: Side| {
                 let Some(span) = span else {
                     return Vec::new();
                 };
                 let mut runs: Vec<Range<usize>> = Vec::new();
-                for line in self.whole_lines(&entity.id, span, is_new).filter(|&line| {
+                for line in self.whole_lines(&entity.id, span, side).filter(|&line| {
                     !contains_line(nested, line)
-                        || self.owner(is_new, line) == Some(entity.id.as_str())
+                        || self.owner(side, line) == Some(entity.id.as_str())
                 }) {
                     match runs.last_mut() {
                         Some(last) if last.end == line => last.end += 1,
@@ -587,18 +570,18 @@ impl FileLines {
             };
             let runs = match entity.change {
                 ChangeKind::Added => {
-                    let mut runs = self.runs_in(self.owned_lines(false, entity), None);
+                    let mut runs = self.runs_in(self.owned_lines(Side::Old, entity), None);
                     runs.extend(
-                        own_runs(&entity.new_span, &entity.nested_lines, true)
+                        own_runs(&entity.new_span, &entity.nested_lines, Side::New)
                             .into_iter()
                             .map(|new| (0..0, new)),
                     );
                     runs
                 }
                 ChangeKind::Deleted => {
-                    let mut runs = self.runs_in(None, self.owned_lines(true, entity));
+                    let mut runs = self.runs_in(None, self.owned_lines(Side::New, entity));
                     runs.extend(
-                        own_runs(&entity.old_span, &entity.old_nested_lines, false)
+                        own_runs(&entity.old_span, &entity.old_nested_lines, Side::Old)
                             .into_iter()
                             .map(|old| (old, 0..0)),
                     );
@@ -629,8 +612,8 @@ impl FileLines {
             let lines =
                 |span: &Option<Span>| span.as_ref().map(|span| span.start_line..=span.end_line);
             runs = self.runs_in(
-                lines(&entity.old_span).or_else(|| self.owned_lines(false, entity)),
-                lines(&entity.new_span).or_else(|| self.owned_lines(true, entity)),
+                lines(&entity.old_span).or_else(|| self.owned_lines(Side::Old, entity)),
+                lines(&entity.new_span).or_else(|| self.owned_lines(Side::New, entity)),
             );
             if entity.moved {
                 runs = self.without_members(runs, entity);
@@ -642,16 +625,13 @@ impl FileLines {
             .and_then(|owners| owners.get(&entity.id))
         {
             // (this side, other side) of a run or change.
-            let sides = |(old, new): &(Range<usize>, Range<usize>), is_new: bool| {
-                if is_new {
-                    (new.clone(), old.clone())
-                } else {
-                    (old.clone(), new.clone())
-                }
+            let sides = |(old, new): &(Range<usize>, Range<usize>), side: Side| {
+                let (own, other) = side.pick((old, new), (new, old));
+                (own.clone(), other.clone())
             };
-            for (lines, is_new) in [(&blank.old, false), (&blank.new, true)] {
-                for &line in lines {
-                    if runs.iter().any(|run| sides(run, is_new).0.contains(&line)) {
+            for side in Side::BOTH {
+                for &line in blank.get(side) {
+                    if runs.iter().any(|run| sides(run, side).0.contains(&line)) {
                         continue;
                     }
                     // A line next to a run's joins it; else it pairs with a
@@ -659,17 +639,17 @@ impl FileLines {
                     let change = self
                         .changes
                         .iter()
-                        .map(|change| sides(change, is_new))
+                        .map(|change| sides(change, side))
                         .find(|(own, _)| own.contains(&line));
                     let joined = runs
                         .iter()
                         .position(|run| {
-                            let (own, _) = sides(run, is_new);
+                            let (own, _) = sides(run, side);
                             !own.is_empty() && (own.end == line || own.start == line + 1)
                         })
                         .or_else(|| {
                             runs.iter().position(|run| {
-                                let (own, other) = sides(run, is_new);
+                                let (own, other) = sides(run, side);
                                 own.is_empty()
                                     && change.as_ref().is_some_and(|(_, change_other)| {
                                         change_other.contains(&other.start)
@@ -683,7 +663,7 @@ impl FileLines {
                     let Some(run) = runs.get_mut(index) else {
                         continue;
                     };
-                    let own = if is_new { &mut run.1 } else { &mut run.0 };
+                    let own = side.pick(&mut run.0, &mut run.1);
                     *own = if Range::is_empty(own) {
                         line..line + 1
                     } else {
@@ -698,9 +678,9 @@ impl FileLines {
     /// From the first to the last line of a side that `entity` stages. One
     /// that was put around others indents them anew, so it has lines on the
     /// side that it is not on.
-    fn owned_lines(&self, is_new: bool, entity: &EntityChange) -> Option<RangeInclusive<usize>> {
-        let (old, new) = self.line_owners.as_ref()?;
-        let owned = (if is_new { new } else { old })
+    fn owned_lines(&self, side: Side, entity: &EntityChange) -> Option<RangeInclusive<usize>> {
+        let owners = self.line_owners.as_ref()?.get(side);
+        let owned = owners
             .iter()
             .filter(|(_, (owner, _))| *owner == entity.id)
             .map(|(line, _)| *line);
@@ -719,16 +699,13 @@ impl FileLines {
         &self,
         entity: &str,
         span: &Span,
-        is_new: bool,
+        side: Side,
     ) -> RangeInclusive<usize> {
         let owner = |line: usize| {
-            let (old, new) = self.line_owners.as_ref()?;
-            (if is_new { new } else { old })
-                .get(&line)
-                .map(|(owner, _)| owner.as_str())
+            let owners = self.line_owners.as_ref()?.get(side);
+            owners.get(&line).map(|(owner, _)| owner.as_str())
         };
-        let (old_blanks, new_blanks) = &self.blank_changes;
-        let blanks = if is_new { new_blanks } else { old_blanks };
+        let blanks = self.blank_changes.get(side);
         let blank =
             |line: usize| blanks.contains(&line) && owner(line).is_none_or(|owner| owner == entity);
         let staged = |line: usize| !blanks.contains(&line) && owner(line) == Some(entity);
@@ -758,13 +735,13 @@ impl FileLines {
         runs: Vec<(Range<usize>, Range<usize>)>,
         entity: &EntityChange,
     ) -> Vec<(Range<usize>, Range<usize>)> {
-        let own_line = |is_new: bool, line: usize| {
-            self.owner(is_new, line)
+        let own_line = |side: Side, line: usize| {
+            self.owner(side, line)
                 .is_none_or(|owner| owner == entity.id || !self.changed.contains_key(owner))
         };
-        let own_pieces = |lines: &Range<usize>, is_new: bool| {
+        let own_pieces = |lines: &Range<usize>, side: Side| {
             let mut pieces: Vec<Range<usize>> = Vec::new();
-            for line in lines.clone().filter(|&line| own_line(is_new, line)) {
+            for line in lines.clone().filter(|&line| own_line(side, line)) {
                 match pieces.last_mut() {
                     Some(last) if last.end == line => last.end += 1,
                     _ => pieces.push(line..line + 1),
@@ -774,7 +751,8 @@ impl FileLines {
         };
         let mut kept = Vec::new();
         for (old, new) in runs {
-            let (old_pieces, new_pieces) = (own_pieces(&old, false), own_pieces(&new, true));
+            let (old_pieces, new_pieces) =
+                (own_pieces(&old, Side::Old), own_pieces(&new, Side::New));
             let whole = |pieces: &[Range<usize>], lines: &Range<usize>| {
                 lines.is_empty() || pieces == std::slice::from_ref(lines)
             };
@@ -803,7 +781,10 @@ impl FileLines {
         &'e self,
         entities: &'e [EntityChange],
     ) -> impl Iterator<Item = (usize, usize)> + 'e {
-        let (old_blanks, new_blanks) = &self.blank_changes;
+        let Sides {
+            old: old_blanks,
+            new: new_blanks,
+        } = &self.blank_changes;
         entities
             .iter()
             .filter(|entity| entity.moved)
@@ -878,8 +859,8 @@ impl FileLines {
     }
 
     pub(crate) fn is_stray(&self, old: Option<usize>, new: Option<usize>) -> bool {
-        old.is_some_and(|line| self.stray_lines.0.contains_key(&line))
-            || new.is_some_and(|line| self.stray_lines.1.contains_key(&line))
+        old.is_some_and(|line| self.stray_lines.old.contains_key(&line))
+            || new.is_some_and(|line| self.stray_lines.new.contains_key(&line))
     }
 
     /// The old line of an unchanged new line; `None` for a changed one.
