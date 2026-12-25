@@ -39,7 +39,7 @@ fn impact_view(repository: &Repository, id: &str, depth: usize) -> Result<Value>
         "tests": impact.tests.iter()
             .map(|test| format!("{} {}", if test.direct { "direct" } else { "indirect" }, describe(&test.entity)))
             .collect::<Vec<_>>(),
-        "complete": impact.verdict.complete,
+        "complete": impact.verdict.complete(),
         "incompleteBecause": serde_json::to_value(&impact.verdict.incomplete_because)?,
         "possibleCallers": serde_json::to_value(&impact.verdict.possible_callers)?,
     }))

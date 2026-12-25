@@ -464,7 +464,6 @@ impl Built {
             Mentioned::Anywhere(name) | Mentioned::Called(name) => name,
             Mentioned::Unnamed => {
                 return Verdict {
-                    complete: false,
                     incomplete_because: vec![Reason {
                         code: ReasonCode::NotChecked,
                         detail: format!(
@@ -685,7 +684,7 @@ mod tests {
                 ("src/checkout.spec.ts::test::renders", false),
             ]
         );
-        assert!(!direct.verdict.complete);
+        assert!(!direct.verdict.complete());
         assert_eq!(reason_codes(&direct), [ReasonCode::ValueRefs]);
         assert_eq!(
             direct.verdict.possible_callers,
@@ -734,7 +733,7 @@ mod tests {
                 ("src/cart.rs::module::tests::uses_the_helper", false),
             ]
         );
-        assert!(impact.verdict.complete, "{:?}", reason_codes(&impact));
+        assert!(impact.verdict.complete(), "{:?}", reason_codes(&impact));
         Ok(())
     }
 
@@ -757,7 +756,7 @@ mod tests {
                 ("cart/cart_test.go::function::ExampleFormatPrice", true),
             ]
         );
-        assert!(impact.verdict.complete);
+        assert!(impact.verdict.complete());
         Ok(())
     }
 
@@ -776,7 +775,7 @@ mod tests {
             ]
         );
         // `Sum` calls it through `Priced`: resolved by dispatch.
-        assert!(impact.verdict.complete, "{:?}", reason_codes(&impact));
+        assert!(impact.verdict.complete(), "{:?}", reason_codes(&impact));
         assert!(impact.verdict.possible_callers.is_empty());
         Ok(())
     }
@@ -927,7 +926,7 @@ mod tests {
         let repository = Repository::open(&Languages::default(), directory.path());
         let id = "a.py::function::target_run";
         let impact = repository.impact(id, 1)?.context("target_run")?;
-        assert!(impact.verdict.complete, "{:?}", reason_codes(&impact));
+        assert!(impact.verdict.complete(), "{:?}", reason_codes(&impact));
         fs::write(
             directory.path().join("serverless.yml"),
             "functions:\n  run:\n    handler: a.target_run\n",

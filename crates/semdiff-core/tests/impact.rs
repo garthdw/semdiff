@@ -18,8 +18,8 @@ const FORMAT_PRICE: &str = "src/cart.ts::function::formatPrice";
 const ADD_ITEM: &str = "src/cart.ts::class::Cart::addItem";
 const LEGACY_TOTAL: &str = "src/cart.ts::function::legacyTotal";
 
-fn ids(items: &[semdiff_core::ImpactItem]) -> BTreeSet<&str> {
-    items.iter().map(|item| item.id.as_str()).collect()
+fn ids<Reach>(items: &[semdiff_core::ImpactItem<Reach>]) -> BTreeSet<&str> {
+    items.iter().map(|item| item.entity.id.as_str()).collect()
 }
 
 fn consumers(case: &TestRepo, id: &str, depth: usize) -> Result<ImpactReport> {
@@ -43,7 +43,7 @@ fn direct_consumers_tests_and_possible_callers() -> Result<()> {
             "src/quick-add.ts::function::submit",
         ])
     );
-    assert!(report.dependents.iter().all(|item| item.depth == Some(1)));
+    assert!(report.dependents.iter().all(|item| item.reach.depth == 1));
     assert_eq!(
         ids(&report.tests),
         BTreeSet::from([
@@ -51,7 +51,7 @@ fn direct_consumers_tests_and_possible_callers() -> Result<()> {
             "src/checkout.spec.ts::test::renders",
         ])
     );
-    assert!(!report.complete);
+    assert!(!report.complete());
     assert_eq!(report.incomplete_reasons[0].code, ReasonCode::ValueRefs);
     assert_eq!(report.possible_callers.len(), 1);
     let possible = &report.possible_callers[0];
@@ -64,10 +64,13 @@ fn direct_consumers_tests_and_possible_callers() -> Result<()> {
     let on_add = report
         .dependents
         .iter()
-        .find(|item| item.name == "onAdd")
+        .find(|item| item.entity.name == "onAdd")
         .expect("onAdd");
-    assert_eq!(on_add.breadcrumb, ["src/checkout.ts", "onAdd"]);
-    assert_eq!((on_add.file.as_str(), on_add.line), ("src/checkout.ts", 3));
+    assert_eq!(on_add.entity.breadcrumb, ["src/checkout.ts", "onAdd"]);
+    assert_eq!(
+        (on_add.entity.file.as_str(), on_add.line),
+        ("src/checkout.ts", 3)
+    );
     Ok(())
 }
 
@@ -79,9 +82,9 @@ fn depth_adds_transitive_dependents() -> Result<()> {
     let render = deeper
         .dependents
         .iter()
-        .find(|item| item.name == "render")
+        .find(|item| item.entity.name == "render")
         .expect("render");
-    assert_eq!(render.depth, Some(2));
+    assert_eq!(render.reach.depth, 2);
     assert_eq!(deeper.dependents.len(), 4);
     Ok(())
 }
@@ -218,8 +221,8 @@ fn tests_say_whether_they_are_direct() -> Result<()> {
         report
             .tests
             .iter()
-            .find(|test| test.name == name)
-            .and_then(|test| test.direct)
+            .find(|test| test.entity.name == name)
+            .map(|test| test.reach.direct)
     };
     assert_eq!(direct("formats prices"), Some(true));
     assert_eq!(direct("renders"), Some(false));
@@ -286,7 +289,7 @@ fn rust_test_functions_count_as_tests_not_consumers() -> Result<()> {
             "tests/checkout.rs::function::prices_render",
         ])
     );
-    assert!(report.complete);
+    assert!(report.complete());
     assert_eq!(report.summary().tests, 2);
     Ok(())
 }
@@ -299,10 +302,10 @@ fn rust_entity_breadcrumbs_keep_paths_in_impl_names_whole() -> Result<()> {
     let display = report
         .dependents
         .iter()
-        .find(|item| item.name == "fmt")
+        .find(|item| item.entity.name == "fmt")
         .expect("fmt");
     assert_eq!(
-        display.breadcrumb,
+        display.entity.breadcrumb,
         ["src/cart.rs", "std::fmt::Display for Cart", "fmt"]
     );
     Ok(())
@@ -328,7 +331,7 @@ fn go_test_benchmark_and_example_functions_count_as_tests() -> Result<()> {
             "cart/cart_test.go::function::TestFormatPrice",
         ])
     );
-    assert!(report.tests.iter().all(|test| test.direct == Some(true)));
+    assert!(report.tests.iter().all(|test| test.reach.direct));
     assert_eq!(report.summary().tests, 3);
     Ok(())
 }
@@ -357,7 +360,7 @@ fn swift_consumers_reach_across_targets_and_into_tests() -> Result<()> {
         ])
     );
     let total = consumers(&case, "Sources/Shop/Cart.swift::class::Cart::total()", 1)?;
-    assert!(total.complete);
+    assert!(total.complete());
     assert_eq!(
         ids(&total.dependents),
         BTreeSet::from([
@@ -387,7 +390,7 @@ fn csharp_consumers_reach_across_namespaces_and_partial_classes() -> Result<()> 
         BTreeSet::from(["tests/Shop.Tests/CartTests.cs::class::CartTests::Formats()"])
     );
     assert!(
-        format.complete,
+        format.complete(),
         "the other overload, its declaration and its call are accounted for: {:?}",
         format.possible_callers
     );
@@ -405,13 +408,13 @@ fn csharp_consumers_reach_across_namespaces_and_partial_classes() -> Result<()> 
             "src/Shop/Cart.cs::namespace::Shop::Cart::Label()",
         ])
     );
-    assert!(total.complete, "{:?}", total.possible_callers);
+    assert!(total.complete(), "{:?}", total.possible_callers);
     let namespace = consumers(
         &case,
         "src/Shop/Pricing/Money.cs::namespace::Shop.Pricing",
         1,
     )?;
-    assert!(!namespace.complete);
+    assert!(!namespace.complete());
     assert!(namespace.possible_callers.is_empty());
     Ok(())
 }
@@ -421,13 +424,13 @@ fn csharp_consumers_reach_across_namespaces_and_partial_classes() -> Result<()> 
 fn go_interface_method_calls_are_resolved_through_the_interface() -> Result<()> {
     let case = TestRepo::unstaged("go_consumers")?;
     let report = consumers(&case, "cart/cart.go::type::Cart::Total", 1)?;
-    assert!(report.complete);
+    assert!(report.complete());
     assert!(report.possible_callers.is_empty());
     assert!(
         report
             .dependents
             .iter()
-            .any(|item| item.id == "checkout/checkout.go::function::Sum")
+            .any(|item| item.entity.id == "checkout/checkout.go::function::Sum")
     );
     assert_eq!(report.summary().possible, 0);
     assert_eq!(report.entity.breadcrumb, ["cart/cart.go", "Cart", "Total"]);
@@ -487,10 +490,10 @@ fn go_methods_outside_their_type_file_have_consumers() -> Result<()> {
     let report = consumers(&case, "vouch.go::type::State::Vouch", 1)?;
     assert_eq!(report.entity.breadcrumb, ["vouch.go", "State", "Vouch"]);
     let page = report.dependents.first().expect("Page");
-    assert_eq!(page.id, "vouch.go::type::State::Page");
-    assert_eq!(page.name, "Page");
-    assert_eq!(page.file, "vouch.go");
-    assert_eq!(page.breadcrumb, ["vouch.go", "State", "Page"]);
+    assert_eq!(page.entity.id, "vouch.go::type::State::Page");
+    assert_eq!(page.entity.name, "Page");
+    assert_eq!(page.entity.file, "vouch.go");
+    assert_eq!(page.entity.breadcrumb, ["vouch.go", "State", "Page"]);
     Ok(())
 }
 
@@ -515,7 +518,7 @@ fn python_test_functions_and_testcase_methods_count_as_tests() -> Result<()> {
             "tests/test_cart.py::function::test_format_price",
         ])
     );
-    assert!(report.tests.iter().all(|test| test.direct == Some(true)));
+    assert!(report.tests.iter().all(|test| test.reach.direct));
     assert_eq!(report.summary().tests, 3);
     Ok(())
 }
@@ -525,7 +528,7 @@ fn python_test_functions_and_testcase_methods_count_as_tests() -> Result<()> {
 fn python_calls_on_an_untyped_receiver_are_possible_callers() -> Result<()> {
     let case = TestRepo::unstaged("py_consumers")?;
     let report = consumers(&case, "cart/cart.py::class::Cart::total", 1)?;
-    assert!(!report.complete);
+    assert!(!report.complete());
     assert_eq!(report.possible_callers[0].name, "tally");
     assert_eq!(
         ids(&report.tests),
@@ -576,7 +579,7 @@ fn python_headers_carry_test_and_possible_badges() -> Result<()> {
 fn lua_callers_through_required_tables_are_consumers_and_never_complete() -> Result<()> {
     let case = TestRepo::unstaged("lua_consumers")?;
     let report = consumers(&case, "lua/cart/init.lua::function::M.format_price", 1)?;
-    assert!(!report.complete);
+    assert!(!report.complete());
     assert_eq!(
         report.incomplete_reasons[0].code,
         ReasonCode::UntypedMemberCalls
@@ -602,7 +605,7 @@ fn lua_callers_through_required_tables_are_consumers_and_never_complete() -> Res
             "spec/cart_spec.lua::module::imports",
         ])
     );
-    assert!(report.tests.iter().all(|test| test.direct == Some(true)));
+    assert!(report.tests.iter().all(|test| test.reach.direct));
     assert_eq!(
         report.entity.breadcrumb,
         ["lua/cart/init.lua", "M", "format_price"]
@@ -619,7 +622,7 @@ fn lua_calls_sem_resolves_stay_consumers_and_the_report_stays_incomplete() -> Re
         ids(&report.dependents),
         BTreeSet::from(["lua/cart/init.lua::function::M:total"])
     );
-    assert!(!report.complete);
+    assert!(!report.complete());
     assert!(report.possible_callers.is_empty());
     Ok(())
 }
@@ -677,7 +680,7 @@ fn shell_callers_through_sourced_files_are_consumers_and_never_complete() -> Res
         ids(&report.tests),
         BTreeSet::from(["test/log_test.sh::function::test_log"])
     );
-    assert!(!report.complete);
+    assert!(!report.complete());
     assert_eq!(report.entity.breadcrumb, ["lib/log.sh", "log"]);
     Ok(())
 }

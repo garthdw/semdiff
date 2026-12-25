@@ -131,9 +131,15 @@ pub struct Reason {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Verdict {
-    pub complete: bool,
+    /// None when the caller set is complete.
     pub incomplete_because: Vec<Reason>,
     pub possible_callers: Vec<PossibleCaller>,
+}
+
+impl Verdict {
+    pub fn complete(&self) -> bool {
+        self.incomplete_because.is_empty()
+    }
 }
 
 /// Byte class of a source position.
@@ -882,7 +888,6 @@ pub(crate) fn assess(
         )
     });
     Verdict {
-        complete: reasons.is_empty(),
         incomplete_because: reasons,
         possible_callers: possible,
     }
@@ -990,7 +995,7 @@ REG = {'_af_new': Permutation._af_new}
                 start_line: line,
             })
         });
-        assert!(!verdict.complete);
+        assert!(!verdict.complete());
         let codes: Vec<ReasonCode> = verdict
             .incomplete_because
             .iter()
@@ -1032,7 +1037,7 @@ REG = {'_af_new': Permutation._af_new}
             None,
             |_, _| None,
         );
-        assert!(verdict.complete, "{:?}", verdict.incomplete_because);
+        assert!(verdict.complete(), "{:?}", verdict.incomplete_because);
     }
 
     #[test]

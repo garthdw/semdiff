@@ -33,8 +33,8 @@ pub use git::DiffSource;
 pub use impact::file_order::{FileOrder, order_by_dependency};
 pub use impact::impact_cache::{cached_summaries, warm as warm_impact_cache};
 pub use impact::{
-    ImpactBasis, ImpactDiffReport, ImpactFailure, ImpactItem, ImpactReport, ImpactTarget,
-    impact_diff, impact_entity,
+    Coverage, Dependency, ImpactBasis, ImpactDiffReport, ImpactEntity, ImpactFailure, ImpactItem,
+    ImpactReport, impact_diff, impact_entity,
 };
 #[doc(hidden)]
 pub use impact::{graph, repository};
