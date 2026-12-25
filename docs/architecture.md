@@ -7,7 +7,7 @@ weight: 100
 
 # Architecture
 
-semdiff is a few libraries with a thin command line on top, `semdiff`, which also reads the config file. `semdiff-core` diffs and stages. Above it, `semdiff-render` turns the results into text and `semdiff-impact` finds consumers; neither knows the other. Tests therefore reach everything without starting a process. `semdiff-staging` below them pairs the entities of two versions and plans the edits between them. Each language is a crate of its own, and the command line hands the libraries [the languages of the build](#language-plugins).
+semdiff turns two versions of a file into a report of the entities that changed. The report becomes text, JSON or a staged change:
 
 ```mermaid
 flowchart LR
@@ -22,6 +22,27 @@ flowchart LR
 ```
 
 Paths below are in `crates/semdiff-core/src`, unless they or their section name another crate.
+
+## Crates
+
+semdiff is a set of libraries with a thin command line on top, so tests reach almost everything without starting a process. Each arrow points to a crate that the first one uses. The diagram leaves out an arrow that a longer path already implies:
+
+```mermaid
+flowchart TD
+  cli[semdiff] --> render[semdiff-render] --> core[semdiff-core]
+  cli --> impact[semdiff-impact] --> core
+  core --> staging[semdiff-staging] --> api[semdiff-lang-api]
+  cli --> languages[semdiff-languages] --> plugins[semdiff-lang-name] --> api
+```
+
+- `semdiff` reads the arguments and the config file.
+- `semdiff-render` turns reports into text.
+- `semdiff-impact` finds consumers.
+- `semdiff-core` reads git, builds the report and writes the index.
+- `semdiff-staging` pairs the entities of two versions and plans the edits between them.
+- [Language plugins](#language-plugins) covers `semdiff-languages`, the crate of each language and `semdiff-lang-api`.
+
+An edit rebuilds only the crates above it. The renderer and the graph of consumers don't know each other, and nothing but the command line and the tests knows which languages exist.
 
 ## Input
 
