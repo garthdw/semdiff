@@ -1873,7 +1873,7 @@ impl<'a> Renderer<'a> {
         let rows = window(
             mark_whitespace(
                 mark_relined_end(
-                    unchanged_by_git(rows, lines, &kept_pairs),
+                    unchanged_by_git(rows, lines, &kept_pairs, units),
                     lines.relined_end,
                 ),
                 old_text,

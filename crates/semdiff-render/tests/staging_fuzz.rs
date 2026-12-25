@@ -3408,6 +3408,7 @@ replayed!(
         html_columns_swapped,
         if_edited_beside_added_twin,
         if_edited_beside_added_twin_sharing_words,
+        import_and_call_swapped_around_const,
         import_joined_onto_one_line,
         import_replaces_function_without_final_newline,
         inline_if_to_block,
@@ -3543,7 +3544,6 @@ replayed!(
         if_deleted_beside_swapped_functions, // #219
         if_moved_into_block_below,
         if_moved_into_emptied_class, // #220
-        import_and_call_swapped_around_const, // #221
         import_deleted_and_const_moved_below, // #222
         indented_class_swapped_and_method_deleted, // #247
         interface_and_import_deleted, // #242

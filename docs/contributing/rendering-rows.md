@@ -120,6 +120,7 @@ Lines that leave one place in an entity and appear in another are `‹` and `›
 - The run has to contain code, not only brackets.
 - A run directly after its own copy is a change of indentation, and not a move.
 - Two lines that swapped places are moves too.
+- A statement outside every entity that moved past an entity has a unit for each end, so both rows show even when git keeps its line (`import_and_call_swapped_around_const`).
 
 ## Unchanged lines
 

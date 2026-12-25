@@ -2454,6 +2454,28 @@ fn a_line_moved_past_two_lines_is_the_one_marked() -> Result<()> {
 }
 
 #[test]
+fn a_line_git_keeps_shows_as_moved_when_its_ends_stage_apart() {
+    // git keeps the import and moves the const, which staging keeps.
+    let import = "import { tax } from \"./tax\";";
+    let rate = "export const rate = 1;";
+    let text = rendered_edit(
+        "cart.ts",
+        &format!("start();\n{rate}\n{import}\n"),
+        &format!("{import}\n{rate}\nstart();\n"),
+    );
+    assert_eq!(
+        marked_rows(&text),
+        [
+            "‹ start();",
+            &format!("› {import}"),
+            &format!("‹ {import}"),
+            "› start();"
+        ],
+        "{text}"
+    );
+}
+
+#[test]
 fn a_reflowed_closing_line_is_context() -> Result<()> {
     // `call(first, second);` is wrapped over lines and gains a trailing
     // comma; `);` keeps both of its tokens. `second` was carried over and
