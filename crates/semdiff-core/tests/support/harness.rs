@@ -11,7 +11,13 @@ use std::process::{Command, Stdio};
 
 use anyhow::{Context, Result, ensure};
 use git2::{IndexAddOption, Repository, Signature, Time};
+use semdiff_core::Languages;
 use tempfile::TempDir;
+
+/// Every compiled-in language, on.
+pub fn every_language() -> Languages {
+    Languages::default()
+}
 
 pub fn fixture(case: &str, side: &str) -> PathBuf {
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures");

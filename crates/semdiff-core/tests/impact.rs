@@ -6,13 +6,13 @@ use std::collections::BTreeSet;
 use anyhow::Result;
 use semdiff_core::repository::{ReasonCode, Repository};
 use semdiff_core::{
-    DiffSource, ImpactReport, ImpactSummary, Languages, RenderOptions, diff, impact_diff,
-    impact_entity, render,
+    DiffSource, ImpactReport, ImpactSummary, RenderOptions, diff, impact_diff, impact_entity,
+    render,
 };
 
 #[path = "support/harness.rs"]
 mod harness;
-use harness::{TestRepo, git};
+use harness::{TestRepo, every_language, git};
 
 const FORMAT_PRICE: &str = "src/cart.ts::function::formatPrice";
 const ADD_ITEM: &str = "src/cart.ts::class::Cart::addItem";
@@ -24,7 +24,7 @@ fn ids<Reach>(items: &[semdiff_core::ImpactItem<Reach>]) -> BTreeSet<&str> {
 
 fn consumers(case: &TestRepo, id: &str, depth: usize) -> Result<ImpactReport> {
     impact_entity(
-        &Repository::discover(&Languages::default(), case.path())?,
+        &Repository::discover(&every_language(), case.path())?,
         id,
         depth,
     )
@@ -124,7 +124,7 @@ fn a_deleted_repeat_or_accessor_is_searched_by_its_name_not_its_id_suffix() -> R
 fn diff_gives_one_report_per_changed_entity() -> Result<()> {
     let case = TestRepo::unstaged("consumers")?;
     let report = impact_diff(
-        &Repository::discover(&Languages::default(), case.path())?,
+        &Repository::discover(&every_language(), case.path())?,
         case.path(),
         &DiffSource::WorkingTreeVsIndex,
         1,
@@ -141,7 +141,7 @@ fn diff_gives_one_report_per_changed_entity() -> Result<()> {
 
 /// The reports on `source`, as JSON so that they can be compared.
 fn diff_reports(case: &TestRepo, source: &DiffSource) -> Result<serde_json::Value> {
-    let repository = Repository::of_diff(&Languages::default(), case.path(), source)?;
+    let repository = Repository::of_diff(&every_language(), case.path(), source)?;
     let report = impact_diff(&repository, case.path(), source, 0)?;
     Ok(serde_json::to_value(report)?)
 }
@@ -235,7 +235,7 @@ fn headers_carry_the_badge_of_a_warm_summary() -> Result<()> {
     let case = TestRepo::unstaged("consumers")?;
     let source = DiffSource::WorkingTreeVsIndex;
     let impact = impact_diff(
-        &Repository::discover(&Languages::default(), case.path())?,
+        &Repository::discover(&every_language(), case.path())?,
         case.path(),
         &source,
         1,
@@ -244,7 +244,7 @@ fn headers_carry_the_badge_of_a_warm_summary() -> Result<()> {
     .into_iter()
     .map(|report| (report.entity.id.clone(), report.summary()))
     .collect();
-    let report = diff(&Languages::default(), case.path(), &source, &[])?;
+    let report = diff(&every_language(), case.path(), &source, &[])?;
     let rendered = render(
         &report,
         &RenderOptions {
@@ -443,7 +443,7 @@ fn go_headers_carry_test_and_possible_badges() -> Result<()> {
     let case = TestRepo::unstaged("go_consumers")?;
     let source = DiffSource::WorkingTreeVsIndex;
     let impact = impact_diff(
-        &Repository::discover(&Languages::default(), case.path())?,
+        &Repository::discover(&every_language(), case.path())?,
         case.path(),
         &source,
         1,
@@ -452,7 +452,7 @@ fn go_headers_carry_test_and_possible_badges() -> Result<()> {
     .into_iter()
     .map(|report| (report.entity.id.clone(), report.summary()))
     .collect();
-    let report = diff(&Languages::default(), case.path(), &source, &[])?;
+    let report = diff(&every_language(), case.path(), &source, &[])?;
     let options = RenderOptions {
         impact,
         ..RenderOptions::default()
@@ -544,7 +544,7 @@ fn python_headers_carry_test_and_possible_badges() -> Result<()> {
     let case = TestRepo::unstaged("py_consumers")?;
     let source = DiffSource::WorkingTreeVsIndex;
     let impact = impact_diff(
-        &Repository::discover(&Languages::default(), case.path())?,
+        &Repository::discover(&every_language(), case.path())?,
         case.path(),
         &source,
         1,
@@ -553,7 +553,7 @@ fn python_headers_carry_test_and_possible_badges() -> Result<()> {
     .into_iter()
     .map(|report| (report.entity.id.clone(), report.summary()))
     .collect();
-    let report = diff(&Languages::default(), case.path(), &source, &[])?;
+    let report = diff(&every_language(), case.path(), &source, &[])?;
     let options = RenderOptions {
         impact,
         ..RenderOptions::default()
@@ -633,7 +633,7 @@ fn lua_headers_carry_possible_badges() -> Result<()> {
     let case = TestRepo::unstaged("lua_consumers")?;
     let source = DiffSource::WorkingTreeVsIndex;
     let impact = impact_diff(
-        &Repository::discover(&Languages::default(), case.path())?,
+        &Repository::discover(&every_language(), case.path())?,
         case.path(),
         &source,
         1,
@@ -642,7 +642,7 @@ fn lua_headers_carry_possible_badges() -> Result<()> {
     .into_iter()
     .map(|report| (report.entity.id.clone(), report.summary()))
     .collect();
-    let report = diff(&Languages::default(), case.path(), &source, &[])?;
+    let report = diff(&every_language(), case.path(), &source, &[])?;
     let options = RenderOptions {
         impact,
         ..RenderOptions::default()
@@ -691,7 +691,7 @@ fn a_changed_script_without_an_extension_has_impact_by_its_hashbang() -> Result<
     let case = TestRepo::unstaged("shell_consumers")?;
     let source = DiffSource::WorkingTreeVsIndex;
     let reports = impact_diff(
-        &Repository::discover(&Languages::default(), case.path())?,
+        &Repository::discover(&every_language(), case.path())?,
         case.path(),
         &source,
         1,

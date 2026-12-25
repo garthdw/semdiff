@@ -15,13 +15,14 @@ use std::fs;
 
 use super::*;
 use crate::impact::analysis::PATHOLOGICAL_LIMIT;
+use crate::languages::every_language;
 
 fn graph_of(files: &[(&str, &str)]) -> Graph {
     let sources = files
         .iter()
         .map(|(path, source)| ((*path).to_owned(), (*source).to_owned()))
         .collect();
-    Graph::from_sources(&Languages::default(), &sources, &[])
+    Graph::from_sources(&every_language(), &sources, &[])
 }
 
 fn dependents(graph: &Graph, id: &str) -> Vec<String> {
@@ -546,7 +547,7 @@ fn custom_test_directories_make_a_path_a_test_path() {
         "qa/a.py".to_owned(),
         "def check():\n    # @pytest\n    pass\n".to_owned(),
     )]);
-    let graph = Graph::from_sources(&Languages::default(), &sources, &["QA".to_owned()]);
+    let graph = Graph::from_sources(&every_language(), &sources, &["QA".to_owned()]);
     assert!(graph.entities().iter().all(|node| node.is_test));
 }
 
@@ -5613,7 +5614,7 @@ fn a_file_that_is_not_text_or_cannot_be_read_is_skipped() -> Result<()> {
     fs::write(directory.path().join("good.py"), "def f(): pass\n")?;
     fs::write(directory.path().join("binary.py"), [0xff, 0xfe, 0x00])?;
     assert_eq!(
-        Graph::build(&Languages::default(), directory.path())?
+        Graph::build(&every_language(), directory.path())?
             .entities()
             .len(),
         1
@@ -5621,7 +5622,7 @@ fn a_file_that_is_not_text_or_cannot_be_read_is_skipped() -> Result<()> {
     let blocked = directory.path().join("blocked.py");
     fs::write(&blocked, "def g(): pass\n")?;
     fs::set_permissions(&blocked, fs::Permissions::from_mode(0o000))?;
-    let built = Graph::build(&Languages::default(), directory.path());
+    let built = Graph::build(&every_language(), directory.path());
     fs::set_permissions(&blocked, fs::Permissions::from_mode(0o644))?;
     assert_eq!(built?.entities().len(), 1);
     Ok(())
@@ -5647,7 +5648,7 @@ fn an_extended_config_the_walk_skips_is_read_from_the_worktree() -> Result<()> {
         root.join("use.ts"),
         "import { a } from '@/a';\nexport function u() { a() }\n",
     )?;
-    let graph = Graph::build(&Languages::default(), root)?;
+    let graph = Graph::build(&every_language(), root)?;
     assert_eq!(
         dependents(&graph, "src/a.ts::function::a"),
         ["use.ts::function::u"]
@@ -5671,7 +5672,7 @@ fn an_extended_pipe_is_not_read() -> Result<()> {
     assert!(made.success());
     fs::write(root.join("tsconfig.json"), "{\"extends\": \"./pipe.json\"}")?;
     fs::write(root.join("a.ts"), "import { x } from 'x';\n")?;
-    let graph = Graph::build(&Languages::default(), root)?;
+    let graph = Graph::build(&every_language(), root)?;
     assert_eq!(graph.tree_reads().get("pipe.json"), Some(&None));
     Ok(())
 }

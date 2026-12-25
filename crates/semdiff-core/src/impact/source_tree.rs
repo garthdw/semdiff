@@ -484,6 +484,7 @@ mod tests {
 
     use super::*;
     use crate::git::open::open_repository;
+    use crate::languages::every_language;
 
     fn git(directory: &Path, arguments: &[&str]) -> Result<()> {
         let status = Command::new("git")
@@ -548,7 +549,7 @@ mod tests {
         git(root, &["commit", "--quiet", "--message", "base"])?;
 
         let (repository, root) = open_repository(root)?;
-        let languages = Languages::default().in_repository(&repository, &root);
+        let languages = every_language().in_repository(&repository, &root);
         let head = repository.head_tree_id()?.detach();
         let commit = SourceTree::Commit(CommitTree::new(&repository, root.clone(), head)?);
         let worktree = SourceTree::Worktree(root.clone());

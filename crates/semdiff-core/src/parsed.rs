@@ -11,7 +11,8 @@ use crate::languages::Language;
 use crate::languages::data_formats::Layout;
 use crate::model::{Span, TokenRange};
 use crate::syntax::Syntax;
-use crate::tokens::{Deferred, Leaf, SideTokens, Tokens, leaf_range, merge_ranges, with_deferred};
+use crate::token_diff::{SideTokens, merge_ranges};
+use crate::tokens::{Deferred, Leaf, Tokens, leaf_range, with_deferred};
 use crate::{FastMap, FastSet};
 
 #[derive(Clone)]

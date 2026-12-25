@@ -187,21 +187,21 @@ impl Config {
         Self::explicit_path(flag).or_else(Self::default_location)
     }
 
-    /// The config at `path(flag)` and the languages it leaves on. A missing
+    /// The config at `path(flag)` and which of `languages` it leaves on. A missing
     /// default file is the defaults; a missing `--config` or
     /// `$SEMDIFF_CONFIG` one is an error.
-    pub fn resolve(flag: Option<&Path>) -> Result<(Self, Languages)> {
+    pub fn resolve(flag: Option<&Path>, languages: Languages) -> Result<(Self, Languages)> {
         let explicit = Self::explicit_path(flag);
         let Some(path) = explicit.clone().or_else(Self::default_location) else {
-            return Ok(Default::default());
+            return Ok((Self::default(), languages));
         };
         let config = match (Self::load(&path)?, explicit.is_some()) {
             (Some(config), _) => config,
             (None, true) => anyhow::bail!("config {} does not exist", path.display()),
-            (None, false) => return Ok(Default::default()),
+            (None, false) => return Ok((Self::default(), languages)),
         };
         let languages = config
-            .enabled_languages()
+            .enabled_languages(languages)
             .with_context(|| format!("invalid config {}", path.display()))?;
         Ok((config, languages))
     }
@@ -250,8 +250,7 @@ impl Config {
             .with_context(|| format!("invalid config {}", path.display()))
     }
 
-    fn enabled_languages(&self) -> Result<Languages> {
-        let mut languages = Languages::default();
+    fn enabled_languages(&self, mut languages: Languages) -> Result<Languages> {
         for (name, enabled) in &self.languages {
             languages
                 .set_enabled(name, *enabled)
@@ -340,7 +339,7 @@ mod tests {
     use anyhow::Context;
 
     use super::{Config, TemplateSetting, template_settings};
-    use crate::languages::Languages;
+    use crate::languages::every_language;
     use crate::render::style::{Collapse, Icons, Theme};
 
     fn parse(text: &str) -> Result<Config, toml::de::Error> {
@@ -374,12 +373,15 @@ mod tests {
     fn an_explicit_file_must_exist() -> anyhow::Result<()> {
         let directory = tempfile::tempdir()?;
         let path = directory.path().join("missing.toml");
-        let message = Config::resolve(Some(&path))
+        let message = Config::resolve(Some(&path), every_language())
             .err()
             .map_or_default(|error| error.to_string());
         assert!(message.contains("missing.toml"), "{message}");
         std::fs::write(&path, "context = 1\n")?;
-        assert_eq!(Config::resolve(Some(&path))?.0.context, Some(1));
+        assert_eq!(
+            Config::resolve(Some(&path), every_language())?.0.context,
+            Some(1)
+        );
         Ok(())
     }
 
@@ -487,7 +489,7 @@ mod tests {
             .and_then(|line| line.split_once("  # "))
             .map(|(_, names)| names.split(", ").collect::<Vec<_>>())
             .context("no language list in the template")?;
-        let mut names = Languages::default().names();
+        let mut names = every_language().names();
         listed.sort_unstable();
         names.sort_unstable();
         assert_eq!(listed, names);
@@ -597,7 +599,7 @@ mod tests {
     fn an_unknown_language_is_an_error_naming_its_key() -> anyhow::Result<()> {
         let config = parse("[languages]\nklingon = false\n")?;
         let message = config
-            .enabled_languages()
+            .enabled_languages(every_language())
             .err()
             .map_or_default(|error| error.to_string());
         assert!(message.contains("languages.klingon"), "{message}");

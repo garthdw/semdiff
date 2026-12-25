@@ -300,7 +300,9 @@ impl Graph {
             });
         }
         let mut files = FileIndex::new(
-            languages,
+            sources.iter().filter_map(|(path, text)| {
+                Some((path.as_str(), languages.parse_manifest(path, text)?))
+            }),
             parsed
                 .iter()
                 .map(|file| (file.path.as_str(), file.language.scope_of(&file.path))),

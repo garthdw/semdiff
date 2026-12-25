@@ -12,6 +12,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use anyhow::{Context, Result, bail};
 
 use crate::languages::Language;
+use crate::line_diff::reparse_tree;
 use crate::model::{ChangeUnit, LinePair, Side, Sides, StageDirection, UnitKind};
 use crate::pairing::Pair;
 use crate::parsed::Parsed;
@@ -22,7 +23,7 @@ use crate::staging::compose::{
 };
 use crate::staging::side_tree::{Shape, SideTree, Spans, shapes};
 use crate::syntax::Syntax;
-use crate::tokens::{parse_tree, reparse_tree};
+use crate::tokens::parse_tree;
 use crate::{FastMap, FastSet};
 
 /// How the blank lines of one side of a file are staged.

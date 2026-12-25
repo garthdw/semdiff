@@ -492,7 +492,7 @@ mod tests {
 
     use super::{ImpactFailure, gathered, report_in};
     use crate::impact::repository::Repository;
-    use crate::languages::Languages;
+    use crate::languages::every_language;
 
     #[test]
     fn a_failing_entity_is_skipped_with_its_error() -> Result<()> {
@@ -524,10 +524,10 @@ mod tests {
             ("ci.yml::property::jobs", "yaml"),
             ("README.md::section::Install", "markdown"),
         ] {
-            if !Languages::default().names().contains(&format) {
+            if !every_language().names().contains(&format) {
                 continue;
             }
-            let repository = Repository::open(&Languages::default(), Path::new("."));
+            let repository = Repository::open(&every_language(), Path::new("."));
             let error = report_in(&repository, id, 1).expect_err(id);
             assert!(
                 error

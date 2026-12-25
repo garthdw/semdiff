@@ -388,7 +388,7 @@ fn split_by_line(source: &str, spans: &[HighlightSpan]) -> Vec<LineHighlights> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::languages::{self, Languages};
+    use crate::languages::{self, every_language};
     use crate::render::RenderOptions;
     use crate::render::style::{SyntaxMode, Theme};
     use crate::render_contents;
@@ -429,7 +429,7 @@ mod tests {
         let source =
             "// greeting\nfn greet(name: &str) -> usize {\n    println!(\"hi\\n\");\n    999\n}\n";
         let rendered = render_contents(
-            &Languages::default(),
+            &every_language(),
             None,
             Some(("src/greet.rs".to_owned(), source.as_bytes().to_vec())),
             &RenderOptions {
@@ -510,7 +510,7 @@ mod tests {
     fn deleted_file_stays_monochrome_removed() {
         let source = "fn old() -> usize { 1 }\n";
         let rendered = render_contents(
-            &Languages::default(),
+            &every_language(),
             Some(("src/old.rs".to_owned(), source.as_bytes().to_vec())),
             None,
             &RenderOptions {
@@ -526,7 +526,7 @@ mod tests {
     fn no_color_new_file_has_no_ansi_escapes() {
         let source = "fn plain() -> usize { 1 }\n";
         let rendered = render_contents(
-            &Languages::default(),
+            &every_language(),
             None,
             Some(("src/plain.rs".to_owned(), source.as_bytes().to_vec())),
             &RenderOptions::default(),
@@ -539,7 +539,7 @@ mod tests {
     fn light_theme_uses_light_palette() {
         let source = "fn light() -> usize { 999 }\n";
         let rendered = render_contents(
-            &Languages::default(),
+            &every_language(),
             None,
             Some(("src/light.rs".to_owned(), source.as_bytes().to_vec())),
             &RenderOptions {
@@ -560,7 +560,7 @@ mod tests {
         let source =
             "                fn deep() -> usize {\n                    999\n                }\n";
         let rendered = render_contents(
-            &Languages::default(),
+            &every_language(),
             None,
             Some(("src/deep.rs".to_owned(), source.as_bytes().to_vec())),
             &RenderOptions {
@@ -582,7 +582,7 @@ mod tests {
         let source =
             "# Title\n\nUse `code`, *italic*, **bold**, and [site](https://example.com).\n";
         let rendered = render_contents(
-            &Languages::default(),
+            &every_language(),
             None,
             Some(("README.md".to_owned(), source.as_bytes().to_vec())),
             &RenderOptions {
@@ -624,7 +624,7 @@ mod tests {
         let new =
             "fn existing() -> usize {\n    2\n}\n\nfn added(name: &str) -> usize {\n    999\n}\n";
         let rendered = render_contents(
-            &Languages::default(),
+            &every_language(),
             Some(("src/lib.rs".to_owned(), old.as_bytes().to_vec())),
             Some(("src/lib.rs".to_owned(), new.as_bytes().to_vec())),
             &RenderOptions {
@@ -662,7 +662,7 @@ mod tests {
         let old = "fn existing(name: &str) -> usize {\n    1\n}\n";
         let new = "fn existing(name: &str) -> usize {\n    2\n}\n";
         let rendered = render_contents(
-            &Languages::default(),
+            &every_language(),
             Some(("src/lib.rs".to_owned(), old.as_bytes().to_vec())),
             Some(("src/lib.rs".to_owned(), new.as_bytes().to_vec())),
             &RenderOptions {
@@ -690,7 +690,7 @@ mod tests {
         let old = "# Title\n\nKeep **bold** context.\nOld line.\n";
         let new = "# Title\n\nKeep **bold** context.\nNew line.\n";
         let rendered = render_contents(
-            &Languages::default(),
+            &every_language(),
             Some(("README.md".to_owned(), old.as_bytes().to_vec())),
             Some(("README.md".to_owned(), new.as_bytes().to_vec())),
             &RenderOptions {
@@ -717,7 +717,7 @@ mod tests {
             "fn calc() -> usize {\n    let old_val = 100;\n    let gone = 300;\n    old_val\n}\n";
         let new = "fn calc() -> usize {\n    let new_val = 200;\n    new_val\n}\n";
         let rendered = render_contents(
-            &Languages::default(),
+            &every_language(),
             Some(("src/calc.rs".to_owned(), old.as_bytes().to_vec())),
             Some(("src/calc.rs".to_owned(), new.as_bytes().to_vec())),
             &RenderOptions {
@@ -748,7 +748,7 @@ mod tests {
         );
 
         let new_file = render_contents(
-            &Languages::default(),
+            &every_language(),
             None,
             Some(("src/fresh.rs".to_owned(), new.as_bytes().to_vec())),
             &RenderOptions {
@@ -770,7 +770,7 @@ mod tests {
         let old = "fn calc() -> usize {\n    old_val\n}\n";
         let new = "fn calc() -> usize {\n    new_val\n}\n";
         let rendered = render_contents(
-            &Languages::default(),
+            &every_language(),
             Some(("src/calc.rs".to_owned(), old.as_bytes().to_vec())),
             Some(("src/calc.rs".to_owned(), new.as_bytes().to_vec())),
             &RenderOptions {

@@ -17,6 +17,7 @@ mod render;
 mod report;
 mod staging;
 mod syntax;
+mod token_diff;
 mod tokens;
 #[cfg(test)]
 mod work;

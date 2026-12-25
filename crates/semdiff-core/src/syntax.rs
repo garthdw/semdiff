@@ -496,7 +496,7 @@ pub(crate) mod tests {
 
     use super::*;
     use crate::extract::compute_hashes;
-    use crate::languages::Languages;
+    use crate::languages::every_language;
     use crate::tokens::parse_tree;
 
     /// The arena as a walk of tree-sitter's cursor builds it, to check
@@ -544,7 +544,7 @@ pub(crate) mod tests {
     /// for `source` and for it cut short at a few places, which leaves
     /// ERROR and MISSING nodes.
     fn assert_flattens_as_the_cursor_does(name: &str, source: &str) {
-        let Some(language) = Languages::default().for_file(name, source) else {
+        let Some(language) = every_language().for_file(name, source) else {
             return;
         };
         let cuts = [
@@ -636,10 +636,7 @@ pub(crate) mod tests {
             let path = entry.expect("fixture entry").path();
             if path.is_dir() {
                 sources(&path, found);
-            } else if Languages::default()
-                .for_path(&path.to_string_lossy())
-                .is_some()
-            {
+            } else if every_language().for_path(&path.to_string_lossy()).is_some() {
                 found.push(path);
             }
         }
@@ -721,9 +718,7 @@ pub(crate) mod tests {
     }
 
     fn assert_matches_tree_sitter(name: &str, source: &str) -> Syntax {
-        let language = Languages::default()
-            .for_file(name, source)
-            .expect("a language");
+        let language = every_language().for_file(name, source).expect("a language");
         let tree = parse_tree(language, source).expect("tree");
         let names = Names::of(language.grammar());
         let fields: Vec<&str> = names.fields.iter().copied().skip(1).collect();
@@ -757,7 +752,7 @@ pub(crate) mod tests {
     #[test]
     fn text_outside_every_child_node_counts_in_the_hash() {
         let hash = |source: &str| {
-            let language = Languages::default().for_path("a.py").expect("Python");
+            let language = every_language().for_path("a.py").expect("Python");
             let tree = parse_tree(language, source).expect("parse");
             Syntax::new(tree, source, language.grammar())
                 .root()
@@ -772,7 +767,7 @@ pub(crate) mod tests {
     fn the_shape_of_a_name_does_not_count_in_the_hash() {
         let hash = |name: &str| {
             let source = format!("impl {name} {{ fn f() {{}} }}");
-            let language = Languages::default().for_path("a.rs").expect("Rust");
+            let language = every_language().for_path("a.rs").expect("Rust");
             let tree = parse_tree(language, &source).expect("parse");
             let named = 5..5 + name.len();
             Syntax::new(tree, source.as_str(), language.grammar())
@@ -793,7 +788,7 @@ pub(crate) mod tests {
     /// Asserts that every entity's hash, computed after the arena was
     /// released, is the one computed before; returns how many.
     fn assert_hashes_outlive_a_release(path: &str, source: &str) -> usize {
-        let Some(language) = Languages::default()
+        let Some(language) = every_language()
             .for_file(path, source)
             .filter(|language| !language.info().is_data)
         else {

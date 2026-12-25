@@ -10,21 +10,21 @@ use std::path::Path;
 use anyhow::{Context, Result, bail, ensure};
 use semdiff_core::StageDirection::{Stage, Unstage};
 use semdiff_core::{
-    DiffSource, EntitiesReport, Languages, PatchRequest, RenderOptions, Report, StageDirection,
-    StageReport, StagedPatch, StagingWarning, diff_contents, render, render_patch_stream,
+    DiffSource, EntitiesReport, PatchRequest, RenderOptions, Report, StageDirection, StageReport,
+    StagedPatch, StagingWarning, diff_contents, render, render_patch_stream,
 };
 use tempfile::TempDir;
 
 #[path = "support/harness.rs"]
 mod harness;
-use harness::{TestRepo, copy_tree, fixture, git, git_with_input, strip_colors};
+use harness::{TestRepo, copy_tree, every_language, fixture, git, git_with_input, strip_colors};
 
 fn diff(repo: &Path, source: &DiffSource, paths: &[String]) -> Result<Report> {
-    semdiff_core::diff(&Languages::default(), repo, source, paths)
+    semdiff_core::diff(&every_language(), repo, source, paths)
 }
 
 fn entities(repo: &Path, staged: bool, paths: &[String]) -> Result<EntitiesReport> {
-    semdiff_core::entities(&Languages::default(), repo, staged, paths)
+    semdiff_core::entities(&every_language(), repo, staged, paths)
 }
 
 fn patch(
@@ -33,11 +33,11 @@ fn patch(
     request: &PatchRequest,
     paths: &[String],
 ) -> Result<StagedPatch> {
-    semdiff_core::patch(&Languages::default(), repo, staged, request, paths)
+    semdiff_core::patch(&every_language(), repo, staged, request, paths)
 }
 
 fn stage(repo: &Path, request: &PatchRequest, paths: &[String]) -> Result<StageReport> {
-    semdiff_core::stage(&Languages::default(), repo, request, paths)
+    semdiff_core::stage(&every_language(), repo, request, paths)
 }
 
 fn changed_paths(repo: &Path) -> Result<Vec<String>> {
@@ -137,7 +137,7 @@ fn index_has_syntax_errors(repo: &Path, path: &str) -> Result<bool> {
         .get_path(Path::new(path), 0)
         .with_context(|| format!("{path} is not in the index"))?;
     let bytes = repository.find_blob(entry.id)?.content().to_vec();
-    Ok(diff_contents(&Languages::default(), None, Some((path.to_owned(), bytes))).parse_errors())
+    Ok(diff_contents(&every_language(), None, Some((path.to_owned(), bytes))).parse_errors())
 }
 
 /// An entity's `warnings` say that `semdiff patch` refuses it (a syntax
@@ -726,7 +726,7 @@ fn the_pager_reads_a_file_checked_out_with_crlf() -> Result<()> {
         let repo = test_repo.path();
         let input = git(repo, &["diff"])?;
         Ok(render_patch_stream(
-            &Languages::default(),
+            &every_language(),
             repo,
             &input,
             &RenderOptions::default(),

@@ -385,6 +385,7 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
+    use crate::languages::every_language;
 
     const BUILD: &str = "build";
 
@@ -393,14 +394,14 @@ mod tests {
     }
 
     fn key_of(path: &str, text: &str) -> u128 {
-        AnalysisCache::key(path, text, &[], &Languages::default())
+        AnalysisCache::key(path, text, &[], &every_language())
     }
 
     fn analyse_by_extension(
         cache: &AnalysisCache,
         sources: &BTreeMap<String, String>,
     ) -> Vec<Facts> {
-        analyse_all(Some(cache), sources, &[], &Languages::default())
+        analyse_all(Some(cache), sources, &[], &every_language())
     }
 
     fn cache_on(directory: &tempfile::TempDir, build: &'static str, today: u32) -> AnalysisCache {
@@ -760,8 +761,7 @@ mod tests {
     fn a_hit_takes_its_words_from_the_cache() -> Result<()> {
         let directory = tempfile::TempDir::new()?;
         let cache = cache_in(&directory);
-        let other =
-            postcard::to_stdvec(&facts("a.txt", "other = 1\n", &[], &Languages::default()))?;
+        let other = postcard::to_stdvec(&facts("a.txt", "other = 1\n", &[], &every_language()))?;
         put(&cache, "a.txt", "f = 1\n", cache.today, &other)?;
         let found = analyse_by_extension(&cache, &sources(&[("a.txt", "f = 1\n")]));
         let words = &found.first().expect("one file").words;
@@ -779,7 +779,7 @@ mod tests {
                 cache,
                 &sources(&[("a.txt", "price_2 = $é1\n")]),
                 &[],
-                &Languages::default(),
+                &every_language(),
             );
             let words = &found.first().expect("one file").words;
             assert!(words.contains(Words::hash("price_2")));
@@ -827,7 +827,7 @@ mod tests {
     #[test]
     fn what_analyse_finds_survives_the_format() -> Result<()> {
         let source = "import os\n\nclass Cart:\n    def total(self):\n        return price(os.sep)\n\ndef price(item):\n    return item\n";
-        let analysed = analyse("cart.py", source, &[], &Languages::default());
+        let analysed = analyse("cart.py", source, &[], &every_language());
         assert!(analysed.is_some());
         let encoded = postcard::to_stdvec(&analysed)?;
         let decoded: Option<Analysed> = postcard::from_bytes(&encoded)?;

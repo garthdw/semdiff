@@ -16,7 +16,8 @@ use crate::render::rows::{
     one_side, pair_changed_and_kept, starts_changed, unpaired, whole_line,
 };
 use crate::render::style::ChangedLines;
-use crate::tokens::{is_word, patience};
+use crate::token_diff::patience;
+use crate::tokens::is_word;
 
 /// A run of a block's rows with no `⋯` row in it.
 pub(super) struct RowRun {

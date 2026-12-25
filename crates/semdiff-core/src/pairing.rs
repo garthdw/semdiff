@@ -1239,7 +1239,8 @@ fn pair_siblings(
 
 #[cfg(all(test, feature = "lang-typescript"))]
 mod tests {
-    use crate::{ChangeKind, Languages, diff_contents};
+    use crate::languages::every_language;
+    use crate::{ChangeKind, diff_contents};
 
     /// Namesakes edited in place keep their own partners: ranking them by
     /// likeness must not cross them into moves.
@@ -1250,7 +1251,7 @@ mod tests {
         let new = "# Guide\n\n## Example\n\nInstall the tool with cargo or brew.\n\n## Usage\n\nRun it in a repository.\n\n## Example\n\nRun it on a diff of two branches.\n";
         let file = |text: &str| Some(("README.md".to_owned(), text.as_bytes().to_vec()));
         let changed: Vec<(ChangeKind, bool, String)> =
-            diff_contents(&Languages::default(), file(old), file(new))
+            diff_contents(&every_language(), file(old), file(new))
                 .entities
                 .into_iter()
                 .map(|entity| (entity.change, entity.moved, entity.id))
@@ -1279,7 +1280,7 @@ mod tests {
     fn array_table_elements_do_not_pair_across_headers() {
         let file = |text: &str| Some(("Cargo.toml".to_owned(), text.as_bytes().to_vec()));
         let changed: Vec<(ChangeKind, String)> = diff_contents(
-            &Languages::default(),
+            &every_language(),
             file("[[bin]]\nname = \"a\"\n\n[[test]]\nname = \"b\"\n"),
             file("[[test]]\nname = \"b\"\n\n[[test]]\nname = \"c\"\n"),
         )
@@ -1298,7 +1299,7 @@ mod tests {
 
     fn changes(old: &str, new: &str) -> Vec<(ChangeKind, String)> {
         let file = |text: &str| Some(("a.ts".to_owned(), text.as_bytes().to_vec()));
-        diff_contents(&Languages::default(), file(old), file(new))
+        diff_contents(&every_language(), file(old), file(new))
             .entities
             .into_iter()
             .map(|entity| (entity.change, entity.id))
@@ -1403,7 +1404,7 @@ mod tests {
     fn methods_follow_their_renamed_receiver_type() {
         let file = |text: &str| Some(("a.go".to_owned(), text.as_bytes().to_vec()));
         let changes: Vec<(ChangeKind, bool, String)> = diff_contents(
-            &Languages::default(),
+            &every_language(),
             file(
                 "package p\n\ntype Wishlist struct{ owner User }\n\nfunc (b *Wishlist) Total() int { return 1 }\n\ntype Basket struct{ coupon Coupon }\n\nfunc (b *Basket) Total() int { return 1 }\n",
             ),
@@ -1525,7 +1526,7 @@ mod tests {
     }
 
     fn deleted_ids_that_survive(old: &str, new: &str) -> Vec<String> {
-        let new_ids: Vec<String> = Languages::default()
+        let new_ids: Vec<String> = every_language()
             .extract_entities("a.ts", new)
             .expect("the new side parses")
             .into_iter()

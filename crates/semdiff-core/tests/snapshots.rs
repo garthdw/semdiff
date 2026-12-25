@@ -9,21 +9,21 @@ use std::path::Path;
 use anyhow::{Context, Result};
 use git2::DiffFormat;
 use semdiff_core::{
-    Collapse, Config, DiffSource, ExternalDiff, FileStatus, Icons, ImageMode, Languages,
-    RenderOptions, Report, Theme, render, staging_contents,
+    Collapse, Config, DiffSource, ExternalDiff, FileStatus, Icons, ImageMode, RenderOptions,
+    Report, Theme, render, staging_contents,
 };
 
 #[path = "support/harness.rs"]
 mod harness;
-use harness::{TestRepo, fixture};
+use harness::{TestRepo, every_language, fixture};
 use tempfile::TempDir;
 
 fn diff(directory: &Path, source: &DiffSource, pathspecs: &[String]) -> Result<Report> {
-    semdiff_core::diff(&Languages::default(), directory, source, pathspecs)
+    semdiff_core::diff(&every_language(), directory, source, pathspecs)
 }
 
 fn render_patch_stream(directory: &Path, input: &str, options: &RenderOptions) -> String {
-    semdiff_core::render_patch_stream(&Languages::default(), directory, input, options)
+    semdiff_core::render_patch_stream(&every_language(), directory, input, options)
 }
 
 fn range_report(case: &str) -> Result<Report> {
@@ -1303,7 +1303,7 @@ fn external_diff_renders_like_the_git_diff() -> Result<()> {
     ]))
     .context("not an external diff")?;
     assert_eq!(
-        external.render(&Languages::default(), directory.path(), &plain())?,
+        external.render(&every_language(), directory.path(), &plain())?,
         render(&range_report("cart")?, &plain())
     );
     Ok(())
@@ -1325,11 +1325,7 @@ fn external_diff_renders_an_added_file() -> Result<()> {
     ]))
     .context("not an external diff")?;
     let outside_any_repository = TempDir::new()?;
-    let text = external.render(
-        &Languages::default(),
-        outside_any_repository.path(),
-        &plain(),
-    )?;
+    let text = external.render(&every_language(), outside_any_repository.path(), &plain())?;
     assert!(text.starts_with("src/greeter.ts · TypeScript · new file\n"));
     Ok(())
 }
@@ -2342,14 +2338,14 @@ fn lines_a_reflow_hid_go_where_they_were_when_units_split_it() -> Result<()> {
 fn an_empty_side_has_no_module_entity() {
     let code = b"export function one(): number {\n  return 1;\n}\n".to_vec();
     let added = semdiff_core::diff_contents(
-        &Languages::default(),
+        &every_language(),
         Some(("a.ts".to_owned(), Vec::new())),
         Some(("a.ts".to_owned(), code.clone())),
     );
     let ids: Vec<&str> = added.entities.iter().map(|e| e.id.as_str()).collect();
     assert_eq!(ids, ["a.ts::function::one"]);
     let deleted = semdiff_core::diff_contents(
-        &Languages::default(),
+        &every_language(),
         Some(("a.ts".to_owned(), code)),
         Some(("a.ts".to_owned(), Vec::new())),
     );
@@ -2375,7 +2371,7 @@ fn a_statement_swapped_with_its_sibling_is_marked_moved() {
     let report = Report {
         schema_version: 1,
         files: vec![semdiff_core::diff_contents(
-            &Languages::default(),
+            &every_language(),
             side(before),
             side(after),
         )],
@@ -2412,7 +2408,7 @@ fn a_statement_replaced_by_another_is_not_marked_moved() {
     let report = Report {
         schema_version: 1,
         files: vec![semdiff_core::diff_contents(
-            &Languages::default(),
+            &every_language(),
             side(before),
             side(after),
         )],
@@ -2432,7 +2428,7 @@ fn a_comment_stays_with_its_entity_beside_a_member_comment_of_the_same_text() {
     let before =
         "class A {\n  // Reset.\n  reset() {}\n}\n// Reset.\nfunction reset() { return 1; }\n";
     let after = "// Reset.\nfunction reset() { return 2; }\n";
-    let file = semdiff_core::diff_contents(&Languages::default(), side(before), side(after));
+    let file = semdiff_core::diff_contents(&every_language(), side(before), side(after));
     let reset = file
         .entities
         .iter()
@@ -2455,7 +2451,7 @@ fn a_blank_line_beside_a_child_entity_is_the_parents_formatting() {
         "package p\n\nfunc f() int {\n\tconst a = 2\n\tconst b = 3\n\n\treturn a + b\n}\n",
         "package p\n\nfunc f() int {\n\tconst a = 2\n\tconst b = 3\n\treturn  a + b\n}\n",
     ] {
-        let file = semdiff_core::diff_contents(&Languages::default(), side(before), side(after));
+        let file = semdiff_core::diff_contents(&every_language(), side(before), side(after));
         let changes: Vec<_> = file
             .entities
             .iter()
@@ -2477,7 +2473,7 @@ fn a_blank_line_beside_a_child_entity_is_the_parents_formatting() {
 fn an_added_child_does_not_reformat_its_parent() {
     let side = |source: &str| Some(("f.go".to_owned(), source.as_bytes().to_vec()));
     let file = semdiff_core::diff_contents(
-        &Languages::default(),
+        &every_language(),
         side("package p\n\nfunc f() int {\n\tb := 1\n\treturn b\n}\n"),
         side("package p\n\nfunc f() int {\n\tb := 1\n\tconst a = 2\n\n\treturn b\n}\n"),
     );
@@ -2498,7 +2494,7 @@ fn an_added_child_does_not_reformat_its_parent() {
 #[cfg(any(feature = "lang-rust", feature = "lang-python"))]
 fn moved_entities(path: &str, old: &str, new: &str) -> Vec<(String, bool)> {
     semdiff_core::diff_contents(
-        &Languages::default(),
+        &every_language(),
         Some((path.to_owned(), old.as_bytes().to_vec())),
         Some((path.to_owned(), new.as_bytes().to_vec())),
     )
@@ -2894,7 +2890,7 @@ fn image_options(images: ImageMode) -> RenderOptions {
 #[test]
 fn a_changed_image_shows_its_stats_and_both_sides() -> Result<()> {
     let text = semdiff_core::render_contents(
-        &Languages::default(),
+        &every_language(),
         Some(("logo.png".to_owned(), png(4, 4, [255, 0, 0, 255])?)),
         Some(("logo.png".to_owned(), png(6, 2, [0, 0, 255, 255])?)),
         &image_options(ImageMode::Blocks),
@@ -2908,7 +2904,7 @@ fn an_added_image_without_previews_shows_its_stats() -> Result<()> {
     let bytes = png(4, 4, [255, 0, 0, 255])?;
     let size = bytes.len();
     let text = semdiff_core::render_contents(
-        &Languages::default(),
+        &every_language(),
         None,
         Some(("logo.png".to_owned(), bytes)),
         &plain(),
@@ -2920,7 +2916,7 @@ fn an_added_image_without_previews_shows_its_stats() -> Result<()> {
 #[test]
 fn an_svg_shows_its_previews_above_its_line_diff() {
     let text = semdiff_core::render_contents(
-        &Languages::default(),
+        &every_language(),
         Some(("icon.svg".to_owned(), svg("red").into_bytes())),
         Some(("icon.svg".to_owned(), svg("blue").into_bytes())),
         &image_options(ImageMode::Blocks),
@@ -2932,14 +2928,14 @@ fn an_svg_shows_its_previews_above_its_line_diff() {
 fn an_image_that_does_not_decode_says_so() -> Result<()> {
     let broken = b"\x89PNG\0broken".to_vec();
     let both = semdiff_core::render_contents(
-        &Languages::default(),
+        &every_language(),
         Some(("logo.png".to_owned(), broken.clone())),
         Some(("logo.png".to_owned(), broken.clone())),
         &plain(),
     );
     assert_eq!(both, "logo.png · binary file changed\n");
     let one = semdiff_core::render_contents(
-        &Languages::default(),
+        &every_language(),
         Some(("logo.png".to_owned(), broken)),
         Some(("logo.png".to_owned(), png(2, 2, [0, 0, 0, 255])?)),
         &plain(),
@@ -2954,7 +2950,7 @@ fn an_image_that_does_not_decode_says_so() -> Result<()> {
 #[test]
 fn kitty_previews_are_placeholder_rows_under_the_label() -> Result<()> {
     let text = semdiff_core::render_contents(
-        &Languages::default(),
+        &every_language(),
         Some(("logo.png".to_owned(), png(4, 4, [255, 0, 0, 255])?)),
         Some(("logo.png".to_owned(), png(4, 4, [0, 0, 255, 255])?)),
         &image_options(ImageMode::Kitty),
@@ -3037,7 +3033,7 @@ fn an_image_that_cannot_be_drawn_says_why_in_its_panel() -> Result<()> {
     let mut truncated = png(64, 64, [255, 0, 0, 255])?;
     truncated.truncate(truncated.len() - 20);
     let text = semdiff_core::render_contents(
-        &Languages::default(),
+        &every_language(),
         None,
         Some(("logo.png".to_owned(), truncated)),
         &RenderOptions {
@@ -3056,7 +3052,7 @@ fn padded_image(size: usize) -> Result<String> {
     let mut bytes = png(2, 2, [0, 0, 0, 255])?;
     bytes.resize(size, 0);
     Ok(semdiff_core::render_contents(
-        &Languages::default(),
+        &every_language(),
         None,
         Some(("logo.png".to_owned(), bytes)),
         &plain(),
@@ -3107,7 +3103,7 @@ fn rendered(case: &str) -> Result<String> {
 /// `path` edited from `before` to `after`.
 fn rendered_edit(path: &str, before: &str, after: &str) -> String {
     let side = |text: &str| Some((path.to_owned(), text.as_bytes().to_vec()));
-    semdiff_core::render_contents(&Languages::default(), side(before), side(after), &plain())
+    semdiff_core::render_contents(&every_language(), side(before), side(after), &plain())
 }
 
 /// `f` edited in the file at `path`, whose `source` stands for a chain of
@@ -4400,7 +4396,7 @@ fn total(x: u32) -> u32 {
     let side = |text: &str| Some(("lib.rs".to_owned(), text.as_bytes().to_vec()));
 
     let added = visible(&semdiff_core::render_contents(
-        &Languages::default(),
+        &every_language(),
         side(before),
         side(after),
         &osc1717(),
@@ -4418,7 +4414,7 @@ fn total(x: u32) -> u32 {
     assert!(added.contains("a;11;;lib.rs␇+ }"), "{added}");
 
     let deleted = visible(&semdiff_core::render_contents(
-        &Languages::default(),
+        &every_language(),
         side(after),
         side(before),
         &osc1717(),
@@ -4461,7 +4457,7 @@ fn f(x: u32) -> u32 {
     let side = |text: &str| Some(("lib.rs".to_owned(), text.as_bytes().to_vec()));
 
     let added = visible(&semdiff_core::render_contents(
-        &Languages::default(),
+        &every_language(),
         side(before),
         side(after),
         &osc1717(),
@@ -4470,7 +4466,7 @@ fn f(x: u32) -> u32 {
     assert!(added.contains("a;7;;lib.rs␇   └ +     }"), "{added}");
 
     let deleted = visible(&semdiff_core::render_contents(
-        &Languages::default(),
+        &every_language(),
         side(after),
         side(before),
         &osc1717(),

@@ -14,7 +14,7 @@ use crate::staging::compose::{Bases, Container, EditId, Frame, Part, Piece, Unit
 use crate::staging::side_tree::{
     FrameLines, Item, ItemKind, List, Shape, SideTree, encloses, indentation,
 };
-use crate::tokens::like_pairs;
+use crate::token_diff::like_pairs;
 use crate::{FastMap, FastSet};
 
 /// A range of the old side and one of the new.

@@ -10,6 +10,7 @@ use crate::extract::{Entity, indent_before};
 use crate::git::{FileContent, FileInput, ImageSource};
 use crate::images;
 use crate::languages::{Language, Languages};
+use crate::line_diff::reparse_tree;
 use crate::model::{
     ChangeKind, ChangedTokens, EntityChange, FileStatus, FormattingChange, NestedMember, Span,
     module_id,
@@ -20,7 +21,8 @@ use crate::pairing::{
 use crate::parsed::{Parsed, parse};
 use crate::report::{FallbackReason, FileChange, FileMode, Unstageable};
 use crate::staging::StagePlan;
-use crate::tokens::{SideTokens, TokenDiff, diff_tokens, leaf_range, parse_tree, reparse_tree};
+use crate::token_diff::{SideTokens, TokenDiff, diff_tokens};
+use crate::tokens::{leaf_range, parse_tree};
 use crate::{FastMap, FastSet};
 
 struct PairedFile {
@@ -1707,7 +1709,7 @@ mod tests {
 
     use super::changed_entity_ids;
     use crate::git::FileInput;
-    use crate::languages::Languages;
+    use crate::languages::every_language;
     use crate::report::{FallbackReason, FileMode};
     use crate::tokens::with_parse_budget;
     use crate::{RenderOptions, diff_contents, render_contents};
@@ -1721,7 +1723,7 @@ mod tests {
         };
         let ids = |old, new, split_sides| {
             changed_entity_ids(
-                FileInput::from_contents(Languages::default(), side(old), side(new)),
+                FileInput::from_contents(every_language(), side(old), side(new)),
                 split_sides,
             )
         };
@@ -1754,8 +1756,8 @@ mod tests {
             (Some(("notes.txt", "a\n")), Some(("notes.txt", "b\n"))),
         ];
         for (old, new) in cases {
-            let file = diff_contents(&Languages::default(), side(old), side(new));
-            let has_impact = Languages::default()
+            let file = diff_contents(&every_language(), side(old), side(new));
+            let has_impact = every_language()
                 .for_path(&file.path)
                 .is_none_or(|language| language.graph().is_some());
             let expected: Vec<String> = file
@@ -1777,7 +1779,7 @@ mod tests {
     fn an_entity_added_above_a_repeated_comment_takes_its_own_copy() {
         let side = |text: &str| Some(("x.yaml".to_owned(), text.as_bytes().to_vec()));
         let file = diff_contents(
-            &Languages::default(),
+            &every_language(),
             side("# default\na: 1\n"),
             side("# default\nb: 2\n# default\na: 1\n"),
         );
@@ -1805,12 +1807,12 @@ mod tests {
             (source, &bundle),
             (&bundle, source),
         ] {
-            let file = diff_contents(&Languages::default(), side(old), side(new));
+            let file = diff_contents(&every_language(), side(old), side(new));
             assert!(file.minified() && !file.supported(), "{file:?}");
             assert_eq!(file.entities.len(), 0);
         }
         let rendered = render_contents(
-            &Languages::default(),
+            &every_language(),
             side(&bundle),
             side(&edited),
             &RenderOptions::default(),
@@ -1827,7 +1829,7 @@ mod tests {
         let data = format!("const data = \"{}\";\n", "x".repeat(6000));
         let old = data + &"function a(b) {\n  return b + 1;\n}\n".repeat(300);
         let new = old.replacen("b + 1", "b + 2", 1);
-        let file = diff_contents(&Languages::default(), side(&old), side(&new));
+        let file = diff_contents(&every_language(), side(&old), side(&new));
         assert!(file.supported() && !file.minified(), "{file:?}");
     }
 
@@ -1838,9 +1840,9 @@ mod tests {
         let side = |text: &str| Some(("lib.rs".to_owned(), text.as_bytes().to_vec()));
         let (file, rendered) = with_parse_budget(Duration::ZERO, || {
             (
-                diff_contents(&Languages::default(), side(&old), side(&new)),
+                diff_contents(&every_language(), side(&old), side(&new)),
                 render_contents(
-                    &Languages::default(),
+                    &every_language(),
                     side(&old),
                     side(&new),
                     &RenderOptions::default(),
@@ -1869,6 +1871,7 @@ mod tests {
 #[cfg(test)]
 mod deferred_tests {
     use super::*;
+    use crate::languages::every_language;
     use crate::syntax::tests::fixture_sources;
     use crate::tokens::Leaf;
 
@@ -1878,7 +1881,7 @@ mod deferred_tests {
         fixture_sources()
             .into_iter()
             .filter_map(|(path, source)| {
-                let language = Languages::default().for_path(&path)?;
+                let language = every_language().for_path(&path)?;
                 let tree = parse_tree(language, &source)?;
                 let parsed = parse(path.clone(), Arc::from(source), language, tree)?;
                 let whole = language.leaves(&parsed.syntax, &[]).leaves;
@@ -1919,7 +1922,7 @@ mod deferred_tests {
             }
             let side = |source: String| Some((path.clone(), source.into_bytes()));
             let input =
-                FileInput::from_contents(Languages::default(), side(old_source), side(new_source));
+                FileInput::from_contents(every_language(), side(old_source), side(new_source));
             let (
                 _,
                 Some(PairedFile {

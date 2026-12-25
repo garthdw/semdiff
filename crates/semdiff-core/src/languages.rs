@@ -923,7 +923,7 @@ impl Languages {
     }
 
     /// What the manifest at `path` declares, `None` when it is not one.
-    fn parse_manifest(&self, path: &str, text: &str) -> Option<Manifest> {
+    pub(crate) fn parse_manifest(&self, path: &str, text: &str) -> Option<Manifest> {
         let name = file_name(path);
         self.manifest_plugins(name)
             .find_map(|plugin| plugin.parse_manifest(name, text))
@@ -957,6 +957,12 @@ impl Languages {
 /// `.envrc`): a script's often has none.
 fn has_no_extension(path: &str) -> bool {
     !file_name(path).trim_start_matches('.').contains('.')
+}
+
+/// Every compiled-in language, on.
+#[cfg(test)]
+pub(crate) fn every_language() -> Languages {
+    Languages::default()
 }
 
 /// A compiled-in language by its name.

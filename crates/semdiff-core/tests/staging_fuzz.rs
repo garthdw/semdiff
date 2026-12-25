@@ -38,7 +38,7 @@ use semdiff_core::{
 
 #[path = "support/harness.rs"]
 mod harness;
-use harness::{git_with_input, strip_colors};
+use harness::{every_language, git_with_input, strip_colors};
 
 /// A patch to check with `git apply`: applied to `base`, it must leave
 /// `result`, the text that `semdiff stage` writes.
@@ -266,7 +266,7 @@ fn ensure_result(applied: &Applied, by_git: Option<String>) -> Result<()> {
 thread_local! {
     /// The resolver the checks pick languages by: the replayed repository's,
     /// so that its `.gitattributes` choose as they do for its users.
-    static LANGUAGES: RefCell<Languages> = RefCell::default();
+    static LANGUAGES: RefCell<Languages> = RefCell::new(every_language());
 }
 
 fn languages() -> Languages {
@@ -2432,7 +2432,7 @@ fn replay_cases(
     limit: usize,
     cases: &mut Vec<ReplayCase>,
 ) -> Result<()> {
-    let languages = Languages::default().in_directory(root);
+    let languages = every_language().in_directory(root);
     let repo = Repository::open(root)?;
     let mut walk = repo.revwalk()?;
     walk.push_head()?;
@@ -2771,7 +2771,7 @@ fn case_signatures() -> Result<()> {
         !has_syntax_errors(&name, &old),
         !has_syntax_errors(&name, &new)
     );
-    for (signature, _) in checked_pair(&Languages::default(), &name, &old, &new) {
+    for (signature, _) in checked_pair(&every_language(), &name, &old, &new) {
         println!("signature: {signature}");
     }
     Ok(())
@@ -3529,7 +3529,7 @@ replayed!(
 /// rendering, the staging entities and every entity's patch, also when the
 /// parsed side is reused.
 fn ensure_same_as_full_diff(path: &str, old: &str, new: &str) -> Result<()> {
-    let languages = Languages::default();
+    let languages = every_language();
     let side = |text: &str| Some((path.to_owned(), text.as_bytes().to_vec()));
     let Some(parsed) = parse_contents(&languages, path, old) else {
         return Ok(());

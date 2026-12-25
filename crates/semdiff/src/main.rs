@@ -260,9 +260,9 @@ fn main() -> Result<()> {
     let (args, external) = parse_arguments();
     // A missing or broken file must not stop `config init` from writing one.
     let (config, languages) = if matches!(args.command, Some(Command::Config { .. })) {
-        Default::default()
+        (Config::default(), Languages::default())
     } else {
-        Config::resolve(args.config.as_deref())?
+        Config::resolve(args.config.as_deref(), Languages::default())?
     };
     let output = match args.command {
         Some(Command::Config {

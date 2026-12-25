@@ -572,6 +572,7 @@ mod tests {
     use tempfile::TempDir;
 
     use super::*;
+    use crate::languages::every_language;
 
     fn copy_tree(from: &Path, to: &Path) -> Result<()> {
         for entry in fs::read_dir(from)? {
@@ -605,7 +606,7 @@ mod tests {
 
     fn impact_of(case: &str, entity_id: &str, depth: usize) -> Result<Impact> {
         let directory = fixture(case)?;
-        Repository::open(&Languages::default(), directory.path())
+        Repository::open(&every_language(), directory.path())
             .impact(entity_id, depth)?
             .with_context(|| format!("{entity_id} not found"))
     }
@@ -651,7 +652,7 @@ mod tests {
             .current_dir(directory.path())
             .status()?;
         ensure!(status.success(), "git init failed");
-        let impact = Repository::open(&Languages::default(), directory.path())
+        let impact = Repository::open(&every_language(), directory.path())
             .impact("a.rs::struct::Total", 1)?
             .context("not found")?;
         let possible: Vec<_> = impact
@@ -835,7 +836,7 @@ mod tests {
     #[test]
     fn an_unknown_entity_has_no_impact() -> Result<()> {
         let directory = fixture("consumers")?;
-        let repository = Repository::open(&Languages::default(), directory.path());
+        let repository = Repository::open(&every_language(), directory.path());
         assert_eq!(repository.impact("src/cart.ts::function::gone", 1)?, None);
         Ok(())
     }
@@ -859,7 +860,7 @@ mod tests {
     #[test]
     fn go_methods_beside_their_type_carry_their_file_ids() -> Result<()> {
         let directory = go_methods_beside_their_type()?;
-        let impact = Repository::open(&Languages::default(), directory.path())
+        let impact = Repository::open(&every_language(), directory.path())
             .impact("vouch.go::type::State::Vouch", 1)?
             .context("Vouch not found")?;
         assert_eq!(impact.entity.id, "vouch.go::type::State::Vouch");
@@ -890,7 +891,7 @@ mod tests {
         }
         #[cfg(unix)]
         std::os::unix::fs::symlink("notes.txt", directory.path().join("link.txt"))?;
-        let hits = Repository::open(&Languages::default(), directory.path()).grep("^needle$")?;
+        let hits = Repository::open(&every_language(), directory.path()).grep("^needle$")?;
         assert_eq!(
             hits,
             [GrepHit {
@@ -908,7 +909,7 @@ mod tests {
         fs::write(directory.path().join("a.py"), "def target(): pass\n")?;
         let long_line = format!("target(){}", " ".repeat(6 * 1024 * 1024 + 1));
         fs::write(directory.path().join("long.py"), format!("{long_line}\n"))?;
-        let impact = Repository::open(&Languages::default(), directory.path())
+        let impact = Repository::open(&every_language(), directory.path())
             .impact("a.py::function::target", 1)?
             .context("target")?;
         assert_eq!(reason_codes(&impact), [ReasonCode::UnresolvedCalls]);
@@ -924,7 +925,7 @@ mod tests {
             directory.path().join("README.md"),
             "Call `target_run()`; see getattr(o, 'target_' + name).\n",
         )?;
-        let repository = Repository::open(&Languages::default(), directory.path());
+        let repository = Repository::open(&every_language(), directory.path());
         let id = "a.py::function::target_run";
         let impact = repository.impact(id, 1)?.context("target_run")?;
         assert!(impact.verdict.complete(), "{:?}", reason_codes(&impact));
@@ -932,7 +933,7 @@ mod tests {
             directory.path().join("serverless.yml"),
             "functions:\n  run:\n    handler: a.target_run\n",
         )?;
-        let impact = Repository::open(&Languages::default(), directory.path())
+        let impact = Repository::open(&every_language(), directory.path())
             .impact(id, 1)?
             .context("target_run")?;
         assert_eq!(reason_codes(&impact), [ReasonCode::StringKeys]);
@@ -944,7 +945,7 @@ mod tests {
     #[test]
     fn the_entity_at_an_interface_spec_is_the_interface() -> Result<()> {
         let directory = fixture("go_consumers")?;
-        let repository = Repository::open(&Languages::default(), directory.path());
+        let repository = Repository::open(&every_language(), directory.path());
         let at = repository.entity_at("cart/cart.go", 6)?.context("entity")?;
         assert_eq!(at.id, "cart/cart.go::type::Priced");
         Ok(())
@@ -953,7 +954,7 @@ mod tests {
     #[test]
     fn grep_lists_matching_lines_by_file() -> Result<()> {
         let directory = fixture("consumers")?;
-        let repository = Repository::open(&Languages::default(), directory.path());
+        let repository = Repository::open(&every_language(), directory.path());
         let hits: Vec<(String, usize)> = repository
             .grep(r"\bformatPrice\b")?
             .into_iter()

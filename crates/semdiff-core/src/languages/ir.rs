@@ -11,7 +11,6 @@ use serde::{Deserialize, Serialize};
 use xxhash_rust::xxh3::xxh3_64;
 
 use crate::FastMap;
-use crate::languages::Languages;
 use crate::syntax::SyntaxNode;
 
 /// A use of a name at a byte offset of the file; the graph attributes it to
@@ -612,9 +611,9 @@ pub(crate) struct FileIndex<'a> {
 
 impl<'a> FileIndex<'a> {
     /// `files` are paths with their scopes, `sources` the tree's texts by
-    /// path, the manifests among them included.
+    /// path, `manifests` what the manifests among them declare.
     pub(crate) fn new(
-        languages: &Languages,
+        manifests: impl Iterator<Item = (&'a str, Manifest)>,
         files: impl Iterator<Item = (&'a str, &'a str)>,
         sources: &'a BTreeMap<String, String>,
         tree: Option<&'a dyn ReadFile>,
@@ -631,9 +630,6 @@ impl<'a> FileIndex<'a> {
             named_modules: HashMap::new(),
             naming_modules: HashMap::new(),
         };
-        let manifests = sources.iter().filter_map(|(path, text)| {
-            Some((path.as_str(), languages.parse_manifest(path, text)?))
-        });
         for (path, manifest) in manifests {
             let directory = directory_of(path);
             if !manifest.name.is_empty() {
