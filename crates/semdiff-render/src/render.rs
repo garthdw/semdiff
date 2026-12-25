@@ -34,7 +34,7 @@ use crate::render::style::{
     BOLD, ChangedLines, Collapse, Colors, DIM, Icons, Palette, SyntaxMode, Theme,
 };
 use crate::render::window::{
-    HunkBlocks, changed_inside, enclose_in_blocks, hunk_scopes, member_labels, window,
+    HunkBlocks, changed_inside, enclose_in_blocks, encloses, hunk_scopes, member_labels, window,
 };
 use semdiff_core::file_lines::{FileLines, RelinedEnd, contains_line, text_lines};
 use semdiff_core::images::format_of;
@@ -389,7 +389,7 @@ impl<'a> Renderer<'a> {
         unemphasise_unmatched(&mut rows);
         // Rows of one part are next to each other in the file.
         let parts = if one_block {
-            row_parts(&rows, &moved, &unit_of, tags.lines)
+            row_parts(&rows, &moved, &staged_by, tags.lines)
         } else {
             Vec::new()
         };
@@ -1793,21 +1793,20 @@ impl<'a> Renderer<'a> {
         // where it is staged apart from the statement) is named where that
         // statement shows; the module's top-level entities are blocks of
         // their own.
-        let children = changed_inside(entity, entities, |side, lines| {
+        let children = changed_inside(entity, entities, |side, span| {
             let (text, unit_lines): (_, fn(&ChangeUnit) -> Option<LineRange>) = match side {
                 Side::New => (new_text, |unit| unit.new_lines),
                 Side::Old => (old_text, |unit| unit.old_lines),
             };
-            let indented = lines
-                .start()
+            let indented = span
+                .start_line
                 .checked_sub(1)
                 .and_then(|index| text.get(index))
                 .is_some_and(|line| line.starts_with(char::is_whitespace));
             indented
-                && units
-                    .iter()
-                    .filter_map(unit_lines)
-                    .any(|unit| (unit.start_line + 1..=unit.end_line + 1).contains(lines.start()))
+                && units.iter().filter_map(unit_lines).any(|unit| {
+                    (unit.start_line + 1..=unit.end_line + 1).contains(&span.start_line)
+                })
         });
         let mut rows = Vec::new();
         // New lines of the segments in which only whitespace changed.
@@ -2130,14 +2129,9 @@ impl<'a> Renderer<'a> {
                     index: 0,
                     number: new_first,
                 };
-                let changed_inside = changed_inside(entity, entities, |side, lines| {
-                    let outer = match side {
-                        Side::New => new_span,
-                        Side::Old => old_span,
-                    };
-                    outer.is_some_and(|outer| {
-                        outer.start_line <= *lines.start() && *lines.end() <= outer.end_line
-                    })
+                let changed_inside = changed_inside(entity, entities, |side, span| {
+                    side.pick(old_span, new_span)
+                        .is_some_and(|outer| encloses(outer, span))
                 });
                 let unit_of = |old, new| tags.unit_of(old, new);
                 let (rows, split) = if entity.parse_error {

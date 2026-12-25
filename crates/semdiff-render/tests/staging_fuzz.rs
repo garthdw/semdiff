@@ -35,6 +35,7 @@ use semdiff_core::{
     staging_contents,
 };
 use semdiff_render::{RenderOptions, render};
+use semdiff_staging::{Side, Sides, pairing};
 use semdiff_test_support::{
     Applied, apply_exactly, ensure_applies, ensure_result, every_language, strip_colors,
 };
@@ -339,6 +340,7 @@ fn check_diffed(
         let collapsed = !rows
             .keys()
             .any(|(id, unit)| *id == entity.id && !unit.is_empty());
+        let shared = shared_lines(file, &rows, &entity.id);
         let mut selections = vec![Vec::new()];
         selections.extend(entity.units.iter().map(|unit| vec![unit.index]));
         for units in selections {
@@ -393,6 +395,7 @@ fn check_diffed(
                         new,
                         shown.into_iter(),
                         along,
+                        &shared,
                         &staged.patch,
                         moves,
                     )
@@ -628,16 +631,67 @@ fn comparable(
     (kept_removed, remaining_added)
 }
 
+/// The lines that rows of an entity other than `id` show too, as both have
+/// code on them (`class Tax { rate() { return 0; } }`). Staging one of the two
+/// gives a line that is on neither side.
+fn shared_lines(
+    file: &FileChange,
+    rows: &BTreeMap<(String, Vec<usize>), Shown>,
+    id: &str,
+) -> Sides<BTreeSet<usize>> {
+    Sides::of(|side| {
+        let text = side
+            .pick(&file.old_text, &file.new_text)
+            .as_deref()
+            .unwrap_or_default();
+        file.entities
+            .iter()
+            .filter_map(|entity| side.pick(&entity.old_span, &entity.new_span).as_ref())
+            .flat_map(|span| {
+                let before = text
+                    .get(..span.start_byte)
+                    .and_then(|text| text.rsplit('\n').next());
+                let after = text
+                    .get(span.end_byte..)
+                    .and_then(|text| text.split('\n').next());
+                [(before, span.start_line), (after, span.end_line)]
+            })
+            .filter(|(code, _)| code.is_some_and(|code| code.chars().any(char::is_alphanumeric)))
+            .map(|(_, line)| line)
+            .filter(|line| {
+                rows.iter().any(|((other, _), shown)| {
+                    other != id && side.pick(&shown.old, &shown.new).contains(line)
+                })
+            })
+            .collect()
+    })
+}
+
+/// Whether `line` can be the shared line `text` with the changes of only some
+/// of its entities: it has the words that `text` and its other side, one of
+/// `others`, have in common, and none that neither has.
+fn is_mix(line: &str, text: &str, others: &[String]) -> bool {
+    let words = |text| pairing::words(text).collect::<BTreeSet<&str>>();
+    let (line, text) = (words(line), words(text));
+    others.iter().any(|other| {
+        let other = words(other);
+        (&text & &other).is_subset(&line) && line.is_subset(&(&text | &other))
+    })
+}
+
 /// The rows poorgit shows for a selection change the same lines as the patch
 /// `semdiff patch` gives for it: staging them stages nothing else.
 /// `along`: rows of the entities staged along, which may explain a change
-/// but need not be changed.
+/// but need not be changed. The patch has a mix of the two sides of a
+/// `shared` line (`is_mix`).
+#[allow(clippy::too_many_arguments)]
 fn check_shown<'a>(
     joints: Joints,
     old: &str,
     new: &str,
     shown: impl Iterator<Item = &'a Shown>,
     along: impl Iterator<Item = &'a Shown>,
+    shared: &Sides<BTreeSet<usize>>,
     patch: &str,
     subset: bool,
 ) -> Result<()> {
@@ -694,6 +748,10 @@ fn check_shown<'a>(
         without_joints(texts(&old_lines, &along_old)),
         without_joints(texts(&new_lines, &along_new)),
     );
+    let shared = Sides {
+        old: without_joints(texts(&old_lines, &(&shown_old & &shared.old))),
+        new: without_joints(texts(&new_lines, &(&shown_new & &shared.new))),
+    };
     let (mut removed, mut added) = (Vec::new(), Vec::new());
     for line in patch.lines().skip_while(|line| !line.starts_with("@@")) {
         if let Some(line) = line.strip_prefix('-') {
@@ -702,6 +760,10 @@ fn check_shown<'a>(
             added.push(line.to_owned());
         }
     }
+    let patched = Sides {
+        old: without_joints(removed.clone()),
+        new: without_joints(added.clone()),
+    };
     let changed = comparable(removed, added, joints);
     // A deleted or added entity's one-row summary (`first line … N lines`)
     // stands for all of its lines.
@@ -722,18 +784,24 @@ fn check_shown<'a>(
                     .filter_map(|line| old_lines.get(line.checked_sub(1)?))
                     .any(|line| line.trim_start() == text.trim_start())
     };
-    let unexplained = |shown: &[String], changed: &[String]| {
+    let unexplained = |side: Side, shown: &[String], changed: &[String]| {
+        let (shared, others) = (shared.get(side), shared.get(side.other()));
+        let patched = patched.get(side);
         changed.iter().any(|text| {
             !summary
                 && !shows(shown, text)
+                && !shared.iter().any(|line| is_mix(text, line, others))
                 && !unidentified.iter().any(|row| row.contains(text.trim()))
         }) || (!subset
-            && shown
-                .iter()
-                .any(|text| !changed.contains(text) && !context_only.contains(text)))
+            && shown.iter().any(|text| {
+                let mixed =
+                    shared.contains(text) && patched.iter().any(|line| is_mix(line, text, others));
+                !changed.contains(text) && !context_only.contains(text) && !mixed
+            }))
     };
     ensure!(
-        !unexplained(&shown.0, &changed.0) && !unexplained(&shown.1, &changed.1),
+        !unexplained(Side::Old, &shown.0, &changed.0)
+            && !unexplained(Side::New, &shown.1, &changed.1),
         "rows show -{:?} +{:?} but the patch changes -{:?} +{:?}",
         shown.0,
         shown.1,
@@ -3371,6 +3439,10 @@ replayed!(
         object_method_deleted_without_trailing_comma,
         object_methods_on_one_line_reflowed,
         object_property_moved_context,
+        one_line_class_and_member_edited,
+        one_line_class_indented_and_edited,
+        one_line_class_moved_and_edited,
+        one_line_class_moved_and_members_edited,
         overloads_do_not_converge,
         python_nested_def_wrapped_in_if,
         reexport_added,
@@ -3398,6 +3470,7 @@ replayed!(
         test_call_in_if_added,
         test_inserted_inside_test,
         test_with_semicolon_added,
+        top_level_if_indented,
         top_level_test_with_semicolon_added,
         trailing_comment_added_to_statement,
         trailing_comment_own_unit,
@@ -3473,15 +3546,12 @@ replayed!(
         method_moved_to_class_below, // #229
         method_replaced_by_one_above_sibling,
         object_tail_row_without_unit,
-        one_line_class_indented_and_edited, // #230
-        one_line_class_moved_and_edited, // #231
         one_line_method_deleted, // #232
         reflow_row_other_unit,
         reindented_if_unchanged_twin, // #1
         statement_added_beside_variable_on_its_line,
         swift_struct_became_class_with_member_added,
         template_const_moved_below_function, // #233
-        top_level_if_indented, // #234
         top_level_ifs_swapped, // #235
         twin_if_and_parameter_added, // #236
         type_moved_above_interface_twins, // #237
