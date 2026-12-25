@@ -13,7 +13,7 @@ use semdiff_lang_api::FastMap;
 use semdiff_lang_api::extract::{Entity, trimmed};
 use semdiff_lang_api::syntax::{SyntaxNode, is_comment};
 use semdiff_lang_api::tokens::LeafKind;
-use semdiff_lang_api::{Body, Language, identifier_kind_ids};
+use semdiff_lang_api::{Body, Language, identifier_kind_ids, same_line};
 
 /// The identifiers of some text, each with where it first occurs.
 pub(super) type Names<'p> = FastMap<&'p str, usize>;
@@ -179,36 +179,34 @@ impl SideTree {
     pub(super) fn code_outside<'a>(
         &self,
         item: &Item,
-        members: impl Iterator<Item = &'a Item> + Clone,
+        members: impl Iterator<Item = &'a Item>,
     ) -> Vec<Range<usize>> {
-        let starts =
-            std::iter::once(item.slot.start).chain(members.clone().map(|member| member.slot.end));
-        let ends = members
-            .map(|member| member.slot.start)
-            .chain(std::iter::once(item.slot.end));
-        starts
-            .zip(ends)
-            .map(|(start, end)| {
-                let code = self.text_of(&(start..end)).trim_start();
-                trimmed(self.text(), end - code.len()..end)
-            })
-            .filter(|code| !code.is_empty())
-            .collect()
+        let mut outside = Vec::new();
+        let mut start = item.slot.start;
+        let end = item.slot.end..item.slot.end;
+        for next in members.map(|member| member.slot.clone()).chain([end]) {
+            let code = self.text_of(&(start..next.start)).trim_start();
+            let range = trimmed(self.text(), next.start - code.len()..next.start);
+            if !range.is_empty() {
+                outside.push(range);
+            }
+            start = next.end;
+        }
+        outside
     }
 
-    /// Whether `member` starts or ends on a line with some of `code`, sorted
-    /// ranges outside it.
-    pub(super) fn shares_line(&self, member: &Item, code: &[Range<usize>]) -> bool {
+    /// Whether `member` starts or ends on a line with some of `own_code`,
+    /// sorted ranges outside it.
+    pub(super) fn shares_line(&self, member: &Item, own_code: &[Range<usize>]) -> bool {
         let (before, after) =
-            code.split_at(code.partition_point(|code| code.end <= member.core.start));
-        let between = [
-            before.last().map(|code| code.end..member.core.start),
-            after.first().map(|code| member.core.end..code.start),
-        ];
-        between
-            .iter()
-            .flatten()
-            .any(|between| !self.text_of(between).contains('\n'))
+            own_code.split_at(own_code.partition_point(|range| range.end <= member.core.start));
+        let same_line = |from, to| same_line(self.text(), from, to);
+        before
+            .last()
+            .is_some_and(|range| same_line(range.end, member.core.start))
+            || after
+                .first()
+                .is_some_and(|range| same_line(member.core.end, range.start))
     }
 
     /// Where the line that `shape`'s head ends on starts, when its first

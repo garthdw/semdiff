@@ -1221,8 +1221,12 @@ impl LoneChange<'_> {
             .iter()
             .filter_map(|&member| side.entities.get(member))
             .collect();
-        let own = side.leaves_outside(side.leaf_range(entity), members.iter().copied());
-        let nested_lines = side.nested_lines(&own, members.iter().copied());
+        let nested_lines = if members.is_empty() {
+            Vec::new()
+        } else {
+            let own = side.leaves_outside(side.leaf_range(entity), members.iter().copied());
+            side.nested_lines(&own, members.iter().copied())
+        };
         let (old_span, new_span, old_nested_lines, nested_lines) = if kind == ChangeKind::Added {
             (
                 salvaged.clone(),
