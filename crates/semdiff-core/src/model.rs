@@ -1,7 +1,7 @@
 use std::fmt;
 use std::ops::RangeInclusive;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
 
 pub const SCHEMA_VERSION: u32 = 1;
 
@@ -101,11 +101,9 @@ pub struct EntityChange {
     /// Not part of the JSON schema.
     #[serde(skip)]
     pub reparented: bool,
-    pub formatting_only: bool,
-    /// Only the order of an order-insensitive list changed (also
-    /// `formatting_only`).
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub reordered: bool,
+    /// What changed of an entity whose tokens are the same on both sides.
+    #[serde(flatten, serialize_with = "formatting_fields")]
+    pub formatting_only: Option<FormattingChange>,
     /// The entity (outside its child entities) contains a syntax error on
     /// either side, so there is no token diff: `changed_tokens` is empty and
     /// renderers should fall back to a line diff.
@@ -132,6 +130,36 @@ pub struct EntityChange {
     /// belong to. Not part of the JSON schema.
     #[serde(skip)]
     pub members: Vec<NestedMember>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FormattingChange {
+    Layout,
+    /// The order of an order-insensitive list, whatever its layout.
+    Reordered,
+}
+
+#[expect(
+    clippy::ref_option,
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde passes the field by reference"
+)]
+fn formatting_fields<S: Serializer>(
+    change: &Option<FormattingChange>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    #[derive(Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Fields {
+        formatting_only: bool,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        reordered: bool,
+    }
+    Fields {
+        formatting_only: change.is_some(),
+        reordered: *change == Some(FormattingChange::Reordered),
+    }
+    .serialize(serializer)
 }
 
 /// A member of an entity added or deleted whole that is shown as an entity

@@ -20,8 +20,8 @@ use crate::file_lines::{FileLines, RelinedEnd, contains_line, text_lines};
 use crate::images::format_of;
 use crate::languages::{Comments, Language, LanguagePlugin};
 use crate::model::{
-    ChangeKind, ChangeUnit, ChangedTokens, EntityChange, FileStatus, ImpactSummary, LinePair,
-    LineRange, Side, Span, TokenRange, UnitKind, chain, module_id,
+    ChangeKind, ChangeUnit, ChangedTokens, EntityChange, FileStatus, FormattingChange,
+    ImpactSummary, LinePair, LineRange, Side, Span, TokenRange, UnitKind, chain, module_id,
 };
 use crate::render::align::{
     HunkFile, PlacedRow, RowRun, diff_rows, hunk_rows, insert_removed, mark_relined_end,
@@ -1449,9 +1449,9 @@ impl<'a> Renderer<'a> {
                 &palette.moved,
             ));
         }
-        if entity.reordered {
+        if entity.formatting_only == Some(FormattingChange::Reordered) {
             words.push(("reordered".into(), DIM));
-        } else if entity.formatting_only {
+        } else if entity.formatting_only.is_some() {
             words.push(("formatting only".into(), DIM));
         } else if matches!(entity.change, ChangeKind::Renamed | ChangeKind::Moved) && !holds_changes
         {
@@ -2654,8 +2654,7 @@ fn field_groups(
                 renamed: false,
                 moved: false,
                 reparented: false,
-                formatting_only: false,
-                reordered: false,
+                formatting_only: None,
                 parse_error: false,
                 breadcrumb,
                 old_breadcrumb: None,

@@ -11,7 +11,8 @@ use crate::git::{FileContent, FileInput, ImageSource};
 use crate::images;
 use crate::languages::{Language, Languages};
 use crate::model::{
-    ChangeKind, ChangedTokens, EntityChange, FileStatus, NestedMember, Span, module_id,
+    ChangeKind, ChangedTokens, EntityChange, FileStatus, FormattingChange, NestedMember, Span,
+    module_id,
 };
 use crate::pairing::{
     Pair, SIMILARITY_THRESHOLD, kept_lines, pair_file, rename_deleted_twins, words,
@@ -1254,8 +1255,7 @@ impl LoneChange<'_> {
             renamed: false,
             moved: false,
             reparented: false,
-            formatting_only: false,
-            reordered: false,
+            formatting_only: None,
             parse_error: salvaged.is_some() || side.has_error(entity),
             breadcrumb: side.breadcrumb(entity, index),
             old_breadcrumb: None,
@@ -1295,8 +1295,7 @@ fn reordered_parent(
         renamed: false,
         moved: false,
         reparented: false,
-        formatting_only: true,
-        reordered: true,
+        formatting_only: Some(FormattingChange::Reordered),
         parse_error: false,
         breadcrumb: new.breadcrumb(new_entity, new_index),
         old_breadcrumb: None,
@@ -1322,8 +1321,7 @@ struct PairDiff {
     new_changed: Vec<usize>,
     /// The name leaves of a renamed entity: changed, but not compared.
     names: Option<(Vec<usize>, Vec<usize>)>,
-    formatting_only: bool,
-    reordered: bool,
+    formatting_only: Option<FormattingChange>,
 }
 
 /// The entity of the new side each paired one of the old side pairs with.
@@ -1483,37 +1481,43 @@ fn diff_pair(
             .and_then(|(old, new)| Some(format!("{new}{}", last.strip_prefix(old.as_str())?)));
         last.map_or_else(|| gap.to_owned(), |last| format!("{lines}{last}"))
     };
-    let formatting_only = !real_changes
-        && (reordered
-            || old
-                .own_gaps(&old_compared)
-                .iter()
-                .zip(new.own_gaps(&new_compared))
-                // A child where there was none, or none where there was one,
-                // is the child's change, not this entity's layout.
-                .any(|(old_gap, new_gap)| {
-                    old_gap.zip(new_gap).is_some_and(
-                        |((old_after_child, old), (new_after_child, new))| {
-                            old_after_child == new_after_child && rebased(old) != new
-                        },
-                    )
-                })
-            // A layout holds the indentation, as far as it is the entity's.
-            || match (old.layout_of(old_entity), new.layout_of(new_entity)) {
-                (None, None) => {
-                    let old_indentation = indentation(old.syntax.source(), old_entity.span.start_byte);
-                    rebased(&format!("\n{old_indentation}")).strip_prefix('\n')
-                        != Some(indentation(new.syntax.source(), new_entity.span.start_byte))
-                }
-                (old_layout, new_layout) => old_layout != new_layout,
-            });
+    let changes_gaps = || {
+        // A child where there was none, or none where there was one, is the
+        // child's change, not this entity's layout.
+        old.own_gaps(&old_compared)
+            .iter()
+            .zip(new.own_gaps(&new_compared))
+            .any(|(old_gap, new_gap)| {
+                old_gap.zip(new_gap).is_some_and(
+                    |((old_after_child, old), (new_after_child, new))| {
+                        old_after_child == new_after_child && rebased(old) != new
+                    },
+                )
+            })
+    };
+    // A layout holds the indentation, as far as it is the entity's.
+    let changes_layout = || match (old.layout_of(old_entity), new.layout_of(new_entity)) {
+        (None, None) => {
+            let old_indentation = indentation(old.syntax.source(), old_entity.span.start_byte);
+            rebased(&format!("\n{old_indentation}")).strip_prefix('\n')
+                != Some(indentation(new.syntax.source(), new_entity.span.start_byte))
+        }
+        (old_layout, new_layout) => old_layout != new_layout,
+    };
+    let formatting_only = if real_changes {
+        None
+    } else if reordered {
+        Some(FormattingChange::Reordered)
+    } else {
+        (changes_gaps() || changes_layout()).then_some(FormattingChange::Layout)
+    };
     let change = if real_changes {
         ChangeKind::Modified
     } else if pair.renamed {
         ChangeKind::Renamed
     } else if pair.moved {
         ChangeKind::Moved
-    } else if formatting_only {
+    } else if formatting_only.is_some() {
         ChangeKind::FormattingOnly
     } else {
         return None;
@@ -1526,7 +1530,6 @@ fn diff_pair(
         new_changed,
         names,
         formatting_only,
-        reordered: reordered && !real_changes,
     })
 }
 
@@ -1557,7 +1560,6 @@ impl PairedChange<'_> {
             mut new_changed,
             names,
             formatting_only,
-            reordered,
         } = diff;
         if let Some((old_names, new_names)) = names {
             old_changed.extend(old_names);
@@ -1578,7 +1580,6 @@ impl PairedChange<'_> {
             moved: pair.moved,
             reparented: pair.reparented,
             formatting_only,
-            reordered,
             parse_error,
             old_breadcrumb: (old_breadcrumb.get(1..) != breadcrumb.get(1..))
                 .then_some(old_breadcrumb),
@@ -1627,8 +1628,7 @@ fn module_entity(path: &str, language: Language, change: ChangeKind) -> EntityCh
         renamed: false,
         moved: false,
         reparented: false,
-        formatting_only: false,
-        reordered: false,
+        formatting_only: None,
         parse_error: false,
         breadcrumb: vec![path.to_owned(), language.module_name().to_owned()],
         old_breadcrumb: None,
@@ -1683,8 +1683,8 @@ fn module_change(
         old.is_some_and(Parsed::has_module_error) || new.is_some_and(Parsed::has_module_error);
     Some(EntityChange {
         parse_error,
-        formatting_only: change == ChangeKind::FormattingOnly,
-        reordered: change == ChangeKind::FormattingOnly,
+        formatting_only: (change == ChangeKind::FormattingOnly)
+            .then_some(FormattingChange::Reordered),
         old_span: module_span(old, &old_leaves),
         new_span: module_span(new, &new_leaves),
         changed_tokens: if parse_error {

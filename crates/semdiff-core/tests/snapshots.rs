@@ -1811,7 +1811,11 @@ fn an_array_reflowed_onto_lines_is_formatting_only() -> Result<()> {
     let report = range_report("json_reflow")?;
     let entities = &report.files.first().context("no file")?.entities;
     assert_eq!(entities.len(), 1, "{entities:#?}");
-    assert!(entities.iter().all(|entity| entity.formatting_only));
+    assert!(
+        entities
+            .iter()
+            .all(|entity| entity.formatting_only.is_some())
+    );
     Ok(())
 }
 
