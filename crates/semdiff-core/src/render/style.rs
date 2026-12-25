@@ -99,7 +99,7 @@ impl FromStr for ChangedLines {
 /// A colour written `#rrggbb`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(try_from = "String")]
-pub struct Rgb(pub(crate) u8, pub(crate) u8, pub(crate) u8);
+pub struct Rgb(pub u8, pub u8, pub u8);
 
 impl TryFrom<String> for Rgb {
     type Error = String;

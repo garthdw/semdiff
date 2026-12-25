@@ -5,8 +5,8 @@ use std::path::Path;
 use anyhow::{Context, Result};
 use git2::DiffFormat;
 use semdiff_core::{
-    Collapse, Config, DiffSource, ExternalDiff, FileStatus, Icons, ImageMode, RenderOptions,
-    Report, Theme, render, staging_contents,
+    Collapse, Colors, DiffSource, ExternalDiff, FileStatus, Icons, ImageMode, RenderOptions,
+    Report, Rgb, Theme, render, staging_contents,
 };
 
 #[path = "support/harness.rs"]
@@ -710,28 +710,26 @@ fn nerd_icons_replace_the_change_symbols_in_the_file_header() -> Result<()> {
 
 #[test]
 fn colour_overrides_replace_the_theme_colours() -> Result<()> {
-    let directory = TempDir::new()?;
-    let path = directory.path().join("config.toml");
-    fs::write(
-        &path,
-        "[colors]\nremoved_emphasis = \"#010203\"\nadded_foreground = \"#112233\"\n",
-    )?;
     let options = RenderOptions {
         color: true,
-        colors: Config::load(&path)?.context("config")?.colors,
+        colors: Colors {
+            removed_emphasis: Some(Rgb(1, 2, 3)),
+            added_foreground: Some(Rgb(0x11, 0x22, 0x33)),
+            ..Colors::default()
+        },
         ..plain()
     };
     let text = render(&range_report("token_removal")?, &options);
     assert!(text.contains("\x1b[48;2;1;2;3;9m"), "removed emphasis");
     assert!(!text.contains("48;2;163;48;60"), "dark default replaced");
 
-    fs::write(
-        &path,
-        "[colors]\nmoved_foreground = \"#010203\"\nrenamed_foreground = \"#040506\"\n",
-    )?;
     let options = RenderOptions {
         color: true,
-        colors: Config::load(&path)?.context("config")?.colors,
+        colors: Colors {
+            moved_foreground: Some(Rgb(1, 2, 3)),
+            renamed_foreground: Some(Rgb(4, 5, 6)),
+            ..Colors::default()
+        },
         ..plain()
     };
     let text = render(&range_report("cart")?, &options);
@@ -1078,14 +1076,13 @@ fn pager_colours_the_bars_of_a_diffstat() -> Result<()> {
     let render = |options: &_| render_patch_stream(outside_any_repository.path(), &input, options);
     assert_eq!(render(&plain()), input);
 
-    let path = outside_any_repository.path().join("config.toml");
-    fs::write(
-        &path,
-        "[colors]\nadded_foreground = \"#010203\"\nremoved_foreground = \"#040506\"\n",
-    )?;
     let options = RenderOptions {
         color: true,
-        colors: Config::load(&path)?.context("config")?.colors,
+        colors: Colors {
+            added_foreground: Some(Rgb(1, 2, 3)),
+            removed_foreground: Some(Rgb(4, 5, 6)),
+            ..Colors::default()
+        },
         ..plain()
     };
     let added = |bar| format!("\x1b[38;2;1;2;3m{bar}\x1b[0m");

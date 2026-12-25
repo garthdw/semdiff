@@ -29,7 +29,6 @@ semdiff-staging.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 similar.workspace = true
-toml.workspace = true
 tree-sitter.workspace = true
 xxhash-rust.workspace = true
 

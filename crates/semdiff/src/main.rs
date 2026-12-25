@@ -1,6 +1,8 @@
 // Doc comments here are the `--help` text, which shows backticks as they are.
 #![allow(clippy::doc_markdown)]
 
+mod config;
+
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::io::{IsTerminal, Read, Write};
@@ -12,10 +14,12 @@ use clap::parser::ValueSource;
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 use semdiff_core::repository::Repository;
 use semdiff_core::{
-    ChangedLines, Config, ContentsDiff, DiffSource, ExternalDiff, FileOrder, Icons, ImageMode,
-    Languages, PatchRequest, RenderOptions, StageDirection, StagingWarning, SyntaxMode, Theme,
+    ChangedLines, ContentsDiff, DiffSource, ExternalDiff, FileOrder, Icons, ImageMode, Languages,
+    PatchRequest, RenderOptions, StageDirection, StagingWarning, SyntaxMode, Theme,
 };
 use serde::Serialize;
+
+use config::Config;
 
 #[derive(Clone, Copy, ValueEnum)]
 enum ColorChoice {

@@ -4,12 +4,10 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
+use semdiff_core::{
+    ChangedLines, Collapse, Colors, FileOrder, Icons, Languages, SyntaxMode, Theme, config_home,
+};
 use serde::Deserialize;
-
-use crate::git::config_home;
-use crate::impact::file_order::FileOrder;
-use crate::languages::Languages;
-use crate::render::style::{ChangedLines, Collapse, Colors, Icons, SyntaxMode, Theme};
 
 #[derive(Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -337,13 +335,17 @@ mod tests {
     use std::path::PathBuf;
 
     use anyhow::Context;
+    use semdiff_core::{Collapse, Icons, Languages, Theme};
 
     use super::{Config, TemplateSetting, template_settings};
-    use crate::languages::every_language;
-    use crate::render::style::{Collapse, Icons, Theme};
 
     fn parse(text: &str) -> Result<Config, toml::de::Error> {
         toml::from_str(text)
+    }
+
+    /// Every language of the build, on.
+    fn every_language() -> Languages {
+        Languages::new(semdiff_languages::ALL)
     }
 
     #[test]
@@ -464,6 +466,7 @@ mod tests {
     }
 
     /// Only a build with every language knows every name the template lists.
+    #[cfg(feature = "default")]
     #[test]
     fn the_template_lists_the_languages() -> anyhow::Result<()> {
         let mut listed = Config::TEMPLATE

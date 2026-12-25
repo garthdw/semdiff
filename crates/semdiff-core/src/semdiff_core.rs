@@ -1,4 +1,3 @@
-mod config;
 mod diff;
 mod file_lines;
 mod git;
@@ -21,9 +20,8 @@ use std::sync::{Mutex, PoisonError};
 use anyhow::{Context, Result, bail};
 use semdiff_lang_api::extract::{Span, StructuralHash};
 
-pub use config::Config;
 pub use diff::ParsedSide;
-pub use git::DiffSource;
+pub use git::{DiffSource, config_home};
 pub use impact::file_order::{FileOrder, order_by_dependency};
 pub use impact::impact_cache::{cached_summaries, warm as warm_impact_cache};
 pub use impact::{

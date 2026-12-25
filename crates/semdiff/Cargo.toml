@@ -19,6 +19,7 @@ semdiff-core.workspace = true
 semdiff-languages.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+toml.workspace = true
 
 [lints]
 workspace = true

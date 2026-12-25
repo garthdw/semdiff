@@ -231,10 +231,7 @@ impl std::fmt::Debug for ImageSource {
 }
 
 /// `$XDG_CONFIG_HOME` (an empty one counts as unset), else `~/.config`.
-pub(crate) fn config_home(
-    xdg_config_home: Option<OsString>,
-    home: Option<OsString>,
-) -> Option<PathBuf> {
+pub fn config_home(xdg_config_home: Option<OsString>, home: Option<OsString>) -> Option<PathBuf> {
     xdg_config_home
         .filter(|directory| !directory.is_empty())
         .map(PathBuf::from)

@@ -41,4 +41,4 @@ Keep knowledge of the language inside its crate. When shared code needs to treat
 
 ## Document the language
 
-Add it to the table in [Languages](../languages.md), with a section on its entities and limits. Add its name to the `[languages]` comment in the config template in `config.rs`.
+Add it to the table in [Languages](../languages.md), with a section on its entities and limits. Add its name to the `[languages]` comment in the config template in `crates/semdiff/src/config.rs`.
