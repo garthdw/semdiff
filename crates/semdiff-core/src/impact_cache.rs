@@ -18,7 +18,6 @@ use std::io::ErrorKind;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, UNIX_EPOCH};
 
 use anyhow::{Result, bail};
@@ -28,6 +27,7 @@ use xxhash_rust::xxh3::xxh3_64;
 
 use crate::changed_files::ChangedFiles;
 use crate::git::{DiffSource, open_repository};
+use crate::impact::cache::{cache_directory, create_cache_directory, write_atomically};
 use crate::impact::{ImpactSummary, changed_entity_ids_building, report_in};
 use crate::languages::{self, Registry};
 use crate::parallel::map_in_parallel;
@@ -60,10 +60,6 @@ fn fresh_cache_file(path: &Path, root: &Path) -> Option<CacheFile> {
             bytes.as_deref().map(xxh3_64) == *hash
         })
         .then_some(file)
-}
-
-pub(crate) fn cache_directory(repo: &Repository) -> PathBuf {
-    repo.common_dir().join("semdiff")
 }
 
 fn state_key(repo: &Repository, workdir: &Path, changed: &ChangedFiles) -> Result<String> {
@@ -260,35 +256,6 @@ pub fn warm(directory: &Path) -> Result<()> {
     if everything_failed {
         bail!("impact failed for every changed entity");
     }
-    Ok(())
-}
-
-/// Creates a cache directory inside a git dir. Not recursively: a warm-up that
-/// outlives its repository must not bring its git dir back.
-pub(crate) fn create_cache_directory(directory: &Path) -> Result<()> {
-    match fs::create_dir(directory) {
-        Err(error) if error.kind() != ErrorKind::AlreadyExists => Err(error.into()),
-        _ => Ok(()),
-    }
-}
-
-/// Renamed into place so that a reader never sees half a file. The temporary
-/// file is this write's own, so concurrent writers of one path, in this
-/// process or another, never write into each other's.
-pub(crate) fn write_atomically(path: &Path, bytes: &[u8]) -> Result<()> {
-    static WRITES: AtomicU64 = AtomicU64::new(0);
-    if let Some(directory) = path.parent() {
-        create_cache_directory(directory)?;
-    }
-    let mut temporary = path.as_os_str().to_owned();
-    temporary.push(format!(
-        ".{}-{}.tmp",
-        std::process::id(),
-        WRITES.fetch_add(1, Ordering::Relaxed)
-    ));
-    let temporary = PathBuf::from(temporary);
-    fs::write(&temporary, bytes)?;
-    fs::rename(&temporary, path)?;
     Ok(())
 }
 

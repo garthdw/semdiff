@@ -19,6 +19,7 @@ const UNHASHED: &[&str] = &[
     "file_order.rs",
     "graph.rs",
     "impact.rs",
+    "impact/cache.rs",
     "images.rs",
     "impact_cache.rs",
     "integration.rs",

@@ -2,6 +2,8 @@
 //! that no longer exists in its files (deleted) is answered by what still
 //! mentions its name.
 
+pub(crate) mod cache;
+
 use std::collections::HashSet;
 use std::path::Path;
 use std::thread;
