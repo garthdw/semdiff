@@ -1,0 +1,18 @@
+[package]
+name = "semdiff-lang-go"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "semdiff's plugin for Go"
+
+[lib]
+path = "src/semdiff_lang_go.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+semdiff-lang-api.workspace = true
+tree-sitter.workspace = true
+tree-sitter-go.workspace = true

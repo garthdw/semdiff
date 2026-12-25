@@ -9,8 +9,8 @@
 //! The store is under the git common dir (never committed), shared by every
 //! worktree of the repository: another language set or other test
 //! directories are other keys, not a reason to drop entries. Each build has
-//! its own files, named by `SEMDIFF_ANALYSIS_ID` (a hash of the source that
-//! can change the analysis, from `build.rs`), and reads only its own: a
+//! its own files, named by a hash of the source that can change the analysis
+//! (`build_id`), and reads only its own: a
 //! rebuild that changes none of that source stays warm. A build's entries
 //! are spread over `SHARDS` files by key, so an edit rewrites one of them.
 //! A rewrite reads its file again and renames the result into place:
@@ -123,24 +123,29 @@ pub(crate) struct AnalysisCache {
     directory: PathBuf,
     /// Where a semdiff before the shared store kept a file per worktree.
     earlier_directories: [PathBuf; 2],
-    /// The running build's `SEMDIFF_ANALYSIS_ID`, in its file names.
-    build: &'static str,
+    /// The running build's `build_id`, in its file names.
+    build: String,
     today: u32,
     max_bytes: u64,
 }
 
+/// Names the source that decides what `facts` finds: this crate's, by
+/// `build.rs`, and the languages'.
+fn build_id(languages: &Languages) -> String {
+    let mut hasher = Xxh3::new();
+    for id in [env!("SEMDIFF_ANALYSIS_ID"), languages.source_id()] {
+        hasher.update(id.as_bytes());
+    }
+    format!("{:032x}", hasher.digest128())
+}
+
 impl AnalysisCache {
     /// None outside a git repository.
-    pub(crate) fn open(root: &Path) -> Option<Self> {
-        Self::open_as(
-            root,
-            env!("SEMDIFF_ANALYSIS_ID"),
-            day(SystemTime::now()),
-            MAX_BYTES,
-        )
+    pub(crate) fn open(root: &Path, languages: &Languages) -> Option<Self> {
+        Self::open_as(root, build_id(languages), day(SystemTime::now()), MAX_BYTES)
     }
 
-    fn open_as(root: &Path, build: &'static str, today: u32, max_bytes: u64) -> Option<Self> {
+    fn open_as(root: &Path, build: String, today: u32, max_bytes: u64) -> Option<Self> {
         let (repo, _) = open_repository(root).ok()?;
         let common = cache_directory(&repo);
         Some(Self {
@@ -301,7 +306,7 @@ pub(crate) fn analyse_cached(
     languages: &Languages,
 ) -> Vec<Facts> {
     analyse_all(
-        AnalysisCache::open(root).as_ref(),
+        AnalysisCache::open(root, languages).as_ref(),
         sources,
         test_dirs,
         languages,
@@ -384,6 +389,8 @@ fn analyse_all(
 mod tests {
     use std::time::Duration;
 
+    use semdiff_lang_api::LanguageSet;
+
     use super::*;
     use crate::languages::every_language;
 
@@ -404,6 +411,13 @@ mod tests {
         analyse_all(Some(cache), sources, &[], &every_language())
     }
 
+    #[test]
+    fn another_source_of_the_languages_is_another_build() {
+        let of = |source_id| build_id(&Languages::new(LanguageSet::new(&[], source_id)));
+        assert_eq!(of("one"), of("one"));
+        assert_ne!(of("one"), of("two"));
+    }
+
     fn cache_on(directory: &tempfile::TempDir, build: &'static str, today: u32) -> AnalysisCache {
         cache_capped(directory, build, today, MAX_BYTES)
     }
@@ -417,7 +431,7 @@ mod tests {
         if git2::Repository::open(directory.path()).is_err() {
             git2::Repository::init(directory.path()).expect("repository");
         }
-        AnalysisCache::open_as(directory.path(), build, today, max_bytes).expect("cache")
+        AnalysisCache::open_as(directory.path(), build.to_owned(), today, max_bytes).expect("cache")
     }
 
     fn cache_in(directory: &tempfile::TempDir) -> AnalysisCache {
@@ -823,7 +837,6 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(feature = "lang-python")]
     #[test]
     fn what_analyse_finds_survives_the_format() -> Result<()> {
         let source = "import os\n\nclass Cart:\n    def total(self):\n        return price(os.sep)\n\ndef price(item):\n    return item\n";

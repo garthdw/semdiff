@@ -18,10 +18,9 @@ use osc1717e::LineKind;
 
 use crate::file_lines::{FileLines, RelinedEnd, contains_line, text_lines};
 use crate::images::format_of;
-use crate::languages::{Comments, Language};
 use crate::model::{
     ChangeKind, ChangeUnit, ChangedTokens, EntityChange, FileStatus, FormattingChange,
-    ImpactSummary, LinePair, LineRange, Side, Span, TokenRange, UnitKind, chain, module_id,
+    ImpactSummary, LinePair, LineRange, Side, TokenRange, UnitKind, chain, module_id,
 };
 use crate::render::align::{
     HunkFile, PlacedRow, RowRun, diff_rows, hunk_rows, insert_removed, mark_relined_end,
@@ -45,8 +44,10 @@ use crate::render::window::{
 };
 use crate::report::{FallbackReason, FileChange, FileMode, Report};
 use crate::staging::StagePlan;
-use crate::tokens::occurrences;
-use crate::{FastMap, FastSet};
+use semdiff_lang_api::extract::Span;
+use semdiff_lang_api::tokens::occurrences;
+use semdiff_lang_api::{Comments, Language};
+use semdiff_lang_api::{FastMap, FastSet};
 
 #[derive(Debug, Clone)]
 pub struct RenderOptions {

@@ -22,13 +22,13 @@ cargo test --workspace
 A fixture is a pair of folders that hold the files before and after a change. The difference between them expresses new, deleted and renamed files.
 
 1. Create `tests/fixtures/m1/<case>/before/` and `tests/fixtures/m1/<case>/after/`. Start the name with the language, such as `rust_`, `go_`, `py_`, `lua_` or `css_`. Cases without a prefix are TypeScript.
-2. Add `snapshot_case!(<case>)` to `crates/semdiff-core/tests/snapshots.rs`, behind the feature of its language. The test `every_fixture_has_its_tests` fails until you do.
+2. Add `snapshot_case!(<case>)` to `crates/semdiff-core/tests/snapshots.rs`. The test `every_fixture_has_its_tests` fails until you do.
 3. Run the tests. New or changed output lands in `*.snap.new` files.
 4. Read every difference against the [rendering rules](rendering.md), then accept it with `cargo insta review`.
 
 Use small, generic examples, such as a shopping cart. Don't copy code from other projects.
 
-Each test that parses a language sits behind that language's `lang-*` feature, so every feature builds and passes alone.
+The tests of `semdiff-core` always have every language. In `crates/semdiff`, a test that parses a language sits behind that language's `lang-*` feature, so that every feature builds alone.
 
 | Folder in `tests/fixtures` | Holds |
 |--------|-------|

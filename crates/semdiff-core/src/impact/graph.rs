@@ -13,18 +13,18 @@ use std::path::Path;
 
 use anyhow::Result;
 
-use crate::FastMap;
-use crate::extract::Entity;
 use crate::impact::analysis::{Analysed, analyse};
 use crate::impact::analysis_cache::analyse_cached;
 use crate::impact::completeness::Words;
 use crate::impact::source_tree::SourceTree;
-use crate::languages::{
-    Chain, Export, FileIndex, GraphLanguage, GraphRules, Implements, Import, Languages, Manifest,
-    Name, Names, Qualifier, ReadFile, Reference, Returned, Start, Step, TypeElement, UsedAs,
-    signature_key,
-};
+use crate::languages::Languages;
 use crate::parallel::map_in_parallel;
+use semdiff_lang_api::FastMap;
+use semdiff_lang_api::extract::Entity;
+use semdiff_lang_api::{
+    Chain, Export, FileIndex, GraphLanguage, GraphRules, Implements, Import, Manifest, Name, Names,
+    Qualifier, ReadFile, Reference, Returned, Start, Step, TypeElement, UsedAs, signature_key,
+};
 
 /// The most entities `Graph::impact_bounded` returns.
 const IMPACT_CAP: usize = 10_000;

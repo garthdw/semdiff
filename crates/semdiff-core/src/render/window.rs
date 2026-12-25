@@ -3,10 +3,10 @@
 
 use std::ops::RangeInclusive;
 
-use crate::FastMap;
 use crate::file_lines::{FileLines, contains_line};
 use crate::model::{ChangeKind, EntityChange, NestedMember, Side};
 use crate::render::rows::{Change, Row, text_line};
+use semdiff_lang_api::FastMap;
 
 /// The name of the block each hunk of a line diff is in, by the index of the
 /// hunk's first row, and the lines to say with it.

@@ -1,0 +1,20 @@
+[package]
+name = "semdiff-lang-api"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "What a language gives semdiff, and what its plugin is written with"
+
+[lib]
+path = "src/semdiff_lang_api.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+foldhash.workspace = true
+memchr.workspace = true
+serde.workspace = true
+tree-sitter.workspace = true
+xxhash-rust.workspace = true

@@ -4,7 +4,7 @@ use crate::model::{Side, StageDirection, StagingWarning};
 use crate::staging::StagePlan;
 use crate::staging::compose::Unit;
 use crate::staging::side_tree::{Names, SideTree};
-use crate::{FastMap, FastSet};
+use semdiff_lang_api::{FastMap, FastSet};
 
 /// Where an identifier of a unit may be found, for a dependency check.
 struct Use<'a, 'p> {

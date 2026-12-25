@@ -24,10 +24,10 @@ use crate::git::DiffSource;
 use crate::impact::repository::{
     Entity, Impact, Kind, PossibleCaller, Reason, ReasonCode, Repository, Site,
 };
-use crate::languages::{Language, TestCandidate};
 use crate::model::{ImpactSummary, SCHEMA_VERSION};
 use crate::parallel::map_in_parallel;
 use crate::{diff, map_changes};
+use semdiff_lang_api::{Language, TestCandidate};
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]

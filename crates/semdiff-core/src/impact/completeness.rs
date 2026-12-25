@@ -17,8 +17,9 @@ use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use xxhash_rust::xxh3::xxh3_64;
 
-use crate::languages::{Language, Languages};
-use crate::tokens::{is_identifier, occurrences};
+use crate::languages::Languages;
+use semdiff_lang_api::Language;
+use semdiff_lang_api::tokens::{is_identifier, occurrences};
 
 /// How a line mentions the name. The order is the strength used to pick one
 /// mention per line and to sort possible callers.
@@ -1146,7 +1147,6 @@ REG = {'_af_new': Permutation._af_new}
         );
     }
 
-    #[cfg(feature = "lang-go")]
     #[test]
     fn a_manifest_that_is_no_code_mentions_nothing() {
         let scan = |path| scan_file(path, "module foo\n", "foo", &every_language());

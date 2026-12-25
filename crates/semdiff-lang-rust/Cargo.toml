@@ -1,0 +1,20 @@
+[package]
+name = "semdiff-lang-rust"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "semdiff's plugin for Rust"
+
+[lib]
+path = "src/semdiff_lang_rust.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+semdiff-lang-api.workspace = true
+serde.workspace = true
+toml.workspace = true
+tree-sitter.workspace = true
+tree-sitter-rust.workspace = true

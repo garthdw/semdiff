@@ -7,9 +7,9 @@ use std::ops::Range;
 
 use similar::{Algorithm, DiffOp, capture_diff_slices};
 
-use crate::FastMap;
 use crate::model::TokenRange;
-use crate::tokens::{Leaf, LeafKind, is_word};
+use semdiff_lang_api::FastMap;
+use semdiff_lang_api::tokens::{Leaf, LeafKind, is_word};
 
 #[derive(PartialEq, Eq, Hash, Clone, Copy, PartialOrd, Ord)]
 struct Key<'a> {

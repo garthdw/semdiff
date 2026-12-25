@@ -4,10 +4,11 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::extract::{Entity, LineIndex};
-use crate::languages::{GraphLanguage, Languages, Name, Names, References, TestCandidate};
-use crate::syntax::Syntax;
-use crate::tokens;
+use crate::languages::Languages;
+use semdiff_lang_api::extract::{Entity, LineIndex};
+use semdiff_lang_api::syntax::Syntax;
+use semdiff_lang_api::tokens;
+use semdiff_lang_api::{GraphLanguage, Name, Names, References, TestCandidate};
 
 /// A file over this size with a line over it is not parsed: some grammars
 /// take minutes on one huge line (minified bundles, data dumps).

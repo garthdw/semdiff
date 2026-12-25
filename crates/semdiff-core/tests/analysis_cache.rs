@@ -1,5 +1,4 @@
 //! The per-file analysis cache under the git common dir, on tests/fixtures/m4.
-#![cfg_attr(not(feature = "lang-typescript"), allow(dead_code, unused_imports))]
 
 use std::fs;
 use std::path::PathBuf;
@@ -49,7 +48,6 @@ fn names(graph: &Graph, file: &str) -> Vec<String> {
         .collect()
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_warm_build_answers_as_the_cold_one_did() -> Result<()> {
     let case = TestRepo::unstaged("consumers")?;
@@ -62,7 +60,6 @@ fn a_warm_build_answers_as_the_cold_one_did() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn an_edit_misses_only_its_file() -> Result<()> {
     let case = TestRepo::unstaged("consumers")?;
@@ -84,7 +81,6 @@ fn an_edit_misses_only_its_file() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn other_test_dirs_miss_only_the_files_they_mark() -> Result<()> {
     let case = TestRepo::unstaged("consumers")?;
@@ -103,7 +99,6 @@ fn other_test_dirs_miss_only_the_files_they_mark() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_linked_worktree_shares_the_cache() -> Result<()> {
     let case = TestRepo::unstaged("consumers")?;
@@ -121,7 +116,6 @@ fn a_linked_worktree_shares_the_cache() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_corrupt_cache_is_ignored_and_replaced() -> Result<()> {
     let case = TestRepo::unstaged("consumers")?;
@@ -136,7 +130,6 @@ fn a_corrupt_cache_is_ignored_and_replaced() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn a_directory_outside_git_has_no_cache() -> Result<()> {
     let directory = tempfile::TempDir::new()?;
@@ -151,7 +144,6 @@ fn a_directory_outside_git_has_no_cache() -> Result<()> {
     Ok(())
 }
 
-#[cfg(all(feature = "lang-python", feature = "lang-typescript"))]
 #[test]
 fn toggling_a_language_keeps_the_entries_of_the_others_and_its_own() -> Result<()> {
     let case = TestRepo::new()?;

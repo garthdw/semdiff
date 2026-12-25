@@ -1,7 +1,3 @@
-#![cfg_attr(
-    not(feature = "lang-typescript"),
-    allow(dead_code, unused_imports, unused_macros)
-)]
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::Path;
@@ -75,346 +71,174 @@ macro_rules! snapshot_case {
 }
 
 snapshot_case!(scoped_line_diff);
-#[cfg(all(
-    feature = "lang-json",
-    feature = "lang-yaml",
-    feature = "lang-ferric-content"
-))]
 rendered_case!(data_comments_above);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(cart);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(reorder);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(move_between_classes);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(new_file);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(deleted_file);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(file_rename);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(languages);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(module_only);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(container);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(unsupported);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(syntax_errors);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(added_above_syntax_error);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(salvaged_below_insert);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(salvaged_beside_import);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(salvaged_rewritten);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(salvaged_between_additions);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(container_formatting);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(new_class);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(token_removal);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(broken_member);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(broken_elsewhere);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(syntax_error_elsewhere);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(syntax_error_in_entity);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(syntax_error_in_container);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(syntax_error_at_root);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(pure_deletion);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(shared_hunk);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(spread_hunks);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(no_newline);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(unit_hazards);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(orphan_whitespace);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(statement_after_function);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(inline_replace);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(module_encloses_entity);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(comments_above);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(comment_join);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(move_and_edit);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(moved_class_member_deleted);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(lone_class_member_moved);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(lone_class_member_twins);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(moved_class_member_renamed);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(entity_reindent);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(reindent_block);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(wrap_in_if);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(import_after_doc);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(wrap_two_statements);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(wrap_around_twin);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(eof_line_join);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(eof_line_join_crlf);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(wrap_aligned_elsewhere);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(block_edited_beside_return);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(comment_joins_entity);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(block_added_beside_return);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(move_reindent);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(duplicate_lines);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(block_before_twin);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(tsx_import_moves);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(module_around_move);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(crlf_file);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(comment_twins);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(unchanged_twin);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(identical_twin);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(field_moves_out);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(twin_members);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(twin_order);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(stray_semicolon);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(twin_stray);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(twin_ids);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(twin_group_order);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(twin_renamed_beside_name);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(twin_beside_move);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(reindent_after_move);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(nested_in_statement);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(comment_owner);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(lead_rides);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(statement_moves);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(field_semicolon);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(multiline_string);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(whitespace_only);
-#[cfg(all(feature = "lang-typescript", feature = "lang-markdown"))]
 rendered_case!(dependency_order);
-#[cfg(feature = "lang-rust")]
 snapshot_case!(rust_impl_moves);
-#[cfg(feature = "lang-rust")]
 snapshot_case!(rust_formatting);
-#[cfg(feature = "lang-rust")]
 snapshot_case!(rust_files);
-#[cfg(feature = "lang-rust")]
 snapshot_case!(rust_macros);
-#[cfg(feature = "lang-rust")]
 snapshot_case!(rust_test_module);
-#[cfg(feature = "lang-rust")]
 snapshot_case!(rust_inline_replace);
-#[cfg(feature = "lang-rust")]
 snapshot_case!(rust_multiline_string);
-#[cfg(feature = "lang-rust")]
 snapshot_case!(rust_syntax_errors);
-#[cfg(feature = "lang-rust")]
 snapshot_case!(rust_items);
-#[cfg(feature = "lang-rust")]
 snapshot_case!(rust_cart);
-#[cfg(feature = "lang-rust")]
 snapshot_case!(rust_comments);
-#[cfg(feature = "lang-go")]
 snapshot_case!(go_cart);
-#[cfg(feature = "lang-go")]
 snapshot_case!(go_signature);
-#[cfg(feature = "lang-go")]
 snapshot_case!(go_methods);
-#[cfg(feature = "lang-go")]
 snapshot_case!(go_method_retype);
-#[cfg(feature = "lang-go")]
 snapshot_case!(go_fields);
-#[cfg(feature = "lang-go")]
 snapshot_case!(go_imports);
-#[cfg(feature = "lang-go")]
 snapshot_case!(go_consts);
-#[cfg(feature = "lang-go")]
 snapshot_case!(go_formatting);
-#[cfg(feature = "lang-go")]
 snapshot_case!(go_files);
-#[cfg(feature = "lang-go")]
 snapshot_case!(go_test);
-#[cfg(feature = "lang-go")]
 snapshot_case!(go_inline_replace);
-#[cfg(feature = "lang-go")]
 snapshot_case!(go_multiline_string);
-#[cfg(feature = "lang-go")]
 snapshot_case!(go_syntax_errors);
-#[cfg(feature = "lang-go")]
 snapshot_case!(go_comments);
-#[cfg(feature = "lang-python")]
 snapshot_case!(py_cart);
-#[cfg(feature = "lang-python")]
 snapshot_case!(py_signature);
-#[cfg(feature = "lang-python")]
 snapshot_case!(py_methods);
-#[cfg(feature = "lang-python")]
 snapshot_case!(py_decorators);
-#[cfg(feature = "lang-python")]
 snapshot_case!(py_docstring);
-#[cfg(feature = "lang-python")]
 snapshot_case!(py_imports);
-#[cfg(feature = "lang-python")]
 snapshot_case!(py_consts);
-#[cfg(feature = "lang-python")]
 snapshot_case!(py_formatting);
-#[cfg(feature = "lang-python")]
 snapshot_case!(py_dedent);
-#[cfg(feature = "lang-python")]
 snapshot_case!(py_files);
-#[cfg(feature = "lang-python")]
 snapshot_case!(py_test);
-#[cfg(feature = "lang-python")]
 snapshot_case!(py_inline_replace);
-#[cfg(feature = "lang-python")]
 snapshot_case!(py_syntax_errors);
-#[cfg(feature = "lang-python")]
 snapshot_case!(py_strings);
-#[cfg(feature = "lang-python")]
 snapshot_case!(py_multiline_string);
-#[cfg(feature = "lang-python")]
 snapshot_case!(py_hazards);
-#[cfg(feature = "lang-python")]
 snapshot_case!(py_missing_colon);
-#[cfg(feature = "lang-python")]
 snapshot_case!(py_comments);
-#[cfg(feature = "lang-python")]
 snapshot_case!(py_nested);
-#[cfg(feature = "lang-python")]
 snapshot_case!(py_single_line);
-#[cfg(feature = "lang-go")]
 snapshot_case!(go_type_rename);
-#[cfg(feature = "lang-rust")]
 snapshot_case!(rust_type_rename);
-#[cfg(feature = "lang-rust")]
 snapshot_case!(rust_reflow_units);
-#[cfg(feature = "lang-rust")]
 snapshot_case!(rust_kept_one_side);
-#[cfg(feature = "lang-rust")]
 snapshot_case!(rust_condition_edits);
-#[cfg(feature = "lang-rust")]
 snapshot_case!(rust_rewritten_branch);
-#[cfg(feature = "lang-rust")]
 snapshot_case!(rust_edits_beside_lines);
-#[cfg(feature = "lang-rust")]
 snapshot_case!(rust_interwoven_statements);
-#[cfg(feature = "lang-rust")]
 snapshot_case!(rust_one_line_body);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(one_line_body);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(one_line_class_member_moved);
-#[cfg(feature = "lang-go")]
 snapshot_case!(go_one_line_body);
-#[cfg(feature = "lang-go")]
 snapshot_case!(go_import_insert);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(import_insert);
-#[cfg(feature = "lang-swift")]
 snapshot_case!(swift_cart);
-#[cfg(feature = "lang-swift")]
 snapshot_case!(swift_overloads);
-#[cfg(feature = "lang-swift")]
 snapshot_case!(swift_extensions);
-#[cfg(feature = "lang-swift")]
 snapshot_case!(swift_moves);
-#[cfg(feature = "lang-swift")]
 snapshot_case!(swift_formatting);
-#[cfg(feature = "lang-swift")]
 snapshot_case!(swift_syntax_errors);
-#[cfg(feature = "lang-swift")]
 snapshot_case!(swift_swiftui);
-#[cfg(feature = "lang-swift")]
 snapshot_case!(swift_test);
-#[cfg(feature = "lang-swift")]
 snapshot_case!(swift_signature);
-#[cfg(feature = "lang-lua")]
 snapshot_case!(lua_cart);
-#[cfg(feature = "lang-lua")]
 snapshot_case!(lua_rename);
-#[cfg(feature = "lang-lua")]
 snapshot_case!(lua_table_rename);
-#[cfg(feature = "lang-lua")]
 snapshot_case!(lua_nested);
-#[cfg(feature = "lang-lua")]
 snapshot_case!(lua_fields);
-#[cfg(feature = "lang-lua")]
 snapshot_case!(lua_requires);
-#[cfg(feature = "lang-lua")]
 snapshot_case!(lua_local);
-#[cfg(feature = "lang-lua")]
 snapshot_case!(lua_formatting);
-#[cfg(feature = "lang-lua")]
 snapshot_case!(lua_files);
-#[cfg(feature = "lang-lua")]
 snapshot_case!(lua_inline_replace);
-#[cfg(feature = "lang-lua")]
 snapshot_case!(lua_syntax_errors);
-#[cfg(feature = "lang-lua")]
 snapshot_case!(lua_test);
-#[cfg(feature = "lang-lua")]
 snapshot_case!(lua_comments);
-#[cfg(feature = "lang-ferric-content")]
 snapshot_case!(ferric_fields);
-#[cfg(feature = "lang-ferric-content")]
 rendered_case!(ferric_moves);
-#[cfg(feature = "lang-ferric-content")]
 rendered_case!(ferric_list_moves);
-#[cfg(feature = "lang-ferric-content")]
 rendered_case!(ferric_repeated_kinds);
-#[cfg(feature = "lang-ferric-content")]
 rendered_case!(ferric_bookshop);
 
-#[cfg(feature = "lang-ferric-content")]
 #[test]
 fn a_collapsed_deleted_entity_dedents_like_its_siblings() -> Result<()> {
     let options = RenderOptions {
@@ -432,7 +256,6 @@ fn a_collapsed_deleted_entity_dedents_like_its_siblings() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-ferric-content")]
 #[test]
 fn fields_in_one_block_line_up_with_and_without_units() -> Result<()> {
     let text = render(&range_report("ferric_bookshop")?, &osc1717());
@@ -468,219 +291,112 @@ fn without_records(text: &str) -> String {
     shown
 }
 
-#[cfg(feature = "lang-json")]
 snapshot_case!(json_dependency_bump);
-#[cfg(feature = "lang-json")]
 snapshot_case!(json_keys);
-#[cfg(feature = "lang-json")]
 snapshot_case!(json_keys_rows);
-#[cfg(feature = "lang-json")]
 snapshot_case!(json_arrays);
-#[cfg(feature = "lang-json")]
 snapshot_case!(json_rename_reorder);
-#[cfg(feature = "lang-json")]
 snapshot_case!(json_reflow);
-#[cfg(feature = "lang-json")]
 snapshot_case!(json_reindent);
-#[cfg(feature = "lang-json")]
 snapshot_case!(json_syntax_error);
-#[cfg(feature = "lang-json")]
 snapshot_case!(json_comments);
-#[cfg(feature = "lang-yaml")]
 snapshot_case!(yaml_template_syntax_error);
-#[cfg(feature = "lang-yaml")]
 snapshot_case!(yaml_workflow);
-#[cfg(feature = "lang-yaml")]
 snapshot_case!(yaml_anchors);
-#[cfg(feature = "lang-yaml")]
 snapshot_case!(yaml_multidoc);
-#[cfg(feature = "lang-yaml")]
 snapshot_case!(yaml_keys_rows);
-#[cfg(feature = "lang-yaml")]
 snapshot_case!(yaml_comment_rows);
-#[cfg(feature = "lang-toml")]
 snapshot_case!(toml_dependency_bump);
-#[cfg(feature = "lang-toml")]
 snapshot_case!(toml_tables);
-#[cfg(feature = "lang-toml")]
 snapshot_case!(toml_dotted_keys);
-#[cfg(feature = "lang-toml")]
 snapshot_case!(toml_array_tables_added);
-#[cfg(feature = "lang-toml")]
 snapshot_case!(toml_array_tables_removed);
-#[cfg(feature = "lang-toml")]
 snapshot_case!(toml_array_tables_mixed);
-#[cfg(feature = "lang-toml")]
 snapshot_case!(toml_arrays);
-#[cfg(feature = "lang-toml")]
 snapshot_case!(toml_comments);
-#[cfg(feature = "lang-toml")]
 snapshot_case!(toml_syntax_error);
-#[cfg(feature = "lang-css")]
 snapshot_case!(css_cart);
-#[cfg(feature = "lang-css")]
 snapshot_case!(css_selectors);
-#[cfg(feature = "lang-css")]
 snapshot_case!(css_duplicate_selectors);
-#[cfg(feature = "lang-css")]
 snapshot_case!(css_declaration_order);
-#[cfg(feature = "lang-css")]
 snapshot_case!(css_rule_order);
-#[cfg(feature = "lang-css")]
 snapshot_case!(css_move_into_media);
-#[cfg(feature = "lang-css")]
 snapshot_case!(css_formatting);
-#[cfg(feature = "lang-css")]
 snapshot_case!(css_comments);
-#[cfg(feature = "lang-css")]
 snapshot_case!(css_syntax_error);
-#[cfg(feature = "lang-css")]
 snapshot_case!(css_error_in_head);
-#[cfg(feature = "lang-markdown")]
 snapshot_case!(md_prose);
-#[cfg(feature = "lang-markdown")]
 snapshot_case!(md_headings);
-#[cfg(feature = "lang-markdown")]
 snapshot_case!(md_code_block);
-#[cfg(feature = "lang-markdown")]
 snapshot_case!(md_front_matter);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(ts_reindent);
-#[cfg(feature = "lang-html")]
 snapshot_case!(html_attrs);
-#[cfg(feature = "lang-html")]
 snapshot_case!(html_inline_tags);
-#[cfg(feature = "lang-html")]
 snapshot_case!(html_sibling_added);
-#[cfg(feature = "lang-html")]
 snapshot_case!(html_tag_renamed);
-#[cfg(feature = "lang-html")]
 snapshot_case!(html_wrap_text);
-#[cfg(feature = "lang-html")]
 snapshot_case!(html_nav_moved);
-#[cfg(feature = "lang-html")]
 snapshot_case!(html_inline_space);
-#[cfg(feature = "lang-html")]
 snapshot_case!(html_optional_tags);
-#[cfg(feature = "lang-html")]
 snapshot_case!(html_pre);
-#[cfg(feature = "lang-html")]
 snapshot_case!(html_reflow_neighbours);
-#[cfg(feature = "lang-html")]
 snapshot_case!(html_reformat);
-#[cfg(feature = "lang-html")]
 snapshot_case!(html_script);
-#[cfg(feature = "lang-html")]
 snapshot_case!(html_shop);
-#[cfg(feature = "lang-html")]
 snapshot_case!(html_strings);
-#[cfg(feature = "lang-html")]
 snapshot_case!(html_syntax_error);
-#[cfg(feature = "lang-html")]
 snapshot_case!(html_template);
-#[cfg(feature = "lang-html")]
 snapshot_case!(html_units);
-#[cfg(feature = "lang-html")]
 snapshot_case!(html_wrap);
-#[cfg(feature = "lang-html")]
 snapshot_case!(html_wrap_edited);
-#[cfg(feature = "lang-html")]
 snapshot_case!(html_wrap_entities);
-#[cfg(feature = "lang-shell")]
 snapshot_case!(shell_cart);
-#[cfg(feature = "lang-shell")]
 snapshot_case!(shell_functions);
-#[cfg(feature = "lang-shell")]
 snapshot_case!(shell_formatting);
-#[cfg(feature = "lang-shell")]
 snapshot_case!(shell_module);
-#[cfg(feature = "lang-shell")]
 snapshot_case!(shell_strings);
-#[cfg(feature = "lang-shell")]
 snapshot_case!(shell_syntax_error);
-#[cfg(feature = "lang-shell")]
 snapshot_case!(shell_hashbang);
-#[cfg(feature = "lang-csharp")]
 snapshot_case!(csharp_cart);
-#[cfg(feature = "lang-csharp")]
 snapshot_case!(csharp_overloads);
-#[cfg(feature = "lang-csharp")]
 snapshot_case!(csharp_file_scoped_namespace);
-#[cfg(feature = "lang-csharp")]
 snapshot_case!(csharp_moves);
-#[cfg(feature = "lang-csharp")]
 snapshot_case!(csharp_formatting);
-#[cfg(feature = "lang-csharp")]
 snapshot_case!(csharp_directives);
-#[cfg(feature = "lang-csharp")]
 snapshot_case!(csharp_test);
-#[cfg(feature = "lang-csharp")]
 snapshot_case!(csharp_syntax_errors);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(tsx_attrs);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(flow_cart);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(tsx_wrap);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(tsx_reformat);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(tsx_reflow_neighbours);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(tsx_value_in_reflow);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(tsx_edits);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(tsx_strings);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(tsx_objects);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(tsx_reorder);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(statement_past_block);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(statement_past_nested_function);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(changed_statement_moves);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(blank_lines_beside_units);
-#[cfg(feature = "lang-rust")]
 snapshot_case!(rust_blank_lines_beside_members);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(extract_argument);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(extract_argument_beside_edit);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(extract_last_argument);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(reorder_beside_twin);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(same_opening_sizes);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(wrap_beside_try);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(move_across_units);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(reflow_with_comma);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(empty_block_moved_up);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(edited_lines_swap);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(edited_beside_replaced);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(edited_beside_more_lines);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(reflow_join_comma);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(joined_without_argument);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(renamed_beside_new_namesake);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(renamed_class_beside_namesakes);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(list_beside_added_list);
-#[cfg(feature = "lang-typescript")]
 snapshot_case!(stray_doc_comment_opener);
 
 fn moved(case: &str) -> Result<Vec<String>> {
@@ -694,7 +410,6 @@ fn moved(case: &str) -> Result<Vec<String>> {
         .collect())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_broken_member_header_does_not_move_its_siblings() -> Result<()> {
     let moved = moved("broken_member")?;
@@ -702,7 +417,6 @@ fn a_broken_member_header_does_not_move_its_siblings() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_sibling_that_keeps_its_line_is_not_the_one_moved() -> Result<()> {
     let moved = moved("comment_twins")?;
@@ -710,7 +424,6 @@ fn a_sibling_that_keeps_its_line_is_not_the_one_moved() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-lua")]
 #[test]
 fn renaming_a_module_table_does_not_move_its_functions() -> Result<()> {
     let moved = moved("lua_table_rename")?;
@@ -718,7 +431,6 @@ fn renaming_a_module_table_does_not_move_its_functions() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn every_source_gives_the_same_report_as_a_range() -> Result<()> {
     for case in [
@@ -748,7 +460,6 @@ fn every_source_gives_the_same_report_as_a_range() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn staged_with_unborn_head_lists_everything_as_added() -> Result<()> {
     let test_repo = TestRepo::new()?;
@@ -759,7 +470,6 @@ fn staged_with_unborn_head_lists_everything_as_added() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn pathspecs_filter_files() -> Result<()> {
     let test_repo = TestRepo::with_changes("unsupported", false)?;
@@ -773,7 +483,6 @@ fn pathspecs_filter_files() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn pathspecs_are_relative_to_the_current_directory() -> Result<()> {
     let test_repo = TestRepo::with_changes("reorder", false)?;
@@ -971,7 +680,6 @@ fn changed_files_are_those_git_lists(format: &str) -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn cart_renders_in_each_theme() -> Result<()> {
     let report = range_report("cart")?;
@@ -989,7 +697,6 @@ fn cart_renders_in_each_theme() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn nerd_icons_replace_the_change_symbols_in_the_file_header() -> Result<()> {
     let options = RenderOptions {
@@ -1001,7 +708,6 @@ fn nerd_icons_replace_the_change_symbols_in_the_file_header() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn colour_overrides_replace_the_theme_colours() -> Result<()> {
     let directory = TempDir::new()?;
@@ -1035,7 +741,6 @@ fn colour_overrides_replace_the_theme_colours() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn collapse_toggles_show_the_body_of_each_kind_of_unchanged_entity() -> Result<()> {
     let cases = [
@@ -1077,7 +782,6 @@ fn collapse_toggles_show_the_body_of_each_kind_of_unchanged_entity() -> Result<(
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_deleted_entity_shows_every_line_unless_collapsed() -> Result<()> {
     let report = range_report("cart")?;
@@ -1105,7 +809,6 @@ fn a_deleted_entity_shows_every_line_unless_collapsed() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_lone_class_leaves_out_a_member_shown_as_moved() -> Result<()> {
     // `area` moved out of the deleted `Square`, `label` into the added `Triangle`.
@@ -1131,7 +834,6 @@ fn a_lone_class_leaves_out_a_member_shown_as_moved() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn twins_left_out_of_a_lone_class_each_have_a_row() -> Result<()> {
     let text = render(&range_report("lone_class_member_twins")?, &plain());
@@ -1141,7 +843,6 @@ fn twins_left_out_of_a_lone_class_each_have_a_row() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_folded_deleted_class_leaves_a_moved_member_out_of_its_count() -> Result<()> {
     let options = RenderOptions {
@@ -1159,7 +860,6 @@ fn a_folded_deleted_class_leaves_a_moved_member_out_of_its_count() -> Result<()>
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn loss_only_lines_are_neutral_with_struck_through_removals() -> Result<()> {
     let report = range_report("token_removal")?;
@@ -1177,7 +877,6 @@ fn loss_only_lines_are_neutral_with_struck_through_removals() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn without_emphasis_only_the_changed_spans_are_coloured() -> Result<()> {
     let options = RenderOptions {
@@ -1194,7 +893,6 @@ fn without_emphasis_only_the_changed_spans_are_coloured() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_replaced_span_is_one_line_in_the_line_diff_fallback_too() -> Result<()> {
     let options = RenderOptions {
@@ -1206,7 +904,6 @@ fn a_replaced_span_is_one_line_in_the_line_diff_fallback_too() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_replaced_span_is_one_row_with_one_span_record() -> Result<()> {
     let text = render(&range_report("inline_replace")?, &osc1717());
@@ -1214,7 +911,6 @@ fn a_replaced_span_is_one_row_with_one_span_record() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn context_option_limits_unchanged_lines() -> Result<()> {
     let options = RenderOptions {
@@ -1281,7 +977,6 @@ fn other_args_are_not_an_external_diff() {
     assert!(ExternalDiff::parse(&eight).is_none());
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn external_diff_renders_like_the_git_diff() -> Result<()> {
     let directory = TempDir::new()?;
@@ -1309,7 +1004,6 @@ fn external_diff_renders_like_the_git_diff() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn external_diff_renders_an_added_file() -> Result<()> {
     let new = fixture("new_file", "after").join("src/greeter.ts");
@@ -1357,7 +1051,6 @@ fn committed_patch(test_repo: &TestRepo) -> Result<String> {
     patch_text(&diff)
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn pager_renders_file_diffs_and_passes_the_rest_through() -> Result<()> {
     let test_repo = TestRepo::with_changes("cart", false)?;
@@ -1502,7 +1195,6 @@ fn pager_leaves_text_without_diffs_unchanged() {
     assert_eq!(render_patch_stream(Path::new("."), input, &plain()), input);
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn pager_reads_the_worktree_for_an_unstaged_diff() -> Result<()> {
     let test_repo = TestRepo::with_changes("cart", false)?;
@@ -1537,7 +1229,6 @@ fn pager_reads_the_worktree_for_an_unstaged_diff() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn pager_falls_back_to_the_hunks_when_a_blob_is_missing() -> Result<()> {
     let test_repo = TestRepo::with_changes("cart", false)?;
@@ -1558,11 +1249,6 @@ fn pager_falls_back_to_the_hunks_when_a_blob_is_missing() -> Result<()> {
     Ok(())
 }
 
-#[cfg(all(
-    feature = "lang-json",
-    feature = "lang-yaml",
-    feature = "lang-ferric-content"
-))]
 #[test]
 fn a_comment_above_a_data_entity_belongs_to_it() -> Result<()> {
     let text = render(&range_report("data_comments_above")?, &plain());
@@ -1612,7 +1298,6 @@ fn pager_names_the_scope_of_each_hunk_like_the_range_diff() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn pager_reads_paths_that_git_quotes() -> Result<()> {
     let test_repo = TestRepo::new()?;
@@ -1647,7 +1332,6 @@ fn pager_reads_paths_that_git_quotes() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn pager_renders_added_and_deleted_files_with_spaces_in_the_path() -> Result<()> {
     let test_repo = TestRepo::new()?;
@@ -1686,7 +1370,6 @@ fn visible(text: &str) -> String {
         .collect()
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_member_row_stages_its_lone_entity_without_a_line_record() -> Result<()> {
     let text = visible(&render(
@@ -1704,7 +1387,6 @@ fn a_member_row_stages_its_lone_entity_without_a_line_record() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn records_are_only_emitted_on_request() -> Result<()> {
     let text = render(&range_report("cart")?, &plain());
@@ -1712,7 +1394,6 @@ fn records_are_only_emitted_on_request() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn cart_states_its_lines_as_records() -> Result<()> {
     let text = render(&range_report("cart")?, &osc1717());
@@ -1720,7 +1401,6 @@ fn cart_states_its_lines_as_records() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn each_entity_of_a_reordered_file_states_its_own_lines() -> Result<()> {
     let text = render(&range_report("tsx_reorder")?, &osc1717());
@@ -1730,12 +1410,7 @@ fn each_entity_of_a_reordered_file_states_its_own_lines() -> Result<()> {
 
 #[test]
 fn each_entity_of_a_layout_only_file_has_a_row_to_stage() -> Result<()> {
-    let cases = [
-        #[cfg(feature = "lang-typescript")]
-        "ts_reindent",
-        #[cfg(feature = "lang-json")]
-        "json_reindent",
-    ];
+    let cases = ["ts_reindent", "json_reindent"];
     for case in cases {
         let report = range_report(case)?;
         let text = visible(&render(&report, &osc1717()));
@@ -1752,7 +1427,6 @@ fn each_entity_of_a_layout_only_file_has_a_row_to_stage() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn whitespace_between_entities_is_stated_as_records_of_the_module() -> Result<()> {
     let text = render(&range_report("orphan_whitespace")?, &osc1717());
@@ -1760,7 +1434,6 @@ fn whitespace_between_entities_is_stated_as_records_of_the_module() -> Result<()
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_module_header_states_only_its_own_lines() -> Result<()> {
     let text = render(&range_report("statement_after_function")?, &osc1717());
@@ -1768,7 +1441,6 @@ fn a_module_header_states_only_its_own_lines() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_statement_wrapped_in_a_block_states_its_lines() -> Result<()> {
     let text = visible(&render(&range_report("wrap_in_if")?, &osc1717()));
@@ -1777,7 +1449,6 @@ fn a_statement_wrapped_in_a_block_states_its_lines() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn an_entity_header_states_its_breadcrumb() -> Result<()> {
     let text = visible(&render(&range_report("rust_cart")?, &osc1717()));
@@ -1790,7 +1461,6 @@ fn an_entity_header_states_its_breadcrumb() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn a_renamed_entity_states_both_names_in_its_breadcrumb() -> Result<()> {
     let text = visible(&render(&range_report("rust_type_rename")?, &osc1717()));
@@ -1801,7 +1471,6 @@ fn a_renamed_entity_states_both_names_in_its_breadcrumb() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-json")]
 #[test]
 fn an_array_reflowed_onto_lines_is_formatting_only() -> Result<()> {
     let report = range_report("json_reflow")?;
@@ -1815,7 +1484,6 @@ fn an_array_reflowed_onto_lines_is_formatting_only() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_move_staged_as_two_units_shows_both_ends() -> Result<()> {
     let text = visible(&render(&range_report("import_after_doc")?, &osc1717()));
@@ -1834,7 +1502,6 @@ fn a_move_staged_as_two_units_shows_both_ends() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_block_put_around_statements_is_one_unit() -> Result<()> {
     // The new `if` and its `}` are the change; the statements it wraps are
@@ -1856,7 +1523,6 @@ fn a_block_put_around_statements_is_one_unit() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_block_put_around_its_twin_is_one_unit() -> Result<()> {
     // git pairs the old `if (item)` with the wrapper and adds the inner one.
@@ -1871,7 +1537,6 @@ fn a_block_put_around_its_twin_is_one_unit() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn an_edited_block_is_not_put_around_the_statement_after_it() -> Result<()> {
     // `config = found;` in the block shares a word with `return config;`,
@@ -1885,7 +1550,6 @@ fn an_edited_block_is_not_put_around_the_statement_after_it() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_line_sharing_one_of_two_words_is_not_kept_in_a_block() -> Result<()> {
     // `config = found;` shares only `config` with `return config;`: the new
@@ -1898,7 +1562,6 @@ fn a_line_sharing_one_of_two_words_is_not_kept_in_a_block() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_context_row_git_changes_on_both_sides_is_not_unchanged() -> Result<()> {
     let text = visible(&render(
@@ -1909,7 +1572,6 @@ fn a_context_row_git_changes_on_both_sides_is_not_unchanged() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_collapsed_entity_with_several_units_stages_whole_from_its_header() -> Result<()> {
     let text = visible(&render(&range_report("move_reindent")?, &osc1717()));
@@ -1920,7 +1582,6 @@ fn a_collapsed_entity_with_several_units_stages_whole_from_its_header() -> Resul
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_line_that_repeats_stays_with_the_statement_that_kept_it() -> Result<()> {
     // The old `if (total)` is the second new one edited; the first is added.
@@ -1935,7 +1596,6 @@ fn a_line_that_repeats_stays_with_the_statement_that_kept_it() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_block_added_before_its_twin_is_the_new_one() -> Result<()> {
     let text = visible(&render(&range_report("block_before_twin")?, &osc1717()));
@@ -1944,7 +1604,6 @@ fn a_block_added_before_its_twin_is_the_new_one() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_changed_row_in_two_units_is_split() -> Result<()> {
     let text = visible(&render(&range_report("tsx_import_moves")?, &osc1717()));
@@ -1952,7 +1611,6 @@ fn a_changed_row_in_two_units_is_split() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_module_shows_no_lines_of_an_entity_inside_a_git_change() -> Result<()> {
     let text = visible(&render(&range_report("module_around_move")?, &osc1717()));
@@ -1965,7 +1623,6 @@ fn a_module_shows_no_lines_of_an_entity_inside_a_git_change() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-ferric-content")]
 #[test]
 fn each_entry_moved_in_a_list_is_named_by_its_header() -> Result<()> {
     let text = rendered("ferric_list_moves")?;
@@ -1978,7 +1635,6 @@ fn each_entry_moved_in_a_list_is_named_by_its_header() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_moved_entity_with_changes_is_named_by_its_header() -> Result<()> {
     let text = rendered("move_and_edit")?;
@@ -1986,7 +1642,6 @@ fn a_moved_entity_with_changes_is_named_by_its_header() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_blank_line_that_moves_with_an_entity_has_no_rows() -> Result<()> {
     let text = rendered("module_around_move")?;
@@ -1997,7 +1652,6 @@ fn a_blank_line_that_moves_with_an_entity_has_no_rows() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn every_module_unit_has_a_row() -> Result<()> {
     let report = range_report("comment_twins")?;
@@ -2018,7 +1672,6 @@ fn every_module_unit_has_a_row() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_module_shows_no_lines_of_an_unchanged_entity() -> Result<()> {
     let text = visible(&render(&range_report("unchanged_twin")?, &osc1717()));
@@ -2039,7 +1692,6 @@ fn a_module_shows_no_lines_of_an_unchanged_entity() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_reindented_statement_shows_every_line_it_stages() -> Result<()> {
     let text = visible(&render(&range_report("reindent_block")?, &osc1717()));
@@ -2050,7 +1702,6 @@ fn a_reindented_statement_shows_every_line_it_stages() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn the_plain_view_shows_the_module_units() -> Result<()> {
     let text = render(&range_report("comment_twins")?, &plain());
@@ -2141,7 +1792,6 @@ fn git_changed_lines(test_repo: &TestRepo) -> Result<(ChangedLines, DeletionPosi
     Ok((changed, positions))
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn every_record_names_lines_that_git_changed() -> Result<()> {
     for entry in fs::read_dir(fixture("cart", "before").join("../.."))? {
@@ -2243,7 +1893,6 @@ fn every_record_names_lines_that_git_changed() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn no_row_draws_a_changed_line_another_row_stands_for() -> Result<()> {
     for entry in fs::read_dir(fixture("cart", "before").join("../.."))? {
@@ -2294,7 +1943,6 @@ fn no_row_draws_a_changed_line_another_row_stands_for() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn lines_a_reflow_hid_go_where_they_were_when_units_split_it() -> Result<()> {
     let options = RenderOptions {
@@ -2333,7 +1981,6 @@ fn lines_a_reflow_hid_go_where_they_were_when_units_split_it() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn an_empty_side_has_no_module_entity() {
     let code = b"export function one(): number {\n  return 1;\n}\n".to_vec();
@@ -2353,7 +2000,6 @@ fn an_empty_side_has_no_module_entity() {
     assert_eq!(ids, ["a.ts::function::one"]);
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn an_edited_python_docstring_highlights_words_not_lines() -> Result<()> {
     let rendered = render(&range_report("py_docstring")?, &plain());
@@ -2362,7 +2008,6 @@ fn an_edited_python_docstring_highlights_words_not_lines() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_statement_swapped_with_its_sibling_is_marked_moved() {
     let side = |source: &str| Some(("a.ts".to_owned(), source.as_bytes().to_vec()));
@@ -2399,7 +2044,6 @@ fn a_statement_swapped_with_its_sibling_is_marked_moved() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_statement_replaced_by_another_is_not_marked_moved() {
     let side = |source: &str| Some(("a.ts".to_owned(), source.as_bytes().to_vec()));
@@ -2421,7 +2065,6 @@ fn a_statement_replaced_by_another_is_not_marked_moved() {
     assert!(!marked, "{rendered}");
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_comment_stays_with_its_entity_beside_a_member_comment_of_the_same_text() {
     let side = |source: &str| Some(("a.ts".to_owned(), source.as_bytes().to_vec()));
@@ -2442,7 +2085,6 @@ fn a_comment_stays_with_its_entity_beside_a_member_comment_of_the_same_text() {
     assert_eq!(starts, Some((Some(5), Some(1))), "{:#?}", file.entities);
 }
 
-#[cfg(feature = "lang-go")]
 #[test]
 fn a_blank_line_beside_a_child_entity_is_the_parents_formatting() {
     let side = |source: &str| Some(("f.go".to_owned(), source.as_bytes().to_vec()));
@@ -2468,7 +2110,6 @@ fn a_blank_line_beside_a_child_entity_is_the_parents_formatting() {
     }
 }
 
-#[cfg(feature = "lang-go")]
 #[test]
 fn an_added_child_does_not_reformat_its_parent() {
     let side = |source: &str| Some(("f.go".to_owned(), source.as_bytes().to_vec()));
@@ -2491,7 +2132,6 @@ fn an_added_child_does_not_reformat_its_parent() {
     );
 }
 
-#[cfg(any(feature = "lang-rust", feature = "lang-python"))]
 fn moved_entities(path: &str, old: &str, new: &str) -> Vec<(String, bool)> {
     semdiff_core::diff_contents(
         &every_language(),
@@ -2504,7 +2144,6 @@ fn moved_entities(path: &str, old: &str, new: &str) -> Vec<(String, bool)> {
     .collect()
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn a_function_moved_into_an_impl_is_a_move_not_a_delete_and_add() {
     let changes = moved_entities(
@@ -2515,7 +2154,6 @@ fn a_function_moved_into_an_impl_is_a_move_not_a_delete_and_add() {
     assert_eq!(changes, [("method".to_owned(), true)]);
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn a_def_moved_into_a_class_is_a_move_not_a_delete_and_add() {
     let changes = moved_entities(
@@ -2529,7 +2167,6 @@ fn a_def_moved_into_a_class_is_a_move_not_a_delete_and_add() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn an_argument_extracted_to_a_variable_keeps_its_call_as_context() -> Result<()> {
     // The new `const` takes the argument's lines, reindented; the call is
@@ -2558,7 +2195,6 @@ fn is_context_once(text: &str, code: &str) -> bool {
     matches!(markers.as_slice(), [marker] if !"-+".contains(*marker))
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_statement_edited_beside_a_longer_one_that_opens_alike_is_paired_with_itself() -> Result<()> {
     // Both old `expect`s open like the new one; the short one keeps its lines.
@@ -2569,7 +2205,6 @@ fn a_statement_edited_beside_a_longer_one_that_opens_alike_is_paired_with_itself
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_list_that_only_lost_a_line_is_compared_with_its_own_counterpart() -> Result<()> {
     // The `createWidget` options lose a comment and `as any` only; a later
@@ -2585,7 +2220,6 @@ fn a_list_that_only_lost_a_line_is_compared_with_its_own_counterpart() -> Result
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_line_whose_twin_stays_in_place_is_not_a_move() -> Result<()> {
     // `columnSize: 1024,` is unchanged in `createWidget`; the copy the new
@@ -2608,7 +2242,6 @@ fn a_line_whose_twin_stays_in_place_is_not_a_move() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_block_that_opens_like_a_removed_one_still_wraps_the_statements() -> Result<()> {
     // The old `try` shares only its opening with the new one, which wraps
@@ -2629,7 +2262,6 @@ fn a_block_that_opens_like_a_removed_one_still_wraps_the_statements() -> Result<
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_move_that_staging_splits_across_units_shows_both_ends() -> Result<()> {
     // `record(a)` moves from one `if` to the other, each its own unit.
@@ -2646,7 +2278,6 @@ fn a_move_that_staging_splits_across_units_shows_both_ends() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_block_whose_closer_changed_its_trailing_punctuation_is_moved() -> Result<()> {
     // The extracted object closes with `};` where the argument closed with `},`.
@@ -2681,7 +2312,6 @@ fn a_block_whose_closer_changed_its_trailing_punctuation_is_moved() -> Result<()
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn rows_with_no_counterpart_are_not_emphasised() -> Result<()> {
     // Each `const` is added whole; the token diff only kept its moved lines.
@@ -2701,7 +2331,6 @@ fn rows_with_no_counterpart_are_not_emphasised() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_line_moved_past_two_lines_is_the_one_marked() -> Result<()> {
     // `record(a);` and `}` / `if (b) {` swap places; the shorter run moved.
@@ -2714,7 +2343,6 @@ fn a_line_moved_past_two_lines_is_the_one_marked() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_reflowed_closing_line_is_context() -> Result<()> {
     // `call(first, second);` is wrapped over lines and gains a trailing
@@ -2729,7 +2357,6 @@ fn a_reflowed_closing_line_is_context() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_joined_line_that_lost_a_comma_stages_all_its_old_lines() -> Result<()> {
     // `call(first, second,);` over lines is joined onto one: the joined
@@ -2746,7 +2373,6 @@ fn a_joined_line_that_lost_a_comma_stages_all_its_old_lines() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_moved_line_is_not_replaced_by_itself() -> Result<()> {
     // The empty `if (total) {}` moves above `if (a) {}`; its lines are the
@@ -2762,7 +2388,6 @@ fn a_moved_line_is_not_replaced_by_itself() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_rename_beside_a_new_namesake_is_the_rename() -> Result<()> {
     // `lawnTemplates` keeps its body as `buildLawnTemplates`; a new
@@ -2776,7 +2401,6 @@ fn a_rename_beside_a_new_namesake_is_the_rename() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_list_that_lost_an_item_is_not_compared_with_an_added_list() -> Result<()> {
     // The old `make` options lose `extra: 2` only; the added `log` options
@@ -2798,7 +2422,6 @@ fn a_list_that_lost_an_item_is_not_compared_with_an_added_list() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_reordered_list_is_compared_with_itself_not_its_unchanged_twin() -> Result<()> {
     // `first` and `second` have the same keys; only `second` is reordered.
@@ -2807,7 +2430,6 @@ fn a_reordered_list_is_compared_with_itself_not_its_unchanged_twin() -> Result<(
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_line_moved_past_a_block_is_the_move() -> Result<()> {
     let text = visible(&render(&range_report("statement_past_block")?, &osc1717()));
@@ -3073,7 +2695,6 @@ fn an_image_too_large_to_read_is_a_plain_binary_file() -> Result<()> {
     Ok(())
 }
 
-#[cfg(all(feature = "lang-json", feature = "lang-yaml"))]
 #[test]
 fn each_repository_picks_languages_by_its_own_attributes() -> Result<()> {
     let language_in = |language: &str| -> Result<Option<&'static str>> {
@@ -3115,7 +2736,6 @@ fn rendered_past_a_long_chain(path: &str, source: &str) -> String {
     rendered_edit(path, &source, &source.replacen("return 1", "return 2", 1))
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn an_edit_beside_a_long_typescript_chain_is_rendered() {
     let text = rendered_past_a_long_chain(
@@ -3125,7 +2745,6 @@ fn an_edit_beside_a_long_typescript_chain_is_rendered() {
     assert_rows(&text, &["~ export function f() { return {+2+}[-1-] }"]);
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn an_edit_beside_a_long_python_chain_is_rendered() {
     let text = rendered_past_a_long_chain(
@@ -3135,7 +2754,6 @@ fn an_edit_beside_a_long_python_chain_is_rendered() {
     assert_rows(&text, &["~     return {+2+}[-1-]"]);
 }
 
-#[cfg(feature = "lang-go")]
 #[test]
 fn an_edit_beside_a_long_go_chain_is_rendered() {
     let text = rendered_past_a_long_chain(
@@ -3145,7 +2763,6 @@ fn an_edit_beside_a_long_go_chain_is_rendered() {
     assert_rows(&text, &["~ func f() int { return {+2+}[-1-] }"]);
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn an_edit_beside_a_long_rust_chain_is_rendered() {
     let text = rendered_past_a_long_chain(
@@ -3155,7 +2772,6 @@ fn an_edit_beside_a_long_rust_chain_is_rendered() {
     assert_rows(&text, &["~ fn f() -> i32 { return {+2+}[-1-] }"]);
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn an_edit_beside_a_long_chain_in_a_constant_is_rendered() {
     let text = rendered_past_a_long_chain(
@@ -3165,7 +2781,6 @@ fn an_edit_beside_a_long_chain_in_a_constant_is_rendered() {
     assert_rows(&text, &["~ export function f() { return {+2+}[-1-] }"]);
 }
 
-#[cfg(feature = "lang-lua")]
 #[test]
 fn an_edit_beside_a_long_lua_chain_is_rendered() {
     let text = rendered_past_a_long_chain(
@@ -3190,7 +2805,6 @@ fn assert_no_rows(text: &str, rows: &[&str]) {
     }
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_gain_only_line_is_one_row_in_the_line_diff_fallback() -> Result<()> {
     assert_rows(
@@ -3203,7 +2817,6 @@ fn a_gain_only_line_is_one_row_in_the_line_diff_fallback() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_line_diff_does_not_add_an_unchanged_blank_line() -> Result<()> {
     let text = rendered("syntax_errors")?;
@@ -3212,7 +2825,6 @@ fn a_line_diff_does_not_add_an_unchanged_blank_line() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn a_syntax_error_does_not_add_the_entities_after_it() -> Result<()> {
     let text = rendered("py_syntax_errors")?;
@@ -3221,7 +2833,6 @@ fn a_syntax_error_does_not_add_the_entities_after_it() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn a_broken_method_is_not_repeated_by_its_class() -> Result<()> {
     let text = rendered("py_missing_colon")?;
@@ -3233,7 +2844,6 @@ fn a_broken_method_is_not_repeated_by_its_class() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_broken_member_does_not_add_its_class_or_neighbours() -> Result<()> {
     let text = rendered("broken_member")?;
@@ -3248,7 +2858,6 @@ fn a_broken_member_does_not_add_its_class_or_neighbours() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-json")]
 #[test]
 fn a_json_syntax_error_does_not_move_or_remove_unchanged_keys() -> Result<()> {
     let text = rendered("json_syntax_error")?;
@@ -3259,7 +2868,6 @@ fn a_json_syntax_error_does_not_move_or_remove_unchanged_keys() -> Result<()> {
 
 /// A template line that the grammar can't read makes the whole tree an
 /// error: the file shows as a line diff, every change in it.
-#[cfg(feature = "lang-yaml")]
 #[test]
 fn a_yaml_file_whose_tree_is_an_error_shows_every_change() -> Result<()> {
     let text = rendered("yaml_template_syntax_error")?;
@@ -3267,7 +2875,6 @@ fn a_yaml_file_whose_tree_is_an_error_shows_every_change() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-json")]
 #[test]
 fn each_hunk_of_a_broken_data_file_names_its_block() {
     let edit = |gap: &str| {
@@ -3324,7 +2931,6 @@ fn identical_pairs(text: &str) -> Vec<&str> {
         .collect()
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn no_line_is_removed_and_added_unchanged() -> Result<()> {
     for case in ["tsx_edits", "whitespace_only", "module_around_move"] {
@@ -3335,7 +2941,6 @@ fn no_line_is_removed_and_added_unchanged() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_newline_added_at_the_end_of_the_file_is_marked_on_its_line() -> Result<()> {
     assert_rows(
@@ -3345,7 +2950,6 @@ fn a_newline_added_at_the_end_of_the_file_is_marked_on_its_line() -> Result<()> 
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_newline_added_or_dropped_at_the_end_of_the_file_is_marked() -> Result<()> {
     assert_rows(
@@ -3355,11 +2959,6 @@ fn a_newline_added_or_dropped_at_the_end_of_the_file_is_marked() -> Result<()> {
     Ok(())
 }
 
-#[cfg(all(
-    feature = "lang-json",
-    feature = "lang-yaml",
-    feature = "lang-ferric-content"
-))]
 #[test]
 fn a_key_named_below_its_comment_is_left_out_of_the_header() -> Result<()> {
     assert_rows(
@@ -3372,7 +2971,6 @@ fn a_key_named_below_its_comment_is_left_out_of_the_header() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn lines_that_moved_in_another_order_are_moves() -> Result<()> {
     assert_rows(
@@ -3387,7 +2985,6 @@ fn lines_that_moved_in_another_order_are_moves() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_member_moved_to_another_parent_says_where_from() -> Result<()> {
     assert_rows(
@@ -3397,14 +2994,12 @@ fn a_member_moved_to_another_parent_says_where_from() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_token_that_only_grew_marks_what_it_gained() -> Result<()> {
     assert_rows(&rendered("file_rename")?, &["~   return 3{+3+};"]);
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn the_pager_marks_a_newline_added_at_the_end_of_a_line_diff() -> Result<()> {
     let test_repo = TestRepo::with_changes("eof_line_diff", false)?;
@@ -3434,7 +3029,6 @@ fn the_pager_marks_a_newline_added_at_the_end_of_a_crlf_file() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_name_only_a_hidden_line_shows_stays_in_the_header() {
     let before = "/**\n * Counts down\n * to zero\n * one step\n * at a time.\n */\n\
@@ -3448,7 +3042,6 @@ fn a_name_only_a_hidden_line_shows_stays_in_the_header() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_renamed_member_sits_in_its_parents_block() {
     let before = "class Cart {\n  total(): number {\n    return 1;\n  }\n}\n";
@@ -3462,7 +3055,6 @@ fn a_renamed_member_sits_in_its_parents_block() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_deleted_statement_holds_its_deleted_declaration() -> Result<()> {
     let text = rendered("nested_in_statement")?;
@@ -3486,7 +3078,6 @@ fn a_deleted_statement_holds_its_deleted_declaration() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn a_deleted_statement_holds_a_declaration_on_its_last_line() {
     let text = rendered_edit(
@@ -3500,7 +3091,6 @@ fn a_deleted_statement_holds_a_declaration_on_its_last_line() {
     );
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn a_module_block_holds_no_top_level_entity_beside_a_statement() {
     let text = rendered_edit(
@@ -3516,7 +3106,6 @@ fn a_module_block_holds_no_top_level_entity_beside_a_statement() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn members_reordered_in_a_renamed_class_did_not_move_out() {
     let before = "class Cart {\n  first(): number {\n    return 1;\n  }\n\n\
@@ -3527,7 +3116,6 @@ fn members_reordered_in_a_renamed_class_did_not_move_out() {
     assert!(!text.contains("Cart › "), "{text}");
 }
 
-#[cfg(feature = "lang-go")]
 #[test]
 fn a_string_edited_mid_way_marks_only_the_edit() -> Result<()> {
     assert_rows(
@@ -3538,7 +3126,6 @@ fn a_string_edited_mid_way_marks_only_the_edit() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn a_one_line_string_diffs_by_word() -> Result<()> {
     assert_rows(
@@ -3552,7 +3139,6 @@ fn a_one_line_string_diffs_by_word() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-go")]
 #[test]
 fn names_swapped_for_names_are_one_row() -> Result<()> {
     assert_rows(
@@ -3565,7 +3151,6 @@ fn names_swapped_for_names_are_one_row() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-json")]
 #[test]
 fn a_number_ending_a_word_marks_only_its_digits() -> Result<()> {
     assert_rows(
@@ -3613,7 +3198,6 @@ fn a_line_with_marker_text_is_not_marked() {
     assert_rows(&text, &["- foo [-x-] bar", "+ foo {+y+} bar"]);
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_line_diff_marks_replaced_spans_in_colour() -> Result<()> {
     let options = RenderOptions {
@@ -3625,7 +3209,6 @@ fn a_line_diff_marks_replaced_spans_in_colour() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn an_escape_is_a_token_of_its_own() {
     let text = rendered_edit(
@@ -3636,7 +3219,6 @@ fn an_escape_is_a_token_of_its_own() {
     assert_rows(&text, &["~     return \"\\n{+Goodbye+}[-Hello-] world\""]);
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn indentation_after_a_line_continuation_is_layout() {
     let text = rendered_edit(
@@ -3647,7 +3229,6 @@ fn indentation_after_a_line_continuation_is_layout() {
     assert!(text.contains("formatting only"), "{text}");
 }
 
-#[cfg(feature = "lang-json")]
 #[test]
 fn spaces_inside_a_data_string_are_its_value() {
     let text = rendered_edit(
@@ -3658,7 +3239,6 @@ fn spaces_inside_a_data_string_are_its_value() {
     assert!(!text.contains("formatting only"), "{text}");
 }
 
-#[cfg(feature = "lang-json")]
 #[test]
 fn an_index_stays_in_the_header_when_the_row_shows_the_number() {
     let text = rendered_edit(
@@ -3669,7 +3249,6 @@ fn an_index_stays_in_the_header_when_the_row_shows_the_number() {
     assert_rows(&text, &["── ports[2] L5"]);
 }
 
-#[cfg(feature = "lang-json")]
 #[test]
 fn changed_items_of_an_array_share_its_block() {
     let text = rendered_edit(
@@ -3680,7 +3259,6 @@ fn changed_items_of_an_array_share_its_block() {
     assert_rows(&text, &["── [0] › ports L4–6"]);
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_moved_import_is_shown() -> Result<()> {
     let text = rendered("tsx_edits")?;
@@ -3692,7 +3270,6 @@ fn a_moved_import_is_shown() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn a_swapped_import_shows_as_moved_past_the_other() {
     let text = rendered_edit(
@@ -3703,7 +3280,6 @@ fn a_swapped_import_shows_as_moved_past_the_other() {
     assert_rows(&text, &["› import b", "  import a", "‹ import b"]);
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn imports_swapped_at_the_end_of_the_file_show_each_once() {
     let text = rendered_edit("m.py", "import a\nimport b\n", "import b\nimport a\n");
@@ -3711,7 +3287,6 @@ fn imports_swapped_at_the_end_of_the_file_show_each_once() {
     assert_eq!((shown("import a"), shown("import b")), (1, 2), "{text}");
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn a_module_line_removed_below_a_function_stays_below_it() {
     let text = rendered_edit(
@@ -3722,7 +3297,6 @@ fn a_module_line_removed_below_a_function_stays_below_it() {
     assert_rows(&text, &["── module L6", "- x = 2", "  y = 3"]);
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_line_diff_marks_a_carriage_return_and_an_indentation() {
     let text = rendered_edit(
@@ -3733,7 +3307,6 @@ fn a_line_diff_marks_a_carriage_return_and_an_indentation() {
     assert_rows(&text, &["~ let a = 1;{+␍+}", "~   {+  +}call();"]);
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_line_diff_marks_a_lost_carriage_return() {
     let text = rendered_edit(
@@ -3744,28 +3317,24 @@ fn a_line_diff_marks_a_lost_carriage_return() {
     assert_rows(&text, &["~ let a = 1;[-␍-]"]);
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_line_diff_marks_a_carriage_return_beside_a_gained_line_break() {
     let text = rendered_edit("b.ts", "f( {\nlet a = 1;", "f( {\nlet a = 1;\r\n");
     assert_rows(&text, &["~ let a = 1;{+␍+}{+⏎+}"]);
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_line_diff_marks_an_indentation_beside_a_gained_line_break() {
     let text = rendered_edit("b.ts", "f( {\n  let a = 1;", "f( {\n    let a = 1;\r\n");
     assert_rows(&text, &["~   {+  +}let a = 1;{+␍+}{+⏎+}"]);
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_module_marks_a_statement_that_only_gained_a_carriage_return() {
     let text = rendered_edit("b.ts", "foo();\nbar();\n", "foo();\r\nbar();\n");
     assert_rows(&text, &["~ foo();{+␍+}"]);
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_module_marks_a_declaration_that_only_gained_a_carriage_return() {
     let text = rendered_edit(
@@ -3776,7 +3345,6 @@ fn a_module_marks_a_declaration_that_only_gained_a_carriage_return() {
     assert_rows(&text, &["~ let a = 1;{+␍+}"]);
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_file_converted_to_crlf_marks_each_line() {
     let text = rendered_edit(
@@ -3788,7 +3356,6 @@ fn a_file_converted_to_crlf_marks_each_line() {
     assert!(!text.contains("‹"), "{text}");
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_changed_declaration_that_gained_a_carriage_return_shows_once() {
     let text = rendered_edit(
@@ -3799,14 +3366,12 @@ fn a_changed_declaration_that_gained_a_carriage_return_shows_once() {
     assert_eq!(text.matches("let a = {+2+}[-1-];").count(), 1, "{text}");
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_module_marks_a_reindented_statement() {
     let text = rendered_edit("b.ts", "foo();\nbar();\n", "  foo();\nbar();\n");
     assert_rows(&text, &["~ {+  +}foo();"]);
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_block_put_around_a_module_statement_marks_only_the_block() {
     let text = rendered_edit(
@@ -3823,14 +3388,12 @@ fn a_line_diff_marks_a_carriage_return_ending_the_file() {
     assert_rows(&text, &["~ b{+⏎+}[-␍-]"]);
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_line_diff_marks_no_carriage_return_both_lines_keep() {
     let text = rendered_edit("b.ts", "f( {\r\n  a\r\n    a\r\n", "f( {\r\n    a\r\n");
     assert!(!text.contains('␍'), "{text}");
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn an_entitys_line_diff_marks_an_indentation() {
     let text = rendered_edit(
@@ -3844,7 +3407,6 @@ fn an_entitys_line_diff_marks_an_indentation() {
     assert!(text.contains("L5–8 syntax error, line diff"), "{text}");
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn a_dedented_line_marks_no_unchanged_token() -> Result<()> {
     assert_rows(
@@ -3854,7 +3416,6 @@ fn a_dedented_line_marks_no_unchanged_token() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn joining_a_call_onto_one_line_shows_the_joined_line() -> Result<()> {
     let text = rendered("reflow_join_comma")?;
@@ -3863,7 +3424,6 @@ fn joining_a_call_onto_one_line_shows_the_joined_line() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-yaml")]
 #[test]
 fn a_block_scalar_is_compared_by_word() -> Result<()> {
     assert_rows(
@@ -3873,7 +3433,6 @@ fn a_block_scalar_is_compared_by_word() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn swapped_alternatives_keep_their_unchanged_brace() -> Result<()> {
     assert_rows(
@@ -3951,7 +3510,6 @@ fn both_views_show_their_changed_rows_in_the_same_order() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn statements_whose_lines_are_interwoven_are_rewritten_as_one() -> Result<()> {
     let report = range_report("rust_interwoven_statements")?;
@@ -3988,7 +3546,6 @@ fn statements_whose_lines_are_interwoven_are_rewritten_as_one() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn neighbouring_statements_are_one_block_without_emphasis() -> Result<()> {
     let options = RenderOptions {
@@ -4006,7 +3563,6 @@ fn neighbouring_statements_are_one_block_without_emphasis() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn an_edited_line_stays_beside_its_old_version() -> Result<()> {
     let report = range_report("rust_edits_beside_lines")?;
@@ -4046,7 +3602,6 @@ fn an_edited_line_stays_beside_its_old_version() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn a_rewritten_branch_shows_its_old_lines_before_its_new_ones() -> Result<()> {
     let text = rendered("rust_rewritten_branch")?;
@@ -4064,7 +3619,6 @@ fn a_rewritten_branch_shows_its_old_lines_before_its_new_ones() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_replaced_statement_is_not_paired_with_an_unrelated_one() -> Result<()> {
     let text = rendered("block_added_beside_return")?;
@@ -4081,7 +3635,6 @@ fn entity_list(text: &str) -> Vec<&str> {
         .collect()
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn the_file_header_lists_only_entities_whose_block_shows_no_rows() -> Result<()> {
     let text = rendered("cart")?;
@@ -4108,7 +3661,6 @@ fn the_file_header_lists_only_entities_whose_block_shows_no_rows() -> Result<()>
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_changed_child_sits_in_its_parents_block_not_counted_as_unchanged() -> Result<()> {
     let text = rendered("container")?;
@@ -4121,7 +3673,6 @@ fn a_changed_child_sits_in_its_parents_block_not_counted_as_unchanged() -> Resul
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_grandchild_whose_parent_has_no_block_sits_in_the_grandparents() {
     let text = rendered_edit(
@@ -4138,7 +3689,6 @@ fn a_grandchild_whose_parent_has_no_block_sits_in_the_grandparents() {
     assert!(!text.contains("\n\n── A › b"), "{text}");
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_parents_row_after_a_nested_child_is_the_parents_again() -> Result<()> {
     let text = render(&range_report("container")?, &osc1717());
@@ -4154,7 +3704,6 @@ fn a_parents_row_after_a_nested_child_is_the_parents_again() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn blocks_follow_their_first_changed_line() {
     let before = "export function a() {\n  return 1;\n}\n";
@@ -4164,7 +3713,6 @@ fn blocks_follow_their_first_changed_line() {
     assert_eq!(headers, ["── L1–3", "── module L4–5 added"], "{text}");
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_blank_line_between_entities_shows_between_their_blocks() {
     let before = "function a() {\n  return 1;\n}\nfunction b() {\n  return 1;\n}\n";
@@ -4182,7 +3730,6 @@ fn a_blank_line_between_entities_shows_between_their_blocks() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn an_import_above_an_entity_shows_first() {
     let text = rendered_edit(
@@ -4194,7 +3741,6 @@ fn an_import_above_an_entity_shows_first() {
     assert_eq!(headers, ["── module L1 added", "── L2"], "{text}");
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_module_block_splits_where_it_skips_lines() -> Result<()> {
     let text = rendered("module_only")?;
@@ -4208,7 +3754,6 @@ fn a_module_block_splits_where_it_skips_lines() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn crossing_moves_keep_their_ends_in_one_block() {
     let function = "function f() {\n  return 1;\n}\n";
@@ -4221,7 +3766,6 @@ fn crossing_moves_keep_their_ends_in_one_block() {
     assert_eq!(headers, ["── module L1–5"], "{text}");
 }
 
-#[cfg(all(feature = "lang-lua", feature = "lang-rust"))]
 #[test]
 fn a_rename_that_changes_only_the_name_is_collapsed() {
     let rust = |name: &str| {
@@ -4249,7 +3793,6 @@ fn a_rename_that_changes_only_the_name_is_collapsed() {
     }
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn an_added_child_sits_in_its_parents_block() {
     let text = rendered_edit(
@@ -4265,7 +3808,6 @@ fn an_added_child_sits_in_its_parents_block() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_deleted_child_sits_in_its_parents_block() {
     let text = rendered_edit(
@@ -4281,7 +3823,6 @@ fn a_deleted_child_sits_in_its_parents_block() {
     );
 }
 
-#[cfg(feature = "lang-json")]
 #[test]
 fn a_value_replaced_beside_a_lost_comma_is_one_row() {
     let text = rendered_edit(
@@ -4295,7 +3836,6 @@ fn a_value_replaced_beside_a_lost_comma_is_one_row() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_join_that_drops_an_operator_is_no_reflow() {
     let text = rendered_edit(
@@ -4306,7 +3846,6 @@ fn a_join_that_drops_an_operator_is_no_reflow() {
     assert!(!text.contains("~   return g([-!-]ready);"), "{text}");
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn a_blank_line_added_with_a_member_is_no_unchanged_line() {
     let text = rendered_edit(
@@ -4320,7 +3859,6 @@ fn a_blank_line_added_with_a_member_is_no_unchanged_line() {
     );
 }
 
-#[cfg(feature = "lang-go")]
 #[test]
 fn an_added_member_shows_where_it_sits() -> Result<()> {
     let text = rendered("go_consts")?;
@@ -4331,7 +3869,6 @@ fn an_added_member_shows_where_it_sits() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_member_moved_into_another_parent_shows_where_it_sits() {
     let text = rendered_edit(
@@ -4343,7 +3880,6 @@ fn a_member_moved_into_another_parent_shows_where_it_sits() {
     assert!(text.contains(block), "{text}");
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_moved_member_shows_its_parent_beside_module_changes() {
     let text = rendered_edit(
@@ -4354,7 +3890,6 @@ fn a_moved_member_shows_its_parent_beside_module_changes() {
     assert!(text.contains("+ class Circle {\n›   area() {\n"), "{text}");
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn a_moved_member_names_a_parent_with_a_where_clause() {
     let text = rendered_edit(
@@ -4368,7 +3903,6 @@ fn a_moved_member_names_a_parent_with_a_where_clause() {
     );
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn whole_added_and_deleted_entities_emit_every_line_record_and_own_span() {
     let before = "\
@@ -4432,7 +3966,6 @@ fn total(x: u32) -> u32 {
     assert!(deleted.contains("d;7;11;lib.rs␇- }"), "{deleted}");
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn modified_entity_brace_alignment_emits_context_and_change_records() {
     let before = "\

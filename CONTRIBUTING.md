@@ -23,8 +23,10 @@ scripts/example cart
 
 | Path | Holds |
 | --- | --- |
-| `crates/semdiff-core` | All behaviour |
-| `crates/semdiff-core/src/languages/` | One plugin for each language |
+| `crates/semdiff-core` | All behaviour but that of the languages |
+| `crates/semdiff-lang-<name>` | One plugin for each language |
+| `crates/semdiff-lang-api` | What a plugin implements and is written with |
+| `crates/semdiff-languages` | The languages of a build |
 | `crates/semdiff` | The command line |
 | `tests/fixtures/` | Examples of changes, which the tests run on |
 | `docs/` | The docs, which `docs-site/` builds into a site |

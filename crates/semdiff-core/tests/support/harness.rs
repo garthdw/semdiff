@@ -16,7 +16,7 @@ use tempfile::TempDir;
 
 /// Every compiled-in language, on.
 pub fn every_language() -> Languages {
-    Languages::default()
+    Languages::new(semdiff_languages::ALL)
 }
 
 pub fn fixture(case: &str, side: &str) -> PathBuf {

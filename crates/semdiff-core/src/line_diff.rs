@@ -1,8 +1,8 @@
 use gix::diff::blob::{Algorithm, Diff, InternedInput, diff_with_slider_heuristics};
 use tree_sitter::{InputEdit, Point, Tree};
 
-use crate::languages::LanguagePlugin;
-use crate::tokens::parse_edited_tree;
+use semdiff_lang_api::LanguagePlugin;
+use semdiff_lang_api::tokens::parse_edited_tree;
 
 /// The lines of both sides, and what `git diff` changes by default: the line
 /// identities that poorgit's patches use.
@@ -72,14 +72,14 @@ impl Lines {
     }
 }
 
-#[cfg(all(test, feature = "lang-python", feature = "lang-rust"))]
+#[cfg(test)]
 mod tests {
     use std::ops::Range;
     use std::time::Duration;
 
     use super::*;
     use crate::languages::every_language;
-    use crate::tokens::{parse_tree, with_parse_budget};
+    use semdiff_lang_api::tokens::{parse_tree, with_parse_budget};
 
     #[test]
     fn a_reparse_from_the_old_tree_equals_a_fresh_parse() {

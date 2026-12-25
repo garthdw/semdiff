@@ -6,14 +6,15 @@ use std::sync::{Arc, OnceLock};
 
 use tree_sitter::Tree;
 
-use crate::extract::{Entity, LineIndex, scope, trimmed};
-use crate::languages::Language;
-use crate::languages::data_formats::Layout;
-use crate::model::{Span, TokenRange};
-use crate::syntax::Syntax;
+use crate::model::TokenRange;
 use crate::token_diff::{SideTokens, merge_ranges};
-use crate::tokens::{Deferred, Leaf, Tokens, leaf_range, with_deferred};
-use crate::{FastMap, FastSet};
+use semdiff_lang_api::Language;
+use semdiff_lang_api::data_formats::Layout;
+use semdiff_lang_api::extract::Span;
+use semdiff_lang_api::extract::{Entity, LineIndex, scope, trimmed};
+use semdiff_lang_api::syntax::Syntax;
+use semdiff_lang_api::tokens::{Deferred, Leaf, Tokens, leaf_range, with_deferred};
+use semdiff_lang_api::{FastMap, FastSet};
 
 #[derive(Clone)]
 pub(crate) struct Parsed {

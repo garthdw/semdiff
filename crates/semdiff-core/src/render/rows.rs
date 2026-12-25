@@ -2,9 +2,10 @@
 
 use std::ops::{Range, RangeInclusive};
 
-use crate::FastSet;
 use crate::file_lines::FileLines;
-use crate::model::{Side, Span};
+use crate::model::Side;
+use semdiff_lang_api::FastSet;
+use semdiff_lang_api::extract::Span;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Change {

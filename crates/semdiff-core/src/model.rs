@@ -1,6 +1,7 @@
 use std::fmt;
 use std::ops::RangeInclusive;
 
+use semdiff_lang_api::extract::Span;
 use serde::{Deserialize, Serialize, Serializer};
 
 pub const SCHEMA_VERSION: u32 = 1;
@@ -173,17 +174,6 @@ pub struct NestedMember {
 
 /// 1-based inclusive lines on each side (old, new).
 pub type LinePair = (Option<RangeInclusive<usize>>, Option<RangeInclusive<usize>>);
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Span {
-    /// 1-based, inclusive.
-    pub start_line: usize,
-    pub end_line: usize,
-    pub start_byte: usize,
-    /// Exclusive.
-    pub end_byte: usize,
-}
 
 #[derive(Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]

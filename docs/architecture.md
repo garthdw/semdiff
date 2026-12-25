@@ -7,7 +7,7 @@ weight: 100
 
 # Architecture
 
-semdiff is a library, `semdiff-core`, with a thin command line on top, `semdiff`. The library holds all behaviour, so tests reach everything without starting a process.
+semdiff is a library, `semdiff-core`, with a thin command line on top, `semdiff`. The library holds all behaviour but that of the languages, so tests reach everything without starting a process. Each language is a crate of its own, and the command line hands the library [the languages of the build](#language-plugins).
 
 ```mermaid
 flowchart LR
@@ -21,7 +21,7 @@ flowchart LR
   impact[Impact graph] -- cached counts --> render
 ```
 
-All paths below are in `crates/semdiff-core/src`.
+Paths below are in `crates/semdiff-core/src`, unless they name another crate.
 
 ## Input
 
@@ -31,7 +31,7 @@ All paths below are in `crates/semdiff-core/src`.
 
 ## Extraction
 
-[tree-sitter](https://tree-sitter.github.io) parses both versions. `crates/tree-sitter` holds a fork of its runtime, which flattens each tree into an array in one pass; the grammars are upstream's. `extract.rs` walks each tree and collects **entities**: the functions, classes, keys or sections that the language plugin recognises. Each gets an ID, a name, a parent, a range of text and a hash of its structure. The hash ignores the entity's own name, so a renamed entity keeps it.
+[tree-sitter](https://tree-sitter.github.io) parses both versions. `crates/tree-sitter` holds a fork of its runtime, which flattens each tree into an array in one pass; the grammars are upstream's. `extract.rs` of `semdiff-lang-api` walks each tree and collects **entities**: the functions, classes, keys or sections that the language plugin recognises. Each gets an ID, a name, a parent, a range of text and a hash of its structure. The hash ignores the entity's own name, so a renamed entity keeps it.
 
 Text outside every entity, such as imports, belongs to one synthetic entity for the file, called `module` in code. Every changed line therefore has an owner, which staging depends on.
 
@@ -52,7 +52,7 @@ semdiff finds moves within one file only.
 
 ## Token diff
 
-`tokens.rs` compares the leaves of the two syntax trees inside each pair, with a patience diff. When a pair has the same text and syntax tree on both sides, semdiff skips the diff and never collects its leaves. A small change to a large file reads few of them. Comparing tokens instead of characters keeps a highlight from starting in the middle of a word. semdiff first splits strings, comments and prose into words, so an edit inside a message marks only the words that changed.
+`token_diff.rs` compares the leaves of the two syntax trees inside each pair, with a patience diff. When a pair has the same text and syntax tree on both sides, semdiff skips the diff and never collects its leaves. A small change to a large file reads few of them. Comparing tokens instead of characters keeps a highlight from starting in the middle of a word. semdiff first splits strings, comments and prose into words, so an edit inside a message marks only the words that changed.
 
 Whitespace is not a token, which is how semdiff recognises a change in formatting. There are two exceptions. In Python, the first token of a statement carries its indentation depth. In HTML, the whitespace that shows on the page is a token.
 
@@ -106,14 +106,22 @@ Building the graph can take longer than anyone wants to wait for a diff, so a re
 The caches live in `.git/semdiff`. The worktrees of a repository share the first two:
 
 - **Counts**, in `impact/impact_cache.rs`, keyed by the commit and the state of every changed file.
-- **Analysis**, in `impact/analysis_cache.rs`, with the entities and references of each file, keyed by its content. After an edit, semdiff parses only the changed files again.
+- **Analysis**, in `impact/analysis_cache.rs`, with the entities and references of each file, keyed by its content. The names of its files hold a hash of the source that decides the analysis, so another build of semdiff or of a language starts afresh. After an edit, semdiff parses only the changed files again.
 - **Changed files**, in `impact/changed_files.rs`, with the paths `git status` lists, which the key of the counts needs. A worktree keeps its own, in its own git directory. semdiff asks git again once a tracked file, a directory, an ignore file, the paths the index tracks or `HEAD` changes. Staging and unstaging keep the list: they don't change what differs between `HEAD` and the working tree.
 
 A damaged cache file counts as missing, and never changes an answer.
 
 ## Language plugins
 
-Each language is one file in `languages/`, which implements the `LanguagePlugin` trait behind its own Cargo feature. The rest of the crate never names a language. When a language needs special treatment, the trait gets a method with a default that suits most languages. [Add a language](contributing/adding-a-language.md) lists the steps.
+Each language is a crate, `semdiff-lang-<name>`. What it gives semdiff has three parts, all defined in `semdiff-lang-api`:
+
+- `LanguageInfo` holds the facts, such as its name, extensions and kinds of comment.
+- `LanguagePlugin` is the code that finds its entities, tokens and statements.
+- `LanguageGraph` is what the graph of consumers asks. A configuration format has none.
+
+`semdiff-lang-api` also has the parts that plugins share: the syntax tree, the entity extractor and the token walk. `semdiff-languages` lists the languages of a build, each behind its own Cargo feature, and only the command line and the tests depend on it. `semdiff-core` knows only the traits, so editing a language doesn't rebuild it.
+
+The library never names a language. When a language needs special treatment, `LanguageInfo` gets a field or a trait gets a method, with a default that suits most languages. [Add a language](contributing/adding-a-language.md) lists the steps.
 
 ## Limits
 

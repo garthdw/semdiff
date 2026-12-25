@@ -14,7 +14,8 @@ path = "src/main.rs"
 anyhow.workspace = true
 clap.workspace = true
 osc1717e.workspace = true
-semdiff-core = { path = "../semdiff-core", default-features = false }
+semdiff-core.workspace = true
+semdiff-languages.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
@@ -39,21 +40,21 @@ default = [
   "lang-shell",
   "lang-csharp",
 ]
-lang-typescript = ["semdiff-core/lang-typescript"]
-lang-rust = ["semdiff-core/lang-rust"]
-lang-go = ["semdiff-core/lang-go"]
-lang-python = ["semdiff-core/lang-python"]
-lang-json = ["semdiff-core/lang-json"]
-lang-yaml = ["semdiff-core/lang-yaml"]
-lang-markdown = ["semdiff-core/lang-markdown"]
-lang-lua = ["semdiff-core/lang-lua"]
-lang-ferric-content = ["semdiff-core/lang-ferric-content"]
-lang-toml = ["semdiff-core/lang-toml"]
-lang-css = ["semdiff-core/lang-css"]
-lang-html = ["semdiff-core/lang-html"]
-lang-swift = ["semdiff-core/lang-swift"]
-lang-shell = ["semdiff-core/lang-shell"]
-lang-csharp = ["semdiff-core/lang-csharp"]
+lang-typescript = ["semdiff-languages/lang-typescript"]
+lang-rust = ["semdiff-languages/lang-rust"]
+lang-go = ["semdiff-languages/lang-go"]
+lang-python = ["semdiff-languages/lang-python"]
+lang-json = ["semdiff-languages/lang-json"]
+lang-yaml = ["semdiff-languages/lang-yaml"]
+lang-markdown = ["semdiff-languages/lang-markdown"]
+lang-lua = ["semdiff-languages/lang-lua"]
+lang-ferric-content = ["semdiff-languages/lang-ferric-content"]
+lang-toml = ["semdiff-languages/lang-toml"]
+lang-css = ["semdiff-languages/lang-css"]
+lang-html = ["semdiff-languages/lang-html"]
+lang-swift = ["semdiff-languages/lang-swift"]
+lang-shell = ["semdiff-languages/lang-shell"]
+lang-csharp = ["semdiff-languages/lang-csharp"]
 
 [dev-dependencies]
 git2.workspace = true

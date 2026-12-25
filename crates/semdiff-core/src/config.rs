@@ -464,23 +464,6 @@ mod tests {
     }
 
     /// Only a build with every language knows every name the template lists.
-    #[cfg(all(
-        feature = "lang-typescript",
-        feature = "lang-rust",
-        feature = "lang-go",
-        feature = "lang-python",
-        feature = "lang-json",
-        feature = "lang-yaml",
-        feature = "lang-markdown",
-        feature = "lang-lua",
-        feature = "lang-ferric-content",
-        feature = "lang-toml",
-        feature = "lang-css",
-        feature = "lang-html",
-        feature = "lang-swift",
-        feature = "lang-shell",
-        feature = "lang-csharp"
-    ))]
     #[test]
     fn the_template_lists_the_languages() -> anyhow::Result<()> {
         let mut listed = Config::TEMPLATE

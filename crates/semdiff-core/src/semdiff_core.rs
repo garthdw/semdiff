@@ -1,6 +1,5 @@
 mod config;
 mod diff;
-mod extract;
 mod file_lines;
 mod git;
 mod images;
@@ -16,9 +15,7 @@ mod patch;
 mod render;
 mod report;
 mod staging;
-mod syntax;
 mod token_diff;
-mod tokens;
 #[cfg(test)]
 mod work;
 
@@ -26,10 +23,10 @@ use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 
 use anyhow::{Context, Result, bail};
+use semdiff_lang_api::extract::{Span, StructuralHash};
 
 pub use config::Config;
 pub use diff::ParsedSide;
-use extract::StructuralHash;
 pub use git::DiffSource;
 pub use impact::file_order::{FileOrder, order_by_dependency};
 pub use impact::impact_cache::{cached_summaries, warm as warm_impact_cache};
@@ -54,12 +51,6 @@ pub use render::style::{ChangedLines, Collapse, Colors, Icons, Rgb, SyntaxMode, 
 pub use render::{RenderOptions, render};
 pub use report::{FileChange, Report};
 
-// Fixed-seed foldhash: quick on the short keys of source text, with the same
-// iteration order on every run of a build. The seed is public, so a crafted
-// file could force collisions; that costs time, never correctness.
-type FastMap<K, V> = std::collections::HashMap<K, V, foldhash::fast::FixedState>;
-type FastSet<T> = std::collections::HashSet<T, foldhash::fast::FixedState>;
-
 /// An entity as its language plugin reports it, for recording the extraction.
 #[doc(hidden)]
 #[derive(Debug, serde::Serialize)]
@@ -72,7 +63,7 @@ pub struct EntityRecord {
     parent: Option<String>,
     receiver: Option<String>,
     #[serde(flatten)]
-    span: model::Span,
+    span: Span,
     structural_hash: Option<String>,
 }
 

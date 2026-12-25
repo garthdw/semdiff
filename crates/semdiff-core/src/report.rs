@@ -7,9 +7,9 @@ use std::sync::Arc;
 use serde::{Serialize, Serializer};
 
 use crate::git::ImageSource;
-use crate::languages::Language;
 use crate::model::{EntityChange, FileStatus};
 use crate::staging::StagePlan;
+use semdiff_lang_api::Language;
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]

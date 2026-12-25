@@ -259,10 +259,11 @@ enum ConfigCommand {
 fn main() -> Result<()> {
     let (args, external) = parse_arguments();
     // A missing or broken file must not stop `config init` from writing one.
+    let languages = Languages::new(semdiff_languages::ALL);
     let (config, languages) = if matches!(args.command, Some(Command::Config { .. })) {
-        (Config::default(), Languages::default())
+        (Config::default(), languages)
     } else {
-        Config::resolve(args.config.as_deref(), Languages::default())?
+        Config::resolve(args.config.as_deref(), languages)?
     };
     let output = match args.command {
         Some(Command::Config {

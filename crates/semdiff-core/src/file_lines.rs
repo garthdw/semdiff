@@ -3,9 +3,10 @@
 use std::ops::{Range, RangeInclusive};
 
 use crate::line_diff::line_diff;
-use crate::model::{ChangeKind, EntityChange, LinePair, Side, Sides, Span, chain};
+use crate::model::{ChangeKind, EntityChange, LinePair, Side, Sides, chain};
 use crate::staging::StagePlan;
-use crate::{FastMap, FastSet};
+use semdiff_lang_api::extract::Span;
+use semdiff_lang_api::{FastMap, FastSet};
 
 /// Both sides of a file and the runs of lines that git's own line diff
 /// changes, as 1-based half-open ranges (old, new).

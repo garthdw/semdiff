@@ -37,7 +37,6 @@ pub(crate) fn did(work: Work) {
     DONE.set(done);
 }
 
-#[cfg(feature = "lang-json")]
 mod tests {
     use super::{DONE, KINDS, Work};
     use crate::languages::every_language;

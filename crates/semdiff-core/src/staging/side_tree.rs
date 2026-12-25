@@ -7,13 +7,13 @@ use std::sync::{Arc, OnceLock};
 
 use anyhow::{Context, Result, bail};
 
-use crate::FastMap;
-use crate::extract::{Entity, trimmed};
-use crate::languages::{Body, Language, identifier_kind_ids};
 use crate::model::LineRange;
 use crate::parsed::Parsed;
-use crate::syntax::{SyntaxNode, is_comment};
-use crate::tokens::LeafKind;
+use semdiff_lang_api::FastMap;
+use semdiff_lang_api::extract::{Entity, trimmed};
+use semdiff_lang_api::syntax::{SyntaxNode, is_comment};
+use semdiff_lang_api::tokens::LeafKind;
+use semdiff_lang_api::{Body, Language, identifier_kind_ids};
 
 /// The identifiers of some text, each with where it first occurs.
 pub(super) type Names<'p> = FastMap<&'p str, usize>;

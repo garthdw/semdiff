@@ -8,7 +8,7 @@ use std::{fs, io};
 use gix::attrs::StateRef;
 use gix::worktree::stack::state::attributes::Source;
 
-use crate::languages::{Language, Plugins};
+use semdiff_lang_api::{Language, LanguageSet};
 
 /// The `.gitattributes` of the repository being diffed, which choose the
 /// language of paths in it (relative to its root). Looking them up takes the
@@ -17,7 +17,7 @@ use crate::languages::{Language, Plugins};
 /// `.gitattributes` deleted from it would cost most of the setup of every
 /// external diff call.
 pub(super) struct Attributes {
-    plugins: Plugins,
+    languages: LanguageSet,
     pub(super) root: PathBuf,
     repository: gix::ThreadSafeRepository,
     /// What `attribute_files` name: they apply anywhere.
@@ -99,7 +99,7 @@ struct Named {
 }
 
 impl Named {
-    fn in_text(plugins: Plugins, text: &[u8]) -> Self {
+    fn in_text(languages: LanguageSet, text: &[u8]) -> Self {
         let text = String::from_utf8_lossy(text);
         Self {
             semdiff: text.contains("semdiff"),
@@ -107,7 +107,7 @@ impl Named {
                 .split("linguist-language=")
                 .skip(1)
                 .filter_map(|rest| rest.split_whitespace().next())
-                .any(|label| plugins.by_label(label).is_some()),
+                .any(|label| languages.by_label(label).is_some()),
         }
     }
 
@@ -120,16 +120,16 @@ impl Named {
 }
 
 impl Attributes {
-    pub(super) fn new(plugins: Plugins, repository: &gix::Repository, root: PathBuf) -> Self {
+    pub(super) fn new(languages: LanguageSet, repository: &gix::Repository, root: PathBuf) -> Self {
         let everywhere = attribute_files(repository)
             .unwrap_or_default()
             .into_iter()
             .filter_map(|file| fs::read(file).ok())
             .fold(Named::default(), |named, text| {
-                named.or(Named::in_text(plugins, &text))
+                named.or(Named::in_text(languages, &text))
             });
         Self {
-            plugins,
+            languages,
             root,
             repository: repository.clone().into_sync(),
             everywhere,
@@ -160,7 +160,7 @@ impl Attributes {
             .fold(self.everywhere, |named, directory| {
                 named.or(cached(&self.directories, directory, || {
                     match fs::read(self.root.join(directory).join(".gitattributes")) {
-                        Ok(text) => Named::in_text(self.plugins, &text),
+                        Ok(text) => Named::in_text(self.languages, &text),
                         Err(error) if error.kind() == io::ErrorKind::NotFound => Named::default(),
                         // Unreadable here, so leave it to gix.
                         Err(_) => Named {
@@ -185,7 +185,7 @@ impl Attributes {
                 StateRef::Unset => None,
                 StateRef::Value(name) => {
                     let name = name.as_bstr().to_string();
-                    let language = self.plugins.by_name(&name);
+                    let language = self.languages.by_name(&name);
                     if language.is_none()
                         && REPORTED
                             .lock()
@@ -198,7 +198,7 @@ impl Attributes {
                     language
                 }
                 _ => match linguist {
-                    StateRef::Value(label) => self.plugins.by_label(&label.as_bstr().to_string()),
+                    StateRef::Value(label) => self.languages.by_label(&label.as_bstr().to_string()),
                     _ => None,
                 },
             };

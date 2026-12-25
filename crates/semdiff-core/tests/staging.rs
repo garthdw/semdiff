@@ -1,8 +1,4 @@
 //! `semdiff entities` / `semdiff patch` against real `git apply --cached`.
-#![cfg_attr(
-    not(feature = "lang-typescript"),
-    allow(dead_code, unused_imports, unused_macros)
-)]
 
 use std::fs;
 use std::path::Path;
@@ -364,7 +360,6 @@ fn check_one_by_one(case: &str) -> Result<()> {
 }
 
 /// A rename that is already staged: unstaging its entities renames it back.
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn unstaging_every_entity_of_a_staged_rename_restores_head() -> Result<()> {
     let test_repo = TestRepo::with_changes("file_rename", true)?;
@@ -386,7 +381,6 @@ fn unstaging_every_entity_of_a_staged_rename_restores_head() -> Result<()> {
 }
 
 /// Paths git quotes still give a patch git accepts.
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn patches_for_paths_with_spaces_and_unicode_apply() -> Result<()> {
     for name in ["src/sp ace.ts", "src/caf\u{e9}.ts"] {
@@ -411,7 +405,6 @@ fn patches_for_paths_with_spaces_and_unicode_apply() -> Result<()> {
 }
 
 /// All of an entity's units together are the entity.
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn every_unit_of_an_entity_together_stages_the_entity() -> Result<()> {
     let test_repo = TestRepo::unstaged("cart")?;
@@ -433,15 +426,10 @@ fn every_unit_of_an_entity_together_stages_the_entity() -> Result<()> {
 #[test]
 fn each_blank_row_names_what_stages_it() -> Result<()> {
     let cases: &[(&str, &str)] = &[
-        #[cfg(feature = "lang-typescript")]
         ("blank_lines_beside_units", "src/checkout.ts"),
-        #[cfg(feature = "lang-typescript")]
         ("extract_argument", "src/panel.ts"),
-        #[cfg(feature = "lang-typescript")]
         ("extract_argument_beside_edit", "src/panel.ts"),
-        #[cfg(feature = "lang-typescript")]
         ("extract_last_argument", "src/panel.ts"),
-        #[cfg(feature = "lang-rust")]
         ("rust_blank_lines_beside_members", "src/checkout.rs"),
     ];
     for &(case, path) in cases {
@@ -505,7 +493,6 @@ fn each_blank_row_names_what_stages_it() -> Result<()> {
 }
 
 /// Whitespace between unchanged entities is the module entity's to stage.
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn whitespace_between_entities_stages_with_the_module() -> Result<()> {
     let test_repo = TestRepo::unstaged("orphan_whitespace")?;
@@ -526,7 +513,6 @@ fn whitespace_between_entities_stages_with_the_module() -> Result<()> {
 
 /// A carriage return or trailing spaces gained at the end of an unchanged
 /// entity's line is a module unit on that line, which stages it.
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_changed_line_end_after_an_entity_stages_with_the_module() -> Result<()> {
     for edited in ["let a = 1;\r\nlet b = 2;\n", "let a = 1;  \nlet b = 2;\n"] {
@@ -556,7 +542,6 @@ fn a_changed_line_end_after_an_entity_stages_with_the_module() -> Result<()> {
 
 /// Each line of a file converted to CRLF is a unit on that line, the last
 /// one too.
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn each_line_of_a_file_converted_to_crlf_stages_on_its_own() -> Result<()> {
     let test_repo = TestRepo::new()?;
@@ -590,12 +575,10 @@ fn each_line_of_a_file_converted_to_crlf_stages_on_its_own() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 const TWO_FUNCTIONS: &str = "function a() {\n  return 1;\n}\n\nfunction b() {\n  return 2;\n}\n";
 
 /// `committed` in `a.ts`, then `edited` in the working tree, with `settings`
 /// and `attributes` that say how git converts one to the other.
-#[cfg(feature = "lang-typescript")]
 fn converting_repo(
     settings: &[[&str; 2]],
     attributes: &str,
@@ -616,7 +599,6 @@ fn converting_repo(
 
 /// The one changed entity of `a.ts` stages to what `git add` stores, and
 /// its patch discards it from the working tree.
-#[cfg(feature = "lang-typescript")]
 fn ensure_one_entity_stages_as_git_add(test_repo: &TestRepo) -> Result<()> {
     let repo = test_repo.path();
     let paths = ["a.ts".to_owned()];
@@ -648,7 +630,6 @@ fn ensure_one_entity_stages_as_git_add(test_repo: &TestRepo) -> Result<()> {
 }
 
 /// Line endings that git converts are no change, and never get into the index.
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_file_checked_out_with_crlf_stages_as_git_stores_it() -> Result<()> {
     let edited = TWO_FUNCTIONS
@@ -667,7 +648,6 @@ fn a_file_checked_out_with_crlf_stages_as_git_stores_it() -> Result<()> {
 }
 
 /// `core.safecrlf` makes `git add` refuse the file, but not `git diff`.
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_file_that_git_add_refuses_still_shows_its_changes() -> Result<()> {
     let test_repo = converting_repo(
@@ -686,7 +666,6 @@ fn a_file_that_git_add_refuses_still_shows_its_changes() -> Result<()> {
 }
 
 /// With `core.autocrlf`, git leaves the CRLFs of a file that is stored with them.
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_file_stored_with_crlf_keeps_it() -> Result<()> {
     let stored = TWO_FUNCTIONS.replace('\n', "\r\n");
@@ -699,7 +678,6 @@ fn a_file_stored_with_crlf_keeps_it() -> Result<()> {
     ensure_one_entity_stages_as_git_add(&test_repo)
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_clean_filter_runs_before_the_diff() -> Result<()> {
     let test_repo = converting_repo(
@@ -718,7 +696,6 @@ fn a_clean_filter_runs_before_the_diff() -> Result<()> {
 
 /// The pager finds the working-tree file by the id git gives for what it
 /// would store.
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn the_pager_reads_a_file_checked_out_with_crlf() -> Result<()> {
     let edited = TWO_FUNCTIONS.replace("return 2", "return 3");
@@ -746,7 +723,6 @@ fn the_pager_reads_a_file_checked_out_with_crlf() -> Result<()> {
 
 /// A statement that changed inside is one unit with its old and new lines,
 /// though statements around it moved past it.
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_changed_statement_pairs_with_its_new_self() -> Result<()> {
     let test_repo = TestRepo::unstaged("changed_statement_moves")?;
@@ -796,7 +772,6 @@ fn unit_lines(case: &str, path: &str, id: &str) -> Result<Vec<(Vec<usize>, Vec<u
         .collect())
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn statements_that_moved_together_are_one_unit() -> Result<()> {
     let units = unit_lines(
@@ -811,7 +786,6 @@ fn statements_that_moved_together_are_one_unit() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn the_statements_of_a_block_that_alone_changed_are_units() -> Result<()> {
     let units = unit_lines(
@@ -1012,26 +986,18 @@ macro_rules! snapshot_entities {
     };
 }
 
-#[cfg(feature = "lang-typescript")]
 snapshot_entities!(cart, "src/cart.ts");
-#[cfg(feature = "lang-typescript")]
 snapshot_entities!(shared_hunk, "src/pair.ts");
-#[cfg(feature = "lang-typescript")]
 snapshot_entities!(spread_hunks, "src/report.ts");
-#[cfg(feature = "lang-typescript")]
 snapshot_entities!(new_file, "src/greeter.ts");
-#[cfg(feature = "lang-typescript")]
 snapshot_entities!(syntax_errors, "src/draft.ts");
-#[cfg(feature = "lang-typescript")]
 snapshot_entities!(orphan_whitespace, "src/shapes.ts");
-#[cfg(feature = "lang-typescript")]
 snapshot_entities!(syntax_error_in_container, "src/cart.ts");
 
 /// A syntax error that both sides have where neither changed refuses the
 /// entities it is in or whose parent it is in, each with a warning that says
 /// why, and leaves the others stageable. The file's warnings still say it has
 /// syntax errors.
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_syntax_error_refuses_only_the_entities_it_touches() -> Result<()> {
     let cases: &[(&str, &str, &[&str], &[&str])] = &[
@@ -1095,7 +1061,6 @@ fn a_syntax_error_refuses_only_the_entities_it_touches() -> Result<()> {
 
 /// A syntax error that only one side has, or one outside every entity that
 /// spans lines, leaves no entity boundary reliable: the whole file is refused.
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn some_syntax_errors_refuse_the_whole_file() -> Result<()> {
     for (case, path) in [
@@ -1126,7 +1091,6 @@ fn some_syntax_errors_refuse_the_whole_file() -> Result<()> {
 
 /// A syntax error that the grammar makes the root of the tree leaves no
 /// entity boundary reliable, however short it is.
-#[cfg(feature = "lang-yaml")]
 #[test]
 fn a_tree_whose_root_is_an_error_refuses_the_whole_file() -> Result<()> {
     let test_repo = TestRepo::unstaged("yaml_template_syntax_error")?;
@@ -1140,7 +1104,6 @@ fn a_tree_whose_root_is_an_error_refuses_the_whole_file() -> Result<()> {
 
 /// Staging an entity beside a syntax error gives the patch that staging it
 /// gives when valid code stands in for the error.
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn staging_beside_a_syntax_error_ignores_the_error() -> Result<()> {
     for (case, path, id, broken, valid) in [
@@ -1203,560 +1166,283 @@ fn staging_beside_a_syntax_error_ignores_the_error() -> Result<()> {
 per_fixture! {
     // Binary and SVG images: nothing to stage by entity.
     images: 0, 0;
-    #[cfg(feature = "lang-typescript")]
     broken_elsewhere: 0, 0;
-    #[cfg(feature = "lang-typescript")]
     broken_member: 0, 0;
-    #[cfg(feature = "lang-typescript")]
     cart: 17, 8;
-    #[cfg(feature = "lang-typescript")]
     comments_above: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     comment_join: 3, 2;
-    #[cfg(feature = "lang-typescript")]
     comment_owner: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     lead_rides: 3, 2;
-    #[cfg(feature = "lang-typescript")]
     container: 4, 2;
-    #[cfg(feature = "lang-typescript")]
     container_formatting: 4, 2;
-    #[cfg(feature = "lang-typescript")]
     deleted_file: 3, 2;
-    #[cfg(feature = "lang-typescript")]
     file_rename: 4, 4;
-    #[cfg(feature = "lang-typescript")]
     entity_reindent: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     field_semicolon: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     multiline_string: 3, 3;
-    #[cfg(feature = "lang-go")]
     go_cart: 3, 2;
-    #[cfg(feature = "lang-go")]
     go_signature: 5, 2;
-    #[cfg(feature = "lang-go")]
     go_method_retype: 4, 1;
-    #[cfg(feature = "lang-go")]
     go_methods: 2, 2;
-    #[cfg(feature = "lang-go")]
     go_fields: 4, 2;
-    #[cfg(feature = "lang-go")]
     go_imports: 4, 2;
-    #[cfg(feature = "lang-go")]
     go_consts: 4, 3;
-    #[cfg(feature = "lang-go")]
     go_formatting: 4, 1;
-    #[cfg(feature = "lang-go")]
     go_files: 6, 4;
-    #[cfg(feature = "lang-go")]
     go_test: 3, 2;
-    #[cfg(feature = "lang-go")]
     go_type_rename: 6, 3;
-    #[cfg(feature = "lang-go")]
     go_import_insert: 2, 1;
-    #[cfg(feature = "lang-go")]
     go_inline_replace: 4, 2;
-    #[cfg(feature = "lang-go")]
     go_multiline_string: 1, 1;
-    #[cfg(feature = "lang-go")]
     go_syntax_errors: 0, 0;
-    #[cfg(feature = "lang-go")]
     go_comments: 6, 3;
-    #[cfg(feature = "lang-python")]
     py_cart: 8, 4;
-    #[cfg(feature = "lang-python")]
     py_signature: 8, 3;
-    #[cfg(feature = "lang-python")]
     py_methods: 1, 1;
-    #[cfg(feature = "lang-python")]
     py_decorators: 4, 2;
-    #[cfg(feature = "lang-python")]
     py_docstring: 4, 2;
-    #[cfg(feature = "lang-python")]
     py_imports: 3, 1;
-    #[cfg(feature = "lang-python")]
     py_consts: 4, 1;
-    #[cfg(feature = "lang-python")]
     py_formatting: 4, 1;
-    #[cfg(feature = "lang-python")]
     py_dedent: 2, 1;
-    #[cfg(feature = "lang-python")]
     py_files: 4, 3;
-    #[cfg(feature = "lang-python")]
     py_test: 4, 2;
-    #[cfg(feature = "lang-python")]
     py_inline_replace: 2, 1;
-    #[cfg(feature = "lang-python")]
     py_syntax_errors: 0, 0;
-    #[cfg(feature = "lang-python")]
     py_strings: 4, 3;
-    #[cfg(feature = "lang-python")]
     py_multiline_string: 2, 2;
-    #[cfg(feature = "lang-python")]
     py_hazards: 1, 1;
-    #[cfg(feature = "lang-python")]
     py_missing_colon: 0, 0;
-    #[cfg(feature = "lang-python")]
     py_comments: 8, 3;
-    #[cfg(feature = "lang-python")]
     py_nested: 4, 2;
-    #[cfg(feature = "lang-python")]
     py_single_line: 4, 2;
-    #[cfg(feature = "lang-swift")]
     swift_cart: 7, 4;
-    #[cfg(feature = "lang-swift")]
     swift_overloads: 4, 2;
-    #[cfg(feature = "lang-swift")]
     swift_extensions: 5, 3;
-    #[cfg(feature = "lang-swift")]
     swift_moves: 2, 2;
-    #[cfg(feature = "lang-swift")]
     swift_formatting: 5, 2;
-    #[cfg(feature = "lang-swift")]
     swift_syntax_errors: 0, 0;
-    #[cfg(feature = "lang-swift")]
     swift_swiftui: 2, 1;
-    #[cfg(feature = "lang-swift")]
     swift_test: 7, 2;
-    #[cfg(feature = "lang-swift")]
     swift_signature: 12, 4;
-    #[cfg(feature = "lang-rust")]
     rust_one_line_body: 6, 3;
-    #[cfg(feature = "lang-typescript")]
     one_line_body: 2, 2;
-    #[cfg(feature = "lang-typescript")]
     one_line_class_member_moved: 4, 0;
-    #[cfg(feature = "lang-go")]
     go_one_line_body: 4, 2;
-    #[cfg(feature = "lang-lua")]
     lua_cart: 8, 4;
-    #[cfg(feature = "lang-lua")]
     lua_rename: 2, 1;
-    #[cfg(feature = "lang-lua")]
     lua_table_rename: 6, 3;
-    #[cfg(feature = "lang-lua")]
     lua_nested: 4, 2;
-    #[cfg(feature = "lang-lua")]
     lua_fields: 4, 1;
-    #[cfg(feature = "lang-lua")]
     lua_requires: 3, 1;
-    #[cfg(feature = "lang-lua")]
     lua_local: 7, 4;
-    #[cfg(feature = "lang-lua")]
     lua_formatting: 4, 1;
-    #[cfg(feature = "lang-lua")]
     lua_files: 8, 4;
-    #[cfg(feature = "lang-lua")]
     lua_inline_replace: 2, 1;
-    #[cfg(feature = "lang-lua")]
     lua_syntax_errors: 0, 0;
-    #[cfg(feature = "lang-lua")]
     lua_test: 2, 1;
-    #[cfg(feature = "lang-lua")]
     lua_comments: 6, 3;
-    #[cfg(feature = "lang-typescript")]
     import_after_doc: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     import_insert: 2, 1;
-    #[cfg(feature = "lang-typescript")]
     inline_replace: 5, 5;
-    #[cfg(feature = "lang-typescript")]
     languages: 5, 2;
-    #[cfg(feature = "lang-typescript")]
     module_encloses_entity: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     module_only: 5, 2;
-    #[cfg(feature = "lang-typescript")]
     move_and_edit: 2, 1;
-    #[cfg(feature = "lang-typescript")]
     moved_class_member_deleted: 2, 2;
-    #[cfg(feature = "lang-typescript")]
     lone_class_member_moved: 4, 4;
-    #[cfg(feature = "lang-typescript")]
     lone_class_member_twins: 3, 3;
-    #[cfg(feature = "lang-typescript")]
     moved_class_member_renamed: 3, 3;
-    #[cfg(feature = "lang-typescript")]
     nested_in_statement: 3, 2;
-    #[cfg(feature = "lang-typescript")]
     move_between_classes: 3, 2;
-    #[cfg(feature = "lang-typescript")]
     new_class: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     new_file: 3, 2;
-    #[cfg(feature = "lang-typescript")]
     no_newline: 4, 2;
-    #[cfg(feature = "lang-typescript")]
     orphan_whitespace: 4, 1;
-    #[cfg(feature = "lang-typescript")]
     pure_deletion: 2, 1;
-    #[cfg(feature = "lang-typescript")]
     reorder: 3, 2;
-    #[cfg(feature = "lang-typescript")]
     reindent_block: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     wrap_aligned_elsewhere: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     wrap_in_if: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     move_reindent: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     duplicate_lines: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     block_before_twin: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     tsx_import_moves: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     module_around_move: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     crlf_file: 6, 2;
-    #[cfg(feature = "lang-typescript")]
     comment_twins: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     unchanged_twin: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     reindent_after_move: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     wrap_two_statements: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     wrap_around_twin: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     block_edited_beside_return: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     comment_joins_entity: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     block_added_beside_return: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     eof_line_join: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     eof_line_join_crlf: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     identical_twin: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     field_moves_out: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     twin_members: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     twin_order: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     stray_semicolon: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     twin_stray: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     twin_ids: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     twin_group_order: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     twin_renamed_beside_name: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     twin_beside_move: 1, 1;
-    #[cfg(feature = "lang-rust")]
     rust_cart: 20, 9;
-    #[cfg(feature = "lang-rust")]
     rust_comments: 1, 1;
-    #[cfg(feature = "lang-rust")]
     rust_files: 7, 5;
-    #[cfg(feature = "lang-rust")]
     rust_formatting: 4, 2;
-    #[cfg(feature = "lang-rust")]
     rust_impl_moves: 1, 1;
-    #[cfg(feature = "lang-rust")]
     rust_inline_replace: 2, 1;
-    #[cfg(feature = "lang-rust")]
     rust_multiline_string: 1, 1;
-    #[cfg(feature = "lang-rust")]
     rust_items: 13, 7;
-    #[cfg(feature = "lang-rust")]
     rust_kept_one_side: 2, 2;
-    #[cfg(feature = "lang-rust")]
     rust_condition_edits: 2, 2;
-    #[cfg(feature = "lang-rust")]
     rust_rewritten_branch: 1, 1;
-    #[cfg(feature = "lang-rust")]
     rust_edits_beside_lines: 4, 4;
-    #[cfg(feature = "lang-rust")]
     rust_interwoven_statements: 1, 1;
-    #[cfg(feature = "lang-rust")]
     rust_statements_move: 3, 1;
-    #[cfg(feature = "lang-rust")]
     rust_block_statements: 3, 1;
-    #[cfg(feature = "lang-rust")]
     rust_macros: 4, 2;
-    #[cfg(feature = "lang-rust")]
     rust_syntax_errors: 0, 0;
-    #[cfg(feature = "lang-rust")]
     rust_test_module: 5, 3;
-    #[cfg(feature = "lang-rust")]
     rust_reflow_units: 1, 1;
-    #[cfg(feature = "lang-rust")]
     rust_type_rename: 4, 2;
-    #[cfg(feature = "lang-typescript")]
     shared_hunk: 4, 2;
-    #[cfg(feature = "lang-typescript")]
     spread_hunks: 4, 1;
-    #[cfg(feature = "lang-typescript")]
     statement_after_function: 5, 2;
-    #[cfg(feature = "lang-typescript")]
     statement_moves: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     syntax_errors: 0, 0;
-    #[cfg(feature = "lang-typescript")]
     syntax_error_elsewhere: 3, 1;
-    #[cfg(feature = "lang-typescript")]
     syntax_error_in_entity: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     syntax_error_in_container: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     syntax_error_at_root: 0, 0;
-    #[cfg(feature = "lang-typescript")]
     added_above_syntax_error: 0, 0;
-    #[cfg(feature = "lang-typescript")]
     salvaged_below_insert: 0, 0;
-    #[cfg(feature = "lang-typescript")]
     salvaged_beside_import: 0, 0;
-    #[cfg(feature = "lang-typescript")]
     salvaged_rewritten: 0, 0;
-    #[cfg(feature = "lang-typescript")]
     salvaged_between_additions: 0, 0;
-    #[cfg(feature = "lang-typescript")]
     token_removal: 6, 2;
-    #[cfg(feature = "lang-typescript")]
     ts_reindent: 4, 2;
-    #[cfg(feature = "lang-html")]
     html_attrs: 1, 1;
-    #[cfg(feature = "lang-html")]
     html_inline_tags: 1, 1;
-    #[cfg(feature = "lang-html")]
     html_sibling_added: 1, 1;
-    #[cfg(feature = "lang-html")]
     html_tag_renamed: 2, 1;
-    #[cfg(feature = "lang-html")]
     html_wrap_text: 4, 4;
-    #[cfg(feature = "lang-html")]
     html_nav_moved: 1, 1;
-    #[cfg(feature = "lang-html")]
     html_inline_space: 1, 1;
-    #[cfg(feature = "lang-html")]
     html_optional_tags: 1, 1;
-    #[cfg(feature = "lang-html")]
     html_pre: 1, 1;
-    #[cfg(feature = "lang-html")]
     html_reflow_neighbours: 1, 1;
-    #[cfg(feature = "lang-html")]
     html_reformat: 1, 1;
-    #[cfg(feature = "lang-html")]
     html_script: 1, 1;
-    #[cfg(feature = "lang-html")]
     html_shop: 14, 10;
-    #[cfg(feature = "lang-html")]
     html_strings: 1, 1;
-    #[cfg(feature = "lang-html")]
     html_syntax_error: 0, 0;
-    #[cfg(feature = "lang-html")]
     html_template: 1, 1;
-    #[cfg(feature = "lang-html")]
     html_units: 4, 1;
-    #[cfg(feature = "lang-html")]
     html_wrap: 1, 1;
-    #[cfg(feature = "lang-html")]
     html_wrap_edited: 3, 2;
-    #[cfg(feature = "lang-html")]
     html_wrap_entities: 2, 2;
-    #[cfg(feature = "lang-shell")]
     shell_cart: 11, 5;
-    #[cfg(feature = "lang-shell")]
     shell_functions: 7, 4;
-    #[cfg(feature = "lang-shell")]
     shell_formatting: 6, 2;
-    #[cfg(feature = "lang-shell")]
     shell_module: 4, 1;
-    #[cfg(feature = "lang-shell")]
     shell_strings: 7, 3;
-    #[cfg(feature = "lang-shell")]
     shell_syntax_error: 0, 0;
-    #[cfg(feature = "lang-shell")]
     shell_hashbang: 1, 1;
-    #[cfg(feature = "lang-csharp")]
     csharp_cart: 9, 4;
-    #[cfg(feature = "lang-csharp")]
     csharp_overloads: 6, 3;
-    #[cfg(feature = "lang-csharp")]
     csharp_file_scoped_namespace: 21, 8;
-    #[cfg(feature = "lang-csharp")]
     csharp_moves: 2, 2;
-    #[cfg(feature = "lang-csharp")]
     csharp_formatting: 8, 3;
-    #[cfg(feature = "lang-csharp")]
     csharp_directives: 8, 3;
-    #[cfg(feature = "lang-csharp")]
     csharp_test: 8, 3;
-    #[cfg(feature = "lang-csharp")]
     csharp_syntax_errors: 0, 0;
-    #[cfg(feature = "lang-typescript")]
     tsx_attrs: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     flow_cart: 3, 3;
-    #[cfg(feature = "lang-typescript")]
     tsx_wrap: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     tsx_reformat: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     tsx_reflow_neighbours: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     tsx_value_in_reflow: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     tsx_edits: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     tsx_strings: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     tsx_objects: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     tsx_reorder: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     statement_past_block: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     statement_past_nested_function: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     changed_statement_moves: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     blank_lines_beside_units: 7, 7;
-    #[cfg(feature = "lang-rust")]
     rust_blank_lines_beside_members: 9, 1;
-    #[cfg(feature = "lang-typescript")]
     extract_argument: 2, 1;
-    #[cfg(feature = "lang-typescript")]
     extract_argument_beside_edit: 3, 1;
-    #[cfg(feature = "lang-typescript")]
     extract_last_argument: 2, 1;
-    #[cfg(feature = "lang-typescript")]
     reorder_beside_twin: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     same_opening_sizes: 2, 1;
-    #[cfg(feature = "lang-typescript")]
     wrap_beside_try: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     move_across_units: 2, 1;
-    #[cfg(feature = "lang-typescript")]
     reflow_with_comma: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     empty_block_moved_up: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     edited_lines_swap: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     edited_beside_replaced: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     edited_beside_more_lines: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     joined_without_argument: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     reflow_join_comma: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     renamed_beside_new_namesake: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     renamed_class_beside_namesakes: 8, 5;
-    #[cfg(feature = "lang-typescript")]
     list_beside_added_list: 1, 1;
-    #[cfg(feature = "lang-typescript")]
     stray_doc_comment_opener: 2, 2;
-    #[cfg(feature = "lang-ferric-content")]
     ferric_fields: 12, 7;
-    #[cfg(feature = "lang-ferric-content")]
     ferric_moves: 1, 1;
-    #[cfg(feature = "lang-ferric-content")]
     ferric_list_moves: 2, 1;
-    #[cfg(feature = "lang-ferric-content")]
     ferric_repeated_kinds: 1, 1;
-    #[cfg(feature = "lang-ferric-content")]
     ferric_bookshop: 8, 6;
-    #[cfg(feature = "lang-json")]
     json_dependency_bump: 2, 1;
-    #[cfg(feature = "lang-json")]
     json_keys: 9, 6;
-    #[cfg(feature = "lang-json")]
     json_keys_rows: 11, 7;
-    #[cfg(feature = "lang-json")]
     json_arrays: 4, 3;
-    #[cfg(feature = "lang-json")]
     json_rename_reorder: 3, 2;
-    #[cfg(feature = "lang-json")]
     json_reflow: 1, 1;
-    #[cfg(feature = "lang-json")]
     json_reindent: 7, 3;
-    #[cfg(feature = "lang-json")]
     json_syntax_error: 0, 0;
-    #[cfg(feature = "lang-json")]
     json_comments: 3, 2;
-    #[cfg(feature = "lang-yaml")]
     yaml_workflow: 5, 3;
-    #[cfg(feature = "lang-yaml")]
     yaml_anchors: 5, 3;
-    #[cfg(feature = "lang-yaml")]
     yaml_multidoc: 4, 2;
-    #[cfg(feature = "lang-yaml")]
     yaml_keys_rows: 10, 6;
-    #[cfg(feature = "lang-yaml")]
     yaml_comment_rows: 2, 2;
-    #[cfg(feature = "lang-yaml")]
     yaml_template_syntax_error: 0, 0;
-    #[cfg(feature = "lang-toml")]
     toml_dependency_bump: 1, 1;
-    #[cfg(feature = "lang-toml")]
     toml_tables: 1, 1;
-    #[cfg(feature = "lang-toml")]
     toml_dotted_keys: 1, 1;
-    #[cfg(feature = "lang-toml")]
     toml_array_tables_added: 1, 1;
-    #[cfg(feature = "lang-toml")]
     toml_array_tables_removed: 1, 1;
-    #[cfg(feature = "lang-toml")]
     toml_array_tables_mixed: 1, 1;
-    #[cfg(feature = "lang-toml")]
     toml_arrays: 1, 1;
-    #[cfg(feature = "lang-toml")]
     toml_comments: 1, 1;
-    #[cfg(feature = "lang-toml")]
     toml_syntax_error: 0, 0;
-    #[cfg(feature = "lang-css")]
     css_cart: 15, 8;
-    #[cfg(feature = "lang-css")]
     css_selectors: 10, 5;
-    #[cfg(feature = "lang-css")]
     css_duplicate_selectors: 6, 4;
-    #[cfg(feature = "lang-css")]
     css_declaration_order: 4, 2;
-    #[cfg(feature = "lang-css")]
     css_rule_order: 2, 2;
-    #[cfg(feature = "lang-css")]
     css_move_into_media: 1, 1;
-    #[cfg(feature = "lang-css")]
     css_formatting: 11, 5;
-    #[cfg(feature = "lang-css")]
     css_comments: 6, 2;
-    #[cfg(feature = "lang-css")]
     css_syntax_error: 0, 0;
-    #[cfg(feature = "lang-css")]
     css_error_in_head: 11, 5;
-    #[cfg(feature = "lang-markdown")]
     md_prose: 6, 2;
-    #[cfg(feature = "lang-markdown")]
     md_headings: 3, 2;
-    #[cfg(feature = "lang-markdown")]
     md_code_block: 3, 1;
-    #[cfg(feature = "lang-markdown")]
     md_front_matter: 2, 1;
-    #[cfg(feature = "lang-typescript")]
     unit_hazards: 3, 1;
-    #[cfg(feature = "lang-typescript")]
     unsupported: 0, 0;
     scoped_line_diff: 0, 0;
-    #[cfg(all(feature = "lang-json", feature = "lang-yaml", feature = "lang-ferric-content"))]
     data_comments_above: 4, 4;
-    #[cfg(feature = "lang-typescript")]
     whitespace_only: 2, 2;
-    #[cfg(feature = "lang-typescript")]
     eof_line_diff: 1, 1;
-    #[cfg(all(feature = "lang-typescript", feature = "lang-markdown"))]
     dependency_order: 5, 5;
 }
 
@@ -1779,7 +1465,6 @@ const ADD_ITEM: &str = "src/cart.ts::class::Cart::addItem";
 
 /// A unit that uses a name another unit introduces warns unless that unit is
 /// staged with it.
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn staging_a_unit_without_the_unit_it_depends_on_warns() -> Result<()> {
     let test_repo = TestRepo::unstaged("cart")?;
@@ -1794,7 +1479,6 @@ fn staging_a_unit_without_the_unit_it_depends_on_warns() -> Result<()> {
 }
 
 /// `items.subtotal` names an attribute, not the variable `subtotal`.
-#[cfg(feature = "lang-python")]
 #[test]
 fn a_python_attribute_is_not_a_use_of_a_variable_of_the_same_name() -> Result<()> {
     let test_repo = TestRepo::unstaged("py_hazards")?;
@@ -1826,7 +1510,6 @@ fn a_python_attribute_is_not_a_use_of_a_variable_of_the_same_name() -> Result<()
 
 /// Unstaging a unit that introduces a name leaves the staged units using it
 /// without it; unstaging the user as well does not.
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn unstaging_a_unit_that_staged_units_depend_on_warns() -> Result<()> {
     let test_repo = TestRepo::unstaged("cart")?;
@@ -1867,7 +1550,7 @@ fn a_diff_of_many_files_keeps_the_order_git_lists_them_in() -> Result<()> {
 
 /// An edited file that also became executable: the patch that stages its
 /// last entity stages the mode, and unstaging takes it away again.
-#[cfg(all(unix, feature = "lang-typescript"))]
+#[cfg(unix)]
 #[test]
 fn staging_every_entity_stages_a_mode_change() -> Result<()> {
     use std::os::unix::fs::PermissionsExt;
@@ -1906,7 +1589,6 @@ fn staging_every_entity_stages_a_mode_change() -> Result<()> {
 
 /// `cart` after `setup`, with its first entity staged by `stage` and by
 /// `git apply --cached`: the index files each leaves, git's first.
-#[cfg(feature = "lang-typescript")]
 fn stage_with(setup: impl FnOnce(&Path) -> Result<()>) -> Result<(IndexShape, IndexShape)> {
     let test_repo = TestRepo::unstaged("cart")?;
     let repo = test_repo.path();
@@ -1921,7 +1603,6 @@ fn stage_with(setup: impl FnOnce(&Path) -> Result<()>) -> Result<(IndexShape, In
 }
 
 /// `stage_with` a setup of git commands.
-#[cfg(feature = "lang-typescript")]
 fn stage_after(commands: &[&[&str]]) -> Result<(IndexShape, IndexShape)> {
     stage_with(|repo| {
         for args in commands {
@@ -1931,7 +1612,6 @@ fn stage_after(commands: &[&[&str]]) -> Result<(IndexShape, IndexShape)> {
     })
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn stage_writes_the_index_git_does() -> Result<()> {
     let (applied, staged) = stage_after(&[])?;
@@ -1939,7 +1619,6 @@ fn stage_writes_the_index_git_does() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn stage_keeps_a_v4_index() -> Result<()> {
     let (applied, staged) = stage_after(&[&["update-index", "--index-version", "4"]])?;
@@ -1950,7 +1629,6 @@ fn stage_keeps_a_v4_index() -> Result<()> {
 
 /// gix can't write the `link` extension, so a split index comes back whole,
 /// and git splits it again on its next write.
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn stage_writes_a_split_index_whole() -> Result<()> {
     let (applied, staged) = stage_after(&[&["update-index", "--split-index"]])?;
@@ -1965,7 +1643,6 @@ fn stage_writes_a_split_index_whole() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn stage_keeps_the_untracked_cache() -> Result<()> {
     let (applied, staged) = stage_after(&[
@@ -1978,7 +1655,6 @@ fn stage_keeps_the_untracked_cache() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn stage_skips_the_hash_as_configured() -> Result<()> {
     let (applied, staged) = stage_after(&[&["config", "index.skipHash", "true"]])?;
@@ -1999,7 +1675,6 @@ fn stage_skips_the_hash_as_configured() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn stage_keeps_resolve_undo_data() -> Result<()> {
     let (applied, staged) = stage_with(|repo| {
@@ -2018,7 +1693,6 @@ fn stage_keeps_resolve_undo_data() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn stage_keeps_a_sparse_index() -> Result<()> {
     let (applied, staged) = stage_with(|repo| {
@@ -2048,7 +1722,7 @@ fn stage_keeps_a_sparse_index() -> Result<()> {
     Ok(())
 }
 
-#[cfg(all(unix, feature = "lang-typescript"))]
+#[cfg(unix)]
 #[test]
 fn stage_writes_the_index_with_shared_permissions() -> Result<()> {
     let (applied, staged) = stage_after(&[&["config", "core.sharedRepository", "0666"]])?;
@@ -2059,7 +1733,6 @@ fn stage_writes_the_index_with_shared_permissions() -> Result<()> {
 
 /// Like `git apply --cached`, `stage` waits for no one: another process
 /// holding `index.lock` makes it fail, and leaves the index as it was.
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn stage_refuses_a_locked_index() -> Result<()> {
     let test_repo = TestRepo::unstaged("cart")?;

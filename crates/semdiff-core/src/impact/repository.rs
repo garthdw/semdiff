@@ -24,9 +24,10 @@ use crate::impact::completeness::{
 pub use crate::impact::completeness::{Kind, PossibleCaller, Reason, ReasonCode, Site, Verdict};
 use crate::impact::graph::{Graph, Node};
 use crate::impact::source_tree::{CommitTree, SourceTree};
-use crate::languages::{Languages, Mentioned, ReadFile};
+use crate::languages::Languages;
 use crate::parallel::map_in_parallel;
-use crate::tokens::{is_identifier, occurrences};
+use semdiff_lang_api::tokens::{is_identifier, occurrences};
+use semdiff_lang_api::{Mentioned, ReadFile};
 
 /// More files than this mentioning a name are not all classified.
 const MAX_SCANNED_FILES: usize = 4000;
@@ -552,19 +553,6 @@ fn mentioned<'n>(entity: &'n Node, languages: &Languages) -> Mentioned<'n> {
 
 #[cfg(test)]
 mod tests {
-    // Tests are gated by the languages they parse; a build without all of
-    // them leaves some helpers unused.
-    #![cfg_attr(
-        not(all(
-            feature = "lang-typescript",
-            feature = "lang-rust",
-            feature = "lang-go",
-            feature = "lang-python",
-            feature = "lang-lua"
-        )),
-        allow(dead_code)
-    )]
-
     use std::fs;
     use std::process::Command;
 
@@ -636,7 +624,6 @@ mod tests {
             .collect()
     }
 
-    #[cfg(feature = "lang-rust")]
     #[test]
     fn the_declaration_of_another_entity_of_the_name_is_no_possible_caller() -> Result<()> {
         let directory = TempDir::new()?;
@@ -665,7 +652,6 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(feature = "lang-typescript")]
     #[test]
     fn typescript_dependents_by_depth_tests_and_value_references() -> Result<()> {
         let direct = impact_of("consumers", "src/cart.ts::function::formatPrice", 1)?;
@@ -715,7 +701,6 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(feature = "lang-rust")]
     #[test]
     fn rust_test_functions_are_tests_inside_src_too() -> Result<()> {
         let impact = impact_of("rust_consumers", "src/cart.rs::function::format_price", 1)?;
@@ -739,7 +724,6 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(feature = "lang-go")]
     #[test]
     fn go_test_benchmark_and_example_functions_are_tests() -> Result<()> {
         let impact = impact_of("go_consumers", "cart/cart.go::function::FormatPrice", 1)?;
@@ -762,7 +746,6 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(feature = "lang-go")]
     #[test]
     fn go_interface_spec_callers_reach_the_methods_that_have_them() -> Result<()> {
         let impact = impact_of("go_consumers", "cart/cart.go::type::Cart::Total", 1)?;
@@ -782,7 +765,6 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(feature = "lang-python")]
     #[test]
     fn python_testcase_methods_are_tests() -> Result<()> {
         let impact = impact_of("py_consumers", "cart/cart.py::class::Cart::total", 0)?;
@@ -806,7 +788,6 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(feature = "lang-lua")]
     #[test]
     fn lua_calls_through_required_tables_are_resolved() -> Result<()> {
         let local = impact_of("lua_consumers", "lua/cart/init.lua::function::round", 1)?;
@@ -842,7 +823,6 @@ mod tests {
     }
 
     /// A tree with a Go type in `state.go` and its methods in `vouch.go`.
-    #[cfg(feature = "lang-go")]
     fn go_methods_beside_their_type() -> Result<TempDir> {
         let directory = TempDir::new()?;
         fs::write(
@@ -856,7 +836,6 @@ mod tests {
         Ok(directory)
     }
 
-    #[cfg(feature = "lang-go")]
     #[test]
     fn go_methods_beside_their_type_carry_their_file_ids() -> Result<()> {
         let directory = go_methods_beside_their_type()?;
@@ -902,7 +881,6 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(feature = "lang-python")]
     #[test]
     fn a_call_in_a_file_too_long_to_parse_still_makes_the_verdict_incomplete() -> Result<()> {
         let directory = TempDir::new()?;
@@ -916,7 +894,6 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(all(feature = "lang-python", feature = "lang-yaml"))]
     #[test]
     fn config_that_names_code_leaves_the_verdict_incomplete_but_prose_does_not() -> Result<()> {
         let directory = TempDir::new()?;
@@ -941,7 +918,6 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(feature = "lang-go")]
     #[test]
     fn the_entity_at_an_interface_spec_is_the_interface() -> Result<()> {
         let directory = fixture("go_consumers")?;

@@ -15,7 +15,7 @@ use crate::staging::side_tree::{
     FrameLines, Item, ItemKind, List, Shape, SideTree, encloses, indentation,
 };
 use crate::token_diff::like_pairs;
-use crate::{FastMap, FastSet};
+use semdiff_lang_api::{FastMap, FastSet};
 
 /// A range of the old side and one of the new.
 type OldAndNew = (Range<usize>, Range<usize>);

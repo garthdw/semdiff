@@ -4,10 +4,10 @@ use std::cmp::Reverse;
 
 use similar::{Algorithm, DiffTag, capture_diff_slices};
 
-use crate::extract::{Entity, scope};
-use crate::languages::Language;
 use crate::parsed::Parsed;
-use crate::{FastMap, FastSet};
+use semdiff_lang_api::Language;
+use semdiff_lang_api::extract::{Entity, scope};
+use semdiff_lang_api::{FastMap, FastSet};
 
 pub(crate) const SIMILARITY_THRESHOLD: f64 = 0.5;
 
@@ -1237,14 +1237,13 @@ fn pair_siblings(
     pairs
 }
 
-#[cfg(all(test, feature = "lang-typescript"))]
+#[cfg(test)]
 mod tests {
     use crate::languages::every_language;
     use crate::{ChangeKind, diff_contents};
 
     /// Namesakes edited in place keep their own partners: ranking them by
     /// likeness must not cross them into moves.
-    #[cfg(feature = "lang-markdown")]
     #[test]
     fn edited_namesakes_pair_in_place() {
         let old = "# Guide\n\n## Example\n\nInstall the tool with cargo.\n\n## Usage\n\nRun it in a repository.\n\n## Example\n\nRun it on a diff of two commits.\n";
@@ -1275,7 +1274,6 @@ mod tests {
 
     /// Array-table elements pair only within their own `[[header]]`: the
     /// removed `bin` must not pair with the added `test`.
-    #[cfg(feature = "lang-toml")]
     #[test]
     fn array_table_elements_do_not_pair_across_headers() {
         let file = |text: &str| Some(("Cargo.toml".to_owned(), text.as_bytes().to_vec()));
@@ -1399,7 +1397,6 @@ mod tests {
     }
 
     /// A Go method lies outside its type, which is its owner all the same.
-    #[cfg(feature = "lang-go")]
     #[test]
     fn methods_follow_their_renamed_receiver_type() {
         let file = |text: &str| Some(("a.go".to_owned(), text.as_bytes().to_vec()));

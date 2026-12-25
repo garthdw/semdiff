@@ -1,0 +1,21 @@
+[package]
+name = "semdiff-lang-typescript"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "semdiff's plugin for TypeScript and JavaScript"
+
+[lib]
+path = "src/semdiff_lang_typescript.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+semdiff-lang-api.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tree-sitter.workspace = true
+tree-sitter-javascript.workspace = true
+tree-sitter-typescript.workspace = true
