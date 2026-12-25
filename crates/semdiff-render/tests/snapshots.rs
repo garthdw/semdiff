@@ -2148,6 +2148,65 @@ fn a_comment_stays_with_its_entity_beside_a_member_comment_of_the_same_text() {
 }
 
 #[test]
+fn a_comment_above_a_deleted_entity_does_not_join_the_next_ones_comments() {
+    for (above, own) in [
+        ("// a", "// b"),
+        ("// a", "// a"),
+        ("/*\n * a\n */", "/*\n * b\n */"),
+        ("// a", "/* b */ /* c */"),
+    ] {
+        let rest = format!("{own}\nfunction b() {{\n  return 2;\n}}\n");
+        let gone = "function a() {\n  return 1;\n}\n";
+        let rendered = rendered_edit(
+            "a.ts",
+            &format!("{above}\n\n{gone}{rest}"),
+            &format!("{above}\n{rest}"),
+        );
+        let changed: Vec<&str> = rendered
+            .lines()
+            .filter(|row| row.starts_with(['+', '-', '~']))
+            .collect();
+        assert_eq!(
+            changed,
+            ["- function a() {", "-   return 1;", "- }"],
+            "{rendered}"
+        );
+    }
+}
+
+#[test]
+fn an_edited_doc_comment_keeps_the_line_it_shares_with_a_neighbours() {
+    let sum = |last: &str| {
+        format!("/// Returns the total.\n/// {last}\nfn sum() -> u32 {{\n    add(1)\n}}\n")
+    };
+    let max = "/// Returns the total.\n/// Of the largest.\nfn max() -> u32 {\n    pick(2)\n}\n";
+    let (before, after) = (sum("Never fails."), sum("Can overflow."));
+    let edited = "- /// Never fails.\n+ /// Can overflow.\n";
+    let whole =
+        |mark: char| -> String { max.lines().map(|line| format!("{mark} {line}\n")).collect() };
+    for (old, new, expected) in [
+        (
+            before.clone(),
+            format!("{max}\n{after}"),
+            whole('+') + edited,
+        ),
+        (
+            format!("{max}\n{before}"),
+            after.clone(),
+            edited.to_owned() + &whole('-'),
+        ),
+    ] {
+        let rendered = rendered_edit("sum.rs", &old, &new);
+        let changed: String = rendered
+            .lines()
+            .filter(|row| row.starts_with(['+', '-', '~']))
+            .map(|row| format!("{row}\n"))
+            .collect();
+        assert_eq!(changed, expected, "{rendered}");
+    }
+}
+
+#[test]
 fn a_blank_line_beside_a_child_entity_is_the_parents_formatting() {
     let side = |source: &str| Some(("f.go".to_owned(), source.as_bytes().to_vec()));
     let before = "package p\n\nfunc f() int {\n\tconst a = 2\n\tconst b = 3\n\treturn a + b\n}\n";
