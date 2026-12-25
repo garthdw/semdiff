@@ -271,6 +271,14 @@ fn choices() -> impl Strategy<Value = Choices> {
         .prop_map(|(order, pair)| Choices { order, pair })
 }
 
+/// The same choices each time, for a pair that is not generated.
+fn fixed_choices() -> Result<Choices> {
+    choices()
+        .new_tree(&mut proptest::test_runner::TestRunner::deterministic())
+        .map(|tree| tree.current())
+        .map_err(|reason| anyhow::anyhow!(reason))
+}
+
 /// Properties named in `SEMDIFF_FUZZ_SKIP` (comma-separated) are not
 /// checked, to look past a known failure for others.
 fn enabled(property: &str) -> bool {
@@ -291,11 +299,25 @@ fn check(path: &str, old: &str, new: &str, choices: &Choices) -> Result<()> {
     let report = report(path, old, new);
     let file = &report.files[0];
     let rendered = render(&report, &plain());
-    check_diffed(path, old, new, file, &rendered, &stageable(file)?, choices)
+    check_diffed(
+        path,
+        old,
+        new,
+        file,
+        &rendered,
+        &stageable(file)?,
+        choices,
+        &mut |_, error| Err(error),
+    )
 }
+
+/// Decides on a failure in a scope (the kind of the entity that fails, or the
+/// property of several): `Err` ends the checks, `Ok` goes on to the next.
+type OnFailure<'a> = &'a mut dyn FnMut(&str, anyhow::Error) -> Result<()>;
 
 /// `check` on the diff of `old` and `new` that the caller has already made,
 /// rendered with `plain`.
+#[allow(clippy::too_many_arguments)]
 fn check_diffed(
     path: &str,
     old: &str,
@@ -304,6 +326,7 @@ fn check_diffed(
     rendered: &str,
     staging: &StagingFile,
     choices: &Choices,
+    on_failure: OnFailure,
 ) -> Result<()> {
     let joints = joints(path);
     let rows = shown_rows(rendered);
@@ -320,13 +343,21 @@ fn check_diffed(
         selections.extend(entity.units.iter().map(|unit| vec![unit.index]));
         for units in selections {
             let label = format!("{} {units:?}", entity.id);
-            let staged = stage(file, &entity.id, &units, Stage).context(label.clone())?;
+            let staged = match stage(file, &entity.id, &units, Stage).context(label.clone()) {
+                Ok(staged) => staged,
+                Err(error) => {
+                    on_failure(&entity.kind, error)?;
+                    continue;
+                }
+            };
             let index = file_change(path, old, &staged.text);
-            ensure!(
-                staged.syntax_warning || !index.parse_errors(),
-                "{label}: leaves a syntax error that no warning predicted\n{}",
-                staged.patch
-            );
+            if !staged.syntax_warning && index.parse_errors() {
+                let error = anyhow::anyhow!(
+                    "{label}: leaves a syntax error that no warning predicted\n{}",
+                    staged.patch
+                );
+                on_failure(&entity.kind, error)?;
+            }
             if enabled("shown") && (units.is_empty() || !collapsed) {
                 let shown = rows
                     .iter()
@@ -365,34 +396,44 @@ fn check_diffed(
                         &staged.patch,
                         moves,
                     )
-                    .with_context(|| format!("{label}: shown in poorgit\n{rendered}"))?;
+                    .with_context(|| format!("{label}: shown in poorgit\n{rendered}"))
+                    .or_else(|error| on_failure(&entity.kind, error))?;
                 }
             }
             if !index.parse_errors() && unstaged.insert(staged.text) {
                 unstage_everything(index)
-                    .with_context(|| format!("{label}: after\n{}", staged.patch))?;
+                    .with_context(|| format!("{label}: after\n{}", staged.patch))
+                    .or_else(|error| on_failure(&entity.kind, error))?;
             }
         }
         // The end of the file goes with the module entity as a whole, never
         // as a unit.
         if enabled("units") && !entity.units.is_empty() && entity.kind != "module" {
             let all: Vec<usize> = entity.units.iter().map(|unit| unit.index).collect();
-            let whole = patch_contents(file, &request(&entity.id, &[], Stage))?.text;
-            let units = patch_contents(file, &request(&entity.id, &all, Stage))?.text;
-            ensure!(
-                whole == units,
-                "{}: all its units are not the entity\n{whole}\n{units}",
-                entity.id
-            );
+            units_make_the_entity(file, &entity.id, &all)
+                .or_else(|error| on_failure(&entity.kind, error))?;
         }
     }
 
     if enabled("order") {
-        stage_in_order(path, old, new, staging.entities.len(), &choices.order)?;
+        stage_in_order(path, old, new, staging.entities.len(), &choices.order)
+            .or_else(|error| on_failure("order", error))?;
     }
     if enabled("pair") {
-        stage_pair_both_ways(file, new, staging, choices.pair)?;
+        stage_pair_both_ways(file, new, staging, choices.pair)
+            .or_else(|error| on_failure("pair", error))?;
     }
+    Ok(())
+}
+
+/// Staging `all` the units of `entity` gives the patch of the entity.
+fn units_make_the_entity(file: &FileChange, entity: &str, all: &[usize]) -> Result<()> {
+    let whole = patch_contents(file, &request(entity, &[], Stage))?.text;
+    let units = patch_contents(file, &request(entity, all, Stage))?.text;
+    ensure!(
+        whole == units,
+        "{entity}: all its units are not the entity\n{whole}\n{units}"
+    );
     Ok(())
 }
 
@@ -2168,14 +2209,20 @@ fn replay_checks(path: &str, old: &str, new: &str) -> Vec<(&'static str, Result<
         }
     };
     if old.lines().count() < 1500 {
-        let verdict = choices()
-            .new_tree(&mut proptest::test_runner::TestRunner::deterministic())
-            .map_err(|reason| anyhow::anyhow!(reason))
-            .and_then(|tree| {
-                without_git(|| {
-                    check_diffed(path, old, new, file, &rendered, &staging, &tree.current())
-                })
-            });
+        let verdict = fixed_choices().and_then(|choices| {
+            without_git(|| {
+                check_diffed(
+                    path,
+                    old,
+                    new,
+                    file,
+                    &rendered,
+                    &staging,
+                    &choices,
+                    &mut |_, error| Err(error),
+                )
+            })
+        });
         verdicts.push(("staging", verdict));
     }
     verdicts
