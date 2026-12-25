@@ -391,11 +391,7 @@ mod tests {
     use crate::render::RenderOptions;
     use crate::render::style::{SyntaxMode, Theme};
     use crate::render_contents;
-    use semdiff_core::Languages;
-
-    fn every_language() -> Languages {
-        Languages::new(semdiff_languages::ALL)
-    }
+    use semdiff_test_support::every_language;
 
     #[test]
     fn every_language_compiles_its_highlight_query() {

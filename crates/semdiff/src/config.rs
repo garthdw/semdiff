@@ -334,18 +334,13 @@ mod tests {
     use std::path::PathBuf;
 
     use anyhow::Context;
-    use semdiff_core::Languages;
     use semdiff_render::{Collapse, Icons, Theme};
+    use semdiff_test_support::every_language;
 
     use super::{Config, TemplateSetting, template_settings};
 
     fn parse(text: &str) -> Result<Config, toml::de::Error> {
         toml::from_str(text)
-    }
-
-    /// Every language of the build, on.
-    fn every_language() -> Languages {
-        Languages::new(semdiff_languages::ALL)
     }
 
     #[test]

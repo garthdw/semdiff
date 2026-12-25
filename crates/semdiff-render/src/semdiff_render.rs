@@ -67,15 +67,15 @@ pub fn render_with_unmerged(
 mod tests {
     use std::time::Duration;
 
-    use semdiff_core::Languages;
     use semdiff_lang_api::tokens::with_parse_budget;
+    use semdiff_test_support::every_language;
 
     use super::{RenderOptions, render_contents};
 
     fn rendered(path: &str, old: &str, new: &str) -> String {
         let side = |text: &str| Some((path.to_owned(), text.as_bytes().to_vec()));
         render_contents(
-            &Languages::new(semdiff_languages::ALL),
+            &every_language(),
             side(old),
             side(new),
             &RenderOptions::default(),
