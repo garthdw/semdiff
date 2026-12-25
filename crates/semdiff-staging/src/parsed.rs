@@ -190,7 +190,7 @@ impl Parsed {
     }
 
     /// Leaves of `range` outside `excluded`, which must be in document order.
-    pub(crate) fn leaves_outside<'a>(
+    pub fn leaves_outside<'a>(
         &self,
         range: Range<usize>,
         excluded: impl Iterator<Item = &'a Entity>,

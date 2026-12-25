@@ -145,7 +145,7 @@ When an entity is new or deleted, one of its members can come from elsewhere or 
   ⋯ label, moved from Circle
 ```
 
-A line that the entity starts or ends on is always shown, also when a member shares it. The dim row then follows that line (`one_line_class_member_moved`):
+A line with code of the entity itself is always shown, also when a member shares it. The dim row then follows that line (`one_line_class_member_moved`):
 
 ```semdiff
 - export class Tax { rate(): number { return 0.2; } }

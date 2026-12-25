@@ -2827,6 +2827,22 @@ fn members_and_their_class_edited_on_one_line_each_mark_their_own_change() {
 }
 
 #[test]
+fn code_beside_a_member_that_moved_shows_as_deleted_or_added() {
+    let shared = "  static { setup(); } rate() { return compute(1, 2, 3); }";
+    let class = format!("export class Tax {{\n  id = 1;\n{shared}\n  last = 2;\n}}\n");
+    let with_member = "export class Order {\n  rate() { return compute(1, 2, 3); }\n}\n";
+    let both = format!("{class}export class Order {{\n}}\n");
+    assert_rows(
+        &rendered_edit("shop.ts", &both, with_member),
+        &[&format!("- {shared}"), "  ⋯ rate, moved to Order"],
+    );
+    assert_rows(
+        &rendered_edit("shop.ts", with_member, &both),
+        &[&format!("+ {shared}"), "  ⋯ rate, moved from Order"],
+    );
+}
+
+#[test]
 fn an_added_member_shows_the_lines_it_shares_once() {
     let first = "  if (test('adds', () => {\n    add();\n  })) passed++;\n";
     let second = "  if (test('clears', () => {\n    clear();\n  })) failed++;\n";

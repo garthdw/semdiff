@@ -1703,6 +1703,9 @@ impl Builder<'_> {
             .clone();
         let edit = self.edit(&id);
         let members = self.moved_members(index, side)?;
+        let own_code = self
+            .tree(side)
+            .code_outside(item, members.iter().map(|(member, _)| member));
         // The members that moved out of (or into) an entity found on one side
         // only go where their own move puts them; the entity keeps the rest.
         let mut pieces = Vec::new();
@@ -1731,9 +1734,9 @@ impl Builder<'_> {
                 pieces.push(piece);
                 continue;
             }
-            // Without a member on its first or last line, that line of the
-            // entity is on neither side (`class Tax { }`).
-            if self.tree(side).shares_end_line(item, &member) {
+            // Without the member, a line that it shares with the entity is on
+            // neither side (`class Tax { }`).
+            if self.tree(side).shares_line(&member, &own_code) {
                 self.requires
                     .extend([(edit, piece.edit()), (piece.edit(), edit)]);
                 pieces.push(piece);
