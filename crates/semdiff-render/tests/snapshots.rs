@@ -1484,6 +1484,60 @@ fn a_renamed_entity_states_both_names_in_its_breadcrumb() -> Result<()> {
 }
 
 #[test]
+fn an_entity_inside_a_call_keeps_its_id_and_shows_its_call_breadcrumb() -> Result<()> {
+    let old = "widgets.use({\n  options: {\n    heading() {\n      return 1;\n    },\n  },\n});\n";
+    let new = "widgets.use({\n  options: {\n    heading() {\n      return 2;\n    },\n  },\n});\n";
+    let file = diff_contents(
+        &every_language(),
+        Some(("widgets.ts".to_owned(), old.as_bytes().to_vec())),
+        Some(("widgets.ts".to_owned(), new.as_bytes().to_vec())),
+    );
+    let entity = file.entities.first().context("no entity")?;
+    assert_eq!(entity.id, "widgets.ts::method::heading");
+    assert_eq!(
+        entity.breadcrumb,
+        ["widgets.ts", "widgets.use", "options", "heading"]
+    );
+    let report = Report {
+        schema_version: 1,
+        files: vec![file],
+        unmerged: Vec::new(),
+    };
+    let text = strip_colors(&render(&report, &plain()));
+    assert!(text.contains("── widgets.use › options L3–5"), "{text}");
+    let osc = visible(&render(&report, &osc1717()));
+    assert!(
+        osc.contains(
+            "b;widgets.ts::method::heading;widgets.use %E2%80%BA options %E2%80%BA heading;widgets.ts␇"
+        ),
+        "{osc}"
+    );
+    Ok(())
+}
+
+#[test]
+fn an_entity_inside_a_call_in_a_parent_puts_the_call_after_the_parent() -> Result<()> {
+    let old = "describe('suite', () => {\n  widgets.use({\n    options: {\n      heading() {\n        return 1;\n      },\n    },\n  });\n});\n";
+    let new = "describe('suite', () => {\n  widgets.use({\n    options: {\n      heading() {\n        return 2;\n      },\n    },\n  });\n});\n";
+    let file = diff_contents(
+        &every_language(),
+        Some(("widgets.ts".to_owned(), old.as_bytes().to_vec())),
+        Some(("widgets.ts".to_owned(), new.as_bytes().to_vec())),
+    );
+    let heading = file
+        .entities
+        .iter()
+        .find(|entity| entity.id.ends_with("::heading"))
+        .context("no heading entity")?;
+    assert_eq!(heading.id, "widgets.ts::test_suite::suite::heading");
+    assert_eq!(
+        heading.breadcrumb,
+        ["widgets.ts", "suite", "widgets.use", "options", "heading"]
+    );
+    Ok(())
+}
+
+#[test]
 fn an_array_reflowed_onto_lines_is_formatting_only() -> Result<()> {
     let report = range_report("json_reflow")?;
     let entities = &report.files.first().context("no file")?.entities;

@@ -84,6 +84,7 @@ A heading holds the breadcrumb, the lines in the new file and what happened. For
 - The name stays when the block starts with a `⋯` row, when the entity moved or has a new name, and when the name is an index such as `ports[2]`.
 - The file's path comes first when the output covers more than one file.
 - The breadcrumb skips a parent that only holds nested entities. The entity around it gets `{}`.
+- In JavaScript and TypeScript, an entity declared inside a call argument adds the enclosing call and object keys before its own name (such as `widgets.use › options › heading`), without changing its parent or ID.
 
 | Change | Text after the breadcrumb |
 |--------|---------------------------|

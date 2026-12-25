@@ -183,6 +183,57 @@ impl LanguagePlugin for Script {
         Some(extractor.finish())
     }
 
+    fn breadcrumb_context(
+        &self,
+        syntax: &Syntax,
+        entity: &Entity,
+        parent_span: Option<&Range<usize>>,
+    ) -> Vec<String> {
+        let start = syntax
+            .past_comments(entity.span.start_byte)
+            .unwrap_or(entity.span.start_byte);
+        let Some(node) = syntax.descendant_for_byte_range(start, entity.span.end_byte) else {
+            return Vec::new();
+        };
+        let mut names = Vec::new();
+        let mut in_call = false;
+        let mut current = node.parent();
+        while let Some(ancestor) = current {
+            if let Some(stop) = parent_span
+                && ancestor.start_byte() <= stop.start
+                && ancestor.end_byte() >= stop.end
+            {
+                break;
+            }
+            match ancestor.kind() {
+                "pair" => {
+                    if let Some(name) = ancestor.child_by_field_name("key").and_then(object_key) {
+                        names.push(name);
+                    }
+                }
+                "call_expression" => {
+                    if Classifier::test_call_of(ancestor).is_some() {
+                        break;
+                    }
+                    if let Some(callee) = ancestor
+                        .child_by_field_name("function")
+                        .and_then(short_callee)
+                    {
+                        names.push(callee);
+                        in_call = true;
+                    }
+                }
+                _ => {}
+            }
+            current = ancestor.parent();
+        }
+        if !in_call {
+            return Vec::new();
+        }
+        names.reverse();
+        names
+    }
+
     fn words(&self, node: Node) -> Option<Range<usize>> {
         match node.kind() {
             "jsx_text" => {
@@ -2167,6 +2218,31 @@ fn exports(statement: Node, found: &mut References) {
     }
 }
 
+fn short_callee(node: Node) -> Option<String> {
+    match node.kind() {
+        "identifier" => Some(node.text().to_owned()),
+        "member_expression" => {
+            if is_simple_member(node) {
+                Some(node.text().to_owned())
+            } else {
+                node.child_by_field_name("property")
+                    .map(|property| property.text().to_owned())
+            }
+        }
+        _ => None,
+    }
+}
+
+fn is_simple_member(node: Node) -> bool {
+    match node.kind() {
+        "identifier" | "this" | "super" => true,
+        "member_expression" => node
+            .child_by_field_name("object")
+            .is_some_and(is_simple_member),
+        _ => false,
+    }
+}
+
 fn object_key(key: Node) -> Option<String> {
     let text = key.text().trim();
     if text.is_empty() || text.starts_with('[') {
@@ -2813,5 +2889,92 @@ mod tests {
         );
         assert_eq!(text(source, &entities[0]), "// doc\nexport const a = 1;");
         assert!(text(source, &entities[1]).starts_with("/** d */"));
+    }
+
+    #[test]
+    fn breadcrumb_context_names_enclosing_calls_and_object_keys() {
+        use super::{LanguagePlugin, Syntax, TYPESCRIPT};
+        let context = |source: &str| {
+            let syntax = Syntax::new(
+                semdiff_lang_api::tokens::parse_tree_in_full(&TYPESCRIPT, source).expect("parse"),
+                source,
+                TYPESCRIPT.grammar(),
+            );
+            let entities = TYPESCRIPT
+                .extract_entities("m.ts", &syntax)
+                .expect("extract");
+            entities
+                .iter()
+                .map(|entity| {
+                    let parent_span = entity.parent.and_then(|parent| {
+                        let parent = entities.get(parent)?;
+                        let start = syntax
+                            .past_comments(parent.span.start_byte)
+                            .unwrap_or(parent.span.start_byte);
+                        Some(start..parent.span.end_byte)
+                    });
+                    (
+                        entity.id.clone(),
+                        TYPESCRIPT.breadcrumb_context(&syntax, entity, parent_span.as_ref()),
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(
+            context(
+                "widgets.use({\n  options: {\n    // comment\n    heading() { return 1; },\n  },\n});\n"
+            ),
+            vec![(
+                "m.ts::method::heading".to_owned(),
+                vec!["widgets.use".to_owned(), "options".to_owned()],
+            )]
+        );
+        assert_eq!(
+            context("outer({ items: inner({ heading() { return 1; } }) });\n"),
+            vec![(
+                "m.ts::method::heading".to_owned(),
+                vec!["outer".to_owned(), "items".to_owned(), "inner".to_owned()],
+            )]
+        );
+        assert_eq!(
+            context("getWidgets().use({ heading() { return 1; } });\n"),
+            vec![("m.ts::method::heading".to_owned(), vec!["use".to_owned()])]
+        );
+        assert_eq!(
+            context("widgets.use(() => { function helper() { return 1; } });\n"),
+            vec![(
+                "m.ts::function::helper".to_owned(),
+                vec!["widgets.use".to_owned()],
+            )]
+        );
+        assert_eq!(
+            context("export default { options: { heading() { return 1; } } };\n"),
+            vec![("m.ts::method::heading".to_owned(), Vec::new())]
+        );
+        assert_eq!(
+            context(
+                "describe('suite', () => {\n  widgets.use({ options: { heading() { return 1; } } });\n});\n"
+            ),
+            vec![
+                ("m.ts::test_suite::suite".to_owned(), Vec::new()),
+                (
+                    "m.ts::test_suite::suite::heading".to_owned(),
+                    vec!["widgets.use".to_owned(), "options".to_owned()],
+                ),
+            ]
+        );
+        assert_eq!(
+            context(
+                "// doc\nfunction setup() {\n  widgets.use({ options: { heading() { return 1; } } });\n}\n"
+            ),
+            vec![
+                ("m.ts::function::setup".to_owned(), Vec::new()),
+                (
+                    "m.ts::function::setup::heading".to_owned(),
+                    vec!["widgets.use".to_owned(), "options".to_owned()],
+                ),
+            ]
+        );
     }
 }

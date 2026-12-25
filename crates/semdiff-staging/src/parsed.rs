@@ -1,6 +1,5 @@
 //! One side of a file, parsed, with its entities and leaves.
 
-use std::iter::once;
 use std::ops::{Range, RangeInclusive};
 use std::sync::{Arc, OnceLock};
 
@@ -153,11 +152,22 @@ impl Parsed {
     }
 
     pub fn breadcrumb(&self, entity: &Entity, index: usize) -> Vec<String> {
-        let names = scope(&self.entities, index)
-            .into_iter()
-            .chain(once((entity.kind.as_str(), entity.name.as_str())));
+        let context = if entity.receiver.is_none() {
+            let parent_span = entity.parent.and_then(|parent| {
+                let parent = self.entities.get(parent)?;
+                let start = self
+                    .syntax
+                    .past_comments(parent.span.start_byte)
+                    .unwrap_or(parent.span.start_byte);
+                Some(start..parent.span.end_byte)
+            });
+            self.language
+                .breadcrumb_context(&self.syntax, entity, parent_span.as_ref())
+        } else {
+            Vec::new()
+        };
         let mut breadcrumb = vec![self.path.clone()];
-        for (kind, name) in names {
+        let push_name = |breadcrumb: &mut Vec<String>, kind: &str, name: &str| {
             let is_container =
                 self.language.info().container_key == Some(name) && breadcrumb.len() > 1;
             // An array's item reads as an index: `include[1]`. A TOML array
@@ -170,7 +180,12 @@ impl Parsed {
                 _ if is_index => breadcrumb.push(format!("[{name}]")),
                 _ => breadcrumb.push(name.to_owned()),
             }
+        };
+        for (kind, name) in scope(&self.entities, index) {
+            push_name(&mut breadcrumb, kind, name);
         }
+        breadcrumb.extend(context);
+        push_name(&mut breadcrumb, entity.kind.as_str(), entity.name.as_str());
         breadcrumb
     }
 
