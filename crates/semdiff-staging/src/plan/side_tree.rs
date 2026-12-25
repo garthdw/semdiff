@@ -328,7 +328,6 @@ impl SideTree {
     }
 
     pub(super) fn staged_span(&self, index: usize) -> Option<Range<usize>> {
-        #[cfg(test)]
         crate::work::did(crate::work::Work::ReadStagedSpan);
         self.staged_spans.get(index).cloned()
     }
@@ -495,7 +494,6 @@ impl SideTree {
                 0..statements.len()
             };
             let statement = candidates.into_iter().find(|&index| {
-                #[cfg(test)]
                 crate::work::did(crate::work::Work::ItemCandidate);
                 statements
                     .get(index)
@@ -578,7 +576,6 @@ impl SideTree {
             })
             .collect();
         for (range, kind) in body.statements {
-            #[cfg(test)]
             crate::work::did(crate::work::Work::ItemCandidate);
             let starting_before = entity_spans.partition_point(|span| span.start < range.end);
             let overlapped = starting_before

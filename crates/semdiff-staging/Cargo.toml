@@ -1,0 +1,27 @@
+[package]
+name = "semdiff-staging"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "Pairs the entities of two versions of a file and plans the edits between them"
+
+[lib]
+path = "src/semdiff_staging.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+gix.workspace = true
+memchr.workspace = true
+semdiff-lang-api.workspace = true
+serde.workspace = true
+similar.workspace = true
+tree-sitter.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+semdiff-languages = { workspace = true, features = ["default"] }

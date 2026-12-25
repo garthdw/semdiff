@@ -3,9 +3,9 @@
 use std::ops::{Range, RangeInclusive};
 
 use crate::file_lines::FileLines;
-use crate::model::Side;
 use semdiff_lang_api::FastSet;
 use semdiff_lang_api::extract::Span;
+use semdiff_staging::Side;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Change {

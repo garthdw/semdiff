@@ -6,17 +6,13 @@ mod images;
 mod impact;
 mod integration;
 mod languages;
-mod line_diff;
 mod model;
-mod pairing;
 mod parallel;
-mod parsed;
 mod patch;
 mod render;
 mod report;
-mod staging;
-mod token_diff;
-#[cfg(test)]
+// Only a debug build counts the work.
+#[cfg(all(test, debug_assertions))]
 mod work;
 
 use std::path::Path;
@@ -39,10 +35,7 @@ pub use impact::{graph, repository};
 pub use integration::{ContentsDiff, ExternalDiff, render_patch_stream};
 pub use languages::{Languages, UnknownLanguage};
 use model::SCHEMA_VERSION;
-pub use model::{
-    ChangeKind, EntitiesReport, FileStatus, ImpactSummary, StageDirection, StagingFile,
-    StagingWarning, UnitDependency,
-};
+pub use model::{ChangeKind, EntitiesReport, FileStatus, ImpactSummary, StagingFile};
 use parallel::map_in_parallel;
 pub use patch::{PatchRequest, StagedPatch};
 use render::Item;
@@ -50,6 +43,7 @@ pub use render::images::ImageMode;
 pub use render::style::{ChangedLines, Collapse, Colors, Icons, Rgb, SyntaxMode, Theme};
 pub use render::{RenderOptions, render};
 pub use report::{FileChange, Report};
+pub use semdiff_staging::{StageDirection, StagingWarning, UnitDependency};
 
 /// An entity as its language plugin reports it, for recording the extraction.
 #[doc(hidden)]

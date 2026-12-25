@@ -19,8 +19,8 @@ use osc1717e::LineKind;
 use crate::file_lines::{FileLines, RelinedEnd, contains_line, text_lines};
 use crate::images::format_of;
 use crate::model::{
-    ChangeKind, ChangeUnit, ChangedTokens, EntityChange, FileStatus, FormattingChange,
-    ImpactSummary, LinePair, LineRange, Side, TokenRange, UnitKind, chain, module_id,
+    ChangeKind, ChangedTokens, EntityChange, FileStatus, FormattingChange, ImpactSummary, chain,
+    module_id,
 };
 use crate::render::align::{
     HunkFile, PlacedRow, RowRun, diff_rows, hunk_rows, insert_removed, mark_relined_end,
@@ -43,11 +43,12 @@ use crate::render::window::{
     HunkBlocks, changed_inside, enclose_in_blocks, hunk_scopes, member_labels, window,
 };
 use crate::report::{FallbackReason, FileChange, FileMode, Report};
-use crate::staging::StagePlan;
 use semdiff_lang_api::extract::Span;
 use semdiff_lang_api::tokens::occurrences;
 use semdiff_lang_api::{Comments, Language};
 use semdiff_lang_api::{FastMap, FastSet};
+use semdiff_staging::StagePlan;
+use semdiff_staging::{ChangeUnit, LinePair, LineRange, Side, TokenRange, UnitKind};
 
 #[derive(Debug, Clone)]
 pub struct RenderOptions {
@@ -2536,8 +2537,7 @@ impl Holders {
     /// ends sooner (the first such span ends soonest), or one that starts
     /// after it and ends by its end.
     fn holds(&self, outer: Option<&Span>) -> bool {
-        #[cfg(test)]
-        crate::work::did(crate::work::Work::HoldsChanges);
+        semdiff_staging::work::did(semdiff_staging::work::Work::HoldsChanges);
         let Some(&Span {
             start_byte: start,
             end_byte: end,

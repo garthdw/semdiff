@@ -8,8 +8,8 @@ use serde::{Serialize, Serializer};
 
 use crate::git::ImageSource;
 use crate::model::{EntityChange, FileStatus};
-use crate::staging::StagePlan;
 use semdiff_lang_api::Language;
+use semdiff_staging::StagePlan;
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]

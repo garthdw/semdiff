@@ -7,7 +7,7 @@ weight: 100
 
 # Architecture
 
-semdiff is a library, `semdiff-core`, with a thin command line on top, `semdiff`. The library holds all behaviour but that of the languages, so tests reach everything without starting a process. Each language is a crate of its own, and the command line hands the library [the languages of the build](#language-plugins).
+semdiff is a library, `semdiff-core`, with a thin command line on top, `semdiff`. The library holds all behaviour but that of the languages, so tests reach everything without starting a process. `semdiff-staging` below it pairs the entities of two versions and plans the edits between them. Each language is a crate of its own, and the command line hands the library [the languages of the build](#language-plugins).
 
 ```mermaid
 flowchart LR
@@ -39,7 +39,7 @@ A parse stops after 500 ms, and the file becomes a line diff. Files that take th
 
 ## Pairing
 
-`pairing.rs` decides which old entity became which new one:
+`pairing.rs` of `semdiff-staging` decides which old entity became which new one:
 
 1. Entities with the same parent, kind and name pair first.
 2. Among the rest, an old and a new entity pair as a rename when they have the same structure or share at least half their content. A renamed class pairs before its members do, so they stay with it even when something else has the same name.
@@ -52,7 +52,7 @@ semdiff finds moves within one file only.
 
 ## Token diff
 
-`token_diff.rs` compares the leaves of the two syntax trees inside each pair, with a patience diff. When a pair has the same text and syntax tree on both sides, semdiff skips the diff and never collects its leaves. A small change to a large file reads few of them. Comparing tokens instead of characters keeps a highlight from starting in the middle of a word. semdiff first splits strings, comments and prose into words, so an edit inside a message marks only the words that changed.
+`token_diff.rs` of `semdiff-staging` compares the leaves of the two syntax trees inside each pair, with a patience diff. When a pair has the same text and syntax tree on both sides, semdiff skips the diff and never collects its leaves. A small change to a large file reads few of them. Comparing tokens instead of characters keeps a highlight from starting in the middle of a word. semdiff first splits strings, comments and prose into words, so an edit inside a message marks only the words that changed.
 
 Whitespace is not a token, which is how semdiff recognises a change in formatting. There are two exceptions. In Python, the first token of a statement carries its indentation depth. In HTML, the whitespace that shows on the page is a token.
 
@@ -72,9 +72,9 @@ For programs that stage from the rendered text, it adds an invisible record to e
 
 ## Staging
 
-`staging.rs` aligns the two versions by entity and statement, and turns the differences into independent edits. Each edit belongs to one entity, and the edits of an entity are its change units. The report uses this plan too, to leave out entities that have nothing to stage. Inside `staging/`, `side_tree.rs` reads one version, `builder.rs` turns the two into edits, `compose.rs` writes the text that a set of edits gives and `warnings.rs` finds what that set could break.
+`plan.rs` of `semdiff-staging` aligns the two versions by entity and statement, and turns the differences into independent edits. Each edit belongs to one entity, and the edits of an entity are its change units. The report uses this plan too, to leave out entities that have nothing to stage. Inside `plan/`, `side_tree.rs` reads one version, `builder.rs` turns the two into edits, `compose.rs` writes the text that a set of edits gives and `warnings.rs` finds what that set could break.
 
-To stage, `patch.rs` applies the chosen edits to the old text and writes the result into the index through gix, after checking that the index still holds the old text. A patch is that result diffed against the old text. Building the text has two benefits over filtering git's hunks:
+To stage, `patch.rs` of `semdiff-core` applies the chosen edits to the old text and writes the result into the index through gix, after checking that the index still holds the old text. A patch is that result diffed against the old text. Building the text has two benefits over filtering git's hunks:
 
 - A hunk can match the closing brace of one function with that of another. Edits follow the syntax, so a patch for one function never carries the brace of its neighbour.
 - semdiff can check the result. Applying no edits has to give the old file and applying all of them the new one, or semdiff refuses to stage the file by entity.

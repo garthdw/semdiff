@@ -9,22 +9,22 @@ use tree_sitter::Tree;
 use crate::git::{FileContent, FileInput, ImageSource};
 use crate::images;
 use crate::languages::Languages;
-use crate::line_diff::reparse_tree;
 use crate::model::{
     ChangeKind, ChangedTokens, EntityChange, FileStatus, FormattingChange, NestedMember, module_id,
 };
-use crate::pairing::{
-    Pair, SIMILARITY_THRESHOLD, kept_lines, pair_file, rename_deleted_twins, words,
-};
-use crate::parsed::{Parsed, parse};
 use crate::report::{FallbackReason, FileChange, FileMode, Unstageable};
-use crate::staging::StagePlan;
-use crate::token_diff::{SideTokens, TokenDiff, diff_tokens};
 use semdiff_lang_api::Language;
 use semdiff_lang_api::extract::Span;
 use semdiff_lang_api::extract::{Entity, indent_before};
 use semdiff_lang_api::tokens::{leaf_range, parse_tree};
 use semdiff_lang_api::{FastMap, FastSet};
+use semdiff_staging::StagePlan;
+use semdiff_staging::line_diff::reparse_tree;
+use semdiff_staging::pairing::{
+    Pair, SIMILARITY_THRESHOLD, kept_lines, pair_file, rename_deleted_twins, words,
+};
+use semdiff_staging::parsed::{Parsed, parse};
+use semdiff_staging::token_diff::{SideTokens, TokenDiff, diff_tokens};
 
 struct PairedFile {
     language: Language,

@@ -8,13 +8,11 @@ use gix::diff::blob::unified_diff::{ConsumeHunk, ContextSize, DiffLineKind, Hunk
 
 use crate::file_lines::FileLines;
 use crate::git::FileSide;
-use crate::line_diff::line_diff;
-use crate::model::{
-    ChangeUnit, LinePair, LineRange, LineRun, StageDirection, StagingEntity, StagingFile,
-    StagingWarning,
-};
+use crate::model::{LineRun, StagingEntity, StagingFile};
 use crate::report::FileChange;
-use crate::staging::StagePlan;
+use semdiff_staging::StagePlan;
+use semdiff_staging::line_diff::line_diff;
+use semdiff_staging::{ChangeUnit, LinePair, LineRange, StageDirection, StagingWarning};
 
 /// The entities of a file that can be staged, and how.
 pub(crate) fn staging_file(file: &FileChange) -> StagingFile {

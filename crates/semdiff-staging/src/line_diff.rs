@@ -6,7 +6,7 @@ use semdiff_lang_api::tokens::parse_edited_tree;
 
 /// The lines of both sides, and what `git diff` changes by default: the line
 /// identities that poorgit's patches use.
-pub(crate) fn line_diff<'a>(old: &'a str, new: &'a str) -> (InternedInput<&'a [u8]>, Diff) {
+pub fn line_diff<'a>(old: &'a str, new: &'a str) -> (InternedInput<&'a [u8]>, Diff) {
     let lines = InternedInput::new(old.as_bytes(), new.as_bytes());
     let diff = diff_with_slider_heuristics(Algorithm::Myers, &lines);
     (lines, diff)
@@ -15,7 +15,7 @@ pub(crate) fn line_diff<'a>(old: &'a str, new: &'a str) -> (InternedInput<&'a [u
 /// The tree of `source`, parsed incrementally from `old_tree` (the tree of
 /// `old_source`): one edit per changed run of lines, so the lines between
 /// changes keep their subtrees.
-pub(crate) fn reparse_tree<L: LanguagePlugin + ?Sized>(
+pub fn reparse_tree<L: LanguagePlugin + ?Sized>(
     language: &L,
     old_tree: &Tree,
     old_source: &str,
@@ -78,7 +78,6 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
-    use crate::languages::every_language;
     use semdiff_lang_api::tokens::{parse_tree, with_parse_budget};
 
     #[test]
@@ -125,7 +124,7 @@ mod tests {
             ),
         ];
         for (path, old, new) in cases {
-            let language = every_language().for_path(path).expect("language");
+            let language = semdiff_languages::ALL.by_extension(path).expect("language");
             let old_tree = parse_tree(language, old).expect("old tree");
             let fresh = parse_tree(language, &new).expect("fresh tree");
             let reparsed = reparse_tree(language, &old_tree, old, &new).expect("reparsed tree");
@@ -159,7 +158,9 @@ mod tests {
 
     #[test]
     fn a_parse_over_its_budget_gives_no_tree() {
-        let language = every_language().for_path("a.rs").expect("language");
+        let language = semdiff_languages::ALL
+            .by_extension("a.rs")
+            .expect("language");
         let old = "fn a() {\n    b(1, 2, 3);\n}\n".repeat(50);
         let new = old.replace("b(1", "b(4");
         let old_tree = parse_tree(language, &old).expect("old tree");
