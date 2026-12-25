@@ -41,7 +41,7 @@ impl Languages {
         }
     }
 
-    pub(crate) fn source_id(&self) -> &'static str {
+    pub fn source_id(&self) -> &'static str {
         self.set.source_id()
     }
 
@@ -68,12 +68,12 @@ impl Languages {
         Ok(())
     }
 
-    pub(crate) fn is_enabled(&self, language: Language) -> bool {
+    pub fn is_enabled(&self, language: Language) -> bool {
         !self.disabled.contains(language.info().name)
     }
 
     /// The names of the disabled languages, sorted.
-    pub(crate) fn disabled(&self) -> impl Iterator<Item = &'static str> {
+    pub fn disabled(&self) -> impl Iterator<Item = &'static str> {
         self.disabled.iter().copied()
     }
 
@@ -90,7 +90,8 @@ impl Languages {
 
     /// These, by the attributes of the working tree whose top is `root`; for
     /// any other directory, extensions alone choose.
-    pub(crate) fn in_root(&self, root: &Path) -> Self {
+    #[must_use]
+    pub fn in_root(&self, root: &Path) -> Self {
         gix::open_opts(root, open_options())
             .ok()
             .filter(|repository| repository.workdir().is_some())
@@ -129,7 +130,7 @@ impl Languages {
     }
 
     /// The language of a file, enabled or not.
-    pub(crate) fn lookup(&self, path: &str) -> Option<Language> {
+    pub fn lookup(&self, path: &str) -> Option<Language> {
         self.attributes
             .as_ref()
             .and_then(|attributes| attributes.language_of(path))
@@ -137,33 +138,33 @@ impl Languages {
     }
 
     /// The enabled language of a file.
-    pub(crate) fn for_path(&self, path: &str) -> Option<Language> {
+    pub fn for_path(&self, path: &str) -> Option<Language> {
         self.lookup(path)
             .filter(|language| self.is_enabled(*language))
     }
 
     /// Whether only the `#!` line of the file at `path` can name its
     /// language: neither its attributes nor an extension do.
-    pub(crate) fn needs_hashbang(&self, path: &str) -> bool {
+    pub fn needs_hashbang(&self, path: &str) -> bool {
         has_no_extension(path) && self.lookup(path).is_none()
     }
 
     /// The language of a file, enabled or not, by `lookup`, else by the
     /// `#!` line that starts `text` (`needs_hashbang`).
-    pub(crate) fn lookup_text(&self, path: &str, text: &[u8]) -> Option<Language> {
+    pub fn lookup_text(&self, path: &str, text: &[u8]) -> Option<Language> {
         self.lookup(path)
             .or_else(|| has_no_extension(path).then(|| self.set.by_hashbang(text))?)
     }
 
     /// The enabled language of a file, by `lookup_text`.
-    pub(crate) fn for_text(&self, path: &str, text: &[u8]) -> Option<Language> {
+    pub fn for_text(&self, path: &str, text: &[u8]) -> Option<Language> {
         self.lookup_text(path, text)
             .filter(|language| self.is_enabled(*language))
     }
 
     /// The enabled language of a file, or the enabled dialect its `source`
     /// declares.
-    pub(crate) fn for_file(&self, path: &str, source: &str) -> Option<Language> {
+    pub fn for_file(&self, path: &str, source: &str) -> Option<Language> {
         let language = self.for_text(path, source.as_bytes())?;
         Some(
             language
@@ -174,12 +175,12 @@ impl Languages {
     }
 
     /// Whether a language reads the file as a manifest.
-    pub(crate) fn is_manifest(&self, path: &str) -> bool {
+    pub fn is_manifest(&self, path: &str) -> bool {
         self.manifest_plugins(file_name(path)).next().is_some()
     }
 
     /// What the manifest at `path` declares, `None` when it is not one.
-    pub(crate) fn parse_manifest(&self, path: &str, text: &str) -> Option<Manifest> {
+    pub fn parse_manifest(&self, path: &str, text: &str) -> Option<Manifest> {
         let name = file_name(path);
         self.manifest_plugins(name)
             .find_map(|plugin| plugin.parse_manifest(name, text))
@@ -196,7 +197,7 @@ impl Languages {
 
     /// The entities of a file in document order; `None` when no enabled
     /// language takes the file or it does not parse.
-    pub(crate) fn extract_entities(&self, path: &str, source: &str) -> Option<Vec<Entity>> {
+    pub fn extract_entities(&self, path: &str, source: &str) -> Option<Vec<Entity>> {
         extract_entities(self.for_file(path, source)?, path, source)
     }
 }

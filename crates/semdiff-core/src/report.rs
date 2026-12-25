@@ -2,9 +2,10 @@
 //! JSON.
 
 use std::fmt;
+use std::str::FromStr;
 use std::sync::Arc;
 
-use serde::{Serialize, Serializer};
+use serde::{Deserialize, Serialize, Serializer};
 
 use crate::git::ImageSource;
 use crate::model::{EntityChange, FileStatus};
@@ -19,6 +20,28 @@ pub struct Report {
     /// Paths with merge conflicts, which git shows itself.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub unmerged: Vec<String>,
+}
+
+/// The order of a report's files.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FileOrder {
+    #[default]
+    Path,
+    /// What the other files use first: `order_by_dependency` of `semdiff-impact`.
+    Dependency,
+}
+
+impl FromStr for FileOrder {
+    type Err = anyhow::Error;
+
+    fn from_str(name: &str) -> anyhow::Result<Self> {
+        match name {
+            "path" => Ok(Self::Path),
+            "dependency" => Ok(Self::Dependency),
+            _ => anyhow::bail!("unknown order {name}, expected path or dependency"),
+        }
+    }
 }
 
 #[derive(Debug, Serialize)]

@@ -25,17 +25,17 @@ use gix::Repository;
 use serde::{Deserialize, Serialize};
 use xxhash_rust::xxh3::xxh3_64;
 
-use crate::git::DiffSource;
-use crate::git::open::open_repository;
-use crate::impact::cache::{cache_directory, create_cache_directory, write_atomically};
-use crate::impact::changed_files::ChangedFiles;
-use crate::impact::repository::Repository as ImpactRepository;
-use crate::impact::source_tree::read_regular_file;
-use crate::impact::{changed_entity_ids_building, report_in};
-use crate::languages::Languages;
-use crate::languages::attributes::attribute_files;
-use crate::model::ImpactSummary;
-use crate::parallel::map_in_parallel;
+use crate::cache::{cache_directory, create_cache_directory, write_atomically};
+use crate::changed_files::ChangedFiles;
+use crate::repository::Repository as ImpactRepository;
+use crate::source_tree::read_regular_file;
+use crate::{changed_entity_ids_building, report_in};
+use semdiff_core::Languages;
+use semdiff_core::attribute_files;
+use semdiff_core::git::DiffSource;
+use semdiff_core::git::open::open_repository;
+use semdiff_core::model::ImpactSummary;
+use semdiff_core::parallel::map_in_parallel;
 
 const KEYS_KEPT: usize = 3;
 const STALE_LOCK: Duration = Duration::from_secs(600);
@@ -288,7 +288,7 @@ fn prune(directory: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::languages::every_language;
+    use semdiff_test_support::every_language;
 
     fn commit_all(repo: &git2::Repository) -> Result<()> {
         let mut index = repo.index()?;

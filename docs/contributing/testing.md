@@ -28,7 +28,7 @@ A fixture is a pair of folders that hold the files before and after a change. Th
 
 Use small, generic examples, such as a shopping cart. Don't copy code from other projects.
 
-Put a test in the highest crate that it uses: one that renders goes in `semdiff-render`, even when it is about pairing or staging. `semdiff-test-support` makes temporary repositories from the fixtures for all of them.
+Put a test in the highest crate that it uses: one that renders goes in `semdiff-render`, even when it is about pairing or staging, and one that finds consumers in `semdiff-impact`. `semdiff-test-support` makes temporary repositories from the fixtures for all of them.
 
 The tests of the libraries always have every language. In `crates/semdiff`, a test that parses a language sits behind that language's `lang-*` feature, so that every feature builds alone.
 
@@ -124,7 +124,7 @@ It deletes lines while the failure keeps its kind and each side parses as before
 Record what extraction and the graph find in a set of projects, to compare before and after a change:
 
 ```sh
-SEMDIFF_GOLDEN_CORPUS=<dir>:<dir> cargo test --profile profiling -p semdiff-core -- --ignored golden_
+SEMDIFF_GOLDEN_CORPUS=<dir>:<dir> cargo test --profile profiling -p semdiff-core -p semdiff-impact -- --ignored golden_
 ```
 
 ## Profile a slow diff

@@ -4,7 +4,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use anyhow::{Context, Result, ensure};
-use semdiff_core::graph::Graph;
+use semdiff_impact::graph::Graph;
 use semdiff_test_support::{TestRepo, every_language, git};
 
 const FORMAT_PRICE: &str = "src/cart.ts::function::formatPrice";

@@ -16,6 +16,7 @@ workspace = true
 [dependencies]
 anyhow.workspace = true
 git2.workspace = true
+insta.workspace = true
 semdiff-core.workspace = true
 semdiff-languages.workspace = true
 tempfile.workspace = true

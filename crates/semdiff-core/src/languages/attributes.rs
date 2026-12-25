@@ -73,7 +73,7 @@ static REPORTED: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 /// The attributes files outside the working tree that git reads: the
 /// system-wide one, `core.attributesFile` (by default
 /// `$XDG_CONFIG_HOME/git/attributes`) and `info/attributes`.
-pub(crate) fn attribute_files(repository: &gix::Repository) -> Result<Vec<PathBuf>, gix::Error> {
+pub fn attribute_files(repository: &gix::Repository) -> Result<Vec<PathBuf>, gix::Error> {
     let mut files = repository.attribute_global_paths()?;
     files.push(repository.common_dir().join("info").join("attributes"));
     Ok(files)

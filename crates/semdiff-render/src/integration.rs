@@ -16,11 +16,12 @@ use serde::Deserialize;
 use crate::render::align::{Hunk, HunkFile, HunkLine, Origin};
 use crate::render::{ItemWriter, RenderOptions, Renderer};
 use crate::render_contents;
+use semdiff_core::git::WorktreeReader;
+use semdiff_core::git::open::open_repository;
 use semdiff_core::model::FileStatus;
+use semdiff_core::parallel::worker_limit;
 use semdiff_core::report::FileChange;
-use semdiff_core::{
-    Languages, WorktreeReader, diff_contents, open_repository, reads_contents, worker_limit,
-};
+use semdiff_core::{Languages, diff_contents, reads_contents};
 
 /// One call of `GIT_EXTERNAL_DIFF`: `path old-file old-hex old-mode new-file
 /// new-hex new-mode`, plus `new-path rename-metadata` for a rename. A side

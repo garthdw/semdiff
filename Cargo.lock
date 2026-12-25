@@ -2245,6 +2245,7 @@ dependencies = [
  "clap",
  "osc1717e",
  "semdiff-core",
+ "semdiff-impact",
  "semdiff-languages",
  "semdiff-render",
  "semdiff-test-support",
@@ -2263,19 +2264,36 @@ dependencies = [
  "gix",
  "ignore",
  "insta",
- "memchr",
- "postcard",
- "regex",
  "semdiff-lang-api",
  "semdiff-languages",
- "semdiff-source-id",
  "semdiff-staging",
  "semdiff-test-support",
  "serde",
- "serde_json",
  "similar 3.3.0",
  "tempfile",
  "tree-sitter",
+]
+
+[[package]]
+name = "semdiff-impact"
+version = "0.4.1"
+dependencies = [
+ "anyhow",
+ "git2",
+ "gix",
+ "ignore",
+ "insta",
+ "memchr",
+ "postcard",
+ "regex",
+ "semdiff-core",
+ "semdiff-lang-api",
+ "semdiff-languages",
+ "semdiff-source-id",
+ "semdiff-test-support",
+ "serde",
+ "serde_json",
+ "tempfile",
  "xxhash-rust",
 ]
 
@@ -2470,6 +2488,7 @@ dependencies = [
  "proptest",
  "resvg",
  "semdiff-core",
+ "semdiff-impact",
  "semdiff-lang-api",
  "semdiff-languages",
  "semdiff-staging",
@@ -2510,6 +2529,7 @@ version = "0.4.1"
 dependencies = [
  "anyhow",
  "git2",
+ "insta",
  "semdiff-core",
  "semdiff-languages",
  "tempfile",

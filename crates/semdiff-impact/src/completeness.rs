@@ -17,7 +17,7 @@ use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use xxhash_rust::xxh3::xxh3_64;
 
-use crate::languages::Languages;
+use semdiff_core::Languages;
 use semdiff_lang_api::Language;
 use semdiff_lang_api::tokens::{is_identifier, occurrences};
 
@@ -936,7 +936,7 @@ pub(crate) fn alias_hop(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::languages::every_language;
+    use semdiff_test_support::every_language;
 
     const PERMUTATIONS: &str = r#"class Permutation(object):
     def __new__(cls, *args):

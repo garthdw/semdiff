@@ -24,10 +24,10 @@ use ignore::{WalkBuilder, WalkState};
 use serde::{Deserialize, Serialize};
 use xxhash_rust::xxh3::Xxh3;
 
-use crate::git::{self, config_home};
-use crate::impact::cache::write_atomically;
-use crate::impact::source_tree::relative_path;
-use crate::parallel::map_in_parallel;
+use crate::cache::write_atomically;
+use crate::source_tree::relative_path;
+use semdiff_core::git::{self, config_home};
+use semdiff_core::parallel::map_in_parallel;
 
 /// Named by its format: bump it when the shape of `Remembered` changes.
 const FILE: &str = "changed-files-2.bin";
@@ -371,7 +371,7 @@ mod tests {
     use std::time::Instant;
 
     use super::*;
-    use crate::git::open::open_repository;
+    use semdiff_core::git::open::open_repository;
 
     struct Tree {
         directory: tempfile::TempDir,

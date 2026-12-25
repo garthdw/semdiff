@@ -12,10 +12,10 @@ use anyhow::{Context, Result, bail, ensure};
 use clap::error::ErrorKind;
 use clap::parser::ValueSource;
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
-use semdiff_core::repository::Repository;
 use semdiff_core::{
     DiffSource, FileOrder, Languages, PatchRequest, StageDirection, StagingWarning,
 };
+use semdiff_impact::repository::Repository;
 use semdiff_render::{
     ChangedLines, ContentsDiff, ExternalDiff, Icons, ImageMode, RenderOptions, SyntaxMode, Theme,
 };
@@ -347,7 +347,7 @@ fn main() -> Result<()> {
         }) => match (entity, diff, warm) {
             (Some(entity), ..) => {
                 let repository = Repository::discover(&languages, Path::new("."))?;
-                let output = to_json(&semdiff_core::impact_entity(&repository, &entity, depth)?)?;
+                let output = to_json(&semdiff_impact::impact_entity(&repository, &entity, depth)?)?;
                 // Freeing the whole graph takes a noticeable part of the run,
                 // and the process exits right after.
                 std::mem::forget(repository);
@@ -357,7 +357,7 @@ fn main() -> Result<()> {
                 let source = DiffSource::from_args(staged, range.as_deref())?;
                 let repository = Repository::of_diff(&languages, Path::new("."), &source)?;
                 let report =
-                    semdiff_core::impact_diff(&repository, Path::new("."), &source, depth)?;
+                    semdiff_impact::impact_diff(&repository, Path::new("."), &source, depth)?;
                 std::mem::forget(repository);
                 for failure in &report.failures {
                     eprintln!("warning: impact skipped {}: {}", failure.id, failure.error);
@@ -365,7 +365,7 @@ fn main() -> Result<()> {
                 to_json(&report)?
             }
             _ => {
-                semdiff_core::warm_impact_cache(&languages, Path::new("."))?;
+                semdiff_impact::warm_impact_cache(&languages, Path::new("."))?;
                 String::new()
             }
         },
@@ -556,7 +556,7 @@ fn diff_output(
             // Badges are best effort: without our own path there is no warm-up.
             // `SEMDIFF_NO_WARM` is for throwaway repositories, which a detached
             // warm-up would still be writing to while they are deleted.
-            semdiff_core::cached_summaries(
+            semdiff_impact::cached_summaries(
                 languages,
                 Path::new("."),
                 std::env::current_exe()
@@ -592,7 +592,7 @@ fn diff_output(
         let mut report = semdiff_core::diff(languages, Path::new("."), &source, &args.pathspecs)?;
         if order == FileOrder::Dependency {
             let repository = Repository::of_diff(languages, Path::new("."), &source)?;
-            semdiff_core::order_by_dependency(&repository, &mut report)?;
+            semdiff_impact::order_by_dependency(&repository, &mut report)?;
             // As for `impact`: freeing the graph takes a while.
             std::mem::forget(repository);
         }

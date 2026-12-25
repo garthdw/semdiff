@@ -11,7 +11,7 @@ pub fn worker_limit() -> usize {
 }
 
 /// `work` over `items` on a few threads, results in the order of `items`.
-pub(crate) fn map_in_parallel<'a, T: Sync, R: Send>(
+pub fn map_in_parallel<'a, T: Sync, R: Send>(
     items: &'a [T],
     work: impl Fn(&'a T) -> R + Sync,
 ) -> Vec<R> {

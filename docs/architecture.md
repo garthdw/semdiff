@@ -7,7 +7,7 @@ weight: 100
 
 # Architecture
 
-semdiff is a few libraries with a thin command line on top, `semdiff`, which also reads the config file. `semdiff-core` diffs, stages and finds consumers, and `semdiff-render` above it turns the results into text, so tests reach everything without starting a process. `semdiff-staging` below them pairs the entities of two versions and plans the edits between them. Each language is a crate of its own, and the command line hands the libraries [the languages of the build](#language-plugins).
+semdiff is a few libraries with a thin command line on top, `semdiff`, which also reads the config file. `semdiff-core` diffs and stages. Above it, `semdiff-render` turns the results into text and `semdiff-impact` finds consumers; neither knows the other. Tests therefore reach everything without starting a process. `semdiff-staging` below them pairs the entities of two versions and plans the edits between them. Each language is a crate of its own, and the command line hands the libraries [the languages of the build](#language-plugins).
 
 ```mermaid
 flowchart LR
@@ -21,7 +21,7 @@ flowchart LR
   impact[Impact graph] -- cached counts --> render
 ```
 
-Paths below are in `crates/semdiff-core/src`, unless they name another crate.
+Paths below are in `crates/semdiff-core/src`, unless they or their section name another crate.
 
 ## Input
 
@@ -83,31 +83,31 @@ The plan also finds names that one unit introduces and another uses, which becom
 
 ## Consumers
 
-`impact/graph.rs` builds a graph of the working tree, or of the last commit of a range, with an edge from each entity to each entity that it uses. It resolves a use through the file's declarations, its imports, declared types and module paths. It never links two entities only because they share a name.
+This is `semdiff-impact`. `graph.rs` builds a graph of the working tree, or of the last commit of a range, with an edge from each entity to each entity that it uses. It resolves a use through the file's declarations, its imports, declared types and module paths. It never links two entities only because they share a name.
 
-A name that holds a signature, such as Swift's `add(item:count:)`, is also found by its base name. A call that spells `add(item:)` uses the functions called `add` of the type it reaches, when none has its full name. C# puts parameter types in the name instead, so its calls record how many arguments they pass, and `impact/graph.rs` keeps the overloads that take that many.
+A name that holds a signature, such as Swift's `add(item:count:)`, is also found by its base name. A call that spells `add(item:)` uses the functions called `add` of the type it reaches, when none has its full name. C# puts parameter types in the name instead, so its calls record how many arguments they pass, and `graph.rs` keeps the overloads that take that many.
 
-In a language of namespaces, an import opens a namespace and names no file. `impact/graph.rs` then indexes declarations by their full path, `Shop.Billing.Cart`, and looks a name up from the innermost type or namespace outwards, then in what the file opens. Project files can open namespaces for the files below them, so the plugin reads them as manifests.
+In a language of namespaces, an import opens a namespace and names no file. `graph.rs` then indexes declarations by their full path, `Shop.Billing.Cart`, and looks a name up from the innermost type or namespace outwards, then in what the file opens. Project files can open namespaces for the files below them, so the plugin reads them as manifests.
 
-Never linking by a shared name alone means some real uses have no edge. `impact/completeness.rs` covers the gap: it scans for every mention of the base name, and reports the ones that no edge explains as possible callers. An answer is either complete or says what is missing.
+Never linking by a shared name alone means some real uses have no edge. `completeness.rs` covers the gap: it scans for every mention of the base name, and reports the ones that no edge explains as possible callers. An answer is either complete or says what is missing.
 
-`impact.rs` combines the two into a report. For a deleted entity, which those files no longer have, it matches by name instead.
+`semdiff_impact.rs` combines the two into a report. For a deleted entity, which those files no longer have, it matches by name instead.
 
-`impact/file_order.rs` uses the graph for `--order=dependency`. It counts which changed files use the changed entities of each file, directly or through other code, and puts the highest count first.
+`file_order.rs` uses the graph for `--order=dependency`. It counts which changed files use the changed entities of each file, directly or through other code, and puts the highest count first.
 
-`impact/source_tree.rs` chooses and reads the files of the graph, so the rest doesn't know whether they come from disk or from a commit. The `.gitattributes` that choose languages are always the working tree's, as in a diff.
+`source_tree.rs` chooses and reads the files of the graph, so the rest doesn't know whether they come from disk or from a commit. The `.gitattributes` that choose languages are always the working tree's, as in a diff.
 
-The completeness scan and the dependents query began as ports from [sem](https://github.com/Ataraxy-Labs/sem) by Ataraxy Labs, the project that inspired semdiff. `crates/semdiff-core/third-party` holds its licences.
+The completeness scan and the dependents query began as ports from [sem](https://github.com/Ataraxy-Labs/sem) by Ataraxy Labs, the project that inspired semdiff. `crates/semdiff-impact/third-party` holds its licences.
 
 ## Caches
 
 Building the graph can take longer than anyone wants to wait for a diff, so a render only reads counts from a cache. When the cache has none for the current state, the render starts `semdiff impact --warm` in the background and carries on.
 
-The caches live in `.git/semdiff`. The worktrees of a repository share the first two:
+The caches belong to `semdiff-impact` and live in `.git/semdiff`. The worktrees of a repository share the first two:
 
-- **Counts**, in `impact/impact_cache.rs`, keyed by the commit and the state of every changed file.
-- **Analysis**, in `impact/analysis_cache.rs`, with the entities and references of each file, keyed by its content. The names of its files hold a hash of the source that decides the analysis, so another build of semdiff or of a language starts afresh. After an edit, semdiff parses only the changed files again.
-- **Changed files**, in `impact/changed_files.rs`, with the paths `git status` lists, which the key of the counts needs. A worktree keeps its own, in its own git directory. semdiff asks git again once a tracked file, a directory, an ignore file, the paths the index tracks or `HEAD` changes. Staging and unstaging keep the list: they don't change what differs between `HEAD` and the working tree.
+- **Counts**, in `impact_cache.rs`, keyed by the commit and the state of every changed file.
+- **Analysis**, in `analysis_cache.rs`, with the entities and references of each file, keyed by its content. The names of its files hold a hash of the source that decides the analysis, so another build of semdiff or of a language starts afresh. After an edit, semdiff parses only the changed files again.
+- **Changed files**, in `changed_files.rs`, with the paths `git status` lists, which the key of the counts needs. A worktree keeps its own, in its own git directory. semdiff asks git again once a tracked file, a directory, an ignore file, the paths the index tracks or `HEAD` changes. Staging and unstaging keep the list: they don't change what differs between `HEAD` and the working tree.
 
 A damaged cache file counts as missing, and never changes an answer.
 

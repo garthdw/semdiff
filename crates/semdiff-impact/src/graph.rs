@@ -13,12 +13,12 @@ use std::path::Path;
 
 use anyhow::Result;
 
-use crate::impact::analysis::{Analysed, analyse};
-use crate::impact::analysis_cache::analyse_cached;
-use crate::impact::completeness::Words;
-use crate::impact::source_tree::SourceTree;
-use crate::languages::Languages;
-use crate::parallel::map_in_parallel;
+use crate::analysis::{Analysed, analyse};
+use crate::analysis_cache::analyse_cached;
+use crate::completeness::Words;
+use crate::source_tree::SourceTree;
+use semdiff_core::Languages;
+use semdiff_core::parallel::map_in_parallel;
 use semdiff_lang_api::FastMap;
 use semdiff_lang_api::extract::Entity;
 use semdiff_lang_api::{

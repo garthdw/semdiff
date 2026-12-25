@@ -16,23 +16,15 @@ workspace = true
 [dependencies]
 anyhow.workspace = true
 gix.workspace = true
-ignore.workspace = true
-memchr.workspace = true
-postcard.workspace = true
-regex.workspace = true
 semdiff-lang-api.workspace = true
 semdiff-staging.workspace = true
 serde.workspace = true
-serde_json.workspace = true
 similar.workspace = true
 tree-sitter.workspace = true
-xxhash-rust.workspace = true
-
-[build-dependencies]
-semdiff-source-id.workspace = true
 
 [dev-dependencies]
 git2.workspace = true
+ignore.workspace = true
 insta.workspace = true
 semdiff-languages = { workspace = true, features = ["default"] }
 semdiff-test-support.workspace = true

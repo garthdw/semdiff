@@ -84,6 +84,7 @@ resvg = { version = "0.51", default-features = false, features = [
   "memmap-fonts",
 ] }
 semdiff-core = { path = "crates/semdiff-core" }
+semdiff-impact = { path = "crates/semdiff-impact" }
 semdiff-lang-api = { path = "crates/semdiff-lang-api" }
 semdiff-lang-csharp = { path = "crates/semdiff-lang-csharp" }
 semdiff-lang-css = { path = "crates/semdiff-lang-css" }

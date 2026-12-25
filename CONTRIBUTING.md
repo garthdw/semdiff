@@ -24,7 +24,8 @@ scripts/example cart
 | Path | Holds |
 | --- | --- |
 | `crates/semdiff-render` | The text of a report, and of the diffs that git and other programs hand over |
-| `crates/semdiff-core` | The report, the graph of consumers and git |
+| `crates/semdiff-impact` | The graph of consumers and its caches |
+| `crates/semdiff-core` | The report, git, and staging what the plan says |
 | `crates/semdiff-staging` | Pairing, the token diff and the plan that staging follows |
 | `crates/semdiff-lang-<name>` | One plugin for each language |
 | `crates/semdiff-lang-api` | What a plugin implements and is written with |

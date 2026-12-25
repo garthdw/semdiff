@@ -4,12 +4,12 @@ use std::collections::BTreeMap;
 
 use anyhow::Result;
 use semdiff_core::Languages;
-use semdiff_core::repository::{Entity, Repository};
+use semdiff_impact::repository::{Entity, Repository};
 use serde_json::{Value, json};
 
-#[path = "support/golden.rs"]
-mod golden;
-use golden::{corpus_name, corpus_roots, corpus_settings, fixture_settings, fixture_trees};
+use semdiff_test_support::golden::{
+    corpus_name, corpus_roots, corpus_settings, fixture_settings, fixture_trees,
+};
 
 /// More files than this per corpus root would take hours.
 const CORPUS_FILES_PER_ROOT: usize = 200;

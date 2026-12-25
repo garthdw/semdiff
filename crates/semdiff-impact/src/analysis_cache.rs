@@ -37,12 +37,12 @@ use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use xxhash_rust::xxh3::Xxh3;
 
-use crate::git::open::open_repository;
-use crate::impact::analysis::{Analysed, Inputs, analyse};
-use crate::impact::cache::{cache_directory, create_cache_directory, write_atomically};
-use crate::impact::completeness::Words;
-use crate::languages::Languages;
-use crate::parallel::map_in_parallel;
+use crate::analysis::{Analysed, Inputs, analyse};
+use crate::cache::{cache_directory, create_cache_directory, write_atomically};
+use crate::completeness::Words;
+use semdiff_core::Languages;
+use semdiff_core::git::open::open_repository;
+use semdiff_core::parallel::map_in_parallel;
 
 /// Bump when the shape of what is stored changes: it names the files. A
 /// change in what `analyse` returns for the same input is covered by the
@@ -392,7 +392,7 @@ mod tests {
     use semdiff_lang_api::LanguageSet;
 
     use super::*;
-    use crate::languages::every_language;
+    use semdiff_test_support::every_language;
 
     const BUILD: &str = "build";
 

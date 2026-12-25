@@ -3,8 +3,9 @@
 use std::collections::HashMap;
 
 use anyhow::Result;
-use semdiff_core::repository::Repository;
-use semdiff_core::{DiffSource, ImpactSummary, diff, impact_diff};
+use semdiff_core::{DiffSource, ImpactSummary, diff};
+use semdiff_impact::impact_diff;
+use semdiff_impact::repository::Repository;
 use semdiff_render::{RenderOptions, render};
 use semdiff_test_support::{TestRepo, every_language};
 

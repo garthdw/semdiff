@@ -7,7 +7,8 @@ mod render;
 use std::path::Path;
 
 use anyhow::Result;
-use semdiff_core::{DiffSource, FileOrder, Languages, Report, diff_contents, git_display};
+use semdiff_core::git::git_display;
+use semdiff_core::{DiffSource, FileOrder, Languages, Report, diff_contents};
 
 pub use integration::{ContentsDiff, ExternalDiff, render_patch_stream};
 use render::Item;
