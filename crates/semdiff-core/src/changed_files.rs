@@ -24,8 +24,7 @@ use ignore::{WalkBuilder, WalkState};
 use serde::{Deserialize, Serialize};
 use xxhash_rust::xxh3::Xxh3;
 
-use crate::config::config_home;
-use crate::git;
+use crate::git::{self, config_home};
 use crate::impact::cache::write_atomically;
 use crate::parallel::map_in_parallel;
 use crate::source_tree::relative_path;
@@ -372,7 +371,7 @@ mod tests {
     use std::time::Instant;
 
     use super::*;
-    use crate::git::open_repository;
+    use crate::git::open::open_repository;
 
     struct Tree {
         directory: tempfile::TempDir,

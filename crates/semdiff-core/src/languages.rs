@@ -28,7 +28,7 @@ use crate::data_formats::Layout;
 use xxhash_rust::xxh3::xxh3_64;
 
 use crate::extract::{Entity, compute_hashes};
-use crate::git::open_options;
+use crate::git::open::{open_options, open_repository};
 use crate::source_tree::SourceTree;
 use crate::syntax::{Syntax, SyntaxNode};
 use crate::tokens::{self, LeafKind, Tokens};
@@ -1918,7 +1918,7 @@ impl Languages {
     /// extensions alone choose.
     pub fn of_directory(directory: &Path) -> Self {
         // Not being in a repository is no error here: what needs one reports it.
-        crate::git::open_repository(directory)
+        open_repository(directory)
             .map_or_default(|(repository, root)| Self::of_repository(&repository, root))
     }
 

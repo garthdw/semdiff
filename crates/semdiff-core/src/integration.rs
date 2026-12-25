@@ -14,7 +14,8 @@ use gix::{Repository, ThreadSafeRepository};
 use serde::Deserialize;
 
 use crate::diff;
-use crate::git::{WorktreeReader, open_repository};
+use crate::git::WorktreeReader;
+use crate::git::open::open_repository;
 use crate::languages::Languages;
 use crate::model::{FileChange, FileStatus};
 use crate::parallel::worker_limit;

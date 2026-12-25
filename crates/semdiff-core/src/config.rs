@@ -7,6 +7,7 @@ use anyhow::{Context, Result};
 use serde::Deserialize;
 
 use crate::file_order::FileOrder;
+use crate::git::config_home;
 use crate::languages::Registry;
 use crate::render::{ChangedLines, Collapse, Colors, Icons, SyntaxMode, Theme};
 
@@ -331,17 +332,6 @@ fn table_end(lines: &[String], table: Option<&str>) -> Option<usize> {
         end -= 1;
     }
     Some(end)
-}
-
-/// `$XDG_CONFIG_HOME` (an empty one counts as unset), else `~/.config`.
-pub(crate) fn config_home(
-    xdg_config_home: Option<OsString>,
-    home: Option<OsString>,
-) -> Option<PathBuf> {
-    xdg_config_home
-        .filter(|directory| !directory.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| home.map(|home| PathBuf::from(home).join(".config")))
 }
 
 #[cfg(test)]

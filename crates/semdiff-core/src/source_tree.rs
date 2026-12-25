@@ -467,7 +467,7 @@ mod tests {
     use tempfile::TempDir;
 
     use super::*;
-    use crate::git::open_repository;
+    use crate::git::open::open_repository;
 
     fn git(directory: &Path, arguments: &[&str]) -> Result<()> {
         let status = Command::new("git")

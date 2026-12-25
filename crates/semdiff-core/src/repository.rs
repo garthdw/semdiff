@@ -20,7 +20,8 @@ use crate::completeness::{
     decorators, dynamic_prefixes, is_identifier, occurrences, scan_file,
 };
 pub use crate::completeness::{Kind, PossibleCaller, Reason, Site, Verdict};
-use crate::git::{DiffSource, end_tree, open_repository};
+use crate::git::open::open_repository;
+use crate::git::{DiffSource, end_tree};
 use crate::graph::{Graph, Node};
 use crate::languages::{LanguagePlugin, Languages, Mentioned};
 use crate::parallel::map_in_parallel;

@@ -39,7 +39,7 @@ use xxhash_rust::xxh3::Xxh3;
 
 use crate::analysis::{Analysed, Inputs, analyse};
 use crate::completeness::Words;
-use crate::git::open_repository;
+use crate::git::open::open_repository;
 use crate::impact::cache::{cache_directory, create_cache_directory, write_atomically};
 use crate::languages::Languages;
 use crate::parallel::map_in_parallel;

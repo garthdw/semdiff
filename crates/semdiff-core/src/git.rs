@@ -1,7 +1,10 @@
+pub(crate) mod open;
+
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 use std::convert::Infallible;
+use std::ffi::OsString;
 use std::io::Read as _;
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
@@ -27,6 +30,7 @@ use gix::worktree::IndexPersistedOrInMemory;
 use gix::worktree::stack::state::attributes::Source;
 use gix::{ObjectId, Repository};
 
+use crate::git::open::open_repository;
 use crate::images;
 use crate::languages::Languages;
 use crate::model::FileStatus;
@@ -227,28 +231,15 @@ impl std::fmt::Debug for ImageSource {
     }
 }
 
-/// The repository containing `directory` and its working directory, both by
-/// their real paths.
-pub(crate) fn open_repository(directory: &Path) -> Result<(Repository, PathBuf)> {
-    let repo = gix::discover_opts(
-        directory.canonicalize()?,
-        gix::discover::upwards::Options::default(),
-        open_options(),
-    )
-    .context("not in a git repository")?;
-    let workdir = repo
-        .workdir()
-        .context("bare repositories are not supported")?
-        .to_owned();
-    Ok((repo, workdir))
-}
-
-/// Like git, refuses another user's repository unless `safe.directory` has it.
-pub(crate) fn open_options() -> gix::open::Options {
-    gix::open::Options::default()
-        .bail_if_untrusted(true)
-        // It makes `git add` refuse a file, but `git diff` only warns.
-        .config_overrides(["core.safecrlf=false"])
+/// `$XDG_CONFIG_HOME` (an empty one counts as unset), else `~/.config`.
+pub(crate) fn config_home(
+    xdg_config_home: Option<OsString>,
+    home: Option<OsString>,
+) -> Option<PathBuf> {
+    xdg_config_home
+        .filter(|directory| !directory.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| home.map(|home| PathBuf::from(home).join(".config")))
 }
 
 /// Reads files of the working tree as git would store them: with the line
