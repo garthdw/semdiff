@@ -29,7 +29,8 @@ use xxhash_rust::xxh3::xxh3_64;
 use crate::changed_files::ChangedFiles;
 use crate::git::{DiffSource, open_repository};
 use crate::impact::{ImpactSummary, changed_entity_ids_building, report_in};
-use crate::languages::{self, Registry, map_in_parallel};
+use crate::languages::{self, Registry};
+use crate::parallel::map_in_parallel;
 use crate::repository::Repository as ImpactRepository;
 use crate::source_tree::read_regular_file;
 

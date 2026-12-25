@@ -15,8 +15,9 @@ use serde::Deserialize;
 
 use crate::diff;
 use crate::git::{WorktreeReader, open_repository};
-use crate::languages::{Languages, worker_limit};
+use crate::languages::Languages;
 use crate::model::{FileChange, FileStatus};
+use crate::parallel::worker_limit;
 use crate::render::{Hunk, HunkFile, HunkLine, ItemWriter, Origin, RenderOptions, Renderer};
 use crate::{diff_contents, render_contents};
 

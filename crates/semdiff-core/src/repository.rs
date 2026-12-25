@@ -22,7 +22,8 @@ use crate::completeness::{
 pub use crate::completeness::{Kind, PossibleCaller, Reason, Site, Verdict};
 use crate::git::{DiffSource, end_tree, open_repository};
 use crate::graph::{Graph, Node};
-use crate::languages::{LanguagePlugin, Languages, Mentioned, map_in_parallel};
+use crate::languages::{LanguagePlugin, Languages, Mentioned};
+use crate::parallel::map_in_parallel;
 use crate::source_tree::{CommitTree, SourceTree};
 
 /// More files than this mentioning a name are not all classified.

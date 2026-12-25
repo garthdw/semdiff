@@ -15,9 +15,7 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
-use std::thread;
 use std::{fs, io};
 
 use gix::attrs::StateRef;
@@ -65,49 +63,6 @@ mod toml;
 mod typescript;
 #[cfg(feature = "lang-yaml")]
 mod yaml;
-
-const MAX_WORKERS: usize = 8;
-
-/// How many threads to share work between.
-pub(crate) fn worker_limit() -> usize {
-    thread::available_parallelism()
-        .map_or(1, usize::from)
-        .min(MAX_WORKERS)
-}
-
-/// `work` over `items` on a few threads, results in the order of `items`.
-pub(crate) fn map_in_parallel<'a, T: Sync, R: Send>(
-    items: &'a [T],
-    work: impl Fn(&'a T) -> R + Sync,
-) -> Vec<R> {
-    let workers = worker_limit().min(items.len());
-    let next = AtomicUsize::new(0);
-    let mut results: Vec<(usize, R)> = thread::scope(|scope| {
-        let handles: Vec<_> = (0..workers)
-            .map(|_| {
-                scope.spawn(|| {
-                    let mut done = Vec::new();
-                    loop {
-                        let index = next.fetch_add(1, Ordering::Relaxed);
-                        let Some(item) = items.get(index) else { break };
-                        done.push((index, work(item)));
-                    }
-                    done
-                })
-            })
-            .collect();
-        handles
-            .into_iter()
-            .flat_map(|handle| {
-                handle
-                    .join()
-                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
-            })
-            .collect()
-    });
-    results.sort_by_key(|(index, _)| *index);
-    results.into_iter().map(|(_, result)| result).collect()
-}
 
 /// One slice of plugins per module (TypeScript, TSX and JavaScript share
 /// one). Only descriptors live here: a plugin's grammar is built the first

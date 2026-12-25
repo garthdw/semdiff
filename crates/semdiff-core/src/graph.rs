@@ -20,9 +20,9 @@ use crate::completeness::Words;
 use crate::extract::Entity;
 use crate::languages::{
     Chain, Export, FileIndex, Implements, Import, Language, LanguagePlugin, Languages, Name, Names,
-    Qualifier, Reference, Returned, Start, Step, TypeElement, UsedAs, map_in_parallel,
-    signature_key,
+    Qualifier, Reference, Returned, Start, Step, TypeElement, UsedAs, signature_key,
 };
+use crate::parallel::map_in_parallel;
 use crate::source_tree::SourceTree;
 
 /// The most entities `Graph::impact_bounded` returns.

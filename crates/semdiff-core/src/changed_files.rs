@@ -27,7 +27,7 @@ use xxhash_rust::xxh3::Xxh3;
 use crate::config::config_home;
 use crate::git;
 use crate::impact_cache::write_atomically;
-use crate::languages::map_in_parallel;
+use crate::parallel::map_in_parallel;
 use crate::source_tree::relative_path;
 
 /// Named by its format: bump it when the shape of `Remembered` changes.

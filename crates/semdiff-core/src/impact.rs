@@ -10,8 +10,9 @@ use anyhow::{Result, bail};
 use serde::{Deserialize, Serialize};
 
 use crate::git::DiffSource;
-use crate::languages::{Language, Registry, TestCandidate, map_in_parallel};
+use crate::languages::{Language, Registry, TestCandidate};
 use crate::model::SCHEMA_VERSION;
+use crate::parallel::map_in_parallel;
 use crate::repository::{Entity, Impact, Kind, PossibleCaller, Reason, Repository, Site};
 use crate::{diff, map_changes};
 

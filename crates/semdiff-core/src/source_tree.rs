@@ -12,7 +12,8 @@ use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use ignore::{WalkBuilder, WalkState};
 
 use crate::git::blobs_of;
-use crate::languages::{Languages, Registry, is_manifest, map_in_parallel};
+use crate::languages::{Languages, Registry, is_manifest};
+use crate::parallel::map_in_parallel;
 
 /// More than any `#!` line needs.
 const HASHBANG_LIMIT: u64 = 256;

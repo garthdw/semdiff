@@ -18,6 +18,7 @@ mod integration;
 mod languages;
 mod model;
 mod pairing;
+mod parallel;
 mod render;
 #[doc(hidden)]
 pub mod repository;
@@ -45,13 +46,13 @@ pub use impact::{
 };
 pub use impact_cache::{cached_summaries, warm as warm_impact_cache};
 pub use integration::{ContentsDiff, ExternalDiff, render_patch_stream};
-use languages::map_in_parallel;
 pub use languages::{Languages, Registry, UnknownLanguage};
 use model::SCHEMA_VERSION;
 pub use model::{
     ChangeKind, EntitiesReport, FileChange, FileStatus, Report, StagingFile, StagingWarning,
     WarningKind,
 };
+use parallel::map_in_parallel;
 use render::Item;
 pub use render::{
     ChangedLines, Collapse, Colors, Icons, RenderOptions, Rgb, SyntaxMode, Theme, render,
