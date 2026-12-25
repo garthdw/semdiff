@@ -3507,7 +3507,9 @@ replayed!(
         bom_added,
         class_deleted_and_methods_swapped, // #198
         class_members_reversed, // #199
+        class_moved_below_added_comment, // #248
         class_moved_below_import_and_function, // #200
+        classes_swapped_and_one_body_indented, // #239
         classes_swapped_below_blank_line, // #201
         commented_class_deleted_above_comment, // #202
         commented_const_deleted_above_twin_comment, // #203
@@ -3525,18 +3527,29 @@ replayed!(
         consts_reversed_below_function, // #213
         crlf_became_lf,
         else_unwrapped_above_blank_line, // #140
+        enum_duplicated_below_edited_import, // #251
         field_moved_beside_its_twin,
+        field_moved_between_classes_around_consts, // #246
+        function_became_class_with_namesake_method, // #249
         function_became_method, // #214
+        function_became_method_with_wrapped_call, // #250
         function_body_added_beside_swapped_functions, // #215
         function_moved_below_commented_import, // #216
         function_renamed_and_inner_const_deleted, // #217
+        function_renamed_to_namesake_of_inner_const, // #252
+        function_replaced_by_namesake_of_inner_const, // #243
+        function_swapped_with_if_holding_namesake, // #245
         functions_reversed_and_one_filled, // #218
         if_deleted_beside_swapped_functions, // #219
         if_moved_into_block_below,
         if_moved_into_emptied_class, // #220
         import_and_call_swapped_around_const, // #221
         import_deleted_and_const_moved_below, // #222
+        indented_class_swapped_and_method_deleted, // #247
+        interface_and_import_deleted, // #242
         interface_moved_below_const_and_blank_line, // #223
+        interface_moved_past_twin, // #241
+        interface_twins_swapped_above_deleted_one, // #244
         interface_twins_swapped_below_import, // #224
         interfaces_reversed_with_twin, // #225
         json_key_inserted_on_shared_line,
@@ -3544,10 +3557,12 @@ replayed!(
         md_list_item_added_before_first,
         md_subheading_splits_section,
         method_became_function, // #226
+        method_between_code_on_its_lines_moved, // #254
         method_deleted_above_edited_one, // #227
         method_indented_in_swapped_classes, // #228
         method_moved_to_class_below, // #229
         method_replaced_by_one_above_sibling,
+        methods_sharing_a_line_moved, // #253
         object_tail_row_without_unit,
         one_line_method_deleted, // #232
         reflow_row_other_unit,
@@ -3558,6 +3573,7 @@ replayed!(
         top_level_ifs_swapped, // #235
         twin_if_and_parameter_added, // #236
         type_moved_above_interface_twins, // #237
+        type_renamed_and_comment_duplicated, // #240
         type_renamed_to_its_twin,
         unindented_twin_deleted,
         yaml_item_paired_past_deleted_sibling,
