@@ -131,8 +131,8 @@ pub fn diff(
 }
 
 /// The ids of the changed entities of `source`, as `diff` reports them, that
-/// other code can use: none of a language without a `LanguageGraph`, and no
-/// module entity.
+/// other code can use: none of a language without a `LanguageGraph`, and not
+/// the synthetic module entity for changes outside every entity.
 pub fn changed_entity_ids(
     languages: &Languages,
     directory: &Path,

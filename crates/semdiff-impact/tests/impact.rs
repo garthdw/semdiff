@@ -543,3 +543,33 @@ fn a_deleted_entity_nothing_mentions_has_no_dependents() -> Result<()> {
     assert!(report.dependents.is_empty());
     Ok(())
 }
+
+#[test]
+fn diff_reports_a_changed_rust_module_and_its_consumers() -> Result<()> {
+    let case = TestRepo::new()?;
+    let lib = case.path().join("src/lib.rs");
+    std::fs::create_dir_all(case.path().join("src"))?;
+    let body = "mod pricing {\n    pub fn total() -> u32 {\n        3\n    }\n}\n\npub fn checkout() -> u32 {\n    pricing::total()\n}\n";
+    std::fs::write(&lib, body)?;
+    case.stage_all()?;
+    case.commit("before")?;
+    std::fs::write(&lib, format!("pub {body}"))?;
+
+    let reports = impact_diff(
+        &Repository::discover(&every_language(), case.path())?,
+        case.path(),
+        &DiffSource::WorkingTreeVsIndex,
+        1,
+    )?
+    .reports;
+    assert_eq!(reports.len(), 1);
+    let report = &reports[0];
+    assert_eq!(report.entity.id, "src/lib.rs::module::pricing");
+    assert_eq!(report.entity.kind, "module");
+    assert!(report.complete());
+    assert_eq!(
+        ids(&report.dependents),
+        BTreeSet::from(["src/lib.rs::function::checkout"])
+    );
+    Ok(())
+}
