@@ -31,7 +31,7 @@ SETTINGS = {
         [*itertools.product(["removed", "added"], ["foreground", "background", "emphasis"]),
          ("moved", "foreground"), ("renamed", "foreground")], start=1)
 }
-# `Highlight::sgr` for the dark theme in crates/semdiff-core/src/highlight.rs.
+# `Highlight::sgr` for the dark theme in crates/semdiff-core/src/render/highlight.rs.
 SYNTAX = {
     "#7f848e": "comment", "#c678dd": "keyword", "#98c379": "string", "#d19a66": "number",
     "#e5c07b": "type", "#61afef": "function", "#56b6c2": "property",

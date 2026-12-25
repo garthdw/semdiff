@@ -4,11 +4,11 @@ use std::sync::LazyLock;
 use tree_sitter::{Language as Grammar, Query};
 
 use super::{Body, Comments, LanguagePlugin};
-use crate::data_formats::{
+use crate::extract::{Entity, Extractor, without_comments_below};
+use crate::languages::data_formats::{
     DataRules, Entry, Layout, entity_node, layout, leaves_of, named_children, push_entries,
     statement, statements, unquoted,
 };
-use crate::extract::{Entity, Extractor, without_comments_below};
 use crate::syntax::{Syntax, SyntaxNode as Node};
 use crate::tokens::Tokens;
 
@@ -310,7 +310,7 @@ fn yaml_content(node: Node<'_>) -> Option<Node<'_>> {
 
 #[cfg(test)]
 mod tests {
-    use crate::data_formats::test_support::{breadcrumbs, entities};
+    use crate::languages::data_formats::test_support::{breadcrumbs, entities};
 
     use super::Yaml;
 

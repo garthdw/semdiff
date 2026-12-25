@@ -4,8 +4,10 @@ use std::sync::LazyLock;
 use tree_sitter::{Language as Grammar, Query};
 
 use super::{Body, LanguagePlugin};
-use crate::data_formats::{DataRules, Layout, entity_node, layout, leaves_of, named_children};
 use crate::extract::{Entity, Extractor, trimmed, words_hash};
+use crate::languages::data_formats::{
+    DataRules, Layout, entity_node, layout, leaves_of, named_children,
+};
 use crate::syntax::{Syntax, SyntaxNode as Node};
 use crate::tokens::Tokens;
 
@@ -196,7 +198,7 @@ fn blocks(section: Node) -> Vec<(Range<usize>, u16)> {
 
 #[cfg(test)]
 mod tests {
-    use crate::data_formats::test_support::{breadcrumbs, tokens};
+    use crate::languages::data_formats::test_support::{breadcrumbs, tokens};
 
     use super::Markdown;
 

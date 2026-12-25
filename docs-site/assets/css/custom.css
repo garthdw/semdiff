@@ -36,7 +36,7 @@
 .semdiff del { background: var(--sd-removed-emphasis); text-decoration: line-through; }
 
 /* The classes of semdiff-settings.html, which scripts/docs_settings.py writes.
-   The syntax colours are `Highlight::sgr` in crates/semdiff-core/src/highlight.rs. */
+   The syntax colours are `Highlight::sgr` in crates/semdiff-core/src/render/highlight.rs. */
 .semdiff {
   --sd-removed-background: #ffebe9;
   --sd-added-background: #e6ffec;

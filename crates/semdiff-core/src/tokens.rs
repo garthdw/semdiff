@@ -9,9 +9,9 @@ use similar::{Algorithm, DiffOp, capture_diff_slices};
 use tree_sitter::{InputEdit, ParseOptions, ParseState, Parser, Point, Tree};
 
 use crate::FastMap;
-use crate::data_formats::{self, Spaces};
 use crate::extract::LineIndex;
 use crate::languages::LanguagePlugin;
+use crate::languages::data_formats::{self, Spaces};
 use crate::line_diff::line_diff;
 use crate::model::TokenRange;
 use crate::syntax::{Syntax, SyntaxNode as Node, is_comment};

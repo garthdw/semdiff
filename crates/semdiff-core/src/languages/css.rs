@@ -4,8 +4,8 @@ use std::sync::LazyLock;
 use tree_sitter::{Language as Grammar, Query, Tree};
 
 use super::{Comments, LanguagePlugin, is_braced, same_line, statements};
-use crate::data_formats::{DataRules, leaves_of};
 use crate::extract::{Entity, Extractor, Found, Name, without_layout_spaces};
+use crate::languages::data_formats::{DataRules, leaves_of};
 use crate::syntax::{Syntax, SyntaxNode as Node, is_comment};
 use crate::tokens::Tokens;
 
@@ -206,9 +206,9 @@ fn is_in_head(node: Node) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use crate::data_formats::test_support::{breadcrumbs, entities, syntax, tokens};
     use crate::extract::ids;
     use crate::languages::LanguagePlugin;
+    use crate::languages::data_formats::test_support::{breadcrumbs, entities, syntax, tokens};
     use crate::tokens::parse_tree;
 
     use super::Css;

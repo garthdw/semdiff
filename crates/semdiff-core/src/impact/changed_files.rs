@@ -26,8 +26,8 @@ use xxhash_rust::xxh3::Xxh3;
 
 use crate::git::{self, config_home};
 use crate::impact::cache::write_atomically;
+use crate::impact::source_tree::relative_path;
 use crate::parallel::map_in_parallel;
-use crate::source_tree::relative_path;
 
 /// Named by its format: bump it when the shape of `Remembered` changes.
 const FILE: &str = "changed-files-2.bin";

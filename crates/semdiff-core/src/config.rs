@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use serde::Deserialize;
 
-use crate::file_order::FileOrder;
 use crate::git::config_home;
+use crate::impact::file_order::FileOrder;
 use crate::languages::Languages;
 use crate::render::style::{ChangedLines, Collapse, Colors, Icons, SyntaxMode, Theme};
 

@@ -1,5 +1,6 @@
 //! Pure rendering of a report to text (optionally ANSI): no I/O.
 
+mod highlight;
 pub(crate) mod images;
 pub(crate) mod style;
 
@@ -12,13 +13,13 @@ use osc1717e::{Breadcrumb, Entity, Line, LineKind, Record};
 use similar::DiffTag;
 
 use crate::file_lines::{FileLines, RelinedEnd, contains_line, one_sided, text_lines};
-use crate::highlight::{self, FileHighlights};
 use crate::images::format_of;
 use crate::languages::{self, Language, LanguagePlugin};
 use crate::model::{
     ChangeKind, ChangeUnit, ChangedTokens, EntityChange, FileStatus, ImpactSummary, LinePair,
     LineRange, NestedMember, Span, TokenRange, UnitKind, chain, module_id,
 };
+use crate::render::highlight::FileHighlights;
 use crate::render::images::{Drawing, ImageMode, Picture};
 use crate::render::style::{
     BOLD, ChangedLines, Collapse, Colors, DEFAULT_FOREGROUND, DIM, Icons, LOST_FOREGROUND, Palette,

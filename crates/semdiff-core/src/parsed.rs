@@ -6,9 +6,9 @@ use std::sync::{Arc, OnceLock};
 
 use tree_sitter::Tree;
 
-use crate::data_formats::Layout;
 use crate::extract::{Entity, LineIndex, scope, trimmed};
 use crate::languages::Language;
+use crate::languages::data_formats::Layout;
 use crate::model::{Span, TokenRange};
 use crate::syntax::Syntax;
 use crate::tokens::{Deferred, Leaf, Side, Tokens, leaf_range, merge_ranges, with_deferred};

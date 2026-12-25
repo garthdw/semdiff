@@ -14,16 +14,16 @@ use std::path::Path;
 use anyhow::Result;
 
 use crate::FastMap;
-use crate::analysis::{Analysed, analyse};
-use crate::analysis_cache::analyse_cached;
-use crate::completeness::Words;
 use crate::extract::Entity;
+use crate::impact::analysis::{Analysed, analyse};
+use crate::impact::analysis_cache::analyse_cached;
+use crate::impact::completeness::Words;
+use crate::impact::source_tree::SourceTree;
 use crate::languages::{
     Chain, Export, FileIndex, Implements, Import, Language, LanguagePlugin, Languages, Name, Names,
     Qualifier, ReadFile, Reference, Returned, Start, Step, TypeElement, UsedAs, signature_key,
 };
 use crate::parallel::map_in_parallel;
-use crate::source_tree::SourceTree;
 
 /// The most entities `Graph::impact_bounded` returns.
 const IMPACT_CAP: usize = 10_000;
@@ -3073,7 +3073,7 @@ mod tests {
     use std::fs;
 
     use super::*;
-    use crate::analysis::PATHOLOGICAL_LIMIT;
+    use crate::impact::analysis::PATHOLOGICAL_LIMIT;
 
     fn graph_of(files: &[(&str, &str)]) -> Graph {
         let sources = files

@@ -25,16 +25,16 @@ use gix::Repository;
 use serde::{Deserialize, Serialize};
 use xxhash_rust::xxh3::xxh3_64;
 
-use crate::changed_files::ChangedFiles;
 use crate::git::DiffSource;
 use crate::git::open::open_repository;
 use crate::impact::cache::{cache_directory, create_cache_directory, write_atomically};
+use crate::impact::changed_files::ChangedFiles;
+use crate::impact::repository::Repository as ImpactRepository;
+use crate::impact::source_tree::read_regular_file;
 use crate::impact::{changed_entity_ids_building, report_in};
 use crate::languages::{self, Languages};
 use crate::model::ImpactSummary;
 use crate::parallel::map_in_parallel;
-use crate::repository::Repository as ImpactRepository;
-use crate::source_tree::read_regular_file;
 
 const KEYS_KEPT: usize = 3;
 const STALE_LOCK: Duration = Duration::from_secs(600);

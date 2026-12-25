@@ -1,20 +1,10 @@
-mod analysis;
-mod analysis_cache;
-mod changed_files;
-mod completeness;
 mod config;
-mod data_formats;
 mod diff;
 mod extract;
 mod file_lines;
-mod file_order;
 mod git;
-#[doc(hidden)]
-pub mod graph;
-mod highlight;
 mod images;
 mod impact;
-mod impact_cache;
 mod integration;
 mod languages;
 mod line_diff;
@@ -25,9 +15,6 @@ mod parsed;
 mod patch;
 mod render;
 mod report;
-#[doc(hidden)]
-pub mod repository;
-mod source_tree;
 mod staging;
 mod syntax;
 mod tokens;
@@ -42,13 +29,15 @@ use anyhow::{Context, Result, bail, ensure};
 pub use config::Config;
 pub use diff::ParsedSide;
 use extract::StructuralHash;
-pub use file_order::{FileOrder, order_by_dependency};
 pub use git::DiffSource;
+pub use impact::file_order::{FileOrder, order_by_dependency};
+pub use impact::impact_cache::{cached_summaries, warm as warm_impact_cache};
 pub use impact::{
     ImpactBasis, ImpactDiffReport, ImpactFailure, ImpactItem, ImpactReport, ImpactTarget,
     impact_diff, impact_entity,
 };
-pub use impact_cache::{cached_summaries, warm as warm_impact_cache};
+#[doc(hidden)]
+pub use impact::{graph, repository};
 pub use integration::{ContentsDiff, ExternalDiff, render_patch_stream};
 pub use languages::{Languages, UnknownLanguage};
 use model::SCHEMA_VERSION;

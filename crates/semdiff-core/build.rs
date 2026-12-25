@@ -14,15 +14,15 @@ use xxhash_rust::xxh3::Xxh3;
 /// keeps the cache. Listing a file that affects extraction makes the cache
 /// give stale answers. A new file is hashed until it is listed here.
 const UNHASHED: &[&str] = &[
-    "changed_files.rs",
+    "impact/changed_files.rs",
     "diff.rs",
     "file_lines.rs",
-    "file_order.rs",
-    "graph.rs",
+    "impact/file_order.rs",
+    "impact/graph.rs",
     "impact.rs",
     "impact/cache.rs",
     "images.rs",
-    "impact_cache.rs",
+    "impact/impact_cache.rs",
     "integration.rs",
     "pairing.rs",
     "parsed.rs",
@@ -30,7 +30,7 @@ const UNHASHED: &[&str] = &[
     "render.rs",
     "render/style.rs",
     "report.rs",
-    "source_tree.rs",
+    "impact/source_tree.rs",
     "staging.rs",
 ];
 

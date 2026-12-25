@@ -24,7 +24,7 @@ use serde::{Deserialize, Serialize};
 use tree_sitter::{Language as Grammar, Query, Tree};
 
 use crate::FastMap;
-use crate::data_formats::Layout;
+use crate::languages::data_formats::Layout;
 use xxhash_rust::xxh3::xxh3_64;
 
 use crate::extract::{Entity, compute_hashes};
@@ -36,6 +36,7 @@ use crate::tokens::{self, LeafKind, Tokens};
 mod csharp;
 #[cfg(feature = "lang-css")]
 mod css;
+pub(crate) mod data_formats;
 #[cfg(feature = "lang-ferric-content")]
 mod ferric_content;
 #[cfg(feature = "lang-go")]

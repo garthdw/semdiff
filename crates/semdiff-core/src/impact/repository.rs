@@ -15,17 +15,17 @@ use anyhow::{Result, anyhow};
 use regex::Regex;
 use regex::bytes::Regex as BytesRegex;
 
-use crate::completeness::{
+use crate::git::open::open_repository;
+use crate::git::{DiffSource, end_tree};
+use crate::impact::completeness::{
     DYNAMIC_PATTERN, DynamicPrefix, Enclosing, Mention, Target, Words, alias_hop, assess,
     decorators, dynamic_prefixes, scan_file,
 };
-pub use crate::completeness::{Kind, PossibleCaller, Reason, Site, Verdict};
-use crate::git::open::open_repository;
-use crate::git::{DiffSource, end_tree};
-use crate::graph::{Graph, Node};
+pub use crate::impact::completeness::{Kind, PossibleCaller, Reason, Site, Verdict};
+use crate::impact::graph::{Graph, Node};
+use crate::impact::source_tree::{CommitTree, SourceTree};
 use crate::languages::{LanguagePlugin, Languages, Mentioned, ReadFile};
 use crate::parallel::map_in_parallel;
-use crate::source_tree::{CommitTree, SourceTree};
 use crate::tokens::{is_identifier, occurrences};
 
 /// More files than this mentioning a name are not all classified.
