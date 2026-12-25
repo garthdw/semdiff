@@ -3291,7 +3291,7 @@ fn ensure_same_as_full_diff(languages: &Languages, path: &str, old: &str, new: &
 fn a_parsed_side_diffs_as_a_full_diff_does() -> Result<()> {
     let languages = every_language();
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures");
-    let mut checked = 0;
+    let mut pairs = Vec::new();
     for suite in ["m1", "m4"] {
         for case in fs::read_dir(fixtures.join(suite))? {
             let case = case?.path();
@@ -3305,14 +3305,18 @@ fn a_parsed_side_diffs_as_a_full_diff_does() -> Result<()> {
                 let Ok(old) = fs::read_to_string(&before) else {
                     continue;
                 };
-                let path = relative.to_string_lossy();
-                ensure_same_as_full_diff(&languages, &path, &old, &new)?;
-                ensure_same_as_full_diff(&languages, &path, &new, &old)?;
-                checked += 1;
+                pairs.push((relative.to_string_lossy().into_owned(), old, new));
             }
         }
     }
-    ensure!(checked > 200, "only {checked} fixture files");
+    ensure!(pairs.len() > 200, "only {} fixture files", pairs.len());
+    semdiff_core::parallel::map_in_parallel(&pairs, |(path, old, new)| -> Result<()> {
+        ensure_same_as_full_diff(&languages, path, old, new)?;
+        ensure_same_as_full_diff(&languages, path, new, old)?;
+        Ok(())
+    })
+    .into_iter()
+    .collect::<Result<Vec<_>>>()?;
     Ok(())
 }
 
