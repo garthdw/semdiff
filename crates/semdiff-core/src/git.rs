@@ -740,7 +740,18 @@ pub fn read_changes(
     pathspecs: &[String],
 ) -> Result<(Vec<FileInput>, Vec<String>)> {
     let (repo, workdir) = open_repository(directory)?;
-    let pathspecs = rooted(&repo, directory, &workdir, pathspecs)?;
+    read_changes_in(&repo, &workdir, languages, directory, source, pathspecs)
+}
+
+pub(crate) fn read_changes_in(
+    repo: &Repository,
+    workdir: &Path,
+    languages: &Languages,
+    directory: &Path,
+    source: &DiffSource,
+    pathspecs: &[String],
+) -> Result<(Vec<FileInput>, Vec<String>)> {
+    let pathspecs = rooted(repo, directory, workdir, pathspecs)?;
     let index = repo.index_or_empty()?;
     let mut selected = repo.pathspec(false, &pathspecs, false, &index, Source::IdMapping)?;
 
@@ -748,17 +759,17 @@ pub fn read_changes(
         source,
         DiffSource::WorkingTreeVsIndex | DiffSource::WorkingTreeVsCommit(_)
     )
-    .then_some(workdir.as_path());
+    .then_some(workdir);
     let mut changes = match source {
-        DiffSource::WorkingTreeVsIndex => worktree_changes(&repo, None, pathspecs)?,
+        DiffSource::WorkingTreeVsIndex => worktree_changes(repo, None, pathspecs)?,
         DiffSource::WorkingTreeVsCommit(revision) => {
-            worktree_changes(&repo, Some(tree_of(&repo, revision)?), pathspecs)?
+            worktree_changes(repo, Some(tree_of(repo, revision)?), pathspecs)?
         }
         DiffSource::Staged(revision) => {
             let tree = match revision {
-                Some(revision) => tree_of(&repo, revision)?,
+                Some(revision) => tree_of(repo, revision)?,
                 // Unborn HEAD: everything in the index is new.
-                None => head_tree(&repo)?,
+                None => head_tree(repo)?,
             };
             let mut changes = Changes::new();
             repo.tree_index_status(
@@ -774,17 +785,17 @@ pub fn read_changes(
             changes
         }
         DiffSource::Range { from, to } => {
-            tree_changes(&repo, tree_of(&repo, from)?, tree_of(&repo, to)?)?
+            tree_changes(repo, tree_of(repo, from)?, tree_of(repo, to)?)?
         }
         DiffSource::MergeBase { from, to } => {
             let commit_of = |revision: &str| -> Result<ObjectId> {
-                Ok(object_of(&repo, revision)?.peel_to_commit()?.id)
+                Ok(object_of(repo, revision)?.peel_to_commit()?.id)
             };
             let base = repo
                 .merge_base(commit_of(from)?, commit_of(to)?)?
                 .with_context(|| format!("{from} and {to} have no merge base"))?;
             let base = repo.find_commit(base)?.tree_id()?.detach();
-            tree_changes(&repo, base, tree_of(&repo, to)?)?
+            tree_changes(repo, base, tree_of(repo, to)?)?
         }
     };
     changes.retain(|path, change| {
@@ -807,12 +818,12 @@ pub fn read_changes(
         unmerged.dedup();
     }
 
-    let languages = languages.in_repository(&repo, &workdir);
+    let languages = languages.in_repository(repo, workdir);
     let shared = Arc::new(repo.clone().into_sync());
     let mut worktree_files = worktree
-        .map(|root| anyhow::Ok((root, WorktreeReader::new(&repo)?)))
+        .map(|root| anyhow::Ok((root, WorktreeReader::new(repo)?)))
         .transpose()?;
-    let mut inputs: Vec<FileInput> = with_renames(&repo, worktree, changes)?
+    let mut inputs: Vec<FileInput> = with_renames(repo, worktree, changes)?
         .into_iter()
         .map(|Delta { old, new }| {
             let status = match (&old, &new) {
@@ -831,14 +842,14 @@ pub fn read_changes(
                 old_mode: mode_of(&old),
                 new_mode: mode_of(&new),
                 old: old
-                    .map(|(path, side)| read_blob(&repo, &shared, path.as_ref(), &side))
+                    .map(|(path, side)| read_blob(repo, &shared, path.as_ref(), &side))
                     .transpose()?,
                 new: new
                     .map(|(path, side)| match &mut worktree_files {
                         Some((root, reader)) => {
-                            read_disk(&repo, reader, root, &gix::path::from_bstr(path)?)
+                            read_disk(repo, reader, root, &gix::path::from_bstr(path)?)
                         }
-                        None => read_blob(&repo, &shared, path.as_ref(), &side),
+                        None => read_blob(repo, &shared, path.as_ref(), &side),
                     })
                     .transpose()?,
                 languages: languages.clone(),
@@ -871,12 +882,11 @@ pub(crate) struct FileSide<'a> {
 /// does with the patch from one to the other. gix can't write a V4 index or
 /// resolve-undo data, so those go to `git apply --cached` with `patch`.
 pub(crate) fn write_index(
-    directory: &Path,
+    repo: &Repository,
     base: FileSide,
     result: FileSide,
     patch: impl FnOnce() -> Result<String>,
 ) -> Result<()> {
-    let (repo, _) = open_repository(directory)?;
     let config = repo.config_snapshot();
     // `core.sharedRepository`, read as gix reads it for the files it writes
     // itself: it doesn't expose it.
@@ -904,7 +914,7 @@ pub(crate) fn write_index(
     let mut index = repo.open_index()?;
     if index.version() == gix::index::Version::V4 || index.resolve_undo().is_some() {
         drop(lock);
-        return apply_cached(&repo, &patch()?);
+        return apply_cached(repo, &patch()?);
     }
     let blob_id = |text: &str| {
         gix::objs::compute_hash(repo.object_hash(), gix::objs::Kind::Blob, text.as_bytes())
@@ -1113,7 +1123,8 @@ mod tests {
             text: Some(text),
             mode: Some(0o100644),
         };
-        let error = write_index(directory, side("then\n"), side("next\n"), || {
+        let (repo, _) = open_repository(directory)?;
+        let error = write_index(&repo, side("then\n"), side("next\n"), || {
             bail!("no fallback")
         })
         .err()
