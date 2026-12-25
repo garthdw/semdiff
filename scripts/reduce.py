@@ -141,12 +141,13 @@ class Case:
         finally:
             shutil.rmtree(directory)
 
-    def run(self, executable, old, new):
-        """The `parses: ` line and the signatures of `executable` on the pair."""
+    def run(self, executable, old, new, test="case_signatures"):
+        """The `parses: ` line and the signatures that a test of `executable`
+        prints for the pair."""
         directory = self.written(old, new)
         try:
             result = subprocess.run(
-                [executable, "case_signatures", "--ignored", "--exact", "--nocapture"],
+                [executable, test, "--ignored", "--exact", "--nocapture"],
                 env={**os.environ, "SEMDIFF_CASE": str(directory), "SEMDIFF_CASE_NAME": self.name},
                 capture_output=True,
                 text=True,
@@ -159,6 +160,30 @@ class Case:
         lines = result.stdout.splitlines()
         parses = next((line for line in lines if line.startswith("parses: ")), None)
         return parses, {line.removeprefix("signature: ") for line in lines if line.startswith("signature: ")}
+
+
+def smallest(old, new, fails, jobs, progressed=lambda old, new: None):
+    """The pair with the lines deleted that `fails` doesn't need."""
+    with ThreadPoolExecutor(jobs) as pool:
+        progress = True
+        while progress:
+            progress = False
+            pair, tries = candidates(old, new)
+            start = 0
+            while start < len(tries):
+                window = tries[start : start + jobs]
+                reduced = [without(old, new, pair, deleted) for deleted in window]
+                hit = next((index for index, ok in enumerate(pool.map(fails, reduced)) if ok), None)
+                if hit is None:
+                    start += len(window)
+                    continue
+                old, new = reduced[hit]
+                progress = True
+                progressed(old, new)
+                # The units changed: carry on from about the same place.
+                pair, tries = candidates(old, new)
+                start += hit
+    return old, new
 
 
 def main():
@@ -214,26 +239,10 @@ def main():
             return False
         return not base or signature not in case.run(base, *pair)[1]
 
-    old, new = case.old, case.new
-    with ThreadPoolExecutor(options.jobs) as pool:
-        progress = True
-        while progress:
-            progress = False
-            pair, tries = candidates(old, new)
-            start = 0
-            while start < len(tries):
-                window = tries[start : start + options.jobs]
-                reduced = [without(old, new, pair, deleted) for deleted in window]
-                hit = next((index for index, ok in enumerate(pool.map(fails, reduced)) if ok), None)
-                if hit is None:
-                    start += len(window)
-                    continue
-                old, new = reduced[hit]
-                progress = True
-                print(f"old {len(old)} lines, new {len(new)}", file=sys.stderr)
-                # The units changed: carry on from about the same place.
-                pair, tries = candidates(old, new)
-                start += hit
+    def progressed(old, new):
+        print(f"old {len(old)} lines, new {len(new)}", file=sys.stderr)
+
+    old, new = smallest(case.old, case.new, fails, options.jobs, progressed)
 
     out = options.out or ROOT / "target/reduce" / options.case.name
     out.mkdir(parents=True, exist_ok=True)

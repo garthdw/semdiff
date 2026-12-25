@@ -92,11 +92,22 @@ These tests look for bugs in generated edits and in the history of real reposito
 
 They stage and unstage each entity and unit of every file. Each patch must apply and leave the text that `semdiff stage` writes. Replay applies patches in-process, strictly: each hunk where its header says, with no offset. The generated edits apply them that way and with `git apply` too, one process per file, so the two stay in step.
 
-Try more generated edits than the default:
+Search generated edits for failures:
 
 ```sh
-PROPTEST_CASES=20000 cargo test --profile profiling -p semdiff-render --test staging_fuzz -- --ignored stage_and_unstage
+scripts/fuzz.py find                                   # reduces new failures to target/fuzz/<number>
+scripts/fuzz.py add <number> <case> --issue <issue>    # keeps one as an open case
 ```
+
+`find` reports each kind of failure once, with the fewest cases that show them all. It passes over the kinds that an `open` case of `replayed!` in `staging_fuzz.rs` already has, and counts them at the end. A kind is the entity's kind and the message without its names and numbers. A new bug that fails like an open case therefore stays hidden until you fix that case.
+
+After a fix, run the open cases:
+
+```sh
+cargo test --profile profiling -p semdiff-render --test staging_fuzz -- --ignored replayed::
+```
+
+Move each case that passes from `open` to `fixed`. The search then reports failures of its kind again.
 
 Replay real commits on your branch and on the commit of `main` that it left, and see which failures are new:
 

@@ -35,7 +35,7 @@
 - A milestone is a deliverable: something that ships, with a description that says when it's done. It closes when it ships, and its "decisions and order" tracker issue drives it (the `milestone` skill). Ongoing concerns, such as performance, are labels, not milestones.
 - When a change makes a page in `docs/` wrong or incomplete, update it in the same change. `docs/contributing/writing-docs.md` has the rules, and `scripts/docs` checks them.
 - Add dependencies with `cargo add` at their latest version, to `[workspace.dependencies]`, used from crates with `.workspace = true`.
-- How-tos live as skills in `.agents/skills`: `pr`, `release`, `milestone`, `bump-deps`. Read the one that fits before starting.
+- How-tos live as skills in `.agents/skills`: `pr`, `release`, `milestone`, `bump-deps`, `fuzz`. Read the one that fits before starting.
 
 # Commands
 

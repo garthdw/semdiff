@@ -3,9 +3,9 @@
 //! `staging.rs`. `git apply` applies the patches, which must leave the
 //! text that `semdiff stage` writes.
 //!
-//! Longer runs: `PROPTEST_CASES=20000 cargo test --profile profiling
-//! -p semdiff-render --test staging_fuzz`; `SEMDIFF_FUZZ_CORPUS=<dir>:<dir>`
-//! adds the `.ts` files under those directories to the seeds.
+//! `scripts/fuzz.py` runs them with many seeds and reduces what they find;
+//! `SEMDIFF_FUZZ_CORPUS=<dir>:<dir>` adds the `.ts` files under those
+//! directories to the seeds.
 //!
 //! `replayed_history_stages_and_renders` runs the same checks on the files of
 //! real commits in every language (`scripts/replay-corpus` fetches a corpus).
@@ -271,6 +271,17 @@ fn choices() -> impl Strategy<Value = Choices> {
         .prop_map(|(order, pair)| Choices { order, pair })
 }
 
+/// Choices for a pair that is not generated, the same ones each time.
+fn fixed_choices() -> impl Iterator<Item = Result<Choices>> {
+    let mut runner = proptest::test_runner::TestRunner::deterministic();
+    std::iter::repeat_with(move || {
+        choices()
+            .new_tree(&mut runner)
+            .map(|tree| tree.current())
+            .map_err(|reason| anyhow::anyhow!(reason))
+    })
+}
+
 /// Properties named in `SEMDIFF_FUZZ_SKIP` (comma-separated) are not
 /// checked, to look past a known failure for others.
 fn enabled(property: &str) -> bool {
@@ -287,15 +298,26 @@ fn plain() -> RenderOptions {
     }
 }
 
-fn check(path: &str, old: &str, new: &str, choices: &Choices) -> Result<()> {
+fn check(path: &str, old: &str, new: &str, choices: &Choices, on_failure: OnFailure) -> Result<()> {
     let report = report(path, old, new);
     let file = &report.files[0];
     let rendered = render(&report, &plain());
-    check_diffed(path, old, new, file, &rendered, &stageable(file)?, choices)
+    let staging = match stageable(file) {
+        Ok(staging) => staging,
+        Err(error) => return on_failure("file", error),
+    };
+    check_diffed(
+        path, old, new, file, &rendered, &staging, choices, on_failure,
+    )
 }
+
+/// Decides on a failure in a scope (the kind of the entity that fails, or the
+/// property of several): `Err` ends the checks, `Ok` goes on to the next.
+type OnFailure<'a> = &'a mut dyn FnMut(&str, anyhow::Error) -> Result<()>;
 
 /// `check` on the diff of `old` and `new` that the caller has already made,
 /// rendered with `plain`.
+#[allow(clippy::too_many_arguments)]
 fn check_diffed(
     path: &str,
     old: &str,
@@ -304,6 +326,7 @@ fn check_diffed(
     rendered: &str,
     staging: &StagingFile,
     choices: &Choices,
+    on_failure: OnFailure,
 ) -> Result<()> {
     let joints = joints(path);
     let rows = shown_rows(rendered);
@@ -320,13 +343,21 @@ fn check_diffed(
         selections.extend(entity.units.iter().map(|unit| vec![unit.index]));
         for units in selections {
             let label = format!("{} {units:?}", entity.id);
-            let staged = stage(file, &entity.id, &units, Stage).context(label.clone())?;
+            let staged = match stage(file, &entity.id, &units, Stage).context(label.clone()) {
+                Ok(staged) => staged,
+                Err(error) => {
+                    on_failure(&entity.kind, error)?;
+                    continue;
+                }
+            };
             let index = file_change(path, old, &staged.text);
-            ensure!(
-                staged.syntax_warning || !index.parse_errors(),
-                "{label}: leaves a syntax error that no warning predicted\n{}",
-                staged.patch
-            );
+            if !staged.syntax_warning && index.parse_errors() {
+                let error = anyhow::anyhow!(
+                    "{label}: leaves a syntax error that no warning predicted\n{}",
+                    staged.patch
+                );
+                on_failure(&entity.kind, error)?;
+            }
             if enabled("shown") && (units.is_empty() || !collapsed) {
                 let shown = rows
                     .iter()
@@ -365,34 +396,44 @@ fn check_diffed(
                         &staged.patch,
                         moves,
                     )
-                    .with_context(|| format!("{label}: shown in poorgit\n{rendered}"))?;
+                    .with_context(|| format!("{label}: shown in poorgit\n{rendered}"))
+                    .or_else(|error| on_failure(&entity.kind, error))?;
                 }
             }
             if !index.parse_errors() && unstaged.insert(staged.text) {
                 unstage_everything(index)
-                    .with_context(|| format!("{label}: after\n{}", staged.patch))?;
+                    .with_context(|| format!("{label}: after\n{}", staged.patch))
+                    .or_else(|error| on_failure(&entity.kind, error))?;
             }
         }
         // The end of the file goes with the module entity as a whole, never
         // as a unit.
         if enabled("units") && !entity.units.is_empty() && entity.kind != "module" {
             let all: Vec<usize> = entity.units.iter().map(|unit| unit.index).collect();
-            let whole = patch_contents(file, &request(&entity.id, &[], Stage))?.text;
-            let units = patch_contents(file, &request(&entity.id, &all, Stage))?.text;
-            ensure!(
-                whole == units,
-                "{}: all its units are not the entity\n{whole}\n{units}",
-                entity.id
-            );
+            units_make_the_entity(file, &entity.id, &all)
+                .or_else(|error| on_failure(&entity.kind, error))?;
         }
     }
 
     if enabled("order") {
-        stage_in_order(path, old, new, staging.entities.len(), &choices.order)?;
+        stage_in_order(path, old, new, staging.entities.len(), &choices.order)
+            .or_else(|error| on_failure("order", error))?;
     }
     if enabled("pair") {
-        stage_pair_both_ways(file, new, staging, choices.pair)?;
+        stage_pair_both_ways(file, new, staging, choices.pair)
+            .or_else(|error| on_failure("pair", error))?;
     }
+    Ok(())
+}
+
+/// Staging `all` the units of `entity` gives the patch of the entity.
+fn units_make_the_entity(file: &FileChange, entity: &str, all: &[usize]) -> Result<()> {
+    let whole = patch_contents(file, &request(entity, &[], Stage))?.text;
+    let units = patch_contents(file, &request(entity, all, Stage))?.text;
+    ensure!(
+        whole == units,
+        "{entity}: all its units are not the entity\n{whole}\n{units}"
+    );
     Ok(())
 }
 
@@ -754,8 +795,11 @@ fn stage_pair_both_ways(
         return Ok(());
     };
     let both = |one: &str, other: &str| -> Result<Option<String>> {
-        let index = stage(file, one, &[], Stage)?.text;
-        let rest = file_change(&file.path, &index, new);
+        let staged = stage(file, one, &[], Stage)?;
+        let rest = file_change(&file.path, &staged.text, new);
+        if rest.parse_errors() && staged.syntax_warning {
+            return Ok(None);
+        }
         if !rest.entities.iter().any(|entity| entity.id == other) {
             // Staging `one` took `other` along (or changed its id).
             return Ok(None);
@@ -773,10 +817,132 @@ fn stage_pair_both_ways(
     Ok(())
 }
 
-fn run(path: &str, old: &str, new: &str, choices: &Choices) -> Result<(), TestCaseError> {
+/// The language of the texts that the properties make.
+fn is_typescript(path: &str) -> bool {
+    path.ends_with(".ts") || path.ends_with(".tsx")
+}
+
+/// What tells failures apart: the scope and the signature.
+type FailureKind = (String, String);
+
+fn failure_kind(scope: &str, error: &anyhow::Error) -> FailureKind {
+    (scope.to_owned(), signature("staging", error))
+}
+
+/// Every failure of a pair, not only the first. Some orders of staging don't
+/// show a failure, so it tries several.
+fn failure_kinds(path: &str, old: &str, new: &str) -> Result<BTreeSet<FailureKind>> {
+    let mut kinds = BTreeSet::new();
+    for choices in fixed_choices().take(16) {
+        let choices = choices?;
+        without_git(|| {
+            check(path, old, new, &choices, &mut |scope, error| {
+                kinds.insert(failure_kind(scope, &error));
+                Ok(())
+            })
+        })?;
+    }
+    Ok(kinds)
+}
+
+struct KnownFailure {
+    case: &'static str,
+    /// How often a property has met it.
+    count: usize,
+}
+
+/// The failures of the `open` cases of `replayed!`.
+///
+/// A property goes on past them. It would otherwise stop at, and shrink, the
+/// same few bugs in each run, and shrink new ones into them.
+struct KnownFailures(RefCell<BTreeMap<FailureKind, KnownFailure>>);
+
+impl KnownFailures {
+    fn of_open_cases() -> Result<Self> {
+        let mut known = BTreeMap::new();
+        for case in replayed::OPEN {
+            let (path, old, new) = replayed_pair(case)?;
+            if !is_typescript(&path) {
+                continue;
+            }
+            for kind in failure_kinds(&path, &old, &new)? {
+                known.entry(kind).or_insert(KnownFailure { case, count: 0 });
+            }
+        }
+        Ok(Self(RefCell::new(known)))
+    }
+
+    /// Counts a known failure; gives back any other.
+    fn pass(&self, scope: &str, error: anyhow::Error) -> Result<()> {
+        let kind = failure_kind(scope, &error);
+        if let Some(known) = self.0.borrow_mut().get_mut(&kind) {
+            known.count += 1;
+            return Ok(());
+        }
+        let (scope, signature) = kind;
+        // `scripts/fuzz.py` reads the first line.
+        Err(error.context(format!("new failure: {scope} {signature}\n")))
+    }
+}
+
+impl Drop for KnownFailures {
+    /// Also for a property that fails. Not with `eprintln!`, whose output the
+    /// test harness hides when the property passes.
+    fn drop(&mut self) {
+        let mut summary = String::new();
+        for ((scope, signature), KnownFailure { case, count }) in self.0.get_mut() {
+            if *count > 0 {
+                summary += &format!("{count:6}  {case}: {scope} {signature}\n");
+            }
+        }
+        if summary.is_empty() {
+            return;
+        }
+        let summary = format!("\nknown failures passed over, by open case:\n{summary}");
+        if let Err(error) = std::io::stderr().write_all(summary.as_bytes()) {
+            eprintln!("{error}{summary}");
+        }
+    }
+}
+
+#[test]
+fn only_a_known_failure_is_passed_over() {
+    let error = |message: &str| anyhow::anyhow!(message.to_owned()).context("a.ts::function::a");
+    let known = KnownFailures(RefCell::new(BTreeMap::from([(
+        failure_kind("function", &error("line 3 is \"a\"")),
+        KnownFailure {
+            case: "case",
+            count: 0,
+        },
+    )])));
+
+    assert!(known.pass("function", error("line 12 is \"b\"")).is_ok());
+    assert!(known.pass("class", error("line 3 is \"a\"")).is_err());
+    assert!(known.pass("function", error("line 3 is gone")).is_err());
+
+    let counts: Vec<usize> = known
+        .0
+        .take()
+        .into_values()
+        .map(|known| known.count)
+        .collect();
+    assert_eq!(counts, [1]);
+}
+
+fn run(
+    known: &KnownFailures,
+    path: &str,
+    old: &str,
+    new: &str,
+    choices: &Choices,
+) -> Result<(), TestCaseError> {
     prop_assume!(old != new);
     with_fixed_sides(path, &[old, new], || {
-        applied_by_git(|| check(path, old, new, choices))
+        applied_by_git(|| {
+            check(path, old, new, choices, &mut |scope, error| {
+                known.pass(scope, error)
+            })
+        })
     })
     .map_err(|error| {
         TestCaseError::fail(format!(
@@ -1771,27 +1937,35 @@ fn mutated_pair() -> impl Strategy<Value = (String, String, String)> {
     )
 }
 
-proptest! {
-    #![proptest_config(ProptestConfig {
+fn property_config() -> ProptestConfig {
+    ProptestConfig {
         cases: 64,
         ..ProptestConfig::default()
-    })]
+    }
+}
 
-    #[test]
-    #[ignore = "finds staging bugs not fixed yet; run with --ignored"]
-    fn generated_modules_stage_and_unstage((old, new) in generated_pair(), choices in choices()) {
+#[test]
+#[ignore = "finds staging bugs not fixed yet; run with --ignored"]
+fn generated_modules_stage_and_unstage() -> Result<()> {
+    let known = KnownFailures::of_open_cases()?;
+    proptest!(property_config(), |((old, new) in generated_pair(), choices in choices())| {
         prop_assert!(!has_syntax_errors("fuzz.ts", &old), "generated a syntax error:\n{old}");
         prop_assert!(!has_syntax_errors("fuzz.ts", &new), "generated a syntax error:\n{new}");
         prop_assert!(!has_duplicate_declarations("fuzz.ts", &old), "generated a duplicate:\n{old}");
         prop_assert!(!has_duplicate_declarations("fuzz.ts", &new), "generated a duplicate:\n{new}");
-        run("fuzz.ts", &old, &new, &choices)?;
-    }
+        run(&known, "fuzz.ts", &old, &new, &choices)?;
+    });
+    Ok(())
+}
 
-    #[test]
-    #[ignore = "finds staging bugs not fixed yet; run with --ignored"]
-    fn mutated_seeds_stage_and_unstage((path, old, new) in mutated_pair(), choices in choices()) {
-        run(&path, &old, &new, &choices)?;
-    }
+#[test]
+#[ignore = "finds staging bugs not fixed yet; run with --ignored"]
+fn mutated_seeds_stage_and_unstage() -> Result<()> {
+    let known = KnownFailures::of_open_cases()?;
+    proptest!(property_config(), |((path, old, new) in mutated_pair(), choices in choices())| {
+        run(&known, &path, &old, &new, &choices)?;
+    });
+    Ok(())
 }
 
 #[test]
@@ -2168,14 +2342,20 @@ fn replay_checks(path: &str, old: &str, new: &str) -> Vec<(&'static str, Result<
         }
     };
     if old.lines().count() < 1500 {
-        let verdict = choices()
-            .new_tree(&mut proptest::test_runner::TestRunner::deterministic())
-            .map_err(|reason| anyhow::anyhow!(reason))
-            .and_then(|tree| {
-                without_git(|| {
-                    check_diffed(path, old, new, file, &rendered, &staging, &tree.current())
-                })
-            });
+        let verdict = fixed_choices().take(1).try_for_each(|choices| {
+            without_git(|| {
+                check_diffed(
+                    path,
+                    old,
+                    new,
+                    file,
+                    &rendered,
+                    &staging,
+                    &choices?,
+                    &mut |_, error| Err(error),
+                )
+            })
+        });
         verdicts.push(("staging", verdict));
     }
     verdicts
@@ -2566,6 +2746,18 @@ fn replayed_case(case: &str) -> Result<()> {
     Ok(())
 }
 
+/// `replayed_case`, which passes only when the properties have nothing left
+/// to pass over for the case either.
+fn open_case(case: &str) -> Result<()> {
+    replayed_case(case)?;
+    let (path, old, new) = replayed_pair(case)?;
+    if is_typescript(&path) {
+        let kinds = failure_kinds(&path, &old, &new)?;
+        ensure!(kinds.is_empty(), "{kinds:#?}");
+    }
+    Ok(())
+}
+
 /// The failures of the pair in `SEMDIFF_CASE`, a directory holding `old.<ext>`
 /// and `new.<ext>`, a `signature: ` line each, for `scripts/reduce.py`, after
 /// a `parses: ` line that says which sides parse. The file is named
@@ -2583,6 +2775,22 @@ fn case_signatures() -> Result<()> {
     );
     for (signature, _) in checked_pair(&every_language(), &name, &old, &new) {
         println!("signature: {signature}");
+    }
+    Ok(())
+}
+
+/// `case_signatures` with the checks of the fuzz properties, for
+/// `scripts/fuzz.py`: every failure, as `KnownFailures` tells them apart.
+#[test]
+#[ignore = "run by scripts/fuzz.py"]
+fn case_failures() -> Result<()> {
+    let (extension, old, new) = read_pair(Path::new(&std::env::var("SEMDIFF_CASE")?))?;
+    let name = format!("case.{extension}");
+    let accepted =
+        |text: &str| !has_syntax_errors(&name, text) && !has_duplicate_declarations(&name, text);
+    println!("parses: old {} new {}", accepted(&old), accepted(&new));
+    for (scope, signature) in failure_kinds(&name, &old, &new)? {
+        println!("signature: {scope} {signature}");
     }
     Ok(())
 }
@@ -3026,15 +3234,18 @@ fn replay_pair() -> Result<()> {
     Ok(())
 }
 
-/// `fixed:` cases pass; `open:` cases still fail and are ignored. Fixing a
+/// `fixed:` cases pass; `open:` cases still fail and are ignored, and the
+/// properties pass over failures like theirs (`KnownFailures`). Fixing a
 /// case moves it from `open` to `fixed`. A case in another language than
-/// TypeScript carries its `#[cfg(feature = ...)]`.
+/// TypeScript carries its `#[cfg(feature = ...)]`. A comment beside an open
+/// case names its issue.
 macro_rules! replayed {
     (
         fixed: [$($(#[$fixed_attribute:meta])* $fixed:ident),* $(,)?],
         open: [$($(#[$open_attribute:meta])* $open:ident),* $(,)?] $(,)?
     ) => {
         mod replayed {
+            pub const OPEN: &[&str] = &[$(stringify!($open)),*];
             $(
                 $(#[$fixed_attribute])*
                 #[test]
@@ -3045,9 +3256,9 @@ macro_rules! replayed {
             $(
                 $(#[$open_attribute])*
                 #[test]
-                #[ignore = "found by replaying history; not fixed yet"]
+                #[ignore = "not fixed yet"]
                 fn $open() -> anyhow::Result<()> {
-                    super::replayed_case(stringify!($open))
+                    super::open_case(stringify!($open))
                 }
             )*
         }
@@ -3216,23 +3427,64 @@ replayed!(
         yaml_trailing_spaces_after_key,
     ],
     open: [
+        body_wrapped_in_if, // #197
         bom_added,
-        const_moved_below_new_import,
+        class_deleted_and_methods_swapped, // #198
+        class_members_reversed, // #199
+        class_moved_below_import_and_function, // #200
+        classes_swapped_below_blank_line, // #201
+        commented_class_deleted_above_comment, // #202
+        commented_const_deleted_above_twin_comment, // #203
+        commented_function_deleted_above_comment, // #204
+        commented_interface_moved_below_class, // #205
+        commented_type_deleted_above_twin_comment, // #206
+        const_indented_and_twin_deleted, // #207
+        const_moved_below_new_import, // #1
+        const_moved_between_added_functions, // #208
+        const_replaced_by_twin_below, // #209
+        const_swapped_with_call, // #210
+        const_swapped_with_if_holding_twin, // #211
         const_twin_function_renamed_above,
+        consts_moved_above_interface, // #212
+        consts_reversed_below_function, // #213
         crlf_became_lf,
-        else_unwrapped_above_blank_line,
+        else_unwrapped_above_blank_line, // #140
         field_moved_beside_its_twin,
+        function_became_method, // #214
+        function_body_added_beside_swapped_functions, // #215
+        function_moved_below_commented_import, // #216
+        function_renamed_and_inner_const_deleted, // #217
+        functions_reversed_and_one_filled, // #218
+        if_deleted_beside_swapped_functions, // #219
         if_moved_into_block_below,
+        if_moved_into_emptied_class, // #220
+        import_and_call_swapped_around_const, // #221
+        import_deleted_and_const_moved_below, // #222
+        interface_moved_below_const_and_blank_line, // #223
+        interface_twins_swapped_below_import, // #224
+        interfaces_reversed_with_twin, // #225
         json_key_inserted_on_shared_line,
         jsx_line_moved_across_units,
         md_list_item_added_before_first,
         md_subheading_splits_section,
+        method_became_function, // #226
+        method_deleted_above_edited_one, // #227
+        method_indented_in_swapped_classes, // #228
+        method_moved_to_class_below, // #229
         method_replaced_by_one_above_sibling,
         object_tail_row_without_unit,
+        one_line_class_indented_and_edited, // #230
+        one_line_class_moved_and_edited, // #231
+        one_line_method_deleted, // #232
         reflow_row_other_unit,
-        reindented_if_unchanged_twin,
+        reindented_if_unchanged_twin, // #1
         statement_added_beside_variable_on_its_line,
         swift_struct_became_class_with_member_added,
+        template_const_moved_below_function, // #233
+        top_level_if_indented, // #234
+        top_level_ifs_swapped, // #235
+        twin_if_and_parameter_added, // #236
+        type_moved_above_interface_twins, // #237
         type_renamed_to_its_twin,
         unindented_twin_deleted,
         yaml_item_paired_past_deleted_sibling,
