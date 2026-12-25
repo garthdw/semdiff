@@ -792,8 +792,11 @@ fn stage_pair_both_ways(
         return Ok(());
     };
     let both = |one: &str, other: &str| -> Result<Option<String>> {
-        let index = stage(file, one, &[], Stage)?.text;
-        let rest = file_change(&file.path, &index, new);
+        let staged = stage(file, one, &[], Stage)?;
+        let rest = file_change(&file.path, &staged.text, new);
+        if rest.parse_errors() && staged.syntax_warning {
+            return Ok(None);
+        }
         if !rest.entities.iter().any(|entity| entity.id == other) {
             // Staging `one` took `other` along (or changed its id).
             return Ok(None);
