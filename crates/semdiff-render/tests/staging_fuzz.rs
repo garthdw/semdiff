@@ -2903,7 +2903,11 @@ fn a_deep_change_is_listed_rendered_and_staged(
         ensure!(staged.text == new, "staging gives\n{}", staged.patch);
         let unstaged = stage(&file, &entity.id, &[], Unstage)?;
         ensure!(unstaged.text == old, "unstaging gives\n{}", unstaged.patch);
-        let report = report(path, old, new);
+        let report = Report {
+            schema_version: 1,
+            files: vec![file],
+            unmerged: Vec::new(),
+        };
         serde_json::to_string(&report)?;
         let rendered = strip_colors(&render(&report, &RenderOptions::default()));
         for row in rows {
@@ -3236,16 +3240,15 @@ replayed!(
 /// `diff_contents_reusing` gives what `diff_contents` gives: the report, its
 /// rendering, the staging entities and every entity's patch, also when the
 /// parsed side is reused.
-fn ensure_same_as_full_diff(path: &str, old: &str, new: &str) -> Result<()> {
-    let languages = every_language();
+fn ensure_same_as_full_diff(languages: &Languages, path: &str, old: &str, new: &str) -> Result<()> {
     let side = |text: &str| Some((path.to_owned(), text.as_bytes().to_vec()));
-    let Some(parsed) = parse_contents(&languages, path, old) else {
+    let Some(parsed) = parse_contents(languages, path, old) else {
         return Ok(());
     };
     let outputs = |file: FileChange| -> Result<String> {
         let staging = staging_contents(&file);
-        let mut out = serde_json::to_string_pretty(&file)?;
-        out += &serde_json::to_string_pretty(&staging)?;
+        let mut out = serde_json::to_string(&file)?;
+        out += &serde_json::to_string(&staging)?;
         for entity in &staging.entities {
             match patch_contents(&file, &request(&entity.id, &[], Stage)) {
                 Ok(patch) => out += &format!("{}{:?}", patch.text, patch.result),
@@ -3262,8 +3265,8 @@ fn ensure_same_as_full_diff(path: &str, old: &str, new: &str) -> Result<()> {
         );
         Ok(out)
     };
-    let full = outputs(diff_contents(&languages, side(old), side(new)))?;
-    let new_parsed = parse_contents(&languages, path, new);
+    let full = outputs(diff_contents(languages, side(old), side(new)))?;
+    let new_parsed = parse_contents(languages, path, new);
     let reuses = [
         vec![&parsed],
         new_parsed.iter().collect(),
@@ -3271,7 +3274,7 @@ fn ensure_same_as_full_diff(path: &str, old: &str, new: &str) -> Result<()> {
     ];
     for (round, reused) in reuses.iter().chain(reuses.iter()).enumerate() {
         let against = outputs(diff_contents_reusing(
-            &languages,
+            languages,
             side(old),
             side(new),
             reused,
@@ -3286,6 +3289,7 @@ fn ensure_same_as_full_diff(path: &str, old: &str, new: &str) -> Result<()> {
 
 #[test]
 fn a_parsed_side_diffs_as_a_full_diff_does() -> Result<()> {
+    let languages = every_language();
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures");
     let mut checked = 0;
     for suite in ["m1", "m4"] {
@@ -3302,8 +3306,8 @@ fn a_parsed_side_diffs_as_a_full_diff_does() -> Result<()> {
                     continue;
                 };
                 let path = relative.to_string_lossy();
-                ensure_same_as_full_diff(&path, &old, &new)?;
-                ensure_same_as_full_diff(&path, &new, &old)?;
+                ensure_same_as_full_diff(&languages, &path, &old, &new)?;
+                ensure_same_as_full_diff(&languages, &path, &new, &old)?;
                 checked += 1;
             }
         }
