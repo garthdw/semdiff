@@ -32,7 +32,8 @@ use crate::impact::changed_files::ChangedFiles;
 use crate::impact::repository::Repository as ImpactRepository;
 use crate::impact::source_tree::read_regular_file;
 use crate::impact::{changed_entity_ids_building, report_in};
-use crate::languages::{self, Languages};
+use crate::languages::Languages;
+use crate::languages::attributes::attribute_files;
 use crate::model::ImpactSummary;
 use crate::parallel::map_in_parallel;
 
@@ -75,7 +76,7 @@ fn state_key(
     paths.extend([".semrc".to_owned(), ".semignore".to_owned()]);
     // They choose languages, from outside the working tree.
     paths.extend(
-        languages::attribute_files(repo)?
+        attribute_files(repo)?
             .iter()
             .map(|file| file.to_string_lossy().into_owned()),
     );
