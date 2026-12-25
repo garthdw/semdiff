@@ -2162,12 +2162,8 @@ fn a_comment_above_a_deleted_entity_does_not_join_the_next_ones_comments() {
             &format!("{above}\n\n{gone}{rest}"),
             &format!("{above}\n{rest}"),
         );
-        let changed: Vec<&str> = rendered
-            .lines()
-            .filter(|row| row.starts_with(['+', '-', '~']))
-            .collect();
         assert_eq!(
-            changed,
+            marked_rows(&rendered),
             ["- function a() {", "-   return 1;", "- }"],
             "{rendered}"
         );
@@ -2192,17 +2188,13 @@ fn an_edited_doc_comment_keeps_the_line_it_shares_with_a_neighbours() {
         ),
         (
             format!("{max}\n{before}"),
-            after.clone(),
+            after,
             edited.to_owned() + &whole('-'),
         ),
     ] {
         let rendered = rendered_edit("sum.rs", &old, &new);
-        let changed: String = rendered
-            .lines()
-            .filter(|row| row.starts_with(['+', '-', '~']))
-            .map(|row| format!("{row}\n"))
-            .collect();
-        assert_eq!(changed, expected, "{rendered}");
+        let expected: Vec<&str> = expected.lines().collect();
+        assert_eq!(marked_rows(&rendered), expected, "{rendered}");
     }
 }
 
@@ -2456,10 +2448,7 @@ fn rows_with_no_counterpart_are_not_emphasised() -> Result<()> {
 fn a_line_moved_past_two_lines_is_the_one_marked() -> Result<()> {
     // `record(a);` and `}` / `if (b) {` swap places; the shorter run moved.
     let text = render(&range_report("move_across_units")?, &plain());
-    let marked: Vec<&str> = text
-        .lines()
-        .filter(|line| line.starts_with(['-', '+', '~', '‹', '›']))
-        .collect();
+    let marked = marked_rows(&text);
     assert_eq!(marked, ["‹     record(a);", "›     record(a);"], "{text}");
     Ok(())
 }
@@ -2470,10 +2459,7 @@ fn a_reflowed_closing_line_is_context() -> Result<()> {
     // comma; `);` keeps both of its tokens. `second` was carried over and
     // only gained `,`, so it is a `~` row showing that.
     let text = render(&range_report("reflow_with_comma")?, &plain());
-    let marked: Vec<&str> = text
-        .lines()
-        .filter(|line| line.starts_with(['-', '+', '~']))
-        .collect();
+    let marked = marked_rows(&text);
     assert_eq!(marked, ["~     second{+,+}"], "{text}");
     Ok(())
 }
@@ -2528,10 +2514,7 @@ fn a_list_that_lost_an_item_is_not_compared_with_an_added_list() -> Result<()> {
     // share their `id` key and `: 2 });` but are not them, and the added
     // line takes none of the old line's tokens.
     let text = render(&range_report("list_beside_added_list")?, &plain());
-    let marked: Vec<&str> = text
-        .lines()
-        .filter(|line| line.starts_with(['-', '+', '~']))
-        .collect();
+    let marked = marked_rows(&text);
     assert_eq!(
         marked,
         [
@@ -3000,6 +2983,13 @@ fn an_edit_beside_a_long_lua_chain_is_rendered() {
         "local function f() return 1 end\nlocal function g() return {chain} + f() end\n",
     );
     assert_rows(&text, &["~ local function f() return {+2+}[-1-] end"]);
+}
+
+/// The rows that say what changed or moved, as they show.
+fn marked_rows(text: &str) -> Vec<&str> {
+    text.lines()
+        .filter(|row| row.starts_with(['-', '+', '~', '‹', '›']))
+        .collect()
 }
 
 fn assert_rows(text: &str, rows: &[&str]) {

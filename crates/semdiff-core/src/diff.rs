@@ -3,7 +3,6 @@ use std::ops::{Range, RangeInclusive};
 use std::sync::Arc;
 use std::thread;
 
-use similar::{Algorithm, DiffOp, capture_diff_slices};
 use tree_sitter::Tree;
 
 use crate::git::{FileContent, FileInput, ImageSource};
@@ -21,7 +20,7 @@ use semdiff_lang_api::{FastMap, FastSet};
 use semdiff_staging::StagePlan;
 use semdiff_staging::line_diff::reparse_tree;
 use semdiff_staging::pairing::{
-    Pair, SIMILARITY_THRESHOLD, kept_lines, pair_file, rename_deleted_twins, words,
+    Pair, SIMILARITY_THRESHOLD, kept_indices, kept_lines, pair_file, rename_deleted_twins, words,
 };
 use semdiff_staging::parsed::{Parsed, parse};
 use semdiff_staging::token_diff::{SideTokens, TokenDiff, diff_tokens};
@@ -766,22 +765,6 @@ fn unfold_reflowed(side: &mut Parsed, other: &Parsed) {
     side.retain_entities(&keep);
 }
 
-/// The indices of the lines that a diff of `old` and `new` keeps.
-fn equal_lines(old: &[String], new: &[String]) -> Vec<(usize, usize)> {
-    capture_diff_slices(Algorithm::Myers, old, new)
-        .into_iter()
-        .filter_map(|operation| match operation {
-            DiffOp::Equal {
-                old_index,
-                new_index,
-                len,
-            } => Some((old_index..old_index + len).zip(new_index..new_index + len)),
-            _ => None,
-        })
-        .flatten()
-        .collect()
-}
-
 /// Leaves out of an entity the first of the comments right above it, as many
 /// as the line diff keeps unchanged outside its pair's other entity, or at
 /// all when it has none: a blank line or a neighbour came or went between
@@ -809,7 +792,7 @@ fn detach_regrouped_comments(old: &mut Parsed, new: &mut Parsed, pairs: &[Pair])
     // 1-based line numbers of the lines the diff keeps, each way.
     let mut old_to_new = FastMap::default();
     let mut new_to_old = FastMap::default();
-    for (old_index, new_index) in equal_lines(&trimmed(&old_lines), &trimmed(&new_lines)) {
+    for (old_index, new_index) in kept_indices(&trimmed(&old_lines), &trimmed(&new_lines)) {
         if old_lines.get(old_index) == new_lines.get(new_index) {
             old_to_new.insert(old_index + 1, new_index + 1);
             new_to_old.insert(new_index + 1, old_index + 1);
@@ -818,10 +801,10 @@ fn detach_regrouped_comments(old: &mut Parsed, new: &mut Parsed, pairs: &[Pair])
     // The diff can keep either copy of a repeated line: a pair keeps those
     // that its comments have on both sides. Matched from the entity upwards,
     // as a comment that only came to stand there is above its own.
-    let upwards = |lines: &[String], range: &Range<usize>| -> Vec<String> {
+    fn upwards<'lines>(lines: &'lines [String], range: &Range<usize>) -> Vec<&'lines String> {
         let lines = lines.get(range.start - 1..range.end - 1);
-        lines.unwrap_or_default().iter().rev().cloned().collect()
-    };
+        lines.unwrap_or_default().iter().rev().collect()
+    }
     let comment_lines = |side: &Parsed, index: usize| {
         let comments = side.attached_comments(side.entities.get(index)?)?;
         Some(side.line_of(comments.start)..side.line_of(comments.end))
@@ -832,7 +815,7 @@ fn detach_regrouped_comments(old: &mut Parsed, new: &mut Parsed, pairs: &[Pair])
         else {
             continue;
         };
-        for (old_index, new_index) in equal_lines(
+        for (old_index, new_index) in kept_indices(
             &upwards(&old_lines, &old_range),
             &upwards(&new_lines, &new_range),
         ) {
