@@ -21,7 +21,9 @@ use anyhow::{Result, bail};
 use serde::Serialize;
 
 use crate::git::DiffSource;
-use crate::impact::repository::{Entity, Impact, Kind, PossibleCaller, Reason, Repository, Site};
+use crate::impact::repository::{
+    Entity, Impact, Kind, PossibleCaller, Reason, ReasonCode, Repository, Site,
+};
 use crate::languages::{Language, TestCandidate};
 use crate::model::{ImpactSummary, SCHEMA_VERSION};
 use crate::parallel::map_in_parallel;
@@ -288,7 +290,7 @@ fn add_name_matches(
     }
     report.complete = false;
     report.incomplete_reasons.push(Reason {
-        code: "name_search",
+        code: ReasonCode::NameSearch,
         detail: format!(
             "{} reaches code through values the call graph cannot follow; places that mention `{}` are possible callers",
             language.label(),
@@ -361,7 +363,7 @@ fn textual_report(repository: &Repository, id: &str, depth: usize) -> Result<Imp
         depth,
         complete: false,
         incomplete_reasons: vec![Reason {
-            code: "textual",
+            code: ReasonCode::Textual,
             detail: "the entity no longer exists; matched by name".to_owned(),
         }],
         dependents,

@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use anyhow::Result;
-use semdiff_core::repository::Repository;
+use semdiff_core::repository::{ReasonCode, Repository};
 use semdiff_core::{
     DiffSource, ImpactReport, ImpactSummary, Languages, RenderOptions, diff, impact_diff,
     impact_entity, render,
@@ -52,7 +52,7 @@ fn direct_consumers_tests_and_possible_callers() -> Result<()> {
         ])
     );
     assert!(!report.complete);
-    assert_eq!(report.incomplete_reasons[0].code, "value_refs");
+    assert_eq!(report.incomplete_reasons[0].code, ReasonCode::ValueRefs);
     assert_eq!(report.possible_callers.len(), 1);
     let possible = &report.possible_callers[0];
     assert_eq!(
@@ -577,8 +577,11 @@ fn lua_callers_through_required_tables_are_consumers_and_never_complete() -> Res
     let case = TestRepo::unstaged("lua_consumers")?;
     let report = consumers(&case, "lua/cart/init.lua::function::M.format_price", 1)?;
     assert!(!report.complete);
-    assert_eq!(report.incomplete_reasons[0].code, "untyped_member_calls");
-    assert_eq!(report.incomplete_reasons[1].code, "name_search");
+    assert_eq!(
+        report.incomplete_reasons[0].code,
+        ReasonCode::UntypedMemberCalls
+    );
+    assert_eq!(report.incomplete_reasons[1].code, ReasonCode::NameSearch);
     let possible: BTreeSet<_> = report
         .possible_callers
         .iter()
