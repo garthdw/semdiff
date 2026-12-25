@@ -19,7 +19,6 @@ gix.workspace = true
 semdiff-lang-api.workspace = true
 semdiff-staging.workspace = true
 serde.workspace = true
-similar.workspace = true
 tree-sitter.workspace = true
 
 [dev-dependencies]

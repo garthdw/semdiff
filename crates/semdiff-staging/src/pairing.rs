@@ -1,6 +1,7 @@
 use std::borrow::Cow;
 use std::cell::{Cell, OnceCell};
 use std::cmp::Reverse;
+use std::hash::Hash;
 
 use similar::{Algorithm, DiffTag, capture_diff_slices};
 
@@ -837,15 +838,23 @@ fn pair_in_order(
 pub fn kept_lines(old_source: &str, new_source: &str) -> Vec<(usize, usize)> {
     let old_lines: Vec<&str> = old_source.lines().collect();
     let new_lines: Vec<&str> = new_source.lines().collect();
-    capture_diff_slices(Algorithm::Myers, &old_lines, &new_lines)
+    kept_indices(&old_lines, &new_lines)
+        .map(|(old_line, new_line)| (old_line + 1, new_line + 1))
+        .collect()
+}
+
+/// The indices (old and new) of what a diff as git's keeps, in order.
+pub fn kept_indices<T: Hash + Eq + Ord>(
+    old: &[T],
+    new: &[T],
+) -> impl Iterator<Item = (usize, usize)> + use<T> {
+    capture_diff_slices(Algorithm::Myers, old, new)
         .into_iter()
         .filter(|operation| operation.tag() == DiffTag::Equal)
         .flat_map(|operation| {
             let (_, old_range, new_range) = operation.as_tag_tuple();
             old_range.zip(new_range)
         })
-        .map(|(old_line, new_line)| (old_line + 1, new_line + 1))
-        .collect()
 }
 
 /// Moved = reparented, or out of order among siblings. Order is judged with a

@@ -3,7 +3,6 @@ use std::ops::{Range, RangeInclusive};
 use std::sync::Arc;
 use std::thread;
 
-use similar::{Algorithm, DiffOp, capture_diff_slices};
 use tree_sitter::Tree;
 
 use crate::git::{FileContent, FileInput, ImageSource};
@@ -21,7 +20,7 @@ use semdiff_lang_api::{FastMap, FastSet};
 use semdiff_staging::StagePlan;
 use semdiff_staging::line_diff::reparse_tree;
 use semdiff_staging::pairing::{
-    Pair, SIMILARITY_THRESHOLD, kept_lines, pair_file, rename_deleted_twins, words,
+    Pair, SIMILARITY_THRESHOLD, kept_indices, kept_lines, pair_file, rename_deleted_twins, words,
 };
 use semdiff_staging::parsed::{Parsed, parse};
 use semdiff_staging::token_diff::{SideTokens, TokenDiff, diff_tokens};
@@ -766,11 +765,11 @@ fn unfold_reflowed(side: &mut Parsed, other: &Parsed) {
     side.retain_entities(&keep);
 }
 
-/// Leaves out of an entity the comment lines right above it that the line
-/// diff keeps unchanged outside its pair's other entity, or at all when it
-/// has none: a blank line or a neighbour came or went between comment and
-/// entity, or the entity came or went below a comment that stays, which
-/// changes what the comment attaches to, not the comment.
+/// Leaves out of an entity the first of the comments right above it, as many
+/// as the line diff keeps unchanged outside its pair's other entity, or at
+/// all when it has none: a blank line or a neighbour came or went between
+/// comment and entity, or the entity came or went below a comment that stays,
+/// which changes what the comment attaches to, not the comment.
 fn detach_regrouped_comments(old: &mut Parsed, new: &mut Parsed, pairs: &[Pair]) {
     let has_comments = |side: &Parsed| {
         side.entities
@@ -793,27 +792,19 @@ fn detach_regrouped_comments(old: &mut Parsed, new: &mut Parsed, pairs: &[Pair])
     // 1-based line numbers of the lines the diff keeps, each way.
     let mut old_to_new = FastMap::default();
     let mut new_to_old = FastMap::default();
-    for operation in
-        capture_diff_slices(Algorithm::Myers, &trimmed(&old_lines), &trimmed(&new_lines))
-    {
-        if let DiffOp::Equal {
-            old_index,
-            new_index,
-            len,
-        } = operation
-        {
-            for offset in 1..=len {
-                let (old_line, new_line) = (old_index + offset, new_index + offset);
-                if old_lines.get(old_line - 1) != new_lines.get(new_line - 1) {
-                    continue;
-                }
-                old_to_new.insert(old_line, new_line);
-                new_to_old.insert(new_line, old_line);
-            }
+    for (old_index, new_index) in kept_indices(&trimmed(&old_lines), &trimmed(&new_lines)) {
+        if old_lines.get(old_index) == new_lines.get(new_index) {
+            old_to_new.insert(old_index + 1, new_index + 1);
+            new_to_old.insert(new_index + 1, old_index + 1);
         }
     }
-    // The diff can keep either copy of a repeated comment: a pair whose
-    // comments read the same on both sides keeps its own.
+    // The diff can keep either copy of a repeated line: a pair keeps those
+    // that its comments have on both sides. Matched from the entity upwards,
+    // as a comment that only came to stand there is above its own.
+    fn upwards<'lines>(lines: &'lines [String], range: &Range<usize>) -> Vec<&'lines String> {
+        let lines = lines.get(range.start - 1..range.end - 1);
+        lines.unwrap_or_default().iter().rev().collect()
+    }
     let comment_lines = |side: &Parsed, index: usize| {
         let comments = side.attached_comments(side.entities.get(index)?)?;
         Some(side.line_of(comments.start)..side.line_of(comments.end))
@@ -824,11 +815,12 @@ fn detach_regrouped_comments(old: &mut Parsed, new: &mut Parsed, pairs: &[Pair])
         else {
             continue;
         };
-        let old_text = old_lines.get(old_range.start - 1..old_range.end - 1);
-        if old_text.is_none() || old_text != new_lines.get(new_range.start - 1..new_range.end - 1) {
-            continue;
-        }
-        for (old_line, new_line) in old_range.zip(new_range) {
+        for (old_index, new_index) in kept_indices(
+            &upwards(&old_lines, &old_range),
+            &upwards(&new_lines, &new_range),
+        ) {
+            let (old_line, new_line) =
+                (old_range.end - 1 - old_index, new_range.end - 1 - new_index);
             if let Some(stale) = old_to_new
                 .insert(old_line, new_line)
                 .filter(|&at| at != new_line)
@@ -852,20 +844,27 @@ fn detach_regrouped_comments(old: &mut Parsed, new: &mut Parsed, pairs: &[Pair])
             .iter()
             .enumerate()
             .filter_map(|(index, entity)| {
-                let comments = side.attached_comments(entity)?;
+                let start = entity.span.start_byte;
                 let counterpart = counterparts
                     .get(&index)
                     .and_then(|&other_index| other.entities.get(other_index));
-                let kept_outside =
-                    (side.line_of(comments.start)..side.line_of(comments.end)).all(|line| {
-                        map.get(&line).is_some_and(|other_line| {
-                            counterpart.is_none_or(|other_entity| {
-                                !(other_entity.span.start_line..=other_entity.span.end_line)
-                                    .contains(other_line)
-                            })
+                let is_kept_outside = |line| {
+                    map.get(&line).is_some_and(|other_line| {
+                        counterpart.is_none_or(|other_entity| {
+                            !(other_entity.span.start_line..=other_entity.span.end_line)
+                                .contains(other_line)
                         })
-                    });
-                kept_outside.then(|| (index, comments.end, side.line_of(comments.end)))
+                    })
+                };
+                let end = side
+                    .syntax
+                    .comment_ends(start)
+                    .take_while(|&end| {
+                        (side.line_of(start)..side.line_of(end)).all(is_kept_outside)
+                    })
+                    .filter(|&end| indent_before(side.syntax.source(), end).is_some())
+                    .last()?;
+                Some((index, end, side.line_of(end)))
             })
             .collect::<Vec<_>>()
     };

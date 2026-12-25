@@ -125,23 +125,36 @@ impl Syntax {
     /// first node after them, or `start` when none begins there.
     pub fn past_comments(&self, start: usize) -> Option<usize> {
         let mut start = start;
-        loop {
-            let Some(comment) =
-                std::iter::successors(self.descendant_for_byte_range(start, start + 1), |node| {
-                    node.parent()
-                })
-                .take_while(|node| node.start_byte() == start)
-                .filter(|node| is_comment(node.kind()))
-                .last()
-            else {
-                return Some(start);
-            };
-            // A comment can end the subtree of the node before it: what
-            // follows it is then the next sibling of an ancestor.
-            start = std::iter::successors(Some(comment), |node| node.parent())
-                .find_map(SyntaxNode::next_sibling)?
-                .start_byte();
+        while let Some(comment) = self.comment_at(start) {
+            start = Self::past_comment(comment)?;
         }
+        Some(start)
+    }
+
+    /// Where the node after each comment from `start` on starts: the next
+    /// comment, or what follows the last one.
+    pub fn comment_ends(&self, start: usize) -> impl Iterator<Item = usize> {
+        std::iter::successors(Some(start), |&start| {
+            Self::past_comment(self.comment_at(start)?)
+        })
+        .skip(1)
+    }
+
+    fn comment_at(&self, start: usize) -> Option<SyntaxNode<'_>> {
+        std::iter::successors(self.descendant_for_byte_range(start, start + 1), |node| {
+            node.parent()
+        })
+        .take_while(|node| node.start_byte() == start)
+        .filter(|node| is_comment(node.kind()))
+        .last()
+    }
+
+    fn past_comment(comment: SyntaxNode<'_>) -> Option<usize> {
+        // A comment can end the subtree of the node before it: what follows
+        // it is then the next sibling of an ancestor.
+        std::iter::successors(Some(comment), |node| node.parent())
+            .find_map(SyntaxNode::next_sibling)
+            .map(SyntaxNode::start_byte)
     }
 
     fn entries(&self) -> &[Entry] {

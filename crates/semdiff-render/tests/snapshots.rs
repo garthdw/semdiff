@@ -2148,6 +2148,57 @@ fn a_comment_stays_with_its_entity_beside_a_member_comment_of_the_same_text() {
 }
 
 #[test]
+fn a_comment_above_a_deleted_entity_does_not_join_the_next_ones_comments() {
+    for (above, own) in [
+        ("// a", "// b"),
+        ("// a", "// a"),
+        ("/*\n * a\n */", "/*\n * b\n */"),
+        ("// a", "/* b */ /* c */"),
+    ] {
+        let rest = format!("{own}\nfunction b() {{\n  return 2;\n}}\n");
+        let gone = "function a() {\n  return 1;\n}\n";
+        let rendered = rendered_edit(
+            "a.ts",
+            &format!("{above}\n\n{gone}{rest}"),
+            &format!("{above}\n{rest}"),
+        );
+        assert_eq!(
+            marked_rows(&rendered),
+            ["- function a() {", "-   return 1;", "- }"],
+            "{rendered}"
+        );
+    }
+}
+
+#[test]
+fn an_edited_doc_comment_keeps_the_line_it_shares_with_a_neighbours() {
+    let sum = |last: &str| {
+        format!("/// Returns the total.\n/// {last}\nfn sum() -> u32 {{\n    add(1)\n}}\n")
+    };
+    let max = "/// Returns the total.\n/// Of the largest.\nfn max() -> u32 {\n    pick(2)\n}\n";
+    let (before, after) = (sum("Never fails."), sum("Can overflow."));
+    let edited = "- /// Never fails.\n+ /// Can overflow.\n";
+    let whole =
+        |mark: char| -> String { max.lines().map(|line| format!("{mark} {line}\n")).collect() };
+    for (old, new, expected) in [
+        (
+            before.clone(),
+            format!("{max}\n{after}"),
+            whole('+') + edited,
+        ),
+        (
+            format!("{max}\n{before}"),
+            after,
+            edited.to_owned() + &whole('-'),
+        ),
+    ] {
+        let rendered = rendered_edit("sum.rs", &old, &new);
+        let expected: Vec<&str> = expected.lines().collect();
+        assert_eq!(marked_rows(&rendered), expected, "{rendered}");
+    }
+}
+
+#[test]
 fn a_blank_line_beside_a_child_entity_is_the_parents_formatting() {
     let side = |source: &str| Some(("f.go".to_owned(), source.as_bytes().to_vec()));
     let before = "package p\n\nfunc f() int {\n\tconst a = 2\n\tconst b = 3\n\treturn a + b\n}\n";
@@ -2397,10 +2448,7 @@ fn rows_with_no_counterpart_are_not_emphasised() -> Result<()> {
 fn a_line_moved_past_two_lines_is_the_one_marked() -> Result<()> {
     // `record(a);` and `}` / `if (b) {` swap places; the shorter run moved.
     let text = render(&range_report("move_across_units")?, &plain());
-    let marked: Vec<&str> = text
-        .lines()
-        .filter(|line| line.starts_with(['-', '+', '~', '‹', '›']))
-        .collect();
+    let marked = marked_rows(&text);
     assert_eq!(marked, ["‹     record(a);", "›     record(a);"], "{text}");
     Ok(())
 }
@@ -2411,10 +2459,7 @@ fn a_reflowed_closing_line_is_context() -> Result<()> {
     // comma; `);` keeps both of its tokens. `second` was carried over and
     // only gained `,`, so it is a `~` row showing that.
     let text = render(&range_report("reflow_with_comma")?, &plain());
-    let marked: Vec<&str> = text
-        .lines()
-        .filter(|line| line.starts_with(['-', '+', '~']))
-        .collect();
+    let marked = marked_rows(&text);
     assert_eq!(marked, ["~     second{+,+}"], "{text}");
     Ok(())
 }
@@ -2469,10 +2514,7 @@ fn a_list_that_lost_an_item_is_not_compared_with_an_added_list() -> Result<()> {
     // share their `id` key and `: 2 });` but are not them, and the added
     // line takes none of the old line's tokens.
     let text = render(&range_report("list_beside_added_list")?, &plain());
-    let marked: Vec<&str> = text
-        .lines()
-        .filter(|line| line.starts_with(['-', '+', '~']))
-        .collect();
+    let marked = marked_rows(&text);
     assert_eq!(
         marked,
         [
@@ -2941,6 +2983,13 @@ fn an_edit_beside_a_long_lua_chain_is_rendered() {
         "local function f() return 1 end\nlocal function g() return {chain} + f() end\n",
     );
     assert_rows(&text, &["~ local function f() return {+2+}[-1-] end"]);
+}
+
+/// The rows that say what changed or moved, as they show.
+fn marked_rows(text: &str) -> Vec<&str> {
+    text.lines()
+        .filter(|row| row.starts_with(['-', '+', '~', '‹', '›']))
+        .collect()
 }
 
 fn assert_rows(text: &str, rows: &[&str]) {

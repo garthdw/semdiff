@@ -3354,6 +3354,9 @@ replayed!(
         class_reindented_method_deleted,
         comment_and_blank_deleted_with_const,
         comment_gets_added_neighbour_below,
+        commented_const_deleted_above_twin_comment,
+        commented_function_deleted_above_comment,
+        commented_type_deleted_above_twin_comment,
         commonjs_arrow_param_type_literal,
         commonjs_export_with_semicolon_added,
         commonjs_methods_edited,
@@ -3512,10 +3515,7 @@ replayed!(
         classes_swapped_and_one_body_indented, // #239
         classes_swapped_below_blank_line, // #201
         commented_class_deleted_above_comment, // #202
-        commented_const_deleted_above_twin_comment, // #203
-        commented_function_deleted_above_comment, // #204
         commented_interface_moved_below_class, // #205
-        commented_type_deleted_above_twin_comment, // #206
         const_indented_and_twin_deleted, // #207
         const_moved_below_new_import, // #1
         const_moved_between_added_functions, // #208
