@@ -650,6 +650,12 @@ impl<'a> TestCandidate<'a> {
 
 pub(crate) type Language = &'static dyn LanguagePlugin;
 
+impl std::fmt::Debug for dyn LanguagePlugin {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(self.name())
+    }
+}
+
 /// The grammar ids of `identifier_kinds`, resolved once per language.
 pub(crate) fn identifier_kind_ids(language: Language) -> &'static [u16] {
     static IDS: Mutex<Vec<(&str, &[u16])>> = Mutex::new(Vec::new());
@@ -1000,6 +1006,7 @@ fn has_no_extension(path: &str) -> bool {
 }
 
 /// A compiled-in language by its name.
+#[cfg(test)]
 pub(crate) fn by_name(name: &str) -> Option<Language> {
     Plugins::default().by_name(name)
 }

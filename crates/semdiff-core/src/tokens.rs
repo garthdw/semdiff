@@ -16,24 +16,33 @@ use crate::line_diff::line_diff;
 use crate::model::TokenRange;
 use crate::syntax::{Syntax, SyntaxNode as Node, is_comment};
 
-/// What a leaf is compared by: tree-sitter's symbol, or a name of our own
-/// where the symbol alone does not say (words of a text node, `field_name`).
+/// What a leaf is compared by: tree-sitter's symbol, or a kind of our own
+/// where the symbol alone does not say.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug)]
+#[cfg_attr(
+    not(all(feature = "lang-html", feature = "lang-python")),
+    allow(dead_code)
+)]
 pub enum LeafKind {
     Grammar(u16),
-    Named(&'static str),
+    /// The name of a field or attribute where its symbol is any identifier's.
+    FieldName,
+    /// The `<` of a tag that opens an HTML element: it opens a block without
+    /// being a bracket.
+    TagOpening,
+    /// The `</` of a tag that closes one.
+    TagClosing,
+    /// The `<` of a tag with no counterpart (`<br>`).
+    LoneTag,
+    /// Of a text split into words.
+    Word,
+    Punctuation,
+    Space,
+    LineBreak,
+    /// Whitespace that separates what is around it, however much of it there
+    /// is (between two words of an HTML page).
+    Separator,
 }
-
-/// The kinds of a leaf that opens and closes a block without being a bracket
-/// (the `<` and `</` of an HTML element's tags).
-pub(crate) const OPENING: &str = "opening";
-pub(crate) const CLOSING: &str = "closing";
-/// The kind of a leaf that starts a tag with no counterpart (`<br>`).
-pub(crate) const LONE: &str = "lone";
-
-/// The kind of a leaf for whitespace that separates what is around it, however
-/// much of it there is (between two words of an HTML page).
-pub(crate) const SEPARATOR: &str = "separator";
 
 #[derive(Debug, Clone)]
 pub struct Leaf {
@@ -554,7 +563,7 @@ pub fn leaf_range(leaves: &[Leaf], span: &Range<usize>) -> Range<usize> {
 }
 
 #[derive(Default)]
-pub struct Side<'a> {
+pub struct SideTokens<'a> {
     pub source: &'a str,
     pub leaves: &'a [Leaf],
     /// A whole line inserted or deleted is changed as a line, not as the
@@ -565,13 +574,13 @@ pub struct Side<'a> {
     pub pair_lines: bool,
 }
 
-impl Side<'_> {
+impl SideTokens<'_> {
     fn key(&self, index: usize) -> Option<Key<'_>> {
         let leaf = self.leaves.get(index)?;
         Some(Key {
             kind: leaf.kind,
             text: match leaf.kind {
-                LeafKind::Named(SEPARATOR) => " ",
+                LeafKind::Separator => " ",
                 _ => self.source.get(leaf.bytes.clone())?,
             },
             indent: leaf.indent,
@@ -634,9 +643,9 @@ impl Side<'_> {
 /// lines one side adds beside the others, or line by line where that keeps
 /// as much (`diff_code_region`).
 pub fn diff_tokens(
-    old: &Side,
+    old: &SideTokens,
     old_leaves: &[usize],
-    new: &Side,
+    new: &SideTokens,
     new_leaves: &[usize],
 ) -> TokenDiff {
     let old_keyed = old.keyed(old_leaves);
@@ -695,9 +704,9 @@ impl TokenDiff {
     /// whether any list was reordered.
     fn ignore_reordering(
         &mut self,
-        old: &Side,
+        old: &SideTokens,
         old_keyed: &Keyed,
-        new: &Side,
+        new: &SideTokens,
         new_keyed: &Keyed,
     ) -> bool {
         let old_groups = groups_of(old, old_keyed);
@@ -762,9 +771,9 @@ impl TokenDiff {
 
     fn compare_members(
         &mut self,
-        old: &Side,
+        old: &SideTokens,
         old_group: &Group,
-        new: &Side,
+        new: &SideTokens,
         new_group: &Group,
     ) -> bool {
         let mut matched_positions = Vec::new();
@@ -832,7 +841,7 @@ impl TokenDiff {
 
 /// The order-insensitive lists among the leaves `keyed`, skipping a list
 /// whose items cannot be told apart by their first token.
-fn groups_of<'a>(side: &Side<'a>, keyed: &Keyed) -> Vec<Group<'a>> {
+fn groups_of<'a>(side: &SideTokens<'a>, keyed: &Keyed) -> Vec<Group<'a>> {
     let mut groups: Vec<(usize, BTreeMap<usize, Vec<usize>>)> = Vec::new();
     for &(leaf, _) in keyed {
         let Some(member) = side.leaves.get(leaf).and_then(|leaf| leaf.member) else {
@@ -873,14 +882,17 @@ type Keyed<'k> = [(usize, Key<'k>)];
 /// bracket inside a string or prose is text.
 fn depth(key: &Key) -> i32 {
     match (key.kind, key.text) {
-        (LeafKind::Grammar(_), "{" | "(" | "[") | (LeafKind::Named(OPENING), _) => 1,
-        (LeafKind::Grammar(_), "}" | ")" | "]") | (LeafKind::Named(CLOSING), _) => -1,
+        (LeafKind::Grammar(_), "{" | "(" | "[") | (LeafKind::TagOpening, _) => 1,
+        (LeafKind::Grammar(_), "}" | ")" | "]") | (LeafKind::TagClosing, _) => -1,
         _ => 0,
     }
 }
 
 fn starts_tag(key: &Key) -> bool {
-    matches!(key.kind, LeafKind::Named(OPENING | CLOSING | LONE))
+    matches!(
+        key.kind,
+        LeafKind::TagOpening | LeafKind::TagClosing | LeafKind::LoneTag
+    )
 }
 
 /// One side of `align`: its elements, the column of an element that starts
@@ -1158,16 +1170,16 @@ pub(crate) fn patience<T: Hash + Eq + Ord>(old: &[T], new: &[T]) -> Vec<DiffOp> 
 
 /// Positions in `old` and `new` that changed, by patience diff over all tokens.
 fn diff_keyed(
-    old_side: &Side,
+    old_side: &SideTokens,
     old: &Keyed,
-    new_side: &Side,
+    new_side: &SideTokens,
     new: &Keyed,
 ) -> (Vec<usize>, Vec<usize>) {
     let old_keys: Vec<Key> = old.iter().map(|&(_, key)| key).collect();
     let new_keys: Vec<Key> = new.iter().map(|&(_, key)| key).collect();
     let mut old_changed = Vec::new();
     let mut new_changed = Vec::new();
-    let column = |keyed: &Keyed, side: &Side, at: usize| {
+    let column = |keyed: &Keyed, side: &SideTokens, at: usize| {
         let &(leaf, _) = keyed.get(at)?;
         let leaf = side.leaves.get(leaf)?;
         let indent = side
@@ -1175,7 +1187,7 @@ fn diff_keyed(
             .get(leaf.bytes.start - leaf.start.column..leaf.bytes.start)?;
         indent.trim().is_empty().then_some(leaf.start.column)
     };
-    let ends_line = |keyed: &Keyed, side: &Side, at: usize| {
+    let ends_line = |keyed: &Keyed, side: &SideTokens, at: usize| {
         keyed
             .get(at)
             .and_then(|&(leaf, _)| side.leaves.get(leaf))
@@ -1230,7 +1242,7 @@ fn diff_keyed(
 }
 
 /// The positions of `keyed` grouped by the line each token starts on.
-fn lines_of(side: &Side, keyed: &Keyed) -> Vec<Range<usize>> {
+fn lines_of(side: &SideTokens, keyed: &Keyed) -> Vec<Range<usize>> {
     let mut lines: Vec<Range<usize>> = Vec::new();
     let mut row = None;
     for (position, &(leaf, _)) in keyed.iter().enumerate() {
@@ -1343,10 +1355,10 @@ fn whole(lines: &[Range<usize>], range: Range<usize>) -> impl Iterator<Item = us
 /// Changed positions of the tokens on `old_lines` against those on
 /// `new_lines`.
 fn diff_lines<'k>(
-    old_side: &Side,
+    old_side: &SideTokens,
     old: &Keyed<'k>,
     old_lines: &[Range<usize>],
-    new_side: &Side,
+    new_side: &SideTokens,
     new: &Keyed<'k>,
     new_lines: &[Range<usize>],
 ) -> (Vec<usize>, Vec<usize>) {
@@ -1380,10 +1392,10 @@ fn diff_lines<'k>(
 /// pairing lines in order keeps more only by matching a block that moved
 /// rather than the line it moved past.
 fn diff_code_region<'k>(
-    old_side: &Side,
+    old_side: &SideTokens,
     old: &Keyed<'k>,
     old_lines: &[Range<usize>],
-    new_side: &Side,
+    new_side: &SideTokens,
     new: &Keyed<'k>,
     new_lines: &[Range<usize>],
 ) -> (Vec<usize>, Vec<usize>) {
@@ -1449,10 +1461,10 @@ pub(crate) fn is_word(text: &str) -> bool {
 /// by the identifiers and literals they share and diffed pair by pair; the
 /// rest are changed whole.
 fn diff_alike_lines<'k>(
-    old_side: &Side,
+    old_side: &SideTokens,
     old: &Keyed<'k>,
     old_lines: &[Range<usize>],
-    new_side: &Side,
+    new_side: &SideTokens,
     new: &Keyed<'k>,
     new_lines: &[Range<usize>],
 ) -> (Vec<usize>, Vec<usize>) {
@@ -1474,10 +1486,10 @@ fn diff_alike_lines<'k>(
 /// Changed positions of a replaced region whose lines `pairs` matches, in
 /// order: each pair is diffed by itself, the other lines are changed whole.
 fn diff_paired_lines(
-    old_side: &Side,
+    old_side: &SideTokens,
     old: &Keyed,
     old_lines: &[Range<usize>],
-    new_side: &Side,
+    new_side: &SideTokens,
     new: &Keyed,
     new_lines: &[Range<usize>],
     pairs: &[(usize, usize)],
@@ -1509,10 +1521,10 @@ fn diff_paired_lines(
 /// without them so that they lend the others none of their tokens. That can
 /// leave another line with the tokens they had, so it repeats.
 fn diff_across_lines<'k>(
-    old_side: &Side,
+    old_side: &SideTokens,
     old: &Keyed<'k>,
     old_lines: &[Range<usize>],
-    new_side: &Side,
+    new_side: &SideTokens,
     new: &Keyed<'k>,
     new_lines: &[Range<usize>],
 ) -> (Vec<usize>, Vec<usize>) {
@@ -1627,15 +1639,15 @@ impl<'l> KeptLines<'l> {
 }
 
 fn diff_by_lines(
-    old_side: &Side,
+    old_side: &SideTokens,
     old: &Keyed,
-    new_side: &Side,
+    new_side: &SideTokens,
     new: &Keyed,
 ) -> (Vec<usize>, Vec<usize>) {
     let (old_lines, new_lines) = (lines_of(old_side, old), lines_of(new_side, new));
     let (old_keys, new_keys) = (line_keys(old, &old_lines), line_keys(new, &new_lines));
     let (mut old_changed, mut new_changed) = (Vec::new(), Vec::new());
-    let column = |lines: &[Range<usize>], keyed: &Keyed, side: &Side, at: usize| {
+    let column = |lines: &[Range<usize>], keyed: &Keyed, side: &SideTokens, at: usize| {
         let &(leaf, _) = keyed.get(lines.get(at)?.start)?;
         side.leaves.get(leaf).map(|leaf| leaf.start.column)
     };

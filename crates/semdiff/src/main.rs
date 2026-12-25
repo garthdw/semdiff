@@ -6,14 +6,14 @@ use std::ffi::OsString;
 use std::io::{IsTerminal, Read, Write};
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 use clap::error::ErrorKind;
 use clap::parser::ValueSource;
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 use semdiff_core::repository::Repository;
 use semdiff_core::{
     ChangedLines, Config, ContentsDiff, DiffSource, ExternalDiff, FileOrder, Icons, ImageMode,
-    Languages, PatchRequest, RenderOptions, StagingWarning, SyntaxMode, Theme,
+    Languages, PatchRequest, RenderOptions, StageDirection, StagingWarning, SyntaxMode, Theme,
 };
 use serde::Serialize;
 
@@ -208,11 +208,19 @@ struct EntityChange {
 }
 
 impl EntityChange {
+    fn direction(&self) -> StageDirection {
+        if self.reverse {
+            StageDirection::Unstage
+        } else {
+            StageDirection::Stage
+        }
+    }
+
     fn request(&self) -> PatchRequest {
         PatchRequest {
             entity: self.entity.clone(),
             units: self.units.clone(),
-            reverse: self.reverse,
+            direction: self.direction(),
         }
     }
 
@@ -221,10 +229,11 @@ impl EntityChange {
             eprintln!("{warning}");
         }
         for entity in also {
-            eprintln!(
-                "also {}: {entity}",
-                if self.reverse { "unstages" } else { "stages" }
-            );
+            let does = match self.direction() {
+                StageDirection::Stage => "stages",
+                StageDirection::Unstage => "unstages",
+            };
+            eprintln!("also {does}: {entity}");
         }
     }
 }
@@ -305,10 +314,15 @@ fn main() -> Result<()> {
             staged_patch.text
         }
         Some(Command::Stage(change)) => {
+            // The other two take a change out of the working tree, or add a
+            // staged one to HEAD: neither is an index write.
+            ensure!(
+                change.staged == change.reverse,
+                "stage unstages with --staged and --reverse together, and stages with neither"
+            );
             let report = semdiff_core::stage(
                 &languages,
                 Path::new("."),
-                change.staged,
                 &change.request(),
                 &change.pathspecs,
             )?;

@@ -397,13 +397,13 @@ pub(crate) fn head_tree(repo: &Repository) -> Result<ObjectId> {
 
 /// What git has of a path on one side of a change.
 #[derive(Clone, Copy)]
-struct Side {
+struct SideEntry {
     mode: EntryMode,
     /// `None` for a file that only the working tree has.
     id: Option<ObjectId>,
 }
 
-impl Side {
+impl SideEntry {
     fn new(mode: Mode, id: Option<ObjectId>) -> Option<Self> {
         Some(Self {
             mode: mode.to_tree_entry_mode()?,
@@ -414,13 +414,13 @@ impl Side {
 
 #[derive(Clone)]
 struct PathChange {
-    old: Option<Side>,
-    new: Option<Side>,
+    old: Option<SideEntry>,
+    new: Option<SideEntry>,
 }
 
 impl PathChange {
     /// The side that `Tracker` is told of.
-    fn tracked(&self) -> Option<&Side> {
+    fn tracked(&self) -> Option<&SideEntry> {
         self.old.as_ref().or(self.new.as_ref())
     }
 }
@@ -470,8 +470,8 @@ fn ask_git_for_changes(repo: &Repository, tree: Option<ObjectId>) -> Result<Chan
         changes.insert(
             path.into(),
             PathChange {
-                old: Side::new(old_mode, Some(old_id)),
-                new: Side::new(new_mode, None),
+                old: SideEntry::new(old_mode, Some(old_id)),
+                new: SideEntry::new(new_mode, None),
             },
         );
     }
@@ -480,8 +480,8 @@ fn ask_git_for_changes(repo: &Repository, tree: Option<ObjectId>) -> Result<Chan
 
 /// A changed path, or two for a rename.
 struct Delta {
-    old: Option<(BString, Side)>,
-    new: Option<(BString, Side)>,
+    old: Option<(BString, SideEntry)>,
+    new: Option<(BString, SideEntry)>,
 }
 
 /// `pathspecs`, relative to `directory`, as ones relative to the top of the
@@ -512,7 +512,7 @@ fn tree_changes(repo: &Repository, old: ObjectId, new: ObjectId) -> Result<Chang
     let mut options = gix::diff::Options::default();
     options.track_path().track_rewrites(None);
     let (old, new) = (repo.find_tree(old)?, repo.find_tree(new)?);
-    let side = |mode, id| Some(Side { mode, id: Some(id) });
+    let side = |mode, id| Some(SideEntry { mode, id: Some(id) });
     Ok(repo
         .diff_tree_to_tree(&old, &new, options)?
         .into_iter()
@@ -564,7 +564,7 @@ fn tree_changes(repo: &Repository, old: ObjectId, new: ObjectId) -> Result<Chang
 
 fn staged_change(change: &gix::diff::index::ChangeRef) -> (BString, PathChange) {
     let side = |(_, _, mode, id): (&BStr, usize, Mode, &gix::hash::oid)| {
-        Side::new(mode, Some(id.to_owned()))
+        SideEntry::new(mode, Some(id.to_owned()))
     };
     (
         change.location().to_owned(),
@@ -587,7 +587,7 @@ fn unstaged_change(item: Item) -> Option<(BString, PathChange)> {
     else {
         return None;
     };
-    let mut old = Side::new(entry.mode, Some(entry.id));
+    let mut old = SideEntry::new(entry.mode, Some(entry.id));
     let new_mode = match status {
         EntryStatus::Change(Change::Removed) => None,
         EntryStatus::Change(Change::Type { worktree_mode }) => Some(worktree_mode),
@@ -621,7 +621,7 @@ fn unstaged_change(item: Item) -> Option<(BString, PathChange)> {
         }
         EntryStatus::Conflict { .. } | EntryStatus::NeedsUpdate(_) => return None,
     };
-    let new = new_mode.and_then(|mode| Side::new(mode, None));
+    let new = new_mode.and_then(|mode| SideEntry::new(mode, None));
     Some((rela_path, PathChange { old, new }))
 }
 
@@ -825,8 +825,8 @@ pub fn read_changes(
                 _ => FileStatus::Modified,
             };
             let mode_of =
-                |side: &Option<(BString, Side)>| Some(side.as_ref()?.1.mode.value().into());
-            let path_of = |side: &Option<(BString, Side)>| Some(side.as_ref()?.0.to_string());
+                |side: &Option<(BString, SideEntry)>| Some(side.as_ref()?.1.mode.value().into());
+            let path_of = |side: &Option<(BString, SideEntry)>| Some(side.as_ref()?.0.to_string());
             Ok(FileInput {
                 status,
                 old_path: path_of(&old),
@@ -1036,7 +1036,7 @@ fn read_blob(
     repo: &Repository,
     shared: &Arc<gix::ThreadSafeRepository>,
     path: &BStr,
-    side: &Side,
+    side: &SideEntry,
 ) -> Result<FileContent> {
     if !side.mode.is_blob() {
         return Ok(FileContent::Opaque);

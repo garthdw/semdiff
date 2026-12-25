@@ -6,10 +6,11 @@ use std::ops::Range;
 use similar::DiffTag;
 
 use crate::file_lines::FileLines;
+use crate::model::Side;
 use crate::render::rows::{
-    Change, Emphasis, Piece, Row, Run, SEPARATORS, Side, carriage_return, changed_and_kept,
-    context_rows, has_code, is_hidden, pair_changed_and_kept, shared_prefix_length, slices,
-    starts_changed, unpaired,
+    Change, Emphasis, Piece, Row, Run, SEPARATORS, carriage_return, changed_and_kept, context_rows,
+    has_code, is_hidden, pair_changed_and_kept, shared_prefix_length, slices, starts_changed,
+    unpaired,
 };
 use crate::tokens::patience;
 
@@ -66,14 +67,14 @@ fn relaid_rows<'a>(
             .iter()
             .chain(new.lines)
             .any(|line| has_markers(line))
-        || (starts_changed(old.lines.first()?, emphasis.spans(Side::Removed, old.index))
-            && starts_changed(new.lines.first()?, emphasis.spans(Side::Added, new.index)))
+        || (starts_changed(old.lines.first()?, emphasis.spans(Side::Old, old.index))
+            && starts_changed(new.lines.first()?, emphasis.spans(Side::New, new.index)))
     {
         return None;
     }
     let (mut old_kept, mut lost) = (Vec::new(), Vec::new());
     for (offset, &line) in old.lines.iter().enumerate() {
-        let spans = emphasis.spans(Side::Removed, old.index + offset);
+        let spans = emphasis.spans(Side::Old, old.index + offset);
         let kept: Vec<(usize, char)> = kept_characters(line, spans).collect();
         for span in spans {
             let removed = line.get(span.clone())?;
@@ -107,9 +108,7 @@ fn relaid_rows<'a>(
         .lines
         .iter()
         .enumerate()
-        .map(|(offset, &text)| {
-            RelaidLine::new(text, emphasis.spans(Side::Added, new.index + offset))
-        })
+        .map(|(offset, &text)| RelaidLine::new(text, emphasis.spans(Side::New, new.index + offset)))
         .collect();
     if !new_lines
         .iter()
@@ -330,7 +329,7 @@ fn shared_line_break(old: Run, new: Run, emphasis: &Emphasis) -> Option<(usize, 
             })
             .collect()
     };
-    let (old_kept, new_kept) = (kept(Side::Removed, old), kept(Side::Added, new));
+    let (old_kept, new_kept) = (kept(Side::Old, old), kept(Side::New, new));
     if old_kept.last() != new_kept.last() {
         return None;
     }
@@ -360,7 +359,7 @@ pub(super) fn replace_rows<'a>(
     let no_spans = |side, run: Run| {
         (0..run.lines.len()).all(|offset| emphasis.spans(side, run.index + offset).is_empty())
     };
-    if by_tokens && no_spans(Side::Removed, old) && no_spans(Side::Added, new) {
+    if by_tokens && no_spans(Side::Old, old) && no_spans(Side::New, new) {
         // Only formatting changed.
         let mut rows: Vec<Row> = context_rows(old, new).collect();
         // The last line stands for the old lines joined into it too.
@@ -378,11 +377,11 @@ pub(super) fn replace_rows<'a>(
             .any(|(offset, (&old_text, &new_text))| {
                 let (old_index, new_index) = (old.index + offset, new.index + offset);
                 let (old_whole, new_whole) = (
-                    emphasis.whole(Side::Removed, old_index, old_text),
-                    emphasis.whole(Side::Added, new_index, new_text),
+                    emphasis.whole(Side::Old, old_index, old_text),
+                    emphasis.whole(Side::New, new_index, new_text),
                 );
-                (old_whole && emphasis.untouched(Side::Added, new_index, new_text))
-                    || (new_whole && emphasis.untouched(Side::Removed, old_index, old_text))
+                (old_whole && emphasis.untouched(Side::New, new_index, new_text))
+                    || (new_whole && emphasis.untouched(Side::Old, old_index, old_text))
             });
     if old.lines.len() != new.lines.len() || mismatched {
         if let Some((old_split, new_split)) = shared_line_break(old, new, emphasis) {
@@ -404,18 +403,18 @@ pub(super) fn replace_rows<'a>(
                 .enumerate()
                 .any(|(offset, line)| emphasis.unchanged_code(side, run.index + offset, line))
         };
-        let reflowed = unchanged(Side::Removed, old) && unchanged(Side::Added, new);
+        let reflowed = unchanged(Side::Old, old) && unchanged(Side::New, new);
         // Where the old lines lost a word and no new line shows a change of
         // its own, context rows would call the lines they were joined into
         // unchanged right beside what those lost.
         let lost_word = old.lines.iter().enumerate().any(|(offset, line)| {
             emphasis
-                .spans(Side::Removed, old.index + offset)
+                .spans(Side::Old, old.index + offset)
                 .iter()
                 .any(|span| line.get(span.clone()).is_some_and(has_code))
         });
         let edited = new.lines.iter().enumerate().any(|(offset, line)| {
-            let spans = emphasis.spans(Side::Added, new.index + offset);
+            let spans = emphasis.spans(Side::New, new.index + offset);
             !spans.is_empty() && changed_and_kept(line, spans).1 > 0
         });
         let reflowed = reflowed && (edited || !lost_word);
@@ -426,11 +425,11 @@ pub(super) fn replace_rows<'a>(
             .iter()
             .enumerate()
             .filter(|&(offset, text)| {
-                is_hidden(emphasis, Side::Removed, old.index + offset, text, reflowed)
+                is_hidden(emphasis, Side::Old, old.index + offset, text, reflowed)
             })
             .map(|(offset, _)| old.number + offset);
         let mut last_hidden = None;
-        let mut new_rows: Vec<Row> = unpaired(new, Side::Added, emphasis, reflowed)
+        let mut new_rows: Vec<Row> = unpaired(new, Side::New, emphasis, reflowed)
             .map(|row| match row {
                 Row::Context { text, new, .. } => {
                     let old = hidden_lines.next().or(last_hidden).unwrap_or(new);
@@ -448,7 +447,7 @@ pub(super) fn replace_rows<'a>(
         {
             hidden.extend(hidden_lines);
         }
-        return unpaired(old, Side::Removed, emphasis, reflowed)
+        return unpaired(old, Side::Old, emphasis, reflowed)
             .chain(new_rows)
             .collect();
     }
@@ -457,8 +456,8 @@ pub(super) fn replace_rows<'a>(
     for (offset, (&old_text, &new_text)) in old.lines.iter().zip(new.lines).enumerate() {
         let (old_spans, new_spans) = match emphasis {
             Emphasis::Tokens { .. } => (
-                emphasis.spans(Side::Removed, old.index + offset).to_vec(),
-                emphasis.spans(Side::Added, new.index + offset).to_vec(),
+                emphasis.spans(Side::Old, old.index + offset).to_vec(),
+                emphasis.spans(Side::New, new.index + offset).to_vec(),
             ),
             Emphasis::Words => word_spans(old_text, new_text),
         };

@@ -11,7 +11,7 @@ use crate::languages::Language;
 use crate::languages::data_formats::Layout;
 use crate::model::{Span, TokenRange};
 use crate::syntax::Syntax;
-use crate::tokens::{Deferred, Leaf, Side, Tokens, leaf_range, merge_ranges, with_deferred};
+use crate::tokens::{Deferred, Leaf, SideTokens, Tokens, leaf_range, merge_ranges, with_deferred};
 use crate::{FastMap, FastSet};
 
 #[derive(Clone)]
@@ -43,8 +43,8 @@ pub(crate) struct Parsed {
 }
 
 impl Parsed {
-    pub(crate) fn side(&self) -> Side<'_> {
-        Side {
+    pub(crate) fn side(&self) -> SideTokens<'_> {
+        SideTokens {
             source: self.syntax.source(),
             leaves: &self.leaves,
             by_lines: true,

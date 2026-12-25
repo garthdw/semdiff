@@ -12,13 +12,13 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use anyhow::{Context, Result, bail};
 
 use crate::languages::Language;
-use crate::model::{ChangeUnit, LinePair, UnitKind};
+use crate::model::{ChangeUnit, LinePair, Side, Sides, StageDirection, UnitKind};
 use crate::pairing::Pair;
 use crate::parsed::Parsed;
 use crate::staging::builder::Builder;
 use crate::staging::compose::{
-    Bases, Checkpoint, Checkpoints, Composer, Container, EditId, Open, Sites, Step, Unit, claims,
-    edit_spans, innermost, sites,
+    Bases, Checkpoint, Checkpoints, Composer, Container, EditId, Open, Sites, Step, Unit,
+    UnitPlace, claims, edit_spans, innermost, sites,
 };
 use crate::staging::side_tree::{Shape, SideTree, Spans, shapes};
 use crate::syntax::Syntax;
@@ -38,8 +38,8 @@ pub(crate) struct BlankLines<'a> {
 pub(crate) struct StagePlan {
     old: SideTree,
     new: SideTree,
-    /// `edit_at` of the old side and the new.
-    edit_spans: [Spans<Option<EditId>>; 2],
+    /// `edit_at` of each side.
+    edit_spans: Sides<Spans<Option<EditId>>>,
     /// The entity that owns each edit.
     pub(crate) owners: Vec<String>,
     /// The entities that own an edit, as rendering asks for every entity.
@@ -87,18 +87,18 @@ fn error_counts<'a>(source: &'a str, errors: &[Range<usize>]) -> FastMap<&'a str
 
 /// A child that sits inside a statement of `container` on one side.
 struct Embedded {
-    is_new: bool,
+    side: Side,
     entity: usize,
     container: usize,
 }
 
 /// The id an entity of a side is staged by: its pair's (the new side's),
 /// else its own.
-fn staging_id(builder: &Builder, is_new: bool, entity: usize) -> Option<String> {
-    match builder.pair_of(is_new, entity) {
+fn staging_id(builder: &Builder, side: Side, entity: usize) -> Option<String> {
+    match builder.pair_of(side, entity) {
         Some(pair) => builder.pair_ids.get(pair).cloned(),
         None => builder
-            .side(is_new)
+            .tree(side)
             .entities()
             .get(entity)
             .map(|entity| entity.id.clone()),
@@ -111,10 +111,10 @@ fn take_embedded(
     container: usize,
     found: &mut Vec<Embedded>,
 ) -> (Option<Shape>, Option<Shape>) {
-    for (is_new, shape) in [(false, &mut shapes.0), (true, &mut shapes.1)] {
+    for (side, shape) in [(Side::Old, &mut shapes.0), (Side::New, &mut shapes.1)] {
         if let Some(shape) = shape {
             found.extend(shape.embedded.drain(..).map(|entity| Embedded {
-                is_new,
+                side,
                 entity,
                 container,
             }));
@@ -212,8 +212,8 @@ impl StagePlan {
             // says; separators and keywords can change with it.
             let crosses = |pair: &Pair| {
                 let parent_pair =
-                    |side: &SideTree, pairs: &FastMap<usize, usize>, entity: usize| {
-                        side.entities()
+                    |tree: &SideTree, pairs: &FastMap<usize, usize>, entity: usize| {
+                        tree.entities()
                             .get(entity)
                             .and_then(|entity| entity.parent)
                             .map(|parent| pairs.get(&parent).copied())
@@ -283,7 +283,7 @@ impl StagePlan {
                     .units
                     .iter()
                     .find(|unit| {
-                        unit.kind == UnitKind::Header
+                        unit.kind() == UnitKind::Header
                             && (unit.old.iter().any(|range| range.contains(&old_start))
                                 || unit.new.iter().any(|range| range.contains(&new_start)))
                     })
@@ -298,12 +298,12 @@ impl StagePlan {
                 None => lead,
             };
             if let Some(container) = containers.last_mut() {
-                for (edit, moves) in [(moves, true), (lead, false)] {
+                for (edit, place) in [(moves, UnitPlace::Move), (lead, UnitPlace::Header)] {
                     if let Some(edit) = edit {
                         container.units.insert(
                             0,
                             Unit {
-                                moves,
+                                place,
                                 ..Unit::header(edit, old_start..old_start, new_start..new_start)
                             },
                         );
@@ -318,8 +318,8 @@ impl StagePlan {
                 .and_then(|container| container.header)
             {
                 let (old_span, new_span) = (old.staged_span(pair.old), new.staged_span(pair.new));
-                let within = |side: &SideTree, entity: usize, span: &Option<Range<usize>>| {
-                    side.staged_span(entity)
+                let within = |tree: &SideTree, entity: usize, span: &Option<Range<usize>>| {
+                    tree.staged_span(entity)
                         .zip(span.as_ref())
                         .is_some_and(|(inner, outer)| {
                             outer.start <= inner.start && inner.end <= outer.end
@@ -330,9 +330,9 @@ impl StagePlan {
                     (&new, &new_span, &builder.pair_of_new),
                 ]
                 .into_iter()
-                .flat_map(|(side, span, pair_of)| {
+                .flat_map(|(tree, span, pair_of)| {
                     span.as_ref()
-                        .map_or_default(|span| side.starting_within(span))
+                        .map_or_default(|span| tree.starting_within(span))
                         .into_iter()
                         .filter_map(|member| pair_of.get(&member).copied())
                 })
@@ -364,22 +364,22 @@ impl StagePlan {
                 }
                 // A member on one side only (the only key of a mapping that
                 // became empty) is text of the entity too.
-                for (side, span, pair_of) in [
+                for (tree, span, pair_of) in [
                     (&old, &old_span, &builder.pair_of_old),
                     (&new, &new_span, &builder.pair_of_new),
                 ] {
                     let members = span
                         .as_ref()
-                        .map_or_default(|span| side.starting_within(span));
+                        .map_or_default(|span| tree.starting_within(span));
                     for (member, entity) in members
                         .into_iter()
-                        .filter_map(|member| Some((member, side.entities().get(member)?)))
+                        .filter_map(|member| Some((member, tree.entities().get(member)?)))
                     {
                         #[cfg(test)]
                         crate::work::did(crate::work::Work::WholeMember);
                         if !pair_of.contains_key(&member)
                             && entity.id != new_entity.id
-                            && within(side, member, span)
+                            && within(tree, member, span)
                         {
                             stages_with.insert(entity.id.clone(), new_entity.id.clone());
                         }
@@ -398,18 +398,18 @@ impl StagePlan {
         // another on the new side makes them one change.
         let mut holding: BTreeMap<(usize, String), (Vec<EditId>, Option<usize>)> = BTreeMap::new();
         for embedded in &embedded {
-            let side = builder.side(embedded.is_new);
+            let tree = builder.tree(embedded.side);
             let (Some(enclosing), Some(span), Some(id)) = (
                 containers.get(embedded.container),
-                side.staged_span(embedded.entity),
-                staging_id(&builder, embedded.is_new, embedded.entity),
+                tree.staged_span(embedded.entity),
+                staging_id(&builder, embedded.side, embedded.entity),
             ) else {
                 continue;
             };
             let held = holding.entry((embedded.container, id)).or_default();
             held.0
-                .extend(enclosing.statement_edits(embedded.is_new, &span));
-            held.1 = builder.pair_of(embedded.is_new, embedded.entity);
+                .extend(enclosing.statement_edits(embedded.side, &span));
+            held.1 = builder.pair_of(embedded.side, embedded.entity);
         }
         // Each edit merged away, with the edit it became.
         let mut became: FastMap<EditId, EditId> = FastMap::default();
@@ -449,18 +449,18 @@ impl StagePlan {
         let mut top_level_edits: FastSet<EditId> = FastSet::default();
         let mut top_level_spans = Vec::new();
         for Embedded {
-            is_new,
+            side,
             entity,
             container,
         } in embedded
         {
-            let side = builder.side(is_new);
+            let tree = builder.tree(side);
             let (Some(enclosing), Some(span)) =
-                (containers.get(container), side.staged_span(entity))
+                (containers.get(container), tree.staged_span(entity))
             else {
                 continue;
             };
-            let statement_edits = enclosing.statement_edits(is_new, &span);
+            let statement_edits = enclosing.statement_edits(side, &span);
             // The module gathers unrelated statements, so a top-level
             // declaration (a spec of a `var ( ... )` group) stages only the
             // statement it is in.
@@ -468,10 +468,10 @@ impl StagePlan {
             let owner = enclosing.owner.clone();
             if top_level {
                 top_level_edits.extend(&statement_edits);
-                top_level_spans.push((is_new, span));
+                top_level_spans.push((side, span));
             }
-            for member in side.with_descendants(entity) {
-                let Some(id) = staging_id(&builder, is_new, member) else {
+            for member in tree.with_descendants(entity) {
+                let Some(id) = staging_id(&builder, side, member) else {
                     continue;
                 };
                 for &edit in edits_of.get(id.as_str()).into_iter().flatten() {
@@ -499,14 +499,14 @@ impl StagePlan {
         builder.requires.append(&mut requires);
         // A statement whose only change is the declarations in it shows as
         // those declarations, not as the module.
-        let own_text = |is_new: bool, range: Option<&Range<usize>>| {
-            let side = builder.side(is_new);
+        let own_text = |side: Side, range: Option<&Range<usize>>| {
+            let tree = builder.tree(side);
             let held: Vec<Range<usize>> = top_level_spans
                 .iter()
-                .filter(|(span_is_new, _)| *span_is_new == is_new)
+                .filter(|(span_side, _)| *span_side == side)
                 .map(|(_, span)| span.clone())
                 .collect();
-            range.map(|range| side.text_without(range, &held))
+            range.map(|range| tree.text_without(range, &held))
         };
         let carriers = containers
             .first()
@@ -514,7 +514,7 @@ impl StagePlan {
             .flat_map(Container::statement_pieces)
             .filter(|(old_range, new_range, edit)| {
                 top_level_edits.contains(edit)
-                    && own_text(false, *old_range) == own_text(true, *new_range)
+                    && own_text(Side::Old, *old_range) == own_text(Side::New, *new_range)
             })
             .map(|(_, _, edit)| edit)
             .collect();
@@ -525,8 +525,8 @@ impl StagePlan {
         let owning = owners.iter().cloned().collect();
         let requires = builder.requires;
         let mut side_errors: FastMap<String, usize> = FastMap::default();
-        for side in [&mut old, &mut new] {
-            if let Some(parsed) = &mut side.parsed {
+        for tree in [&mut old, &mut new] {
+            if let Some(parsed) = &mut tree.parsed {
                 parsed.syntax.release();
                 for (text, count) in error_counts(parsed.syntax.source(), &parsed.errors) {
                     let most = side_errors.entry(text.to_owned()).or_default();
@@ -534,7 +534,7 @@ impl StagePlan {
                 }
             }
         }
-        let edit_spans = [false, true].map(|is_new| edit_spans(&claims(&containers, is_new)));
+        let edit_spans = Sides::of(|side| edit_spans(&claims(&containers, side)));
         let mut plan = Self {
             old,
             new,
@@ -565,7 +565,7 @@ impl StagePlan {
             .containers
             .iter()
             .flat_map(|container| &container.units)
-            .filter(|unit| unit.kind == UnitKind::Header && unit.old.iter().all(Range::is_empty))
+            .filter(|unit| unit.kind() == UnitKind::Header && unit.old.iter().all(Range::is_empty))
             .map(|unit| unit.edit)
             .filter(|&edit| plan.changes_nothing(edit, &unselected, &sites, &checkpoints))
             .collect();
@@ -579,8 +579,8 @@ impl StagePlan {
         Ok(plan)
     }
 
-    fn side(&self, is_new: bool) -> &SideTree {
-        if is_new { &self.new } else { &self.old }
+    fn tree(&self, side: Side) -> &SideTree {
+        side.pick(&self.old, &self.new)
     }
 
     pub(crate) fn compose(&self, selected: &FastSet<EditId>) -> String {
@@ -596,7 +596,7 @@ impl StagePlan {
         index: usize,
         selected: &'p FastSet<EditId>,
         out: &mut String,
-        rebase: Option<(&'p Bases, bool)>,
+        rebase: Option<(&'p Bases, Side)>,
         checkpoints: Option<&mut Checkpoints<'p>>,
     ) {
         let steps = vec![Step::Container { index, rebase }];
@@ -632,9 +632,9 @@ impl StagePlan {
                         composer.begin_piece(out, piece, &mut steps);
                     }
                 }
-                Step::Trail { is_new, range } => {
+                Step::Trail { side, range } => {
                     if let Some(composer) = innermost(&mut open, &mut outer) {
-                        composer.place(out, is_new, range, true);
+                        composer.place(out, side, range, true);
                     }
                 }
                 Step::Container { index, rebase } => {
@@ -776,23 +776,20 @@ impl StagePlan {
             .collect()
     }
 
-    /// `edits` with the edits they require to be staged too (when
-    /// `reverse`, to be unstaged too: the edits that require them).
+    /// `edits` with the edits they require to be staged too (or, to
+    /// be unstaged too, the edits that require them).
     pub(crate) fn with_required(
         &self,
         mut edits: FastSet<EditId>,
-        reverse: bool,
+        direction: StageDirection,
     ) -> FastSet<EditId> {
         loop {
             let missing: Vec<EditId> = self
                 .requires
                 .iter()
-                .map(|&(edit, required)| {
-                    if reverse {
-                        (required, edit)
-                    } else {
-                        (edit, required)
-                    }
+                .map(|&(edit, required)| match direction {
+                    StageDirection::Stage => (edit, required),
+                    StageDirection::Unstage => (required, edit),
                 })
                 .filter(|(edit, required)| edits.contains(edit) && !edits.contains(required))
                 .map(|(_, required)| required)
@@ -815,9 +812,9 @@ impl StagePlan {
                     .enumerate()
                     .map(|(index, unit)| ChangeUnit {
                         index: index + 1,
-                        kind: unit.kind,
-                        old_lines: self.old.lines(&unit.old).filter(|_| !unit.moves),
-                        new_lines: self.new.lines(&unit.new).filter(|_| !unit.moves),
+                        kind: unit.kind(),
+                        old_lines: self.old.lines(&unit.old).filter(|_| !unit.moves()),
+                        new_lines: self.new.lines(&unit.new).filter(|_| !unit.moves()),
                         statement_kinds: self.statement_kind_names(&unit.statement_kinds),
                     })
                     .collect()
@@ -871,7 +868,7 @@ impl StagePlan {
         }
         let selected = self
             .selection(entity, &[])
-            .map_or_default(|edits| self.with_required(edits, false));
+            .map_or_default(|edits| self.with_required(edits, StageDirection::Stage));
         self.refusal_of(entity, &selected)
     }
 
@@ -906,12 +903,12 @@ impl StagePlan {
     /// Whether the entity whose text holds the byte at `at` of a side (the
     /// innermost one, or the module outside every entity) has nothing to
     /// stage.
-    pub(crate) fn stages_nothing_at(&self, is_new: bool, at: usize) -> bool {
-        let side = self.side(is_new);
-        let innermost = side
+    pub(crate) fn stages_nothing_at(&self, side: Side, at: usize) -> bool {
+        let tree = self.tree(side);
+        let innermost = tree
             .innermost
             .at(at)
-            .and_then(|index| side.entities().get(index))
+            .and_then(|index| tree.entities().get(index))
             .map(|entity| entity.id.as_str());
         innermost
             .or_else(|| self.containers.first().map(|root| root.owner.as_str()))
@@ -931,20 +928,14 @@ impl StagePlan {
 
     /// The entity whose edit puts the byte at `at` of a side in or out of the
     /// composed text: the one `semdiff patch` stages that byte with.
-    pub(crate) fn owner_at(&self, is_new: bool, at: usize) -> Option<&str> {
-        self.owners
-            .get(self.edit_at(is_new, at)?)
-            .map(String::as_str)
+    pub(crate) fn owner_at(&self, side: Side, at: usize) -> Option<&str> {
+        self.owners.get(self.edit_at(side, at)?).map(String::as_str)
     }
 
     /// `owner_at`, with the change unit (1-based) whose lines hold the byte.
     /// A move has no lines.
-    pub(crate) fn owner_and_unit_at(
-        &self,
-        is_new: bool,
-        at: usize,
-    ) -> Option<(&str, Option<usize>)> {
-        self.owner_and_unit_of(self.edit_at(is_new, at)?)
+    pub(crate) fn owner_and_unit_at(&self, side: Side, at: usize) -> Option<(&str, Option<usize>)> {
+        self.owner_and_unit_of(self.edit_at(side, at)?)
     }
 
     /// `owner_and_unit_at` for a line that starts at `at` and whose only change
@@ -952,13 +943,13 @@ impl StagePlan {
     /// slot, whatever of the entry changed.
     pub(crate) fn indentation_owner_at(
         &self,
-        is_new: bool,
+        side: Side,
         at: usize,
     ) -> Option<(&str, Option<usize>)> {
-        if self.side(is_new).language.is_data() {
+        if self.tree(side).language.is_data() {
             return None;
         }
-        self.owner_and_unit_at(is_new, at)
+        self.owner_and_unit_at(side, at)
     }
 
     fn owner_and_unit_of(&self, edit: EditId) -> Option<(&str, Option<usize>)> {
@@ -971,7 +962,7 @@ impl StagePlan {
                 container
                     .units
                     .iter()
-                    .position(|unit| unit.edit == edit && !unit.moves)
+                    .position(|unit| unit.edit == edit && !unit.moves())
             })
             .map(|index| index + 1);
         Some((owner, unit))
@@ -1006,23 +997,24 @@ impl StagePlan {
     }
 
     /// How a side's blank lines are staged.
-    pub(crate) fn blank_lines(&self, is_new: bool) -> BlankLines<'_> {
+    pub(crate) fn blank_lines(&self, side: Side) -> BlankLines<'_> {
         let mut blank_lines = BlankLines::default();
-        let side = self.side(is_new);
-        let Some(parsed) = &side.parsed else {
+        let tree = self.tree(side);
+        let Some(parsed) = &tree.parsed else {
             return blank_lines;
         };
         for container in &self.containers {
             for (old, new, edit) in container.statement_pieces() {
-                let (own, other) = if is_new { (new, old) } else { (old, new) };
+                let (own, other) = side.pick((old, new), (new, old));
                 let Some(own) = own else {
                     continue;
                 };
                 // A statement on both sides only brings the blank lines that
                 // it has more of than on the other side.
-                let kept =
-                    other.map_or(0, |other| self.side(!is_new).blank_lines_above(other).len());
-                let above = side.blank_lines_above(own);
+                let kept = other.map_or(0, |other| {
+                    self.tree(side.other()).blank_lines_above(other).len()
+                });
+                let above = tree.blank_lines_above(own);
                 let mut brought = above.clone().skip(kept).peekable();
                 if brought.peek().is_some()
                     && let Some(stager) = self.owner_and_unit_of(edit)
@@ -1043,8 +1035,8 @@ impl StagePlan {
     /// The edit that puts the byte at `at` of a side in or out of the
     /// composed text. Leading blank lines and line breaks go with the item
     /// their slot belongs to.
-    fn edit_at(&self, is_new: bool, at: usize) -> Option<EditId> {
-        self.edit_spans[usize::from(is_new)].at(at)
+    fn edit_at(&self, side: Side, at: usize) -> Option<EditId> {
+        self.edit_spans.get(side).at(at)
     }
 
     pub(crate) fn leaves_error(&self, selected: &FastSet<EditId>) -> bool {

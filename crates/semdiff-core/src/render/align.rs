@@ -9,10 +9,10 @@ use similar::DiffTag;
 
 use crate::FastMap;
 use crate::file_lines::{FileLines, RelinedEnd};
-use crate::model::FileStatus;
+use crate::model::{FileStatus, Side};
 use crate::render::replace::{CLOSERS, replace_rows};
 use crate::render::rows::{
-    Change, Emphasis, Piece, Row, Run, SEPARATORS, Side, changed_and_kept, context_rows, has_code,
+    Change, Emphasis, Piece, Row, Run, SEPARATORS, changed_and_kept, context_rows, has_code,
     one_side, pair_changed_and_kept, starts_changed, unpaired, whole_line,
 };
 use crate::render::style::ChangedLines;
@@ -84,12 +84,12 @@ pub(crate) fn hunk_rows(hunks: &[Hunk], old_line_count: usize) -> Vec<Row<'_>> {
             match line.origin {
                 Origin::Removed => {
                     removed.push(text);
-                    changed.push((Side::Removed, old_number, line));
+                    changed.push((Side::Old, old_number, line));
                     old_number += 1;
                 }
                 Origin::Added => {
                     added.push(text);
-                    changed.push((Side::Added, new_number, line));
+                    changed.push((Side::New, new_number, line));
                     new_number += 1;
                 }
                 Origin::Context => {
@@ -126,7 +126,7 @@ fn hunk_relined_end(changed: &[(Side, usize, &HunkLine)]) -> Option<RelinedEnd> 
         .iter()
         .filter(|(other, ..)| *other != side)
         .map(|(_, number, line)| (*number, line.text.as_str()));
-    RelinedEnd::between((number, &line.text), others, side == Side::Removed)
+    RelinedEnd::between((number, &line.text), others, side == Side::Old)
 }
 
 /// `old_end` and `new_end` are the numbers of the lines after the run.
@@ -166,7 +166,7 @@ pub(super) fn diff_rows<'a>(
             .unzip()
     };
     let ((old_keys, old_trimmed), (new_keys, new_trimmed)) =
-        (keys(old, Side::Removed), keys(new, Side::Added));
+        (keys(old, Side::Old), keys(new, Side::New));
     let plain = |keys: &[(Cow<'a, str>, bool)]| -> Vec<Cow<'a, str>> {
         keys.iter().map(|(key, _)| key.clone()).collect()
     };
@@ -226,8 +226,8 @@ pub(super) fn diff_rows<'a>(
         let old_run = old.slice(old_range.clone());
         let new_run = new.slice(new_range.clone());
         match tag {
-            DiffTag::Delete => removed.extend(unpaired(old_run, Side::Removed, emphasis, false)),
-            DiffTag::Insert => added.extend(unpaired(new_run, Side::Added, emphasis, false)),
+            DiffTag::Delete => removed.extend(unpaired(old_run, Side::Old, emphasis, false)),
+            DiffTag::Insert => added.extend(unpaired(new_run, Side::New, emphasis, false)),
             DiffTag::Equal | DiffTag::Replace => {
                 rows.append(&mut removed);
                 rows.append(&mut added);
@@ -320,13 +320,13 @@ pub(super) fn moved_rows(rows: &[Row]) -> Vec<bool> {
     let mut moved = vec![false; rows.len()];
     let mut taken = vec![false; runs.len()];
     for &(side, start, end) in &runs {
-        if side != Side::Removed {
+        if side != Side::Old {
             continue;
         }
         let lines = lines_of(start, end);
         // The rows the two runs share, when the rest of each is brackets.
         let shared = |&(other, from, to): &(Side, usize, usize)| {
-            if other != Side::Added {
+            if other != Side::New {
                 return None;
             }
             let other_lines = lines_of(from, to);
@@ -382,8 +382,8 @@ pub(super) fn moved_rows(rows: &[Row]) -> Vec<bool> {
             }
             let (removed, added) = leftovers.entry(text).or_default();
             match side {
-                Side::Removed => removed.push((index, (start, end))),
-                Side::Added => added.push((index, (start, end))),
+                Side::Old => removed.push((index, (start, end))),
+                Side::New => added.push((index, (start, end))),
             }
         }
     }
@@ -454,7 +454,7 @@ pub(super) fn row_parts(
         }
         if let (Some(Row::Changed { text, .. }), Some(true)) = (row, moved.get(index)) {
             let count = open.entry(text.trim()).or_default();
-            *count += if row.and_then(one_side) == Some(Side::Removed) {
+            *count += if row.and_then(one_side) == Some(Side::Old) {
                 1
             } else {
                 -1
@@ -506,9 +506,7 @@ pub(super) fn row_run(
     let first_change = part
         .iter()
         .zip(part_moved)
-        .filter(|(row, moved)| {
-            row.is_change() && !(**moved && one_side(row) == Some(Side::Removed))
-        })
+        .filter(|(row, moved)| row.is_change() && !(**moved && one_side(row) == Some(Side::Old)))
         .filter_map(|(row, _)| row_position(row, lines))
         .min()
         .or_else(|| part.iter().filter_map(|row| row_position(row, lines)).min());
@@ -652,8 +650,8 @@ impl PlacedRow<'_> {
 pub(super) fn order_changed_rows(rows: &mut [PlacedRow], emphasis: bool, order: ChangedLines) {
     for block in changed_blocks(rows, emphasis) {
         let block = rows.get_mut(block).unwrap_or_default();
-        if !block.is_sorted_by_key(|row| row.is(Side::Added)) {
-            block.sort_by_key(|row| row.is(Side::Added));
+        if !block.is_sorted_by_key(|row| row.is(Side::New)) {
+            block.sort_by_key(|row| row.is(Side::New));
             for placed in block.iter_mut() {
                 if let Row::Changed { spans, .. } = &mut placed.row {
                     spans.clear();
@@ -661,7 +659,7 @@ pub(super) fn order_changed_rows(rows: &mut [PlacedRow], emphasis: bool, order: 
             }
         }
         if order == ChangedLines::AddedFirst {
-            block.sort_by_key(|row| row.is(Side::Removed));
+            block.sort_by_key(|row| row.is(Side::Old));
         }
     }
 }
@@ -674,7 +672,7 @@ pub(super) fn order_changed_rows(rows: &mut [PlacedRow], emphasis: bool, order: 
 fn changed_blocks(rows: &[PlacedRow], emphasis: bool) -> Vec<Range<usize>> {
     let edited = |pair: &[PlacedRow]| {
         emphasis
-            && matches!(pair, [old, new] if old.is(Side::Removed) && new.is(Side::Added))
+            && matches!(pair, [old, new] if old.is(Side::Old) && new.is(Side::New))
             && pair.iter().all(PlacedRow::has_emphasis)
     };
     let mut blocks: Vec<Range<usize>> = Vec::new();
@@ -783,8 +781,8 @@ pub(super) fn unemphasise_one_sided_runs(rows: &mut [Row], moved: &[bool]) {
             {
                 if !moved && only_brackets_changed(text, spans) {
                     *change = match change.side() {
-                        Side::Removed => Change::Lost,
-                        Side::Added => Change::Gained,
+                        Side::Old => Change::Lost,
+                        Side::New => Change::Gained,
                     };
                 } else {
                     spans.clear();
@@ -861,7 +859,7 @@ pub(super) fn unemphasise_unmatched(rows: &mut [Row]) {
                     && matches!(row, Row::Changed { spans, .. } if !spans.is_empty())
             })
         };
-        if marked(Side::Removed) == marked(Side::Added) {
+        if marked(Side::Old) == marked(Side::New) {
             continue;
         }
         for row in run {
@@ -966,7 +964,7 @@ fn line_keys<'a>(
     side: Side,
 ) -> ((Cow<'a, str>, bool), Cow<'a, str>) {
     let anchor = line_key(line, spans);
-    let lost_last = side == Side::Removed
+    let lost_last = side == Side::Old
         && spans
             .last()
             .is_some_and(|span| span.end >= line.trim_end().len());
@@ -1005,7 +1003,7 @@ pub(super) fn insert_removed<'a>(rows: &mut Vec<Row<'a>>, old_text: &[&'a str], 
                 .map(|(index, _)| index)
         })
         .unwrap_or(rows.len());
-    rows.insert(at, whole_line(Side::Removed, old_text, number));
+    rows.insert(at, whole_line(Side::Old, old_text, number));
 }
 
 /// Whether highlights would hide what a line kept: its changes are at
@@ -1118,8 +1116,8 @@ mod tests {
 
     fn on_line(change: Change, text: &str, line: usize) -> Row<'_> {
         let (old, new) = match change.side() {
-            Side::Removed => (Some(line), None),
-            Side::Added => (None, Some(line)),
+            Side::Old => (Some(line), None),
+            Side::New => (None, Some(line)),
         };
         Row::Changed {
             change,
@@ -1134,11 +1132,7 @@ mod tests {
         rows.iter()
             .map(|row| match row {
                 Row::Changed { change, text, .. } => {
-                    let sign = if change.side() == Side::Removed {
-                        '-'
-                    } else {
-                        '+'
-                    };
+                    let sign = if change.side() == Side::Old { '-' } else { '+' };
                     format!("{sign}{text}")
                 }
                 Row::Context { text, .. } => format!(" {text}"),
@@ -1281,14 +1275,14 @@ mod tests {
         let (gained_anchor, gained_gap) = keys(
             "  WHERE customer_id = $1 AND status = $2",
             Some(25..40),
-            Side::Added,
+            Side::New,
         );
-        let (old_anchor, old_gap) = keys("  WHERE customer_id = $1", None, Side::Removed);
+        let (old_anchor, old_gap) = keys("  WHERE customer_id = $1", None, Side::Old);
         assert_eq!(gained_gap, old_gap);
         assert_ne!(gained_anchor, old_anchor);
         assert_eq!(
-            keys("  go(a) || stop", Some(8..15), Side::Added).1,
-            keys("  go(a) ", None, Side::Removed).1
+            keys("  go(a) || stop", Some(8..15), Side::New).1,
+            keys("  go(a) ", None, Side::Old).1
         );
     }
 
@@ -1297,17 +1291,17 @@ mod tests {
         let (lost_anchor, lost_gap) = keys(
             "    if let Some(long) = arg.long {",
             Some(33..34),
-            Side::Removed,
+            Side::Old,
         );
-        let (new_anchor, new_gap) = keys("    if let Some(long) = arg.long", None, Side::Added);
+        let (new_anchor, new_gap) = keys("    if let Some(long) = arg.long", None, Side::New);
         assert_ne!(lost_anchor, new_anchor);
         assert_ne!(lost_gap, new_gap);
     }
 
     #[test]
     fn a_line_whose_last_token_was_replaced_keys_as_itself_first() {
-        let (old_anchor, _) = keys("  parameters: {", Some(14..15), Side::Removed);
-        let (new_anchor, _) = keys("  parameters: mainDbParameters,", Some(14..31), Side::Added);
+        let (old_anchor, _) = keys("  parameters: {", Some(14..15), Side::Old);
+        let (new_anchor, _) = keys("  parameters: mainDbParameters,", Some(14..31), Side::New);
         assert_eq!(old_anchor, new_anchor);
     }
 

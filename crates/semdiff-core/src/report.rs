@@ -1,11 +1,13 @@
 //! The report of a diff, with what rendering and staging need besides its
 //! JSON.
 
+use std::fmt;
 use std::sync::Arc;
 
-use serde::Serialize;
+use serde::{Serialize, Serializer};
 
 use crate::git::ImageSource;
+use crate::languages::{Language, LanguagePlugin};
 use crate::model::{EntityChange, FileStatus};
 use crate::staging::StagePlan;
 
@@ -26,28 +28,12 @@ pub struct FileChange {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub old_path: Option<String>,
     pub status: FileStatus,
-    /// Binary, a symlink or submodule, or not UTF-8: there is no text to show.
-    pub binary: bool,
-    /// False when semdiff cannot diff the file at entity level (unknown
-    /// language, not UTF-8, binary); `entities` is then empty.
-    pub supported: bool,
-    /// Some entities or the module region contain syntax errors; see
-    /// `EntityChange::parse_error`.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub parse_errors: bool,
-    /// A side took longer than `PARSE_BUDGET` to parse, so the file is shown
-    /// as a line diff (`supported` is false).
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub parse_timed_out: bool,
-    /// A side is minified, so the file is shown as a line diff (`supported`
-    /// is false).
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub minified: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub language: Option<&'static str>,
+    #[serde(flatten)]
+    pub(crate) mode: FileMode,
+    /// Empty unless `supported`.
     pub entities: Vec<EntityChange>,
     /// Text of each side, for rendering. `None` when the file does not exist
-    /// on that side, or when `binary`. Not part of the JSON schema.
+    /// on that side, or when it is binary. Not part of the JSON schema.
     #[serde(skip)]
     pub old_text: Option<Arc<str>>,
     #[serde(skip)]
@@ -63,8 +49,144 @@ pub struct FileChange {
     pub old_mode: Option<u32>,
     #[serde(skip)]
     pub new_mode: Option<u32>,
-    /// How the file's entities can be staged, or why they cannot. Not part
-    /// of the JSON schema.
-    #[serde(skip)]
-    pub(crate) plan: Result<StagePlan, String>,
+}
+
+impl FileChange {
+    /// Whether semdiff diffs the file at entity level.
+    pub fn supported(&self) -> bool {
+        matches!(self.mode, FileMode::Entities { .. })
+    }
+
+    /// Whether some entities or the module region contain syntax errors; see
+    /// `EntityChange::parse_error`.
+    pub fn parse_errors(&self) -> bool {
+        matches!(
+            self.mode,
+            FileMode::Entities {
+                parse_errors: true,
+                ..
+            }
+        )
+    }
+
+    pub fn minified(&self) -> bool {
+        matches!(self.mode, FileMode::LineDiff(FallbackReason::Minified(_)))
+    }
+
+    pub fn language_name(&self) -> Option<&'static str> {
+        self.language().map(LanguagePlugin::name)
+    }
+
+    pub(crate) fn language(&self) -> Option<Language> {
+        self.mode.language()
+    }
+
+    /// How the file's entities can be staged, or why they cannot.
+    pub(crate) fn plan(&self) -> Result<&StagePlan, &Unstageable> {
+        match &self.mode {
+            FileMode::Binary | FileMode::LineDiff(FallbackReason::Unsupported) => {
+                Err(&Unstageable::Unsupported)
+            }
+            FileMode::LineDiff(FallbackReason::Minified(_)) => Err(&Unstageable::Minified),
+            FileMode::LineDiff(FallbackReason::ParseTimedOut(_)) => {
+                Err(&Unstageable::ParseTimedOut)
+            }
+            FileMode::Entities { plan, .. } => plan.as_deref(),
+        }
+    }
+}
+
+/// The level at which a file is diffed.
+#[derive(Debug)]
+pub(crate) enum FileMode {
+    /// Binary, a symlink or submodule, or not UTF-8: there is no text to show.
+    Binary,
+    LineDiff(FallbackReason),
+    Entities {
+        language: Language,
+        parse_errors: bool,
+        plan: Result<Box<StagePlan>, Unstageable>,
+    },
+}
+
+/// Why a file with text is not diffed at entity level.
+#[derive(Debug)]
+pub(crate) enum FallbackReason {
+    /// No enabled language takes it.
+    Unsupported,
+    /// A side is minified.
+    Minified(Language),
+    /// A side took longer than `PARSE_BUDGET` to parse.
+    ParseTimedOut(Language),
+}
+
+/// Why no entity of a file can be staged.
+#[derive(Debug)]
+pub(crate) enum Unstageable {
+    Unsupported,
+    Minified,
+    ParseTimedOut,
+    SyntaxErrors,
+    /// Planning failed, with this message.
+    Unplanned(String),
+}
+
+impl fmt::Display for Unstageable {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::Unsupported => "unsupported language or binary file",
+            Self::Minified => "a side is minified",
+            Self::ParseTimedOut => "a side is too slow to parse",
+            Self::SyntaxErrors => "a side has syntax errors, so entity boundaries are unreliable",
+            Self::Unplanned(message) => message,
+        })
+    }
+}
+
+impl FileMode {
+    fn language(&self) -> Option<Language> {
+        match self {
+            Self::Binary | Self::LineDiff(FallbackReason::Unsupported) => None,
+            Self::LineDiff(
+                FallbackReason::Minified(language) | FallbackReason::ParseTimedOut(language),
+            )
+            | Self::Entities { language, .. } => Some(*language),
+        }
+    }
+}
+
+/// `FileMode` as the JSON schema has it.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FileModeFields {
+    binary: bool,
+    supported: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    parse_errors: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    parse_timed_out: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    minified: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    language: Option<&'static str>,
+}
+
+impl Serialize for FileMode {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        FileModeFields {
+            binary: matches!(self, Self::Binary),
+            supported: matches!(self, Self::Entities { .. }),
+            parse_errors: matches!(
+                self,
+                Self::Entities {
+                    parse_errors: true,
+                    ..
+                }
+            ),
+            parse_timed_out: matches!(self, Self::LineDiff(FallbackReason::ParseTimedOut(_))),
+            minified: matches!(self, Self::LineDiff(FallbackReason::Minified(_))),
+            language: self.language().map(LanguagePlugin::name),
+        }
+        .serialize(serializer)
+    }
 }

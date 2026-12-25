@@ -1811,7 +1811,11 @@ fn an_array_reflowed_onto_lines_is_formatting_only() -> Result<()> {
     let report = range_report("json_reflow")?;
     let entities = &report.files.first().context("no file")?.entities;
     assert_eq!(entities.len(), 1, "{entities:#?}");
-    assert!(entities.iter().all(|entity| entity.formatting_only));
+    assert!(
+        entities
+            .iter()
+            .all(|entity| entity.formatting_only.is_some())
+    );
     Ok(())
 }
 
@@ -3086,7 +3090,10 @@ fn each_repository_picks_languages_by_its_own_attributes() -> Result<()> {
         test_repo.commit("before")?;
         fs::write(test_repo.path().join("a.conf"), "a: 2\n")?;
         let report = diff(test_repo.path(), &DiffSource::WorkingTreeVsIndex, &[])?;
-        Ok(report.files.first().and_then(|file| file.language))
+        Ok(report
+            .files
+            .first()
+            .and_then(semdiff_core::FileChange::language_name))
     };
     assert_eq!(language_in("yaml")?, Some("yaml"));
     assert_eq!(language_in("json")?, Some("json"));

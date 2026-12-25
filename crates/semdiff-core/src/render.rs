@@ -18,10 +18,10 @@ use osc1717e::LineKind;
 
 use crate::file_lines::{FileLines, RelinedEnd, contains_line, text_lines};
 use crate::images::format_of;
-use crate::languages::{self, Language, LanguagePlugin};
+use crate::languages::{Comments, Language, LanguagePlugin};
 use crate::model::{
-    ChangeKind, ChangeUnit, ChangedTokens, EntityChange, FileStatus, ImpactSummary, LinePair,
-    LineRange, Span, TokenRange, UnitKind, chain, module_id,
+    ChangeKind, ChangeUnit, ChangedTokens, EntityChange, FileStatus, FormattingChange,
+    ImpactSummary, LinePair, LineRange, Side, Span, TokenRange, UnitKind, chain, module_id,
 };
 use crate::render::align::{
     HunkFile, PlacedRow, RowRun, diff_rows, hunk_rows, insert_removed, mark_relined_end,
@@ -34,7 +34,7 @@ use crate::render::paint::{FileSyntax, RowHighlights};
 use crate::render::records::{EntityTag, Tags, kept_blank, starts_with_entity, unit_contains};
 use crate::render::replace::{line_end_row, mark_whitespace};
 use crate::render::rows::{
-    Change, Emphasis, Row, Run, Side, carriage_return, dedent_deep_rows, deep_length, has_code,
+    Change, Emphasis, Row, Run, carriage_return, dedent_deep_rows, deep_length, has_code,
     range_lines, shared_prefix_length, span_lines, text_line, whole_line,
 };
 use crate::render::style::{
@@ -43,7 +43,7 @@ use crate::render::style::{
 use crate::render::window::{
     HunkBlocks, changed_inside, enclose_in_blocks, hunk_scopes, member_labels, window,
 };
-use crate::report::{FileChange, Report};
+use crate::report::{FallbackReason, FileChange, FileMode, Report};
 use crate::staging::StagePlan;
 use crate::tokens::occurrences;
 use crate::{FastMap, FastSet};
@@ -125,7 +125,7 @@ struct FileView<'a> {
     plan: Option<&'a StagePlan>,
     module: &'a str,
     orphans: &'a [LinePair],
-    comments: languages::Comments,
+    comments: Comments,
     old_lines: &'a [&'a str],
     new_lines: &'a [&'a str],
     language: Option<Language>,
@@ -921,7 +921,7 @@ impl<'a> Renderer<'a> {
     pub(crate) fn file(&self, file: &FileChange) -> Vec<String> {
         let old_path = file.old_path.as_deref();
         let image = self.image_view(file);
-        if file.binary {
+        if matches!(file.mode, FileMode::Binary) {
             let Some(ImageView { stats, preview }) = image else {
                 return vec![self.header(&file.path, old_path, "binary file changed")];
             };
@@ -936,12 +936,10 @@ impl<'a> Renderer<'a> {
         let old_text = file.old_text.as_deref().unwrap_or_default();
         let new_text = file.new_text.as_deref().unwrap_or_default();
         let old_lines: Vec<&str> = text_lines(old_text).collect();
-        let comments = file
-            .language
-            .and_then(languages::by_name)
-            .map_or_default(LanguagePlugin::comments);
+        let language = file.language();
+        let comments = language.map_or_default(LanguagePlugin::comments);
         let new_lines: Vec<&str> = text_lines(new_text).collect();
-        let source = FileLines::new(old_text, new_text, file.plan.as_ref().ok(), &file.entities);
+        let source = FileLines::new(old_text, new_text, file.plan().ok(), &file.entities);
         let tags = Tags {
             path: &file.path,
             lines: Some(&source),
@@ -955,8 +953,8 @@ impl<'a> Renderer<'a> {
         // explain, so its entity blocks would only repeat its lines. One with
         // syntax errors has no entities where their boundaries were unreliable.
         let whole = matches!(file.status, FileStatus::Added | FileStatus::Deleted);
-        let unreliable = file.parse_errors && file.entities.is_empty() && !whole;
-        if !file.supported || whole || unreliable {
+        let unreliable = file.parse_errors() && file.entities.is_empty() && !whole;
+        if !file.supported() || whole || unreliable {
             let rows = window(
                 mark_whitespace(
                     mark_relined_end(
@@ -989,28 +987,24 @@ impl<'a> Renderer<'a> {
                 .map_or_default(|ImageView { stats, preview }| (format!("{stats} · "), preview));
             let details = format!(
                 "{stats}{}{}",
-                match file.language {
-                    Some(language) if file.minified => {
-                        format!("{} · minified, line diff", language_label(language))
+                match &file.mode {
+                    FileMode::LineDiff(FallbackReason::Minified(language)) => {
+                        format!("{} · minified, line diff", language.label())
                     }
-                    Some(language) if file.parse_timed_out => {
-                        format!(
-                            "{} · too slow to parse, line diff",
-                            language_label(language)
-                        )
+                    FileMode::LineDiff(FallbackReason::ParseTimedOut(language)) => {
+                        format!("{} · too slow to parse, line diff", language.label())
                     }
-                    Some(language) if unreliable => {
-                        format!("{} · syntax error, line diff", language_label(language))
+                    FileMode::Entities { language, .. } if unreliable => {
+                        format!("{} · syntax error, line diff", language.label())
                     }
-                    Some(language) if file.supported => language_label(language).to_owned(),
-                    _ => "line diff".to_owned(),
+                    FileMode::Entities { language, .. } => language.label().to_owned(),
+                    FileMode::Binary | FileMode::LineDiff(FallbackReason::Unsupported) => {
+                        "line diff".to_owned()
+                    }
                 },
                 state(file.status)
             );
-            let in_data = file
-                .language
-                .and_then(languages::by_name)
-                .is_some_and(LanguagePlugin::is_data);
+            let in_data = language.is_some_and(LanguagePlugin::is_data);
             let scoped_rows = if unreliable && in_data {
                 enclose_in_blocks(rows, &old_lines, &new_lines)
             } else {
@@ -1018,22 +1012,12 @@ impl<'a> Renderer<'a> {
                 (rows, scopes)
             };
             let highlights = file
-                .supported
-                .then(|| {
-                    self.file_syntax(
-                        file.language.and_then(languages::by_name),
-                        new_text,
-                        file.status,
-                    )
-                })
+                .supported()
+                .then(|| self.file_syntax(language, new_text, file.status))
                 .flatten();
-            let row_highlights = highlights.as_ref().map(|syntax| {
-                RowHighlights::of(
-                    syntax,
-                    file.status == FileStatus::Added,
-                    self.options.syntax == SyntaxMode::All,
-                )
-            });
+            let row_highlights = highlights
+                .as_ref()
+                .map(|syntax| RowHighlights::of(syntax, file.status == FileStatus::Added));
             return self.line_diff_file(
                 &tags,
                 old_path,
@@ -1053,7 +1037,7 @@ impl<'a> Renderer<'a> {
         // Entities whose block shows no rows, listed under the file header;
         // the other blocks name theirs.
         let mut rowless: Vec<&EntityChange> = Vec::new();
-        let plan = file.plan.as_ref().ok();
+        let plan = file.plan().ok();
         let orphans = plan.map_or_default(StagePlan::orphan_lines);
         let module = module_id(&file.path);
         let start = |entity: &EntityChange| {
@@ -1066,25 +1050,17 @@ impl<'a> Renderer<'a> {
                     Some(source.new_of(old))
                 })
         };
-        let language = file.language.and_then(languages::by_name);
         // A move in a list keeps the header that says where it came from.
         let is_field = |entity: &EntityChange| {
             is_field_kind(entity, language) && !moved_in_list(entity, language)
         };
         let groups = field_groups(&file.entities, &module, is_field, start);
-        let holders = [false, true].map(|is_new| {
+        let holders = Side::BOTH.map(|side| {
             Holders::new(
                 file.entities
                     .iter()
                     .filter(|entity| entity.id != module)
-                    .filter_map(|entity| {
-                        if is_new {
-                            &entity.new_span
-                        } else {
-                            &entity.old_span
-                        }
-                        .as_ref()
-                    }),
+                    .filter_map(|entity| side.pick(&entity.old_span, &entity.new_span).as_ref()),
             )
         });
         let highlights = self.file_syntax(language, new_text, file.status);
@@ -1397,7 +1373,7 @@ impl<'a> Renderer<'a> {
     fn file_header(&self, file: &FileChange) -> String {
         let count = file.entities.len();
         let noun = if count == 1 { "entity" } else { "entities" };
-        let language = file.language.map_or("", language_label);
+        let language = file.language().map_or("", LanguagePlugin::label);
         self.header(
             &file.path,
             file.old_path.as_deref(),
@@ -1473,9 +1449,9 @@ impl<'a> Renderer<'a> {
                 &palette.moved,
             ));
         }
-        if entity.reordered {
+        if entity.formatting_only == Some(FormattingChange::Reordered) {
             words.push(("reordered".into(), DIM));
-        } else if entity.formatting_only {
+        } else if entity.formatting_only.is_some() {
             words.push(("formatting only".into(), DIM));
         } else if matches!(entity.change, ChangeKind::Renamed | ChangeKind::Moved) && !holds_changes
         {
@@ -1817,8 +1793,8 @@ impl<'a> Renderer<'a> {
         // their own.
         let children = changed_inside(entity, entities, |side, lines| {
             let (text, unit_lines): (_, fn(&ChangeUnit) -> Option<LineRange>) = match side {
-                Side::Added => (new_text, |unit| unit.new_lines),
-                Side::Removed => (old_text, |unit| unit.old_lines),
+                Side::New => (new_text, |unit| unit.new_lines),
+                Side::Old => (old_text, |unit| unit.old_lines),
             };
             let indented = lines
                 .start()
@@ -1878,8 +1854,8 @@ impl<'a> Renderer<'a> {
             // A declaration staged apart from its statement has no rows here.
             for child in &children {
                 let segment = match child.side {
-                    Side::Added => new,
-                    Side::Removed => old,
+                    Side::New => new,
+                    Side::Old => old,
                 };
                 if segment
                     .as_ref()
@@ -1913,9 +1889,7 @@ impl<'a> Renderer<'a> {
             tags,
             rows,
             true,
-            highlights.map(|syntax| {
-                RowHighlights::of(syntax, false, self.options.syntax == SyntaxMode::All)
-            }),
+            highlights.map(|syntax| RowHighlights::of(syntax, false)),
         ))
     }
 
@@ -1957,9 +1931,7 @@ impl<'a> Renderer<'a> {
             tags,
             rows,
             true,
-            highlights.map(|syntax| {
-                RowHighlights::of(syntax, false, self.options.syntax == SyntaxMode::All)
-            }),
+            highlights.map(|syntax| RowHighlights::of(syntax, false)),
         )
     }
 
@@ -1984,8 +1956,8 @@ impl<'a> Renderer<'a> {
         };
         let side = change.side();
         let nested = match side {
-            Side::Added => &entity.nested_lines,
-            Side::Removed => &entity.old_nested_lines,
+            Side::New => &entity.nested_lines,
+            Side::Old => &entity.old_nested_lines,
         };
         let members = member_labels(&entity.members, entities, side);
         let placed = before.len();
@@ -1993,8 +1965,8 @@ impl<'a> Renderer<'a> {
         for (number, text) in (first..).zip(lines) {
             if !contains_line(nested, number) {
                 let (old, new) = match side {
-                    Side::Added => (None, Some(number)),
-                    Side::Removed => (Some(number), None),
+                    Side::New => (None, Some(number)),
+                    Side::Old => (Some(number), None),
                 };
                 rows.push(Row::Changed {
                     change,
@@ -2046,16 +2018,16 @@ impl<'a> Renderer<'a> {
         let (old_first, new_first) = (first_line(old_span), first_line(new_span));
         // The span of an entity added or deleted whole, with the lines that it
         // stages next to it.
-        let whole_span = |span: Option<&Span>, is_new: bool| {
+        let whole_span = |span: Option<&Span>, side: Side| {
             span.map(|span| {
                 tags.lines.map_or(span.start_line..=span.end_line, |lines| {
-                    lines.whole_lines(&entity.id, span, is_new)
+                    lines.whole_lines(&entity.id, span, side)
                 })
             })
         };
         match entity.change {
             ChangeKind::Deleted if !collapse.deleted => {
-                let lines = whole_span(old_span, false);
+                let lines = whole_span(old_span, Side::Old);
                 self.whole_rows(
                     tags,
                     range_lines(old_text, lines.as_ref()),
@@ -2063,9 +2035,7 @@ impl<'a> Renderer<'a> {
                     entity,
                     entities,
                     Default::default(),
-                    highlights.map(|syntax| {
-                        RowHighlights::of(syntax, false, self.options.syntax == SyntaxMode::All)
-                    }),
+                    highlights.map(|syntax| RowHighlights::of(syntax, false)),
                 )
             }
             ChangeKind::Deleted => {
@@ -2118,7 +2088,7 @@ impl<'a> Renderer<'a> {
                     before.clear();
                 }
                 // Rows that place the entity already show what is above it.
-                let lines = whole_span(new_span, true).map(|lines| {
+                let lines = whole_span(new_span, Side::New).map(|lines| {
                     if before.is_empty() {
                         lines
                     } else {
@@ -2137,9 +2107,7 @@ impl<'a> Renderer<'a> {
                     entity,
                     entities,
                     around,
-                    highlights.map(|syntax| {
-                        RowHighlights::of(syntax, true, self.options.syntax == SyntaxMode::All)
-                    }),
+                    highlights.map(|syntax| RowHighlights::of(syntax, true)),
                 )
             }
             ChangeKind::Moved if entity.reparented => {
@@ -2162,8 +2130,8 @@ impl<'a> Renderer<'a> {
                 };
                 let changed_inside = changed_inside(entity, entities, |side, lines| {
                     let outer = match side {
-                        Side::Added => new_span,
-                        Side::Removed => old_span,
+                        Side::New => new_span,
+                        Side::Old => old_span,
                     };
                     outer.is_some_and(|outer| {
                         outer.start_line <= *lines.start() && *lines.end() <= outer.end_line
@@ -2187,8 +2155,8 @@ impl<'a> Renderer<'a> {
                         .collect();
                     let unit_of_text = |side: Side| -> FastMap<&str, usize> {
                         let (lines, first) = match side {
-                            Side::Removed => (old_lines, old_first),
-                            Side::Added => (new_lines, new_first),
+                            Side::Old => (old_lines, old_first),
+                            Side::New => (new_lines, new_first),
                         };
                         (first..)
                             .zip(lines)
@@ -2196,15 +2164,14 @@ impl<'a> Renderer<'a> {
                             .filter(|(_, text)| split.contains(text))
                             .filter_map(|(number, text)| {
                                 let unit = match side {
-                                    Side::Removed => unit_of(Some(number), None),
-                                    Side::Added => unit_of(None, Some(number)),
+                                    Side::Old => unit_of(Some(number), None),
+                                    Side::New => unit_of(None, Some(number)),
                                 };
                                 Some((text, unit?))
                             })
                             .collect()
                     };
-                    let (old_units, new_units) =
-                        (unit_of_text(Side::Removed), unit_of_text(Side::Added));
+                    let (old_units, new_units) = (unit_of_text(Side::Old), unit_of_text(Side::New));
                     split.retain(|text| old_units.get(text) != new_units.get(text));
                     let moved = moved
                         .into_keys()
@@ -2240,8 +2207,8 @@ impl<'a> Renderer<'a> {
                             new: Some(new),
                             ..
                         } if unit_of(Some(old), None) != unit_of(None, Some(new)) => {
-                            whole.push(whole_line(Side::Removed, old_text, old));
-                            whole.push(whole_line(Side::Added, new_text, new));
+                            whole.push(whole_line(Side::Old, old_text, old));
+                            whole.push(whole_line(Side::New, new_text, new));
                         }
                         Row::Replaced {
                             old,
@@ -2253,9 +2220,9 @@ impl<'a> Renderer<'a> {
                             .any(|&old| unit_of(Some(old), None) != unit_of(None, Some(new))) =>
                         {
                             for &line in std::iter::once(&old).chain(hidden) {
-                                whole.push(whole_line(Side::Removed, old_text, line));
+                                whole.push(whole_line(Side::Old, old_text, line));
                             }
-                            whole.push(whole_line(Side::Added, new_text, new));
+                            whole.push(whole_line(Side::New, new_text, new));
                         }
                         Row::Context {
                             text,
@@ -2274,7 +2241,7 @@ impl<'a> Renderer<'a> {
                             for line in std::iter::once(old).chain(hidden) {
                                 insert_removed(&mut whole, old_text, line);
                             }
-                            whole.push(whole_line(Side::Added, new_text, new));
+                            whole.push(whole_line(Side::New, new_text, new));
                         }
                         row => whole.push(row),
                     }
@@ -2330,9 +2297,7 @@ impl<'a> Renderer<'a> {
                     tags,
                     rows,
                     true,
-                    highlights.map(|syntax| {
-                        RowHighlights::of(syntax, false, self.options.syntax == SyntaxMode::All)
-                    }),
+                    highlights.map(|syntax| RowHighlights::of(syntax, false)),
                 )
             }
         }
@@ -2540,10 +2505,6 @@ fn symbol(change: ChangeKind, icons: Icons) -> char {
     }
 }
 
-fn language_label(name: &str) -> &str {
-    languages::by_name(name).map_or(name, |language| language.label())
-}
-
 /// The spans of a file's changed entities on one side, to tell which span
 /// holds another: encloses it without being the same span.
 struct Holders {
@@ -2693,8 +2654,7 @@ fn field_groups(
                 renamed: false,
                 moved: false,
                 reparented: false,
-                formatting_only: false,
-                reordered: false,
+                formatting_only: None,
                 parse_error: false,
                 breadcrumb,
                 old_breadcrumb: None,
@@ -2762,7 +2722,7 @@ fn leading_comment_lines(
     entity: &EntityChange,
     old_lines: &[&str],
     new_lines: &[&str],
-    comments: languages::Comments,
+    comments: Comments,
 ) -> usize {
     let (lines, span) = match entity.change {
         ChangeKind::Deleted => (old_lines, entity.old_span.as_ref()),

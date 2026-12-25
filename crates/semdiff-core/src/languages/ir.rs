@@ -479,20 +479,50 @@ impl Default for ModuleRules {
 pub(crate) struct Manifest {
     /// What other code imports the package as.
     pub name: String,
-    /// The path of the package's root file below the manifest's directory.
-    pub root: Option<String>,
-    /// Set for a `tsconfig.json`: the `PathMap`s it gives, each for the files
-    /// below its directory, computed on first use.
-    pub aliases: Option<OnceLock<Vec<(String, PathMap)>>>,
-    /// Set for a `package.json`.
-    pub package: Option<Package>,
-    /// Set for a `Cargo.toml`: by the name code uses, the package each
-    /// dependency renamed with `package = "..."` stands for, those of
-    /// `[workspace.dependencies]` included.
-    pub renamed: HashMap<String, String>,
+    pub details: ManifestDetails,
+}
+
+/// What a manifest of each kind declares besides a name.
+#[derive(Default)]
+pub(crate) enum ManifestDetails {
+    #[default]
+    None,
+    Cargo(CargoManifest),
+    /// A `package.json`.
+    Node(Package),
+    /// A `tsconfig.json`: the `PathMap`s it gives, each for the files below
+    /// its directory, computed on first use.
+    TypeScriptConfig(OnceLock<Vec<(String, PathMap)>>),
     /// The owners it opens for the files below its directory, in a language
     /// of namespaces.
-    pub opened: Vec<OpenedOwner>,
+    Opens(Vec<OpenedOwner>),
+}
+
+impl Manifest {
+    pub(crate) fn cargo(&self) -> Option<&CargoManifest> {
+        match &self.details {
+            ManifestDetails::Cargo(package) => Some(package),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn opened(&self) -> &[OpenedOwner] {
+        match &self.details {
+            ManifestDetails::Opens(owners) => owners,
+            _ => &[],
+        }
+    }
+}
+
+/// What a `Cargo.toml` declares.
+pub(crate) struct CargoManifest {
+    /// The path of the library's root file below the manifest's directory,
+    /// when it is not the default one.
+    pub root: Option<String>,
+    /// By the name code uses, the package each dependency renamed with
+    /// `package = "..."` stands for, those of `[workspace.dependencies]`
+    /// included.
+    pub renamed: HashMap<String, String>,
 }
 
 /// The entry points of a `package.json`, as paths below its directory.
@@ -673,7 +703,10 @@ impl<'a> FileIndex<'a> {
     /// directory; `None` when none or several do.
     pub(crate) fn package(&self, name: &str) -> Option<(&'a str, &Package)> {
         let (directory, manifest) = self.declaring_manifest("package.json", name)?;
-        Some((directory, manifest.package.as_ref()?))
+        match &manifest.details {
+            ManifestDetails::Node(package) => Some((directory, package)),
+            _ => None,
+        }
     }
 
     /// The one manifest called `file` that declares the package `name`, with

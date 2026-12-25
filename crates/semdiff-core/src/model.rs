@@ -1,9 +1,64 @@
 use std::fmt;
 use std::ops::RangeInclusive;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
 
 pub const SCHEMA_VERSION: u32 = 1;
+
+/// One side of a diff.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(crate) enum Side {
+    Old,
+    New,
+}
+
+impl Side {
+    pub(crate) const BOTH: [Self; 2] = [Self::Old, Self::New];
+
+    pub(crate) fn other(self) -> Self {
+        self.pick(Self::New, Self::Old)
+    }
+
+    pub(crate) fn pick<T>(self, old: T, new: T) -> T {
+        match self {
+            Self::Old => old,
+            Self::New => new,
+        }
+    }
+}
+
+/// What to do with a change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StageDirection {
+    /// Add it to the side that lacks it.
+    Stage,
+    /// Take it away from the side it is on.
+    Unstage,
+}
+
+/// Something that each side of a diff has.
+#[derive(Debug, Default)]
+pub(crate) struct Sides<T> {
+    pub(crate) old: T,
+    pub(crate) new: T,
+}
+
+impl<T> Sides<T> {
+    pub(crate) fn of(mut each: impl FnMut(Side) -> T) -> Self {
+        Self {
+            old: each(Side::Old),
+            new: each(Side::New),
+        }
+    }
+
+    pub(crate) fn get(&self, side: Side) -> &T {
+        side.pick(&self.old, &self.new)
+    }
+
+    pub(crate) fn get_mut(&mut self, side: Side) -> &mut T {
+        side.pick(&mut self.old, &mut self.new)
+    }
+}
 
 /// The id of the module entity of the file at `path`.
 pub(crate) fn module_id(path: &str) -> String {
@@ -46,11 +101,9 @@ pub struct EntityChange {
     /// Not part of the JSON schema.
     #[serde(skip)]
     pub reparented: bool,
-    pub formatting_only: bool,
-    /// Only the order of an order-insensitive list changed (also
-    /// `formatting_only`).
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub reordered: bool,
+    /// What changed of an entity whose tokens are the same on both sides.
+    #[serde(flatten, serialize_with = "formatting_fields")]
+    pub formatting_only: Option<FormattingChange>,
     /// The entity (outside its child entities) contains a syntax error on
     /// either side, so there is no token diff: `changed_tokens` is empty and
     /// renderers should fall back to a line diff.
@@ -77,6 +130,36 @@ pub struct EntityChange {
     /// belong to. Not part of the JSON schema.
     #[serde(skip)]
     pub members: Vec<NestedMember>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FormattingChange {
+    Layout,
+    /// The order of an order-insensitive list, whatever its layout.
+    Reordered,
+}
+
+#[expect(
+    clippy::ref_option,
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde passes the field by reference"
+)]
+fn formatting_fields<S: Serializer>(
+    change: &Option<FormattingChange>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    #[derive(Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Fields {
+        formatting_only: bool,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        reordered: bool,
+    }
+    Fields {
+        formatting_only: change.is_some(),
+        reordered: *change == Some(FormattingChange::Reordered),
+    }
+    .serialize(serializer)
 }
 
 /// A member of an entity added or deleted whole that is shown as an entity
@@ -225,76 +308,64 @@ impl ChangeUnit {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum WarningKind {
+/// A hazard of staging something. docs/json.md lists the fields.
+#[derive(Debug, Clone, Serialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum StagingWarning {
     /// `unit` uses an identifier that `related_unit` introduces.
-    UsesIntroduced,
+    UsesIntroduced(UnitDependency),
     /// `unit` removes an identifier that `related_unit` still uses.
-    RemovesStillUsed,
+    RemovesStillUsed(UnitDependency),
     /// Staging `unit` alone (the whole entity when absent) leaves a syntax
     /// error in the index that neither side has.
-    SyntaxError,
+    SyntaxError {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        unit: Option<usize>,
+        message: String,
+    },
     /// The file cannot be staged entity by entity, or, of an entity, a
     /// syntax error keeps it from being staged.
-    Unstageable,
+    Unstageable { message: String },
 }
 
+/// Two units that share an identifier, so that one needs the other.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct StagingWarning {
-    pub kind: WarningKind,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub unit: Option<usize>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub related_unit: Option<usize>,
+pub struct UnitDependency {
+    pub unit: usize,
+    pub related_unit: usize,
     /// The entity `related_unit` belongs to, when it is not the same one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub related_entity: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub identifier: Option<String>,
+    pub identifier: String,
     pub message: String,
 }
 
 /// The line `semdiff patch` prints to stderr for a warning.
 impl fmt::Display for StagingWarning {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let kind = match self.kind {
-            WarningKind::UsesIntroduced => "usesIntroduced",
-            WarningKind::RemovesStillUsed => "removesStillUsed",
-            WarningKind::SyntaxError => "syntaxError",
-            WarningKind::Unstageable => "unstageable",
+        let (kind, message) = match self {
+            Self::UsesIntroduced(found) => ("usesIntroduced", &found.message),
+            Self::RemovesStillUsed(found) => ("removesStillUsed", &found.message),
+            Self::SyntaxError { message, .. } => ("syntaxError", message),
+            Self::Unstageable { message } => ("unstageable", message),
         };
-        write!(formatter, "warning: {kind}: {}", self.message)
+        write!(formatter, "warning: {kind}: {message}")
     }
 }
 
 impl StagingWarning {
-    fn new(kind: WarningKind, message: String) -> Self {
-        Self {
-            kind,
-            unit: None,
-            related_unit: None,
-            related_entity: None,
-            identifier: None,
-            message,
-        }
-    }
-
-    pub(crate) fn unstageable(reason: String) -> Self {
-        Self::new(WarningKind::Unstageable, reason)
-    }
-
     /// `unit` is `None` for the whole entity.
     pub(crate) fn syntax_error(unit: Option<usize>) -> Self {
         let message = match unit {
             Some(unit) => format!("staging only u{unit} leaves a syntax error in the index"),
             None => "staging this entity alone leaves a syntax error in the index".to_owned(),
         };
-        Self {
-            unit,
-            ..Self::new(WarningKind::SyntaxError, message)
-        }
+        Self::SyntaxError { unit, message }
     }
 
     /// `module` is the id and display name of the entity holding `declaring`
@@ -306,16 +377,13 @@ impl StagingWarning {
         module: Option<(&str, &str)>,
     ) -> Self {
         let place = module.map_or(String::new(), |(_, name)| format!(" of {name}"));
-        Self {
-            unit: Some(user),
-            related_unit: Some(declaring),
+        Self::UsesIntroduced(UnitDependency {
+            unit: user,
+            related_unit: declaring,
             related_entity: module.map(|(id, _)| id.to_owned()),
-            identifier: Some(identifier.to_owned()),
-            ..Self::new(
-                WarningKind::UsesIntroduced,
-                format!("u{user} uses `{identifier}`, introduced in u{declaring}{place}"),
-            )
-        }
+            identifier: identifier.to_owned(),
+            message: format!("u{user} uses `{identifier}`, introduced in u{declaring}{place}"),
+        })
     }
 
     /// `other` names the entity holding `user` when it is not the entity of
@@ -327,16 +395,13 @@ impl StagingWarning {
         other: Option<&str>,
     ) -> Self {
         let place = other.map_or(String::new(), |other| format!(" of {other}"));
-        Self {
-            unit: Some(removing),
-            related_unit: Some(user),
+        Self::RemovesStillUsed(UnitDependency {
+            unit: removing,
+            related_unit: user,
             related_entity: other.map(str::to_owned),
-            identifier: Some(identifier.to_owned()),
-            ..Self::new(
-                WarningKind::RemovesStillUsed,
-                format!("u{removing} removes `{identifier}`, still used by u{user}{place}"),
-            )
-        }
+            identifier: identifier.to_owned(),
+            message: format!("u{removing} removes `{identifier}`, still used by u{user}{place}"),
+        })
     }
 }
 

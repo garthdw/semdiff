@@ -21,7 +21,7 @@ use crate::impact::completeness::{
     DYNAMIC_PATTERN, DynamicPrefix, Enclosing, Mention, Target, Words, alias_hop, assess,
     decorators, dynamic_prefixes, scan_file,
 };
-pub use crate::impact::completeness::{Kind, PossibleCaller, Reason, Site, Verdict};
+pub use crate::impact::completeness::{Kind, PossibleCaller, Reason, ReasonCode, Site, Verdict};
 use crate::impact::graph::{Graph, Node};
 use crate::impact::source_tree::{CommitTree, SourceTree};
 use crate::languages::{LanguagePlugin, Languages, Mentioned, ReadFile};
@@ -464,9 +464,8 @@ impl Built {
             Mentioned::Anywhere(name) | Mentioned::Called(name) => name,
             Mentioned::Unnamed => {
                 return Verdict {
-                    complete: false,
                     incomplete_because: vec![Reason {
-                        code: "not_checked",
+                        code: ReasonCode::NotChecked,
                         detail: format!(
                             "code uses `{}` without a word the scan could look for",
                             definition.name
@@ -626,7 +625,7 @@ mod tests {
             .collect()
     }
 
-    fn reason_codes(impact: &Impact) -> Vec<&str> {
+    fn reason_codes(impact: &Impact) -> Vec<ReasonCode> {
         impact
             .verdict
             .incomplete_because
@@ -685,8 +684,8 @@ mod tests {
                 ("src/checkout.spec.ts::test::renders", false),
             ]
         );
-        assert!(!direct.verdict.complete);
-        assert_eq!(reason_codes(&direct), ["value_refs"]);
+        assert!(!direct.verdict.complete());
+        assert_eq!(reason_codes(&direct), [ReasonCode::ValueRefs]);
         assert_eq!(
             direct.verdict.possible_callers,
             [PossibleCaller {
@@ -734,7 +733,7 @@ mod tests {
                 ("src/cart.rs::module::tests::uses_the_helper", false),
             ]
         );
-        assert!(impact.verdict.complete, "{:?}", reason_codes(&impact));
+        assert!(impact.verdict.complete(), "{:?}", reason_codes(&impact));
         Ok(())
     }
 
@@ -757,7 +756,7 @@ mod tests {
                 ("cart/cart_test.go::function::ExampleFormatPrice", true),
             ]
         );
-        assert!(impact.verdict.complete);
+        assert!(impact.verdict.complete());
         Ok(())
     }
 
@@ -776,7 +775,7 @@ mod tests {
             ]
         );
         // `Sum` calls it through `Priced`: resolved by dispatch.
-        assert!(impact.verdict.complete, "{:?}", reason_codes(&impact));
+        assert!(impact.verdict.complete(), "{:?}", reason_codes(&impact));
         assert!(impact.verdict.possible_callers.is_empty());
         Ok(())
     }
@@ -796,7 +795,7 @@ mod tests {
             test_ids(&impact),
             [("tests/test_cart.py::class::TestCart::test_total", true)]
         );
-        assert_eq!(reason_codes(&impact), ["untyped_member_calls"]);
+        assert_eq!(reason_codes(&impact), [ReasonCode::UntypedMemberCalls]);
         let caller = impact.verdict.possible_callers.first();
         assert_eq!(
             caller.map(|caller| (caller.name.as_str(), caller.line)),
@@ -828,7 +827,7 @@ mod tests {
             test_ids(&exported),
             [("spec/cart_spec.lua::function::helper", true)]
         );
-        assert_eq!(reason_codes(&exported), ["untyped_member_calls"]);
+        assert_eq!(reason_codes(&exported), [ReasonCode::UntypedMemberCalls]);
         Ok(())
     }
 
@@ -911,7 +910,7 @@ mod tests {
         let impact = Repository::open(&Languages::default(), directory.path())
             .impact("a.py::function::target", 1)?
             .context("target")?;
-        assert_eq!(reason_codes(&impact), ["unresolved_calls"]);
+        assert_eq!(reason_codes(&impact), [ReasonCode::UnresolvedCalls]);
         Ok(())
     }
 
@@ -927,7 +926,7 @@ mod tests {
         let repository = Repository::open(&Languages::default(), directory.path());
         let id = "a.py::function::target_run";
         let impact = repository.impact(id, 1)?.context("target_run")?;
-        assert!(impact.verdict.complete, "{:?}", reason_codes(&impact));
+        assert!(impact.verdict.complete(), "{:?}", reason_codes(&impact));
         fs::write(
             directory.path().join("serverless.yml"),
             "functions:\n  run:\n    handler: a.target_run\n",
@@ -935,7 +934,7 @@ mod tests {
         let impact = Repository::open(&Languages::default(), directory.path())
             .impact(id, 1)?
             .context("target_run")?;
-        assert_eq!(reason_codes(&impact), ["string_keys"]);
+        assert_eq!(reason_codes(&impact), [ReasonCode::StringKeys]);
         assert!(impact.dependents.is_empty());
         Ok(())
     }

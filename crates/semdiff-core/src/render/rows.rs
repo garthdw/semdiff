@@ -4,13 +4,7 @@ use std::ops::{Range, RangeInclusive};
 
 use crate::FastSet;
 use crate::file_lines::FileLines;
-use crate::model::Span;
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Side {
-    Removed,
-    Added,
-}
+use crate::model::{Side, Span};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Change {
@@ -33,8 +27,8 @@ impl Change {
 
     pub(super) fn side(self) -> Side {
         match self {
-            Self::Removed | Self::Lost => Side::Removed,
-            Self::Added | Self::Gained => Side::Added,
+            Self::Removed | Self::Lost => Side::Old,
+            Self::Added | Self::Gained => Side::New,
         }
     }
 }
@@ -182,8 +176,8 @@ impl Emphasis<'_> {
 
     pub(super) fn spans(&self, side: Side, index: usize) -> &[Range<usize>] {
         let lines = match (self, side) {
-            (Self::Tokens { old, .. }, Side::Removed) => old,
-            (Self::Tokens { new, .. }, Side::Added) => new,
+            (Self::Tokens { old, .. }, Side::Old) => old,
+            (Self::Tokens { new, .. }, Side::New) => new,
             (Self::Words, _) => return &[],
         };
         lines.get(index).map_or(&[], Vec::as_slice)
@@ -363,20 +357,20 @@ pub(super) fn unpaired<'a>(
             let index = run.index + offset;
             if is_hidden(emphasis, side, index, text, reflowed) {
                 return match side {
-                    Side::Removed => None,
-                    Side::Added => Some(Row::context(text, number, number)),
+                    Side::Old => None,
+                    Side::New => Some(Row::context(text, number, number)),
                 };
             }
             let spans = emphasis.unpaired_spans(side, run.index + offset, text);
             Some(match side {
-                Side::Removed => Row::Changed {
+                Side::Old => Row::Changed {
                     change: Change::Removed,
                     text,
                     spans,
                     old: Some(number),
                     new: None,
                 },
-                Side::Added => Row::Changed {
+                Side::New => Row::Changed {
                     change: Change::Added,
                     text,
                     spans,
@@ -409,8 +403,8 @@ pub(super) fn has_code(line: &str) -> bool {
 /// The line `number` of `lines` as a row removed or added whole.
 pub(super) fn whole_line<'a>(side: Side, lines: &[&'a str], number: usize) -> Row<'a> {
     let (change, old, new) = match side {
-        Side::Removed => (Change::Removed, Some(number), None),
-        Side::Added => (Change::Added, None, Some(number)),
+        Side::Old => (Change::Removed, Some(number), None),
+        Side::New => (Change::Added, None, Some(number)),
     };
     Row::Changed {
         change,
@@ -496,8 +490,8 @@ pub(super) mod tests {
         span: Option<Range<usize>>,
     ) -> Row<'_> {
         let (old, new) = match change.side() {
-            Side::Removed => (Some(1), None),
-            Side::Added => (None, Some(1)),
+            Side::Old => (Some(1), None),
+            Side::New => (None, Some(1)),
         };
         Row::Changed {
             change,

@@ -267,7 +267,7 @@ pub(crate) fn push_words(
     for (at, character) in text.char_indices().chain(std::iter::once(end)) {
         let in_word = character.is_alphanumeric() || character == '_';
         if let Some(start) = word_start.filter(|_| !in_word) {
-            found.push((start..at, LeafKind::Named("word"), false));
+            found.push((start..at, LeafKind::Word, false));
             word_start = None;
         }
         let line_break = matches!(character, '\n' | '\r');
@@ -282,7 +282,7 @@ pub(crate) fn push_words(
                 Spaces::All => true,
             }
         {
-            found.push((start..at, LeafKind::Named("space"), true));
+            found.push((start..at, LeafKind::Space, true));
         }
         line_start = line_break;
         if (at, character) == end {
@@ -291,11 +291,7 @@ pub(crate) fn push_words(
         if in_word {
             word_start.get_or_insert(at);
         } else if !line_break {
-            found.push((
-                at..at + character.len_utf8(),
-                LeafKind::Named("punct"),
-                true,
-            ));
+            found.push((at..at + character.len_utf8(), LeafKind::Punctuation, true));
         }
     }
     for (relative, kind, weak) in found {

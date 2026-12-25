@@ -91,7 +91,7 @@ impl LanguagePlugin for Python {
                     && parent.child_by_field_name("attribute") == Some(node)
             });
         if attribute {
-            LeafKind::Named("attribute_name")
+            LeafKind::FieldName
         } else {
             LeafKind::Grammar(node.kind_id())
         }

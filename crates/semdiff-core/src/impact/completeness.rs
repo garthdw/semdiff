@@ -102,18 +102,44 @@ pub struct Site {
     pub via: Option<String>,
 }
 
+/// docs/json.md says what each means. In alphabetical order, which is the order
+/// that reasons from decorators are listed in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReasonCode {
+    Alias,
+    Attribute,
+    Constructor,
+    Dispatch,
+    DynamicGetattr,
+    NameSearch,
+    NotChecked,
+    Registered,
+    StringKeys,
+    Textual,
+    UnresolvedCalls,
+    UntypedMemberCalls,
+    ValueRefs,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Reason {
-    pub code: &'static str,
+    pub code: ReasonCode,
     pub detail: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Verdict {
-    pub complete: bool,
+    /// None when the caller set is complete.
     pub incomplete_because: Vec<Reason>,
     pub possible_callers: Vec<PossibleCaller>,
+}
+
+impl Verdict {
+    pub fn complete(&self) -> bool {
+        self.incomplete_because.is_empty()
+    }
 }
 
 /// Byte class of a source position.
@@ -587,40 +613,46 @@ pub(crate) fn decorators(source: &str, start_line: usize) -> Vec<String> {
 
 /// A decorator that routes calls through a registry, dispatcher, framework or
 /// attribute access rather than a direct call by name.
-fn routing_decorator(decorator: &str) -> Option<(&'static str, &'static str)> {
+fn routing_decorator(decorator: &str) -> Option<(ReasonCode, &'static str)> {
     let head = decorator.trim_start_matches('@');
     let head = head.split('(').next().unwrap_or(head);
     let last = head.rsplit('.').next().unwrap_or(head);
     match last {
         "dispatch" | "multimethod" | "multidispatch" => Some((
-            "dispatch",
+            ReasonCode::Dispatch,
             "reached through the dispatcher, which picks a registration by argument types at runtime",
         )),
         "register" | "register_lookup" | "register_function" | "register_type" => Some((
-            "registered",
+            ReasonCode::Registered,
             "registered with a registry and invoked through it",
         )),
         "singledispatch" | "singledispatchmethod" => Some((
-            "dispatch",
+            ReasonCode::Dispatch,
             "single-dispatch generic: registrations are reached through it",
         )),
         "overload" => Some((
-            "dispatch",
+            ReasonCode::Dispatch,
             "typing overload: the runtime implementation is another definition",
         )),
         "receiver" | "connect" | "listens_for" | "hookimpl" | "hookspec" => Some((
-            "registered",
+            ReasonCode::Registered,
             "a signal or hook handler, invoked by the framework",
         )),
         "route" | "get" | "post" | "put" | "delete" | "patch" | "websocket" | "api_view"
         | "action" => Some((
-            "registered",
+            ReasonCode::Registered,
             "a route or view handler, invoked by the framework",
         )),
         "property" | "cached_property" | "setter" | "getter" | "deleter" | "classproperty" => {
-            Some(("attribute", "a property: read as `obj.name`, not called"))
+            Some((
+                ReasonCode::Attribute,
+                "a property: read as `obj.name`, not called",
+            ))
         }
-        "fixture" => Some(("registered", "a pytest fixture, injected by parameter name")),
+        "fixture" => Some((
+            ReasonCode::Registered,
+            "a pytest fixture, injected by parameter name",
+        )),
         _ => None,
     }
 }
@@ -709,7 +741,7 @@ pub(crate) fn assess(
     if !aliases.is_empty() {
         let listed: Vec<String> = aliases.iter().take(3).cloned().collect();
         reasons.push(Reason {
-            code: "alias",
+            code: ReasonCode::Alias,
             detail: format!(
                 "{} alias(es) of `{}` the resolver does not follow: {}{}",
                 aliases.len(),
@@ -725,12 +757,12 @@ pub(crate) fn assess(
     }
     for (kind, count) in &by_kind {
         let code = match kind {
-            Kind::Alias => continue,
-            Kind::Call => "unresolved_calls",
-            Kind::MemberCall => "untyped_member_calls",
-            Kind::StringKey => "string_keys",
-            Kind::ValueRef => "value_refs",
-            Kind::Import | Kind::Definition | Kind::NameMatch => "other",
+            // An alias has its reason above, and the others are no callers.
+            Kind::Alias | Kind::Import | Kind::Definition | Kind::NameMatch => continue,
+            Kind::Call => ReasonCode::UnresolvedCalls,
+            Kind::MemberCall => ReasonCode::UntypedMemberCalls,
+            Kind::StringKey => ReasonCode::StringKeys,
+            Kind::ValueRef => ReasonCode::ValueRefs,
         };
         reasons.push(Reason {
             code,
@@ -738,7 +770,7 @@ pub(crate) fn assess(
         });
     }
     // One reason per decorator head (`@dispatch` on 15 registrations is one fact).
-    let mut by_head: BTreeMap<(&'static str, String), (usize, &'static str, String)> =
+    let mut by_head: BTreeMap<(ReasonCode, String), (usize, &'static str, String)> =
         BTreeMap::new();
     for decorator in &target.decorators {
         if let Some((code, why)) = routing_decorator(decorator) {
@@ -768,7 +800,7 @@ pub(crate) fn assess(
         && matches!(target.name, "__init__" | "__new__" | "constructor")
     {
         reasons.push(Reason {
-            code: "constructor",
+            code: ReasonCode::Constructor,
             detail: format!(
                 "`{}` runs on every construction `{owner}(...)` (and of its subclasses), which the call graph does not follow",
                 target.name
@@ -788,7 +820,7 @@ pub(crate) fn assess(
             String::new()
         };
         reasons.push(Reason {
-            code: "dynamic_getattr",
+            code: ReasonCode::DynamicGetattr,
             detail: format!(
                 "computed attribute lookup `getattr(…, '{prefix}' + …)` at {file}:{line}{more} can reach `{}` with no mention of its name",
                 target.name
@@ -797,7 +829,7 @@ pub(crate) fn assess(
     }
     if let Some(why) = not_checked {
         reasons.push(Reason {
-            code: "not_checked",
+            code: ReasonCode::NotChecked,
             detail: why,
         });
     }
@@ -856,7 +888,6 @@ pub(crate) fn assess(
         )
     });
     Verdict {
-        complete: reasons.is_empty(),
         incomplete_because: reasons,
         possible_callers: possible,
     }
@@ -964,13 +995,20 @@ REG = {'_af_new': Permutation._af_new}
                 start_line: line,
             })
         });
-        assert!(!verdict.complete);
-        let codes: Vec<&str> = verdict
+        assert!(!verdict.complete());
+        let codes: Vec<ReasonCode> = verdict
             .incomplete_because
             .iter()
             .map(|reason| reason.code)
             .collect();
-        assert_eq!(codes, ["alias", "unresolved_calls", "string_keys"]);
+        assert_eq!(
+            codes,
+            [
+                ReasonCode::Alias,
+                ReasonCode::UnresolvedCalls,
+                ReasonCode::StringKeys
+            ]
+        );
         let sites: usize = verdict
             .possible_callers
             .iter()
@@ -999,7 +1037,7 @@ REG = {'_af_new': Permutation._af_new}
             None,
             |_, _| None,
         );
-        assert!(verdict.complete, "{:?}", verdict.incomplete_because);
+        assert!(verdict.complete(), "{:?}", verdict.incomplete_because);
     }
 
     #[test]
@@ -1068,12 +1106,12 @@ REG = {'_af_new': Permutation._af_new}
         };
         let dynamic = [("_eval_is_".to_owned(), "c.py".to_owned(), 1)];
         let verdict = assess(&target, &[], &[], &[], &dynamic, None, |_, _| None);
-        let codes: Vec<&str> = verdict
+        let codes: Vec<ReasonCode> = verdict
             .incomplete_because
             .iter()
             .map(|reason| reason.code)
             .collect();
-        assert_eq!(codes, ["dynamic_getattr"]);
+        assert_eq!(codes, [ReasonCode::DynamicGetattr]);
         Ok(())
     }
 

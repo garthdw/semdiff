@@ -82,7 +82,7 @@ impl LanguagePlugin for Lua {
                 ) && parent.child_by_field_name("table") != Some(node)
             });
         if field {
-            LeafKind::Named("field_name")
+            LeafKind::FieldName
         } else {
             LeafKind::Grammar(node.kind_id())
         }

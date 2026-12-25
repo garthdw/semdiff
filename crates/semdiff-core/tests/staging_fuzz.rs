@@ -29,10 +29,11 @@ use proptest::prelude::*;
 use proptest::sample::Index;
 use proptest::strategy::ValueTree;
 use proptest::test_runner::TestCaseError;
+use semdiff_core::StageDirection::{Stage, Unstage};
 use semdiff_core::{
-    FileChange, Languages, ParsedSide, PatchRequest, RenderOptions, Report, StagingFile,
-    WarningKind, diff_contents, diff_contents_reusing, parse_contents, patch_contents, render,
-    staging_contents,
+    FileChange, Languages, ParsedSide, PatchRequest, RenderOptions, Report, StageDirection,
+    StagingFile, StagingWarning, diff_contents, diff_contents_reusing, parse_contents,
+    patch_contents, render, staging_contents,
 };
 
 #[path = "support/harness.rs"]
@@ -336,14 +337,14 @@ fn has_syntax_errors(path: &str, text: &str) -> bool {
         None,
         Some((path.to_owned(), text.as_bytes().to_vec())),
     )
-    .parse_errors
+    .parse_errors()
 }
 
-fn request(entity: &str, units: &[usize], reverse: bool) -> PatchRequest {
+fn request(entity: &str, units: &[usize], direction: StageDirection) -> PatchRequest {
     PatchRequest {
         entity: entity.to_owned(),
         units: units.to_vec(),
-        reverse,
+        direction,
     }
 }
 
@@ -355,14 +356,18 @@ struct Staged {
     also: Vec<String>,
 }
 
-/// Stages `entity` (some of its units) on the old side of `file`, or with
-/// `reverse` takes it out of the new side, and returns the new index text.
-fn stage(file: &FileChange, entity: &str, units: &[usize], reverse: bool) -> Result<Staged> {
-    let staged = patch_contents(file, &request(entity, units, reverse))?;
-    let index = if reverse {
-        &file.new_text
-    } else {
-        &file.old_text
+/// Stages `entity` (some of its units) on the old side of `file`, or takes
+/// it out of the new side to unstage it, and returns the new index text.
+fn stage(
+    file: &FileChange,
+    entity: &str,
+    units: &[usize],
+    direction: StageDirection,
+) -> Result<Staged> {
+    let staged = patch_contents(file, &request(entity, units, direction))?;
+    let index = match direction {
+        Stage => &file.old_text,
+        Unstage => &file.new_text,
     };
     let applied = Applied {
         path: file.path.clone(),
@@ -390,7 +395,7 @@ fn stage(file: &FileChange, entity: &str, units: &[usize], reverse: bool) -> Res
         syntax_warning: staged
             .warnings
             .iter()
-            .any(|warning| warning.kind == WarningKind::SyntaxError),
+            .any(|warning| matches!(warning, StagingWarning::SyntaxError { .. })),
         patch: staged.text,
         also: staged.also,
     })
@@ -418,13 +423,13 @@ fn unstage_everything(mut file: FileChange) -> Result<()> {
             bail!("nothing left to unstage, but the index is\n{index}");
         };
         let id = &entity.id;
-        let unstaged =
-            stage(&file, id, &[], true).with_context(|| format!("unstaging {id} from\n{index}"))?;
+        let unstaged = stage(&file, id, &[], Unstage)
+            .with_context(|| format!("unstaging {id} from\n{index}"))?;
         if *unstaged.text == *head {
             return Ok(());
         }
         let rest = file_change(&file.path, &head, &unstaged.text);
-        if rest.parse_errors {
+        if rest.parse_errors() {
             ensure!(
                 unstaged.syntax_warning,
                 "unstaging {id} leaves a syntax error that no warning predicted\n{}",
@@ -501,10 +506,10 @@ fn check_diffed(
         selections.extend(entity.units.iter().map(|unit| vec![unit.index]));
         for units in selections {
             let label = format!("{} {units:?}", entity.id);
-            let staged = stage(file, &entity.id, &units, false).context(label.clone())?;
+            let staged = stage(file, &entity.id, &units, Stage).context(label.clone())?;
             let index = file_change(path, old, &staged.text);
             ensure!(
-                staged.syntax_warning || !index.parse_errors,
+                staged.syntax_warning || !index.parse_errors(),
                 "{label}: leaves a syntax error that no warning predicted\n{}",
                 staged.patch
             );
@@ -549,7 +554,7 @@ fn check_diffed(
                     .with_context(|| format!("{label}: shown in poorgit\n{rendered}"))?;
                 }
             }
-            if !index.parse_errors && unstaged.insert(staged.text) {
+            if !index.parse_errors() && unstaged.insert(staged.text) {
                 unstage_everything(index)
                     .with_context(|| format!("{label}: after\n{}", staged.patch))?;
             }
@@ -558,8 +563,8 @@ fn check_diffed(
         // as a unit.
         if enabled("units") && !entity.units.is_empty() && entity.kind != "module" {
             let all: Vec<usize> = entity.units.iter().map(|unit| unit.index).collect();
-            let whole = patch_contents(file, &request(&entity.id, &[], false))?.text;
-            let units = patch_contents(file, &request(&entity.id, &all, false))?.text;
+            let whole = patch_contents(file, &request(&entity.id, &[], Stage))?.text;
+            let units = patch_contents(file, &request(&entity.id, &all, Stage))?.text;
             ensure!(
                 whole == units,
                 "{}: all its units are not the entity\n{whole}\n{units}",
@@ -894,7 +899,7 @@ fn stage_in_order(path: &str, old: &str, new: &str, count: usize, order: &[Index
     let rounds = 2 * count + 10;
     for round in 0..rounds {
         let file = file_change(path, &index, new);
-        if file.parse_errors && syntax_warning {
+        if file.parse_errors() && syntax_warning {
             return Ok(());
         }
         if file.entities.is_empty() {
@@ -909,7 +914,7 @@ fn stage_in_order(path: &str, old: &str, new: &str, count: usize, order: &[Index
             .and_then(|choice| file.entities.get(choice.index(file.entities.len())))
             .or(file.entities.first())
             .context("no entity")?;
-        let staged = stage(&file, &entity.id, &[], false)
+        let staged = stage(&file, &entity.id, &[], Stage)
             .with_context(|| format!("staging {} after{log}", entity.id))?;
         write!(log, "\n--- staged {}\n{}", entity.id, staged.patch)?;
         syntax_warning |= staged.syntax_warning;
@@ -935,13 +940,13 @@ fn stage_pair_both_ways(
         return Ok(());
     };
     let both = |one: &str, other: &str| -> Result<Option<String>> {
-        let index = stage(file, one, &[], false)?.text;
+        let index = stage(file, one, &[], Stage)?.text;
         let rest = file_change(&file.path, &index, new);
         if !rest.entities.iter().any(|entity| entity.id == other) {
             // Staging `one` took `other` along (or changed its id).
             return Ok(None);
         }
-        Ok(Some(stage(&rest, other, &[], false)?.text))
+        Ok(Some(stage(&rest, other, &[], Stage)?.text))
     };
     if let (Some(forward), Some(backward)) = (both(&a.id, &b.id)?, both(&b.id, &a.id)?) {
         ensure!(
@@ -2044,7 +2049,7 @@ fn squash_whitespace(text: &str) -> String {
 
 /// The language that takes `path`, by name.
 fn language_of(languages: &Languages, path: &str) -> Option<&'static str> {
-    diff_contents(languages, None, Some((path.to_owned(), Vec::new()))).language
+    diff_contents(languages, None, Some((path.to_owned(), Vec::new()))).language_name()
 }
 
 /// A line without the joints that move onto a neighbour's line when an
@@ -2312,7 +2317,7 @@ fn replay_checks(path: &str, old: &str, new: &str) -> Vec<(&'static str, Result<
             Err(error) => vec![("records", Err(error))],
         };
     // Neither has entities to stage.
-    if file.minified || file.parse_errors {
+    if file.minified() || file.parse_errors() {
         return verdicts;
     }
     let staging = (|| {
@@ -2327,7 +2332,7 @@ fn replay_checks(path: &str, old: &str, new: &str) -> Vec<(&'static str, Result<
         }
         let staging = stageable(file)?;
         for entity in &staging.entities {
-            let patch = patch_contents(file, &request(&entity.id, &[], false))
+            let patch = patch_contents(file, &request(&entity.id, &[], Stage))
                 .with_context(|| format!("staging {}", entity.id))?;
             ensure!(
                 patch
@@ -2340,7 +2345,7 @@ fn replay_checks(path: &str, old: &str, new: &str) -> Vec<(&'static str, Result<
         }
         for (entity, unit) in named_by_rows(&colored) {
             let units: Vec<usize> = unit.into_iter().collect();
-            patch_contents(file, &request(&entity, &units, false))
+            patch_contents(file, &request(&entity, &units, Stage))
                 .with_context(|| format!("staging {entity} {units:?}, which a row names"))?;
         }
         Ok(staging)
@@ -2781,7 +2786,7 @@ fn stages_without_syntax_errors(case: &str) -> Result<()> {
         let selections =
             std::iter::once(Vec::new()).chain(entity.units.iter().map(|unit| vec![unit.index]));
         for units in selections {
-            let staged = stage(&file, &entity.id, &units, false)?;
+            let staged = stage(&file, &entity.id, &units, Stage)?;
             ensure!(
                 !has_syntax_errors(&path, &staged.text),
                 "staging {} {units:?} leaves a syntax error\n{}",
@@ -2864,7 +2869,7 @@ fn keys_added_to_an_empty_file_stage_one_by_one() -> Result<()> {
         .iter()
         .find(|entity| entity.id.ends_with("::a"))
         .context("entity a")?;
-    let staged = stage(&file, &entity.id, &[], false)?;
+    let staged = stage(&file, &entity.id, &[], Stage)?;
     ensure!(
         staged.text == "# config\na: 1\n",
         "staged {:?}",
@@ -2886,7 +2891,7 @@ fn an_item_added_below_a_kept_comment_stages_without_it() -> Result<()> {
         .iter()
         .find(|entity| entity.id.ends_with("::a"))
         .context("entity a")?;
-    let staged = stage(&file, &entity.id, &[], false)?;
+    let staged = stage(&file, &entity.id, &[], Stage)?;
     ensure!(
         staged.text == "// config\nfn a() {}\n",
         "staged {:?}",
@@ -2944,7 +2949,7 @@ fn the_only_entity_stages_to_the_new_text(case: &str) -> Result<()> {
     let [entity] = staging.entities.as_slice() else {
         bail!("expected one entity, found {}", staging.entities.len());
     };
-    let staged = stage(&file, &entity.id, &[], false)?;
+    let staged = stage(&file, &entity.id, &[], Stage)?;
     ensure!(
         staged.text == new,
         "staging {} gives {:?}\n{}",
@@ -3009,7 +3014,7 @@ fn a_function_in_an_if_is_an_entity_that_stages_with_its_function() -> Result<()
         &file_change(&path, &old, &new),
         &format!("{path}::function::setup::helper"),
         &[],
-        false,
+        Stage,
     )?;
     assert_eq!(staged.also, [format!("{path}::function::setup")]);
     Ok(())
@@ -3104,9 +3109,9 @@ fn a_deep_change_is_listed_rendered_and_staged(
         let [entity] = staging.entities.as_slice() else {
             bail!("expected one entity, found {}", staging.entities.len());
         };
-        let staged = stage(&file, &entity.id, &[], false)?;
+        let staged = stage(&file, &entity.id, &[], Stage)?;
         ensure!(staged.text == new, "staging gives\n{}", staged.patch);
-        let unstaged = stage(&file, &entity.id, &[], true)?;
+        let unstaged = stage(&file, &entity.id, &[], Unstage)?;
         ensure!(unstaged.text == old, "unstaging gives\n{}", unstaged.patch);
         let report = report(path, old, new);
         serde_json::to_string(&report)?;
@@ -3534,7 +3539,7 @@ fn ensure_same_as_full_diff(path: &str, old: &str, new: &str) -> Result<()> {
         let mut out = serde_json::to_string_pretty(&file)?;
         out += &serde_json::to_string_pretty(&staging)?;
         for entity in &staging.entities {
-            match patch_contents(&file, &request(&entity.id, &[], false)) {
+            match patch_contents(&file, &request(&entity.id, &[], Stage)) {
                 Ok(patch) => out += &format!("{}{:?}", patch.text, patch.result),
                 Err(error) => out += &format!("{error:#}"),
             }

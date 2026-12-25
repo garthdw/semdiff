@@ -5,8 +5,8 @@ use std::ops::RangeInclusive;
 
 use crate::FastMap;
 use crate::file_lines::{FileLines, contains_line};
-use crate::model::{ChangeKind, EntityChange, NestedMember};
-use crate::render::rows::{Change, Row, Side, text_line};
+use crate::model::{ChangeKind, EntityChange, NestedMember, Side};
+use crate::render::rows::{Change, Row, text_line};
 
 /// The name of the block each hunk of a line diff is in, by the index of the
 /// hunk's first row, and the lines to say with it.
@@ -24,8 +24,8 @@ pub(super) fn member_labels(
         .map(|member| {
             let change = entities.iter().find(|entity| {
                 let (id, span) = match side {
-                    Side::Added => (&entity.id, entity.new_span.as_ref()),
-                    Side::Removed => (
+                    Side::New => (&entity.id, entity.new_span.as_ref()),
+                    Side::Old => (
                         entity.old_id.as_ref().unwrap_or(&entity.id),
                         entity.old_span.as_ref(),
                     ),
@@ -36,19 +36,19 @@ pub(super) fn member_labels(
             // The line on the other side, where it went or came from.
             let other_line = change
                 .and_then(|change| match side {
-                    Side::Added => change.old_span.as_ref(),
-                    Side::Removed => change.new_span.as_ref(),
+                    Side::New => change.old_span.as_ref(),
+                    Side::Old => change.new_span.as_ref(),
                 })
                 .map(|span| span.start_line);
             let label = match change {
                 None => format!("{name}, unchanged"),
                 Some(change) => {
                     let (other, direction) = match side {
-                        Side::Added => (
+                        Side::New => (
                             change.old_breadcrumb.as_ref().unwrap_or(&change.breadcrumb),
                             "from",
                         ),
-                        Side::Removed => (&change.breadcrumb, "to"),
+                        Side::Old => (&change.breadcrumb, "to"),
                     };
                     // Past the path; the name only when it differs.
                     let shown = other.len().saturating_sub(usize::from(!change.renamed));
@@ -289,8 +289,8 @@ pub(super) fn window<'a>(
         let (old_line, new_line) = row.lines().unwrap_or_default();
         let inside = changed_inside.iter().position(|inside| {
             let line = match inside.side {
-                Side::Added => new_line,
-                Side::Removed => old_line,
+                Side::New => new_line,
+                Side::Old => old_line,
             };
             line.is_some_and(|line| inside.lines.contains(&line))
         });
@@ -437,7 +437,7 @@ impl Inside {
 
 /// The lines of the changed entities other than `entity` whose lines on a
 /// side `contains` takes as its own, outermost only, in order, and the row
-/// that names them there: new lines, or old lines (`Side::Removed`) for a
+/// that names them there: new lines, or old lines (`Side::Old`) for a
 /// child deleted.
 pub(super) fn changed_inside(
     entity: &EntityChange,
@@ -445,10 +445,10 @@ pub(super) fn changed_inside(
     contains: impl Fn(Side, &RangeInclusive<usize>) -> bool,
 ) -> Vec<Inside> {
     let mut rows = Vec::new();
-    for side in [Side::Removed, Side::Added] {
+    for side in [Side::Old, Side::New] {
         let span_of = |change: &EntityChange| match side {
-            Side::Added => change.new_span.clone(),
-            Side::Removed => change.new_span.is_none().then(|| change.old_span.clone())?,
+            Side::New => change.new_span.clone(),
+            Side::Old => change.new_span.is_none().then(|| change.old_span.clone())?,
         };
         let inside: Vec<(RangeInclusive<usize>, &EntityChange)> = entities
             .iter()

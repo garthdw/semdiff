@@ -10,14 +10,15 @@ use crate::file_lines::FileLines;
 use crate::git::FileSide;
 use crate::line_diff::line_diff;
 use crate::model::{
-    ChangeUnit, LinePair, LineRange, LineRun, StagingEntity, StagingFile, StagingWarning,
+    ChangeUnit, LinePair, LineRange, LineRun, StageDirection, StagingEntity, StagingFile,
+    StagingWarning,
 };
 use crate::report::FileChange;
 use crate::staging::StagePlan;
 
 /// The entities of a file that can be staged, and how.
 pub(crate) fn staging_file(file: &FileChange) -> StagingFile {
-    let plan = file.plan.as_ref().ok();
+    let plan = file.plan().ok();
     let lines = FileLines::new(
         file.old_text.as_deref().unwrap_or_default(),
         file.new_text.as_deref().unwrap_or_default(),
@@ -48,15 +49,15 @@ pub(crate) fn staging_file(file: &FileChange) -> StagingFile {
                     .collect(),
                 units,
                 warnings: plan.map_or_default(|plan| match plan.refusal(&entity.id) {
-                    Some(reason) => vec![StagingWarning::unstageable(reason)],
+                    Some(message) => vec![StagingWarning::Unstageable { message }],
                     None => plan.warnings(&entity.id, &names),
                 }),
             }
         })
         .collect();
-    let warning = match &file.plan {
-        Err(reason) => Some(reason.clone()),
-        Ok(_) if file.parse_errors => {
+    let warning = match file.plan() {
+        Err(reason) => Some(reason.to_string()),
+        Ok(_) if file.parse_errors() => {
             Some("a side has syntax errors, so the entities they touch can't be staged".to_owned())
         }
         Ok(_) => None,
@@ -67,7 +68,7 @@ pub(crate) fn staging_file(file: &FileChange) -> StagingFile {
         status: file.status,
         stageable: plan.is_some(),
         warnings: warning
-            .map(StagingWarning::unstageable)
+            .map(|message| StagingWarning::Unstageable { message })
             .into_iter()
             .collect(),
         entities,
@@ -86,9 +87,7 @@ pub struct PatchRequest {
     pub entity: String,
     /// 1-based change units; empty for the whole entity.
     pub units: Vec<usize>,
-    /// Remove the change from the side it is on, instead of adding it to the
-    /// other.
-    pub reverse: bool,
+    pub direction: StageDirection,
 }
 
 pub struct StagedPatch {
@@ -104,7 +103,7 @@ pub struct StagedPatch {
 }
 
 /// A patch for `git apply` (`--cached` to stage or unstage): the text the
-/// file has now (the old side, or the new one when reversing) against that
+/// file has now (the old side, or the new one when unstaging) against that
 /// text with the chosen changes applied or removed.
 pub(crate) fn patch(file: &FileChange, request: &PatchRequest) -> Result<StagedPatch> {
     let staged = staged(file, request)?;
@@ -141,13 +140,10 @@ impl Staged<'_> {
 }
 
 pub(crate) fn staged<'a>(file: &'a FileChange, request: &PatchRequest) -> Result<Staged<'a>> {
-    let plan = file
-        .plan
-        .as_ref()
-        .map_err(|reason| anyhow!(reason.clone()))?;
+    let plan = file.plan().map_err(|reason| anyhow!("{reason}"))?;
     let selected = plan.with_required(
         plan.selection(&request.entity, &request.units)?,
-        request.reverse,
+        request.direction,
     );
     if let Some(reason) = plan.refusal_of(&request.entity, &selected) {
         bail!("{}: {reason}", request.entity);
@@ -160,19 +156,18 @@ pub(crate) fn staged<'a>(file: &'a FileChange, request: &PatchRequest) -> Result
         .collect();
     also.sort();
     also.dedup();
-    let composed = if request.reverse {
-        (0..plan.owners.len())
+    let composed = match request.direction {
+        StageDirection::Stage => selected,
+        StageDirection::Unstage => (0..plan.owners.len())
             .filter(|edit| !selected.contains(edit))
-            .collect()
-    } else {
-        selected
+            .collect(),
     };
     let result = plan.compose(&composed);
 
-    let mut warnings = plan.applicable_warnings(&request.entity, &request.units, request.reverse);
+    let mut warnings = plan.applicable_warnings(&request.entity, &request.units, request.direction);
     if plan.leaves_error(&composed) {
         warnings.push(StagingWarning::syntax_error(
-            (!request.reverse && request.units.len() == 1)
+            (request.direction == StageDirection::Stage && request.units.len() == 1)
                 .then(|| request.units.first().copied())
                 .flatten(),
         ));
@@ -188,10 +183,9 @@ pub(crate) fn staged<'a>(file: &'a FileChange, request: &PatchRequest) -> Result
         text: file.new_text.as_deref(),
         mode: file.new_mode,
     };
-    let (base, target) = if request.reverse {
-        (new, old)
-    } else {
-        (old, new)
+    let (base, target) = match request.direction {
+        StageDirection::Stage => (old, new),
+        StageDirection::Unstage => (new, old),
     };
     // Reaching the other side entirely also reaches its path (a rename), its
     // mode, or its absence (a deleted file).

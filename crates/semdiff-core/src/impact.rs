@@ -18,10 +18,12 @@ use std::path::Path;
 use std::thread;
 
 use anyhow::{Result, bail};
-use serde::Serialize;
+use serde::{Serialize, Serializer};
 
 use crate::git::DiffSource;
-use crate::impact::repository::{Entity, Impact, Kind, PossibleCaller, Reason, Repository, Site};
+use crate::impact::repository::{
+    Entity, Impact, Kind, PossibleCaller, Reason, ReasonCode, Repository, Site,
+};
 use crate::languages::{Language, TestCandidate};
 use crate::model::{ImpactSummary, SCHEMA_VERSION};
 use crate::parallel::map_in_parallel;
@@ -31,18 +33,35 @@ use crate::{diff, map_changes};
 #[serde(rename_all = "camelCase")]
 pub struct ImpactReport {
     pub schema_version: u32,
-    pub entity: ImpactTarget,
+    pub entity: ImpactEntity,
     pub basis: ImpactBasis,
     /// Depth asked for; 0 is unlimited.
     pub depth: usize,
-    /// False when the graph found places that may call the entity but cannot say.
-    pub complete: bool,
+    /// Why `dependents` may lack some; none when they are complete.
+    #[serde(flatten, serialize_with = "completeness_fields")]
     pub incomplete_reasons: Vec<Reason>,
     /// Entities that use the target, nearest first; tests are not among them.
-    pub dependents: Vec<ImpactItem>,
+    pub dependents: Vec<ImpactItem<Dependency>>,
     /// Tests that reach the target at any depth.
-    pub tests: Vec<ImpactItem>,
+    pub tests: Vec<ImpactItem<Coverage>>,
     pub possible_callers: Vec<PossibleCaller>,
+}
+
+fn completeness_fields<S: Serializer>(
+    reasons: &[Reason],
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    #[derive(Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Fields<'a> {
+        complete: bool,
+        incomplete_reasons: &'a [Reason],
+    }
+    Fields {
+        complete: reasons.is_empty(),
+        incomplete_reasons: reasons,
+    }
+    .serialize(serializer)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -57,7 +76,7 @@ pub enum ImpactBasis {
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ImpactTarget {
+pub struct ImpactEntity {
     pub id: String,
     pub name: String,
     pub kind: String,
@@ -65,21 +84,28 @@ pub struct ImpactTarget {
     pub file: String,
 }
 
+/// An entity that reaches the target, and how.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ImpactItem {
-    pub id: String,
-    pub name: String,
-    pub kind: String,
-    pub breadcrumb: Vec<String>,
-    pub file: String,
+pub struct ImpactItem<Reach> {
+    #[serde(flatten)]
+    pub entity: ImpactEntity,
     pub line: usize,
     pub end_line: usize,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub depth: Option<usize>,
-    /// Tests only: whether the test is a direct dependent (depth 1).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub direct: Option<bool>,
+    #[serde(flatten)]
+    pub reach: Reach,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Dependency {
+    /// 1 for an entity that uses the target itself.
+    pub depth: usize,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Coverage {
+    /// Whether the test uses the target itself.
+    pub direct: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -126,19 +152,20 @@ fn gathered<T>(ids: &[String], results: Vec<Result<T>>) -> Result<(Vec<T>, Vec<I
 }
 
 impl ImpactReport {
+    /// False when the graph found places that may call the entity but cannot say.
+    pub fn complete(&self) -> bool {
+        self.incomplete_reasons.is_empty()
+    }
+
     pub fn summary(&self) -> ImpactSummary {
         ImpactSummary {
             consumers: self
                 .dependents
                 .iter()
-                .filter(|item| item.depth.is_none_or(|depth| depth == 1))
+                .filter(|item| item.reach.depth == 1)
                 .count(),
-            tests: self
-                .tests
-                .iter()
-                .filter(|test| test.direct == Some(true))
-                .count(),
-            possible: if self.complete {
+            tests: self.tests.iter().filter(|test| test.reach.direct).count(),
+            possible: if self.complete() {
                 0
             } else {
                 self.possible_callers.len()
@@ -148,18 +175,19 @@ impl ImpactReport {
     }
 }
 
-impl ImpactItem {
-    fn new(entity: Entity, depth: Option<usize>, direct: Option<bool>) -> Self {
+impl<Reach> ImpactItem<Reach> {
+    fn new(entity: Entity, reach: Reach) -> Self {
         Self {
-            breadcrumb: entity.breadcrumb,
-            id: entity.id,
-            name: entity.name,
-            kind: entity.kind,
-            file: entity.file,
+            entity: ImpactEntity {
+                breadcrumb: entity.breadcrumb,
+                id: entity.id,
+                name: entity.name,
+                kind: entity.kind,
+                file: entity.file,
+            },
             line: entity.start_line,
             end_line: entity.end_line,
-            depth,
-            direct,
+            reach,
         }
     }
 }
@@ -173,9 +201,9 @@ fn split_id(id: &str) -> (&str, &str, Vec<&str>) {
     (file, kind, parts.collect())
 }
 
-fn target_of(id: &str, kind: &str, breadcrumb: Vec<String>) -> ImpactTarget {
+fn target_of(id: &str, kind: &str, breadcrumb: Vec<String>) -> ImpactEntity {
     let (file, _, _) = split_id(id);
-    ImpactTarget {
+    ImpactEntity {
         id: id.to_owned(),
         name: breadcrumb.last().cloned().unwrap_or_default(),
         kind: kind.to_owned(),
@@ -188,19 +216,24 @@ fn graph_report(id: &str, depth: usize, impact: Impact) -> ImpactReport {
     let dependents = impact
         .dependents
         .into_iter()
-        .map(|dependent| ImpactItem::new(dependent.entity, Some(dependent.depth), None))
+        .map(|dependent| {
+            let depth = dependent.depth;
+            ImpactItem::new(dependent.entity, Dependency { depth })
+        })
         .collect();
     let tests = impact
         .tests
         .into_iter()
-        .map(|test| ImpactItem::new(test.entity, None, Some(test.direct)))
+        .map(|test| {
+            let direct = test.direct;
+            ImpactItem::new(test.entity, Coverage { direct })
+        })
         .collect();
     ImpactReport {
         schema_version: SCHEMA_VERSION,
         entity: target_of(id, &impact.entity.kind, impact.entity.breadcrumb),
         basis: ImpactBasis::Graph,
         depth,
-        complete: impact.verdict.complete,
         incomplete_reasons: impact.verdict.incomplete_because,
         dependents,
         tests,
@@ -220,12 +253,13 @@ fn add_name_matches(
     let known: HashSet<&str> = report
         .dependents
         .iter()
-        .chain(&report.tests)
-        .map(|item| item.id.as_str())
+        .map(|item| &item.entity)
+        .chain(report.tests.iter().map(|test| &test.entity))
+        .map(|entity| entity.id.as_str())
         .chain([target.id.as_str()])
         .collect();
     let mut found: Vec<PossibleCaller> = Vec::new();
-    let mut tests: Vec<ImpactItem> = Vec::new();
+    let mut tests: Vec<ImpactItem<Coverage>> = Vec::new();
     let name = language.base_name(&target.name);
     for hit in repository.grep(&format!(r"\b{}\b", regex::escape(name)))? {
         let holder = repository.entity_at(&hit.file, hit.line)?;
@@ -262,8 +296,8 @@ fn add_name_matches(
                 start_line: hit.line,
                 end_line: hit.line,
             });
-            if tests.iter().all(|test: &ImpactItem| test.id != entity.id) {
-                tests.push(ImpactItem::new(entity, None, Some(true)));
+            if tests.iter().all(|test| test.entity.id != entity.id) {
+                tests.push(ImpactItem::new(entity, Coverage { direct: true }));
             }
             continue;
         }
@@ -286,9 +320,8 @@ fn add_name_matches(
             }),
         }
     }
-    report.complete = false;
     report.incomplete_reasons.push(Reason {
-        code: "name_search",
+        code: ReasonCode::NameSearch,
         detail: format!(
             "{} reaches code through values the call graph cannot follow; places that mention `{}` are possible callers",
             language.label(),
@@ -351,7 +384,7 @@ fn textual_report(repository: &Repository, id: &str, depth: usize) -> Result<Imp
             continue;
         };
         if seen.insert(holder.id.clone()) {
-            dependents.push(ImpactItem::new(holder, Some(1), None));
+            dependents.push(ImpactItem::new(holder, Dependency { depth: 1 }));
         }
     }
     Ok(ImpactReport {
@@ -359,9 +392,8 @@ fn textual_report(repository: &Repository, id: &str, depth: usize) -> Result<Imp
         entity: target,
         basis: ImpactBasis::Textual,
         depth,
-        complete: false,
         incomplete_reasons: vec![Reason {
-            code: "textual",
+            code: ReasonCode::Textual,
             detail: "the entity no longer exists; matched by name".to_owned(),
         }],
         dependents,

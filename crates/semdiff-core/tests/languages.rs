@@ -16,24 +16,24 @@ fn a_disabled_language_falls_back_to_the_line_diff_like_an_unsupported_file()
     let mut languages = Languages::default();
     assert!(languages.names().contains(&"python"));
     let enabled = change(&languages, "a.py");
-    assert!(enabled.supported);
-    assert_eq!(enabled.language, Some("python"));
+    assert!(enabled.supported());
+    assert_eq!(enabled.language_name(), Some("python"));
     assert!(!enabled.entities.is_empty());
 
     languages.set_enabled("python", false)?;
     let disabled = change(&languages, "a.py");
     let unsupported = change(&languages, "a.unknown");
-    assert!(!disabled.supported);
-    assert_eq!(disabled.language, None);
+    assert!(!disabled.supported());
+    assert_eq!(disabled.language_name(), None);
     assert!(disabled.entities.is_empty());
     assert_eq!(
-        (disabled.supported, disabled.entities.len()),
-        (unsupported.supported, unsupported.entities.len())
+        (disabled.supported(), disabled.entities.len()),
+        (unsupported.supported(), unsupported.entities.len())
     );
-    assert!(change(&Languages::default(), "a.py").supported);
+    assert!(change(&Languages::default(), "a.py").supported());
 
     languages.set_enabled("python", true)?;
-    assert!(change(&languages, "a.py").supported);
+    assert!(change(&languages, "a.py").supported());
     Ok(())
 }
 

@@ -9,6 +9,7 @@ use anyhow::{Context, Result, bail};
 use similar::{Algorithm, DiffTag, capture_diff_slices};
 
 use crate::line_diff::line_diff;
+use crate::model::{Side, Sides};
 use crate::staging::compose::{Bases, Container, EditId, Frame, Part, Piece, Unit};
 use crate::staging::side_tree::{
     FrameLines, Item, ItemKind, List, Shape, SideTree, encloses, indentation,
@@ -26,8 +27,8 @@ type OldAndNew = (Range<usize>, Range<usize>);
 enum Key<'a> {
     Statement(&'a str),
     Pair(usize),
-    Moved { pair: usize, is_new: bool },
-    Alone { index: usize, is_new: bool },
+    Moved { pair: usize, side: Side },
+    Alone { index: usize, side: Side },
 }
 
 /// What an unchanged item whose whitespace changed needs for an edit of its
@@ -179,8 +180,8 @@ impl Builder<'_> {
     /// `new` spans, unchanged, one by one.
     fn git_pairs(&self, old: &Range<usize>, new: &Range<usize>) -> bool {
         let new_of_old = &self.git_lines().new_of_old;
-        let lines = |side: &SideTree, range: &Range<usize>| {
-            side.parsed
+        let lines = |tree: &SideTree, range: &Range<usize>| {
+            tree.parsed
                 .as_ref()
                 .filter(|_| !range.is_empty())
                 .map(|parsed| parsed.line_of(range.start)..=parsed.line_of(range.end - 1))
@@ -217,42 +218,41 @@ impl Builder<'_> {
             } => unchanged_pair(old, new),
             _ => true,
         });
-        let changed = |is_new: bool| -> FastSet<&str> {
-            let side = if is_new { self.new } else { self.old };
+        let changed = |side: Side| -> FastSet<&str> {
+            let tree = self.tree(side);
             pieces
                 .iter()
                 .filter_map(|piece| match piece {
-                    Piece::Statement { old, new, .. } => if is_new { new } else { old }.as_ref(),
+                    Piece::Statement { old, new, .. } => side.pick(old, new).as_ref(),
                     Piece::Entity { .. } => None,
                 })
-                .flat_map(|range| side.text_of(range).lines())
+                .flat_map(|range| tree.text_of(range).lines())
                 .map(str::trim)
                 .filter(|line| line.chars().any(char::is_alphanumeric))
                 .collect()
         };
         let git_lines = self.git_lines();
         // The lines of a side outside `inside` that git changed.
-        let changed_outside = |is_new: bool, inside: Range<usize>| {
-            let side = if is_new { self.new } else { self.old };
+        let changed_outside = |side: Side, inside: Range<usize>| {
+            let tree = self.tree(side);
             let mut start = 0;
-            side.text()
+            tree.text()
                 .split_inclusive('\n')
                 .enumerate()
                 .filter_map(move |(index, line)| {
                     let at = start;
                     start += line.len();
-                    let unchanged = if is_new {
-                        git_lines.unchanged_new.contains(&(index + 1))
-                    } else {
-                        git_lines.new_of_old.contains_key(&(index + 1))
+                    let unchanged = match side {
+                        Side::Old => git_lines.new_of_old.contains_key(&(index + 1)),
+                        Side::New => git_lines.unchanged_new.contains(&(index + 1)),
                     };
                     (!unchanged && !inside.contains(&at)).then(|| line.trim())
                 })
         };
-        let (old_changed, new_changed) = (changed(false), changed(true));
+        let (old_changed, new_changed) = (changed(Side::Old), changed(Side::New));
         paired
-            && !changed_outside(true, new.clone()).any(|line| old_changed.contains(line))
-            && !changed_outside(false, old.clone()).any(|line| new_changed.contains(line))
+            && !changed_outside(Side::New, new.clone()).any(|line| old_changed.contains(line))
+            && !changed_outside(Side::Old, old.clone()).any(|line| new_changed.contains(line))
     }
 
     fn same(&self, old: &Range<usize>, new: &Range<usize>) -> bool {
@@ -267,23 +267,20 @@ impl Builder<'_> {
             Some(bases) => {
                 let at_line_start =
                     old.start == 0 || self.old.text().get(old.start - 1..old.start) == Some("\n");
-                Cow::Owned(bases.rebase(old_text, false, at_line_start))
+                Cow::Owned(bases.rebase(old_text, Side::Old, at_line_start))
             }
             None => Cow::Borrowed(old_text),
         }
     }
 
-    pub(super) fn side(&self, is_new: bool) -> &SideTree {
-        if is_new { self.new } else { self.old }
+    pub(super) fn tree(&self, side: Side) -> &SideTree {
+        side.pick(self.old, self.new)
     }
 
-    pub(super) fn pair_of(&self, is_new: bool, index: usize) -> Option<usize> {
-        let pairs = if is_new {
-            &self.pair_of_new
-        } else {
-            &self.pair_of_old
-        };
-        pairs.get(&index).copied()
+    pub(super) fn pair_of(&self, side: Side, index: usize) -> Option<usize> {
+        side.pick(&self.pair_of_old, &self.pair_of_new)
+            .get(&index)
+            .copied()
     }
 
     pub(super) fn placement(&mut self, pair: usize) -> EditId {
@@ -466,7 +463,7 @@ impl Builder<'_> {
         old_groups: &[Range<usize>],
         new_groups: &[Range<usize>],
     ) {
-        for (is_new, groups) in [(false, old_groups), (true, new_groups)] {
+        for (side, groups) in [(Side::Old, old_groups), (Side::New, new_groups)] {
             for group in groups {
                 let mut fragments = Vec::new();
                 let mut members = Vec::new();
@@ -474,7 +471,7 @@ impl Builder<'_> {
                 for piece in region_pieces_of(parts) {
                     match piece {
                         Piece::Statement { old, new, edit } => {
-                            let (own, other) = if is_new { (new, old) } else { (old, new) };
+                            let (own, other) = side.pick((old, new), (new, old));
                             if !own.as_ref().is_some_and(|range| overlaps(range, group)) {
                                 continue;
                             }
@@ -495,11 +492,10 @@ impl Builder<'_> {
                             text,
                             trail,
                             edit,
-                            is_new: piece_is_new,
+                            side: piece_side,
                             ..
                         } => {
-                            if *piece_is_new == is_new && overlaps(&(text.start..trail.end), group)
-                            {
+                            if *piece_side == side && overlaps(&(text.start..trail.end), group) {
                                 members.push(*edit);
                             }
                         }
@@ -556,11 +552,11 @@ impl Builder<'_> {
             ] => edit.zip(*next),
             _ => None,
         }));
-        for (is_new, items) in [(false, old_items), (true, new_items)] {
+        for (side, items) in [(Side::Old, old_items), (Side::New, new_items)] {
             let edit_of = |item: &Item| {
                 region_pieces_of(parts).find_map(|piece| match piece {
                     Piece::Statement { old, new, edit } => {
-                        let range = if is_new { new } else { old };
+                        let range = side.pick(old, new);
                         (range.as_ref() == Some(&item.slot)).then_some(*edit)
                     }
                     Piece::Entity { .. } => None,
@@ -579,7 +575,7 @@ impl Builder<'_> {
                     let inside = start.slot.end..item.slot.start;
                     together.extend(parts.iter().filter_map(|part| match part {
                         Part::Statement { old, new, edit } => {
-                            let range = if is_new { new } else { old };
+                            let range = side.pick(old, new);
                             let edit = edit.filter(|_| encloses(&inside, range))?;
                             Some((start_edit, edit))
                         }
@@ -600,23 +596,23 @@ impl Builder<'_> {
     fn tie_moves(&mut self, owner: &str, parts: &mut [Part], units: &mut Vec<Unit>) {
         // Where a piece is: its part, and its place in that part's region.
         type At = (usize, usize);
-        let mut ends: FastMap<String, [Vec<(At, EditId)>; 2]> = FastMap::default();
+        let mut ends: FastMap<String, Sides<Vec<(At, EditId)>>> = FastMap::default();
         for (part_index, part) in parts.iter().enumerate() {
             let Part::Region(pieces) = part else {
                 continue;
             };
             for (piece_index, piece) in pieces.iter().enumerate() {
-                let (range, is_new, edit) = match piece {
+                let (range, side, edit) = match piece {
                     Piece::Statement {
                         old: Some(old),
                         new: None,
                         edit,
-                    } => (old, false, *edit),
+                    } => (old, Side::Old, *edit),
                     Piece::Statement {
                         old: None,
                         new: Some(new),
                         edit,
-                    } => (new, true, *edit),
+                    } => (new, Side::New, *edit),
                     _ => continue,
                 };
                 if self
@@ -628,7 +624,7 @@ impl Builder<'_> {
                 }
                 // Indentation and blank lines aside: a move changes those.
                 let text = self
-                    .side(is_new)
+                    .tree(side)
                     .text_of(range)
                     .lines()
                     .map(str::trim)
@@ -638,15 +634,16 @@ impl Builder<'_> {
                 if text.is_empty() {
                     continue;
                 }
-                if let Some(at) = ends.entry(text).or_default().get_mut(usize::from(is_new)) {
-                    at.push(((part_index, piece_index), edit));
-                }
+                ends.entry(text)
+                    .or_default()
+                    .get_mut(side)
+                    .push(((part_index, piece_index), edit));
             }
         }
         // Each move's ends, by where its new end is.
         let mut moves: Vec<[(At, EditId); 2]> = ends
             .into_values()
-            .filter_map(|[old, new]| match (old.as_slice(), new.as_slice()) {
+            .filter_map(|ends| match (ends.old.as_slice(), ends.new.as_slice()) {
                 ([old], [new]) => Some([*old, *new]),
                 _ => None,
             })
@@ -824,14 +821,13 @@ impl Builder<'_> {
                             text,
                             trail,
                             edit,
-                            is_new,
+                            side,
                             ..
                         } => {
                             let range = Some(text.start..trail.end);
-                            let (old, new) = if *is_new {
-                                (None, range)
-                            } else {
-                                (range, None)
+                            let (old, new) = match side {
+                                Side::Old => (range, None),
+                                Side::New => (None, range),
                             };
                             Item {
                                 old,
@@ -857,18 +853,18 @@ impl Builder<'_> {
         };
         // On each side, from the head to the last item on the head's line,
         // and from the first item on the tail's line to the tail.
-        let reaches = |side: fn(&Item) -> &Option<Range<usize>>, lines: &FrameLines| {
+        let reaches = |lines_of: fn(&Item) -> &Option<Range<usize>>, lines: &FrameLines| {
             let head_reach = items
                 .iter()
                 .filter(|item| on_head(item))
-                .filter_map(|item| side(item).as_ref())
+                .filter_map(|item| lines_of(item).as_ref())
                 .map(|range| range.end)
                 .max()
                 .map(|end| lines.body.start..end);
             let tail_reach = items
                 .iter()
                 .filter(|item| on_tail(item))
-                .filter_map(|item| side(item).as_ref())
+                .filter_map(|item| lines_of(item).as_ref())
                 .map(|range| range.start)
                 .min()
                 .map(|start| start..lines.body.end);
@@ -964,13 +960,13 @@ impl Builder<'_> {
     }
 
     /// `core`: the item's text as it aligns (see `align`).
-    fn key<'t>(&self, item: &Item, core: &'t str, is_new: bool) -> Key<'t> {
+    fn key<'t>(&self, item: &Item, core: &'t str, side: Side) -> Key<'t> {
         match item.kind {
             ItemKind::Statement(_) => Key::Statement(core),
-            ItemKind::Entity(index) => match self.pair_of(is_new, index) {
-                Some(pair) if self.moved.contains(&pair) => Key::Moved { pair, is_new },
+            ItemKind::Entity(index) => match self.pair_of(side, index) {
+                Some(pair) if self.moved.contains(&pair) => Key::Moved { pair, side },
                 Some(pair) => Key::Pair(pair),
-                None => Key::Alone { index, is_new },
+                None => Key::Alone { index, side },
             },
         }
     }
@@ -1010,12 +1006,12 @@ impl Builder<'_> {
         let old_keys: Vec<Key> = old_items
             .iter()
             .zip(&old_cores)
-            .map(|(item, core)| self.key(item, core, false))
+            .map(|(item, core)| self.key(item, core, Side::Old))
             .collect();
         let new_keys: Vec<Key> = new_items
             .iter()
             .zip(&new_cores)
-            .map(|(item, core)| self.key(item, core, true))
+            .map(|(item, core)| self.key(item, core, Side::New))
             .collect();
         let mut parts = Vec::new();
         // The change of the item directly before, which an entity whose
@@ -1094,7 +1090,7 @@ impl Builder<'_> {
                             (own, rides)
                         }
                         (ItemKind::Entity(_), ItemKind::Entity(new_index)) => {
-                            let pair = self.pair_of(true, new_index).context("unpaired")?;
+                            let pair = self.pair_of(Side::New, new_index).context("unpaired")?;
                             let own = Own::Entity {
                                 pair,
                                 lead: (old_lead.clone(), new_lead.clone()),
@@ -1153,7 +1149,7 @@ impl Builder<'_> {
                             new_trail,
                             edit,
                             trail_edit,
-                            child: self.pair_of(true, new_index).context("unpaired")? + 1,
+                            child: self.pair_of(Side::New, new_index).context("unpaired")? + 1,
                         },
                         _ => Part::Statement {
                             old: old_item.slot.clone(),
@@ -1265,9 +1261,9 @@ impl Builder<'_> {
         (old_keys, new_keys): (&[Key], &[Key]),
     ) -> Option<(Range<usize>, Range<usize>)> {
         let likes = like_statements(old_keys, new_keys);
-        let lines = |side: &SideTree, item: &Item| -> Option<Vec<String>> {
+        let lines = |tree: &SideTree, item: &Item| -> Option<Vec<String>> {
             matches!(item.kind, ItemKind::Statement(_)).then(|| {
-                side.text_of(&item.core)
+                tree.text_of(&item.core)
                     .lines()
                     .map(|line| line.trim().to_owned())
                     .collect()
@@ -1373,14 +1369,14 @@ impl Builder<'_> {
             best
         };
         // An added comment right above the wrapper, no blank line between.
-        let with_comment = |side: &SideTree, items: &[Item], wrapper: usize| {
+        let with_comment = |tree: &SideTree, items: &[Item], wrapper: usize| {
             let above = wrapper
                 .checked_sub(1)
                 .and_then(|index| items.get(index))
                 .zip(items.get(wrapper))
                 .filter(|(comment, wrapper)| {
                     is_comment(comment)
-                        && side
+                        && tree
                             .text_of(&(comment.core.end..wrapper.core.start))
                             .matches('\n')
                             .count()
@@ -1467,13 +1463,13 @@ impl Builder<'_> {
             match (old_item, new_item) {
                 (None, None) => break,
                 (Some(item), _) if matches!(item.kind, ItemKind::Entity(_)) => {
-                    for piece in self.entity_pieces(item, false)? {
+                    for piece in self.entity_pieces(item, Side::Old)? {
                         push_piece(parts, piece);
                     }
                     old_next += 1;
                 }
                 (_, Some(item)) if matches!(item.kind, ItemKind::Entity(_)) => {
-                    for piece in self.entity_pieces(item, true)? {
+                    for piece in self.entity_pieces(item, Side::New)? {
                         push_piece(parts, piece);
                     }
                     new_next += 1;
@@ -1542,9 +1538,9 @@ impl Builder<'_> {
         units: &mut Vec<Unit>,
     ) -> Result<Option<Vec<Part>>> {
         let (old_side, new_side) = (self.old, self.new);
-        let holds_entity = |side: &SideTree, item: &Item| {
-            side.starting_within(&item.slot).into_iter().any(|entity| {
-                side.staged_span(entity)
+        let holds_entity = |tree: &SideTree, item: &Item| {
+            tree.starting_within(&item.slot).into_iter().any(|entity| {
+                tree.staged_span(entity)
                     .is_some_and(|span| encloses(&item.slot, &span))
             })
         };
@@ -1596,9 +1592,9 @@ impl Builder<'_> {
                 Some((old_block, *new_block))
             });
         // A block whose statements don't make items stays whole.
-        let shape = |side: &SideTree, item: &Item, block| {
-            let body = side.language.declaration_parts(block)?;
-            side.shape_of(item.slot.clone(), body, Vec::new(), true, false)
+        let shape = |tree: &SideTree, item: &Item, block| {
+            let body = tree.language.declaration_parts(block)?;
+            tree.shape_of(item.slot.clone(), body, Vec::new(), true, false)
                 .ok()
         };
         let Some((old_shape, new_shape)) = blocks.and_then(|(old_block, new_block)| {
@@ -1611,11 +1607,11 @@ impl Builder<'_> {
         };
         // A row is one unit's, so statements that share a line keep the
         // statement whole.
-        let own_lines = |side: &SideTree, shape: &Shape| {
+        let own_lines = |tree: &SideTree, shape: &Shape| {
             shape
                 .items
                 .iter()
-                .all(|item| side.text_of(&item.slot).ends_with('\n'))
+                .all(|item| tree.text_of(&item.slot).ends_with('\n'))
         };
         // Rows that git shows changed belong to a unit: a head or tail line
         // that git doesn't pair with its own keeps the statement whole.
@@ -1691,22 +1687,22 @@ impl Builder<'_> {
         }
     }
 
-    fn entity_pieces(&mut self, item: &Item, is_new: bool) -> Result<Vec<Piece>> {
+    fn entity_pieces(&mut self, item: &Item, side: Side) -> Result<Vec<Piece>> {
         let ItemKind::Entity(index) = item.kind else {
             bail!("not an entity");
         };
-        if let Some(pair) = self.pair_of(is_new, index) {
-            return Ok(vec![self.placed_piece(item, pair, is_new)]);
+        if let Some(pair) = self.pair_of(side, index) {
+            return Ok(vec![self.placed_piece(item, pair, side)]);
         }
         let id = self
-            .side(is_new)
+            .tree(side)
             .entities()
             .get(index)
             .context("entity")?
             .id
             .clone();
         let edit = self.edit(&id);
-        let members = self.moved_members(index, is_new)?;
+        let members = self.moved_members(index, side)?;
         // The members that moved out of (or into) an entity found on one side
         // only go where their own move puts them; the entity keeps the rest.
         let mut pieces = Vec::new();
@@ -1714,8 +1710,8 @@ impl Builder<'_> {
         let own_text = |pieces: &mut Vec<Piece>, range: Range<usize>| {
             if !range.is_empty() {
                 pieces.push(Piece::Statement {
-                    old: (!is_new).then(|| range.clone()),
-                    new: is_new.then_some(range),
+                    old: (side == Side::Old).then(|| range.clone()),
+                    new: (side == Side::New).then_some(range),
                     edit,
                 });
             }
@@ -1723,7 +1719,7 @@ impl Builder<'_> {
         for (member, pair) in members {
             own_text(&mut pieces, text_from..member.slot.start);
             text_from = member.slot.end;
-            let piece = self.placed_piece(&member, pair, is_new);
+            let piece = self.placed_piece(&member, pair, side);
             // One that the entity was only put around, or taken away from
             // around, did not move: it goes where the entity's change puts it.
             if self.rewrapped.contains(&pair) {
@@ -1737,7 +1733,7 @@ impl Builder<'_> {
             }
             // Without a member on its first or last line, that line of the
             // entity is on neither side (`class Tax { }`).
-            if self.side(is_new).shares_end_line(item, &member) {
+            if self.tree(side).shares_end_line(item, &member) {
                 self.requires
                     .extend([(edit, piece.edit()), (piece.edit(), edit)]);
                 pieces.push(piece);
@@ -1747,11 +1743,8 @@ impl Builder<'_> {
             // of place (a method outside its class): the entity is deleted
             // only after the member left, the member placed in it only once
             // it is added.
-            self.requires.push(if is_new {
-                (piece.edit(), edit)
-            } else {
-                (edit, piece.edit())
-            });
+            self.requires
+                .push(side.pick((edit, piece.edit()), (piece.edit(), edit)));
             pieces.push(piece);
         }
         own_text(&mut pieces, text_from..item.slot.end);
@@ -1759,13 +1752,13 @@ impl Builder<'_> {
     }
 
     /// An entity of a pair, which a move takes out of or puts into place.
-    fn placed_piece(&mut self, item: &Item, pair: usize, is_new: bool) -> Piece {
+    fn placed_piece(&mut self, item: &Item, pair: usize, side: Side) -> Piece {
         Piece::Entity {
             text: item.slot.start..item.core.start,
             trail: item.core.end..item.slot.end,
             child: Some(pair + 1),
             edit: self.placement(pair),
-            is_new,
+            side,
         }
     }
 
@@ -1773,9 +1766,9 @@ impl Builder<'_> {
     /// elsewhere, in order, looking into members that are on one side too.
     /// A loop with a stack of its own, not recursion: entities can nest
     /// deeper than a thread's stack holds frames.
-    fn moved_members(&self, index: usize, is_new: bool) -> Result<Vec<(Item, usize)>> {
+    fn moved_members(&self, index: usize, side: Side) -> Result<Vec<(Item, usize)>> {
         let items_of = |index| -> Result<Option<_>> {
-            let shape = self.side(is_new).shape(Some(index), false)?;
+            let shape = self.tree(side).shape(Some(index), false)?;
             Ok(shape.map(|shape| shape.items.into_iter()))
         };
         let mut members = Vec::new();
@@ -1788,7 +1781,7 @@ impl Builder<'_> {
             let ItemKind::Entity(child) = item.kind else {
                 continue;
             };
-            match self.pair_of(is_new, child) {
+            match self.pair_of(side, child) {
                 Some(pair) => members.push((item, pair)),
                 None => open.extend(items_of(child)?),
             }
@@ -1810,19 +1803,19 @@ impl Builder<'_> {
         let module = self.module.clone();
         let edit = self.edit(&module);
         let lead = lead.filter(|(old, new)| !self.same(old, new));
-        let line_end = |side: &SideTree, trail: &Range<usize>| {
-            side.text_of(trail).split('\n').next().map(str::to_owned)
+        let line_end = |tree: &SideTree, trail: &Range<usize>| {
+            tree.text_of(trail).split('\n').next().map(str::to_owned)
         };
         let trail = trail.filter(|(old, new)| line_end(self.old, old) != line_end(self.new, new));
-        let lines = |side: &SideTree, is_new: bool| -> Vec<_> {
-            let pick = |(old, new): &OldAndNew| if is_new { new.clone() } else { old.clone() };
-            let lead = lead.as_ref().and_then(|lead| side.blank_lines(&pick(lead)));
+        let lines = |tree: &SideTree, side: Side| -> Vec<_> {
+            let pick = |(old, new): &OldAndNew| side.pick(old, new).clone();
+            let lead = lead.as_ref().and_then(|lead| tree.blank_lines(&pick(lead)));
             lead.into_iter().chain(trail.as_ref().map(pick)).collect()
         };
         let unit = Unit::statements(
             edit,
-            lines(self.old, false),
-            lines(self.new, true),
+            lines(self.old, Side::Old),
+            lines(self.new, Side::New),
             Vec::new(),
         );
         if is_root {

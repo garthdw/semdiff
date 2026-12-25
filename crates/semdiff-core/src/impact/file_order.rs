@@ -82,7 +82,7 @@ pub fn order_by_dependency(repository: &Repository, report: &mut Report) -> Resu
         }
         let mut using = HashSet::new();
         for entity in &file.entities {
-            if entity.change != ChangeKind::Deleted && !entity.formatting_only {
+            if entity.change != ChangeKind::Deleted && entity.formatting_only.is_none() {
                 using.extend(repository.files_using(&entity.id)?);
             }
         }
