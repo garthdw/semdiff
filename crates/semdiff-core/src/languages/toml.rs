@@ -4,7 +4,7 @@ use std::sync::LazyLock;
 
 use tree_sitter::{Language as Grammar, Query};
 
-use super::{Body, Comments, LanguagePlugin};
+use super::{Body, Comments, LanguageInfo, LanguagePlugin};
 use crate::extract::{Entity, Extractor, trimmed, without_comments_below, words_hash};
 use crate::languages::data_formats::{
     DataRules, Entry, Layout, entity_node, layout, leaves_of, named_children, push_entries,
@@ -22,17 +22,16 @@ static HIGHLIGHTS: LazyLock<Option<Query>> = LazyLock::new(|| {
     crate::languages::compile_query(&GRAMMAR, tree_sitter_toml_ng::HIGHLIGHTS_QUERY)
 });
 
+static INFO: LanguageInfo = LanguageInfo {
+    comments: Comments::HASH,
+    module_name: "top level",
+    is_data: true,
+    ..LanguageInfo::new("toml", "TOML", &["toml"])
+};
+
 impl LanguagePlugin for Toml {
-    fn name(&self) -> &'static str {
-        "toml"
-    }
-
-    fn label(&self) -> &'static str {
-        "TOML"
-    }
-
-    fn extensions(&self) -> &'static [&'static str] {
-        &["toml"]
+    fn info(&self) -> &LanguageInfo {
+        &INFO
     }
 
     fn grammar(&self) -> &'static Grammar {
@@ -46,7 +45,7 @@ impl LanguagePlugin for Toml {
     /// Every table header is one top-level entity, as the tables of a file
     /// are siblings however their dotted names nest, and may sit far apart.
     fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {
-        let mut extractor = Extractor::data(path, syntax.source(), self.comments());
+        let mut extractor = Extractor::data(path, syntax.source(), self.info().comments);
         let mut elements: HashMap<String, usize> = HashMap::new();
         for node in named_children(syntax.root()) {
             match node.kind() {
@@ -63,18 +62,6 @@ impl LanguagePlugin for Toml {
             }
         }
         Some(extractor.finish())
-    }
-
-    fn comments(&self) -> Comments {
-        Comments::HASH
-    }
-
-    fn module_name(&self) -> &'static str {
-        "top level"
-    }
-
-    fn is_data(&self) -> bool {
-        true
     }
 
     /// Only an array's items are comma separated; the pairs of a table and

@@ -5,9 +5,10 @@ use std::sync::LazyLock;
 use tree_sitter::{Language as Grammar, Query};
 
 use super::{
-    Body, Chain, Comments, Export, Field, Implements, Import, LanguagePlugin, Locals, Manifest,
-    ManifestDetails, Mentioned, ModuleRules, OpenedOwner, Qualifier, References, Slot, Start, Step,
-    TestCandidate, UsedAs, Visit, bind_local, is_braced, signature_key, statements, walk_scoped,
+    Body, Chain, Comments, Export, Field, GraphRules, Implements, Import, LanguageGraph,
+    LanguageInfo, LanguagePlugin, Locals, Manifest, ManifestDetails, Mentioned, OpenedOwner,
+    Qualifier, References, Slot, Start, Step, TestCandidate, UsedAs, Visit, bind_local, is_braced,
+    signature_key, statements, walk_scoped,
 };
 use crate::extract::{Entity, Extractor, Found, Name};
 use crate::syntax::{Syntax, SyntaxNode as Node};
@@ -59,17 +60,34 @@ const TEST_ATTRIBUTES: &[&str] = &[
 
 const FILE_SCOPED_NAMESPACE: &str = "file_scoped_namespace_declaration";
 
+static INFO: LanguageInfo = LanguageInfo {
+    comments: Comments::SLASH,
+    string_text_kinds: &[
+        "string_literal_content",
+        "raw_string_content",
+        "string_content",
+    ],
+    // The grammar gives the format in `{price:F2}` no node.
+    text_gap_kinds: &["interpolation_format_clause"],
+    identifier_kinds: &["identifier"],
+    statement_block_kinds: &["block"],
+    ..LanguageInfo::new("csharp", "C#", &["cs"])
+};
+
+static RULES: GraphRules = GraphRules {
+    namespace_kind: Some("namespace"),
+    lexical_super: true,
+    owner_kinds: OWNERS,
+    ..GraphRules::DEFAULT
+};
+
 impl LanguagePlugin for CSharp {
-    fn name(&self) -> &'static str {
-        "csharp"
+    fn info(&self) -> &LanguageInfo {
+        &INFO
     }
 
-    fn label(&self) -> &'static str {
-        "C#"
-    }
-
-    fn extensions(&self) -> &'static [&'static str] {
-        &["cs"]
+    fn graph(&self) -> Option<&dyn LanguageGraph> {
+        Some(self)
     }
 
     fn grammar(&self) -> &'static Grammar {
@@ -82,35 +100,14 @@ impl LanguagePlugin for CSharp {
 
     fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {
         let mut extractor =
-            Extractor::code(path, syntax.source(), self.comments()).methods_in(TYPES);
+            Extractor::code(path, syntax.source(), self.info().comments).methods_in(TYPES);
         extractor.walk(syntax.root(), csharp_entity);
         Some(extractor.finish())
-    }
-
-    fn comments(&self) -> Comments {
-        Comments::SLASH
-    }
-
-    fn string_text_kinds(&self) -> &'static [&'static str] {
-        &[
-            "string_literal_content",
-            "raw_string_content",
-            "string_content",
-        ]
-    }
-
-    /// The grammar gives the format in `{price:F2}` no node.
-    fn text_gap_kinds(&self) -> &'static [&'static str] {
-        &["interpolation_format_clause"]
     }
 
     /// Everything from `#else` to its `#endif` is one token of the grammar.
     fn words(&self, node: Node) -> Option<Range<usize>> {
         (node.kind() == "preproc_else").then(|| node.byte_range())
-    }
-
-    fn identifier_kinds(&self) -> &'static [&'static str] {
-        &["identifier"]
     }
 
     /// `item.Price` is not a use of a variable `Price`.
@@ -149,10 +146,6 @@ impl LanguagePlugin for CSharp {
         }
     }
 
-    fn statement_block_kinds(&self) -> &'static [&'static str] {
-        &["block"]
-    }
-
     /// The accessors of a property, event or indexer are its body. One with a
     /// value (`=> …`, or the `= …` after its accessors) is never split: the
     /// value shares a line with what is before it.
@@ -189,6 +182,12 @@ impl LanguagePlugin for CSharp {
             statements,
         })
     }
+}
+
+impl LanguageGraph for CSharp {
+    fn rules(&self) -> &GraphRules {
+        &RULES
+    }
 
     fn references(&self, syntax: &Syntax) -> References {
         let mut found = References::default();
@@ -214,13 +213,6 @@ impl LanguagePlugin for CSharp {
     /// A namespace says what a file shares, not its path.
     fn scope_of<'p>(&self, _path: &'p str) -> &'p str {
         "namespaces of C#"
-    }
-
-    fn module_rules(&self) -> ModuleRules {
-        ModuleRules {
-            namespace_kind: Some("namespace"),
-            ..ModuleRules::default()
-        }
     }
 
     /// A call spells no types, and an interface's member is not called by the
@@ -289,14 +281,6 @@ impl LanguagePlugin for CSharp {
             "constructor" => Mentioned::Called(self.base_name(name)),
             _ => Mentioned::Anywhere(without_interface(self.base_name(name))),
         }
-    }
-
-    fn lexical_super(&self) -> bool {
-        true
-    }
-
-    fn owner_kinds(&self) -> &'static [&'static str] {
-        OWNERS
     }
 
     fn is_test(&self, candidate: &TestCandidate) -> bool {
@@ -1344,7 +1328,7 @@ mod tests {
     use super::{CSharp, GRAMMAR, csharp_statements, project_usings};
     use crate::extract::{Entity, ids};
     use crate::languages::{
-        LanguagePlugin, Languages, Mentioned, TestCandidate, statement_kind_names,
+        LanguageGraph, LanguagePlugin, Languages, Mentioned, TestCandidate, statement_kind_names,
     };
     use crate::syntax::Syntax;
     use crate::tokens::parse_tree;

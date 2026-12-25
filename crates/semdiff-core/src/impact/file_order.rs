@@ -10,7 +10,6 @@ use serde::Deserialize;
 use crate::impact::analysis::is_test_path;
 use crate::impact::repository::Repository;
 use crate::impact::source_tree::is_excluded;
-use crate::languages::LanguagePlugin;
 use crate::model::ChangeKind;
 use crate::report::Report;
 
@@ -55,7 +54,7 @@ pub fn order_by_dependency(repository: &Repository, report: &mut Report) -> Resu
             || repository
                 .languages()
                 .lookup(path)
-                .is_some_and(LanguagePlugin::is_prose)
+                .is_some_and(|language| language.info().is_prose)
         {
             Group::Rest
         } else {
@@ -73,7 +72,7 @@ pub fn order_by_dependency(repository: &Repository, report: &mut Report) -> Resu
     let needs_users = has_several(Group::Code) || has_several(Group::Tests);
     let may_have_users = |path: &str| {
         let language = repository.languages().lookup(path);
-        language.is_none_or(LanguagePlugin::has_consumers)
+        language.is_none_or(|language| language.graph().is_some())
     };
     let mut users: HashMap<&str, HashSet<&str>> = HashMap::new();
     for file in &report.files {

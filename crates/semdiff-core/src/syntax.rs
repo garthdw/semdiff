@@ -795,7 +795,7 @@ pub(crate) mod tests {
     fn assert_hashes_outlive_a_release(path: &str, source: &str) -> usize {
         let Some(language) = Languages::default()
             .for_file(path, source)
-            .filter(|language| !language.is_data())
+            .filter(|language| !language.info().is_data)
         else {
             return 0;
         };

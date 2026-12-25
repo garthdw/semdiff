@@ -24,7 +24,7 @@ use crate::impact::completeness::{
 pub use crate::impact::completeness::{Kind, PossibleCaller, Reason, ReasonCode, Site, Verdict};
 use crate::impact::graph::{Graph, Node};
 use crate::impact::source_tree::{CommitTree, SourceTree};
-use crate::languages::{LanguagePlugin, Languages, Mentioned, ReadFile};
+use crate::languages::{Languages, Mentioned, ReadFile};
 use crate::parallel::map_in_parallel;
 use crate::tokens::{is_identifier, occurrences};
 
@@ -317,7 +317,7 @@ impl Built {
             // Config can name code but holds no dynamic lookup.
             let has_lookups = languages
                 .for_file(file, source)
-                .is_none_or(LanguagePlugin::has_consumers);
+                .is_none_or(|language| language.graph().is_some());
             if !has_lookups {
                 return Vec::new();
             }
@@ -544,6 +544,7 @@ impl Built {
 fn mentioned<'n>(entity: &'n Node, languages: &Languages) -> Mentioned<'n> {
     languages
         .for_path(&entity.file)
+        .and_then(|language| language.graph())
         .map_or(Mentioned::Anywhere(&entity.name), |language| {
             language.mentioned(&entity.kind, &entity.name)
         })

@@ -251,7 +251,7 @@ impl SourceTree {
             .filter(|language| languages.is_enabled(*language))
             // Config can name code.
             .is_some_and(|language| {
-                language.has_consumers() || language.is_data() && !language.is_prose()
+                language.graph().is_some() || language.info().is_data && !language.info().is_prose
             })
             || languages.is_manifest(path)
     }

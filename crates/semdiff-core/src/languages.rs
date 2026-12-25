@@ -103,24 +103,112 @@ pub(crate) fn compile_query(grammar: &Grammar, source: &str) -> Option<Query> {
     Query::new(grammar, source).ok()
 }
 
-/// A language semdiff can diff structurally. Every method but the identity
-/// ones and `extract_entities` has a default that suits a braced language.
-pub(crate) trait LanguagePlugin: Sync {
+/// The facts about a language that don't depend on the code.
+pub(crate) struct LanguageInfo {
     /// Lower-case id: the `language` of a file in the JSON report, and the
     /// name `Languages::set_enabled` takes.
-    fn name(&self) -> &'static str;
-
+    pub name: &'static str,
     /// How the file header spells the language.
-    fn label(&self) -> &'static str;
-
+    pub label: &'static str,
     /// File extensions, without the dot.
-    fn extensions(&self) -> &'static [&'static str];
-
+    pub extensions: &'static [&'static str],
     /// The programs that run a script of this language, as the `#!` line of
     /// a file without an extension names them, without a version (`python`
     /// for `python3`).
-    fn interpreters(&self) -> &'static [&'static str] {
-        &[]
+    pub interpreters: &'static [&'static str],
+    /// Line comments directly above an entity belong to it.
+    pub comments: Comments,
+    /// What the synthetic entity for text outside every entity is called.
+    pub module_name: &'static str,
+    /// Config and prose: entities nest by the document's structure and are
+    /// paired top-down, replaced lines are paired by likeness, and the layout
+    /// in front of an entity is part of it.
+    pub is_data: bool,
+    /// Prose, not config: no name in it is a use of code.
+    pub is_prose: bool,
+    /// The key of a block that only holds its parent's nested entities
+    /// (ferric content's `children`): breadcrumbs leave it out and mark the
+    /// parent `{}` instead.
+    pub container_key: Option<&'static str>,
+    /// Whether a later sibling overrides an earlier one, so that moving an
+    /// entity among them shows where it went.
+    pub siblings_override: bool,
+    /// The kinds of a record's fields, whose changes are drawn as rows of
+    /// their parent's block, with no header of their own: the order of a
+    /// record's fields rarely matters, so a block per field only splits the
+    /// record up. Entities and staging are unchanged.
+    pub field_kinds: &'static [&'static str],
+    /// Whether an entity put around others, or taken away from around them,
+    /// leaves them where they are (HTML's `<main>` around sections) instead of
+    /// moving them into another parent.
+    pub wraps_entities: bool,
+    /// Kinds of node holding the text of a string, which is diffed by word,
+    /// so that an edit inside a string marks only what it changed.
+    pub string_text_kinds: &'static [&'static str],
+    /// The kind of node whose statements' first tokens carry the block depth,
+    /// for languages where indentation is syntax: a dedented statement is a
+    /// change, a uniformly reindented block is not.
+    pub indented_block: Option<&'static str>,
+    /// Kinds of node whose text tree-sitter leaves (partly) in no child; the
+    /// gaps become leaves of that kind.
+    pub text_gap_kinds: &'static [&'static str],
+    /// Fields of a qualified name whose child names the entity too, as its
+    /// last part (Lua's `M.format_price`).
+    pub qualified_name_fields: &'static [&'static str],
+    /// Leaf kinds that name a variable, parameter or type. Property and field
+    /// names after a `.` are a different kind, so `item.quantity` does not
+    /// count as `quantity`.
+    pub identifier_kinds: &'static [&'static str],
+    /// The kinds of the statements that open and close a block around others
+    /// (an HTML element's tags), which stage as one. Changed neighbours in
+    /// such a language are one unit: they are parts of a page, not statements.
+    pub tag_kinds: Option<[&'static str; 2]>,
+    /// The kinds of a braced block of statements inside a statement (an
+    /// `if`'s body, a closure's). When only such a block of a statement
+    /// changed, its statements are change units of their own.
+    pub statement_block_kinds: &'static [&'static str],
+}
+
+impl LanguageInfo {
+    /// A braced language with nothing special.
+    pub(crate) const fn new(
+        name: &'static str,
+        label: &'static str,
+        extensions: &'static [&'static str],
+    ) -> Self {
+        Self {
+            name,
+            label,
+            extensions,
+            interpreters: &[],
+            comments: Comments::DEFAULT,
+            module_name: "module",
+            is_data: false,
+            is_prose: false,
+            container_key: None,
+            siblings_override: false,
+            field_kinds: &[],
+            wraps_entities: false,
+            string_text_kinds: &[],
+            indented_block: None,
+            text_gap_kinds: &[],
+            qualified_name_fields: &[],
+            identifier_kinds: &[],
+            tag_kinds: None,
+            statement_block_kinds: &[],
+        }
+    }
+}
+
+/// A language semdiff can diff structurally. The methods with a default suit a
+/// braced language.
+pub(crate) trait LanguagePlugin: Sync {
+    fn info(&self) -> &LanguageInfo;
+
+    /// What the impact graph asks of the language, if other code can use its
+    /// entities: the graph reads its files and answers for its entities.
+    fn graph(&self) -> Option<&dyn LanguageGraph> {
+        None
     }
 
     fn grammar(&self) -> &'static Grammar;
@@ -148,56 +236,11 @@ pub(crate) trait LanguagePlugin: Sync {
     /// `syntax` (see `extract::compute_hashes`).
     fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>>;
 
-    /// Line comments directly above an entity belong to it.
-    fn comments(&self) -> Comments {
-        Comments::default()
-    }
-
-    /// What the synthetic entity for text outside every entity is called.
-    fn module_name(&self) -> &'static str {
-        "module"
-    }
-
-    /// Config and prose: entities nest by the document's structure and are
-    /// paired top-down, replaced lines are paired by likeness, and the layout
-    /// in front of an entity is part of it.
-    fn is_data(&self) -> bool {
-        false
-    }
-
-    /// The key of a block that only holds its parent's nested entities
-    /// (ferric content's `children`): breadcrumbs leave it out and mark the
-    /// parent `{}` instead.
-    fn container_key(&self) -> Option<&'static str> {
-        None
-    }
-
-    /// Whether a later sibling overrides an earlier one, so that moving an
-    /// entity among them shows where it went.
-    fn siblings_override(&self) -> bool {
-        false
-    }
-
-    /// The kinds of a record's fields, whose changes are drawn as rows of
-    /// their parent's block, with no header of their own: the order of a
-    /// record's fields rarely matters, so a block per field only splits the
-    /// record up. Entities and staging are unchanged.
-    fn field_kinds(&self) -> &'static [&'static str] {
-        &[]
-    }
-
     /// What joins the entries of a data format's container of grammar kind
     /// `collection` (JSON's `,`): staging composes it between whichever
     /// entries it puts together.
     fn entry_separator(&self, _collection: Option<u16>) -> Option<&'static str> {
         None
-    }
-
-    /// Whether an entity put around others, or taken away from around them,
-    /// leaves them where they are (HTML's `<main>` around sections) instead of
-    /// moving them into another parent.
-    fn wraps_entities(&self) -> bool {
-        false
     }
 
     /// The whitespace around an entity, for languages where layout is part
@@ -221,12 +264,6 @@ pub(crate) trait LanguagePlugin: Sync {
         None
     }
 
-    /// Kinds of node holding the text of a string, which is diffed by word,
-    /// so that an edit inside a string marks only what it changed.
-    fn string_text_kinds(&self) -> &'static [&'static str] {
-        &[]
-    }
-
     /// Where the value of the string text `node` starts, when the spaces at
     /// the start and end of its lines are part of it (a shell heredoc's);
     /// `None` takes them as layout.
@@ -234,28 +271,9 @@ pub(crate) trait LanguagePlugin: Sync {
         None
     }
 
-    /// The kind of node whose statements' first tokens carry the block depth,
-    /// for languages where indentation is syntax: a dedented statement is a
-    /// change, a uniformly reindented block is not.
-    fn indented_block(&self) -> Option<&'static str> {
-        None
-    }
-
-    /// Kinds of node whose text tree-sitter leaves (partly) in no child; the
-    /// gaps become leaves of that kind.
-    fn text_gap_kinds(&self) -> &'static [&'static str] {
-        &[]
-    }
-
     /// The field of a declaration of `kind` that holds its name.
     fn name_field(&self, _kind: &str) -> &'static str {
         "name"
-    }
-
-    /// Fields of a qualified name whose child names the entity too, as its
-    /// last part (Lua's `M.format_price`).
-    fn qualified_name_fields(&self) -> &'static [&'static str] {
-        &[]
     }
 
     /// The part of an entity's `name` that its source spells (`cart` of HTML's
@@ -283,13 +301,6 @@ pub(crate) trait LanguagePlugin: Sync {
         Vec::new()
     }
 
-    /// Leaf kinds that name a variable, parameter or type. Property and field
-    /// names after a `.` are a different kind, so `item.quantity` does not
-    /// count as `quantity`.
-    fn identifier_kinds(&self) -> &'static [&'static str] {
-        &[]
-    }
-
     // Staging
 
     /// Whether a node of `kind` lists members that keep their own change
@@ -306,24 +317,10 @@ pub(crate) trait LanguagePlugin: Sync {
         false
     }
 
-    /// The kinds of the statements that open and close a block around others
-    /// (an HTML element's tags), which stage as one. Changed neighbours in
-    /// such a language are one unit: they are parts of a page, not statements.
-    fn tag_kinds(&self) -> Option<[&'static str; 2]> {
-        None
-    }
-
     /// Whether a statement of `kind` has to end its block (Lua's `return`, a
     /// Rust tail expression): a statement staged after it breaks the block.
     fn ends_block(&self, _kind: &str) -> bool {
         false
-    }
-
-    /// The kinds of a braced block of statements inside a statement (an
-    /// `if`'s body, a closure's). When only such a block of a statement
-    /// changed, its statements are change units of their own.
-    fn statement_block_kinds(&self) -> &'static [&'static str] {
-        &[]
     }
 
     /// The statements of the whole file, which has no delimiters.
@@ -377,18 +374,12 @@ pub(crate) trait LanguagePlugin: Sync {
     fn has_syntax_error(&self, tree: &Tree, _source: &str) -> bool {
         tree.root_node().has_error()
     }
+}
 
-    // Impact
-
-    /// Whether other code can use an entity of this language, so that the
-    /// impact graph reads its files and answers for its entities.
-    fn has_consumers(&self) -> bool {
-        !self.is_data()
-    }
-
-    /// Prose, not config: no name in it is a use of code.
-    fn is_prose(&self) -> bool {
-        false
+/// How code of a language uses other code.
+pub(crate) trait LanguageGraph: LanguagePlugin {
+    fn rules(&self) -> &GraphRules {
+        &GraphRules::DEFAULT
     }
 
     /// Whether `candidate` is a test by this language's own conventions, beyond
@@ -396,15 +387,6 @@ pub(crate) trait LanguagePlugin: Sync {
     fn is_test(&self, _candidate: &TestCandidate) -> bool {
         false
     }
-
-    /// Whether the graph finds every caller of an entity. When it does not
-    /// (Lua calls from module-level code), the report is incomplete and the
-    /// places that mention the name are possible callers.
-    fn resolves_calls(&self) -> bool {
-        true
-    }
-
-    // Graph
 
     /// The names the file uses, and what it imports, for the impact graph.
     /// What binds a name (a declaration, a parameter) is not a use of it.
@@ -449,11 +431,6 @@ pub(crate) trait LanguagePlugin: Sync {
         None
     }
 
-    /// How this language's modules and imports behave.
-    fn module_rules(&self) -> ModuleRules {
-        ModuleRules::default()
-    }
-
     /// Whether the file `name` says where code lives and what it is called
     /// (not code itself), to be read by `parse_manifest`.
     fn is_manifest_name(&self, _name: &str) -> bool {
@@ -486,38 +463,6 @@ pub(crate) trait LanguagePlugin: Sync {
     /// way of this language's own: a mention in it is no use.
     fn is_import_line(&self, _line: &str) -> bool {
         false
-    }
-
-    /// Kinds of entity that a call builds a value of (a class called like a
-    /// function).
-    fn constructor_kinds(&self) -> &'static [&'static str] {
-        &[]
-    }
-
-    /// Names of the members that create or initialise a value of their
-    /// owner (`__init__`): one is no override of a supertype's.
-    fn constructor_members(&self) -> &'static [&'static str] {
-        &[]
-    }
-
-    /// Whether `super` stands for the supertypes of the class it is written
-    /// in, so a call through it names one method, rather than for what comes
-    /// after that class in the method resolution order of the instance.
-    fn lexical_super(&self) -> bool {
-        false
-    }
-
-    /// Kinds of entity whose direct children are their members, reached
-    /// through `self`/`this` or by naming the owner.
-    fn owner_kinds(&self) -> &'static [&'static str] {
-        &[]
-    }
-
-    /// Kinds of entity whose children are reached only through the entity,
-    /// never by a bare name from a sibling. Others (a function) leave their
-    /// nested functions visible to each other.
-    fn member_only_kinds(&self) -> &'static [&'static str] {
-        self.owner_kinds()
     }
 
     /// How a qualifier spells the owner `path` names (the names of the
@@ -597,6 +542,10 @@ impl Comments {
         inner_doc: Some("#!"),
         ..Self::HASH
     };
+    pub const DEFAULT: Self = Self {
+        inner_doc: Some("//!"),
+        ..Self::SLASH
+    };
     /// `//` and `/* */`, with no inner doc comments.
     pub const SLASH: Self = Self {
         line: "//",
@@ -608,10 +557,7 @@ impl Comments {
 
 impl Default for Comments {
     fn default() -> Self {
-        Self {
-            inner_doc: Some("//!"),
-            ..Self::SLASH
-        }
+        Self::DEFAULT
     }
 }
 
@@ -650,9 +596,11 @@ impl<'a> TestCandidate<'a> {
 
 pub(crate) type Language = &'static dyn LanguagePlugin;
 
+pub(crate) type GraphLanguage = &'static dyn LanguageGraph;
+
 impl std::fmt::Debug for dyn LanguagePlugin {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str(self.name())
+        formatter.write_str(self.info().name)
     }
 }
 
@@ -660,18 +608,19 @@ impl std::fmt::Debug for dyn LanguagePlugin {
 pub(crate) fn identifier_kind_ids(language: Language) -> &'static [u16] {
     static IDS: Mutex<Vec<(&str, &[u16])>> = Mutex::new(Vec::new());
     let mut known = IDS.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some((_, ids)) = known.iter().find(|(name, _)| *name == language.name()) {
+    if let Some((_, ids)) = known.iter().find(|(name, _)| *name == language.info().name) {
         return ids;
     }
     let grammar = language.grammar();
     let ids: &'static [u16] = Box::leak(
         language
-            .identifier_kinds()
+            .info()
+            .identifier_kinds
             .iter()
             .map(|kind| grammar.id_for_node_kind(kind, true))
             .collect(),
     );
-    known.push((language.name(), ids));
+    known.push((language.info().name, ids));
     ids
 }
 
@@ -787,13 +736,13 @@ impl Plugins {
     }
 
     fn by_name(self, name: &str) -> Option<Language> {
-        self.iter().find(|plugin| plugin.name() == name)
+        self.iter().find(|plugin| plugin.info().name == name)
     }
 
-    /// A language by `LanguagePlugin::label`, case ignored.
+    /// A language by `LanguageInfo::label`, case ignored.
     fn by_label(self, label: &str) -> Option<Language> {
         self.iter()
-            .find(|plugin| plugin.label().eq_ignore_ascii_case(label))
+            .find(|plugin| plugin.info().label.eq_ignore_ascii_case(label))
     }
 
     /// The language whose interpreter the `#!` line that starts `text` runs:
@@ -813,7 +762,7 @@ impl Plugins {
         let program = program
             .trim_end_matches(|character: char| character.is_ascii_digit() || character == '.');
         self.iter()
-            .find(|plugin| plugin.interpreters().contains(&program))
+            .find(|plugin| plugin.info().interpreters.contains(&program))
     }
 }
 
@@ -838,7 +787,10 @@ impl std::fmt::Debug for Languages {
 impl Languages {
     /// The name of every language (`typescript`, `rust`, ...), enabled or not.
     pub fn names(&self) -> Vec<&'static str> {
-        self.plugins.iter().map(LanguagePlugin::name).collect()
+        self.plugins
+            .iter()
+            .map(|language| language.info().name)
+            .collect()
     }
 
     pub fn set_enabled(&mut self, name: &str, enabled: bool) -> Result<(), UnknownLanguage> {
@@ -846,7 +798,8 @@ impl Languages {
             .plugins
             .by_name(name)
             .ok_or_else(|| UnknownLanguage(name.to_owned()))?
-            .name();
+            .info()
+            .name;
         if enabled {
             self.disabled.remove(name);
         } else {
@@ -856,7 +809,7 @@ impl Languages {
     }
 
     pub(crate) fn is_enabled(&self, language: Language) -> bool {
-        !self.disabled.contains(language.name())
+        !self.disabled.contains(language.info().name)
     }
 
     /// The names of the disabled languages, sorted.
@@ -923,7 +876,7 @@ impl Languages {
                 let extension = path.rsplit_once('.')?.1;
                 self.plugins
                     .iter()
-                    .find(|plugin| plugin.extensions().contains(&extension))
+                    .find(|plugin| plugin.info().extensions.contains(&extension))
             })
     }
 
@@ -978,9 +931,10 @@ impl Languages {
 
     /// The languages that read a file called `name` as a manifest, enabled or
     /// not.
-    fn manifest_plugins(&self, name: &str) -> impl Iterator<Item = Language> {
+    fn manifest_plugins(&self, name: &str) -> impl Iterator<Item = GraphLanguage> {
         self.plugins
             .iter()
+            .filter_map(|plugin| plugin.graph())
             .filter(move |plugin| plugin.is_manifest_name(name))
     }
 
@@ -1025,7 +979,7 @@ impl std::error::Error for UnknownLanguage {}
 
 #[cfg(test)]
 mod tests {
-    use super::{LanguagePlugin, Languages};
+    use super::Languages;
 
     /// `Repository::open` and `Graph::build` take paths relative to their
     /// root, so a root below the working tree's top has no attributes.
@@ -1040,7 +994,11 @@ mod tests {
         )?;
         let below = directory.path().join("below");
         std::fs::create_dir(&below)?;
-        let name = |languages: Languages| languages.lookup("a.conf").map(LanguagePlugin::name);
+        let name = |languages: Languages| {
+            languages
+                .lookup("a.conf")
+                .map(|language| language.info().name)
+        };
         let languages = Languages::default();
         assert_eq!(name(languages.in_root(&below)), None);
         assert_eq!(name(languages.in_root(directory.path())), Some("json"));
@@ -1058,7 +1016,7 @@ mod tests {
         let name = |path: &str, text: &str| {
             Languages::default()
                 .lookup_text(path, text.as_bytes())
-                .map(LanguagePlugin::name)
+                .map(|language| language.info().name)
         };
         assert_eq!(
             name("bin/deploy", "#!/bin/bash -e\nset -u\n"),
@@ -1088,11 +1046,11 @@ mod tests {
         for name in &names {
             assert_eq!(names.iter().filter(|other| *other == name).count(), 1);
             let plugin = languages.plugins.by_name(name).expect("by name");
-            for extension in plugin.extensions() {
+            for extension in plugin.info().extensions {
                 let found = languages
                     .for_path(&format!("a.{extension}"))
                     .expect("by path");
-                assert_eq!(found.name(), *name, "{extension}");
+                assert_eq!(found.info().name, *name, "{extension}");
             }
         }
     }

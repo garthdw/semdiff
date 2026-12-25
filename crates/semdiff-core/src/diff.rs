@@ -302,7 +302,7 @@ pub(crate) fn changed_entity_ids(input: FileInput, split_sides: bool) -> Vec<Str
     if input
         .languages
         .for_text(input.path(), input.head())
-        .is_none_or(|language| !language.has_consumers())
+        .is_none_or(|language| language.graph().is_none())
     {
         return Vec::new();
     }
@@ -428,7 +428,7 @@ fn pair_sides(
     };
     let reusable = |path: &Option<String>, text: &Option<Arc<str>>| {
         parsed.iter().copied().find(|side| {
-            side.parsed.language.name() == language.name()
+            side.parsed.language.info().name == language.info().name
                 && path.as_deref() == Some(side.path())
                 && text.as_deref() == Some(side.text())
         })
@@ -482,7 +482,7 @@ fn pair_sides(
     let (Some(mut old), Some(mut new)) = sides else {
         return (change, None);
     };
-    if language.is_data()
+    if language.info().is_data
         && let (Some(old), Some(new)) = (old.as_mut(), new.as_mut())
     {
         unfold_reflowed(old, new);
@@ -495,7 +495,7 @@ fn pair_sides(
     let pairs = match (&mut old, &mut new) {
         (Some(old), Some(new)) => {
             let pairs = pair_file(old, new, parse_errors);
-            if language.wraps_entities() && dissolve_wrappers(old, new, &pairs) {
+            if language.info().wraps_entities && dissolve_wrappers(old, new, &pairs) {
                 pair_file(old, new, parse_errors)
             } else {
                 pairs
@@ -1630,7 +1630,7 @@ fn module_entity(path: &str, language: Language, change: ChangeKind) -> EntityCh
         reparented: false,
         formatting_only: None,
         parse_error: false,
-        breadcrumb: vec![path.to_owned(), language.module_name().to_owned()],
+        breadcrumb: vec![path.to_owned(), language.info().module_name.to_owned()],
         old_breadcrumb: None,
         old_span: None,
         new_span: None,
@@ -1707,7 +1707,7 @@ mod tests {
 
     use super::changed_entity_ids;
     use crate::git::FileInput;
-    use crate::languages::{LanguagePlugin, Languages};
+    use crate::languages::Languages;
     use crate::report::{FallbackReason, FileMode};
     use crate::tokens::with_parse_budget;
     use crate::{RenderOptions, diff_contents, render_contents};
@@ -1757,7 +1757,7 @@ mod tests {
             let file = diff_contents(&Languages::default(), side(old), side(new));
             let has_impact = Languages::default()
                 .for_path(&file.path)
-                .is_none_or(LanguagePlugin::has_consumers);
+                .is_none_or(|language| language.graph().is_some());
             let expected: Vec<String> = file
                 .entities
                 .into_iter()

@@ -4,9 +4,10 @@ use std::sync::LazyLock;
 use tree_sitter::{Language as Grammar, Query};
 
 use super::{
-    Chain, ChainSyntax, Field, FileIndex, Import, LanguagePlugin, Locals, Manifest, ModuleRules,
-    Qualifier, References, Slot, Spec, Step, TestCandidate, TypeElement, Visit, bind_local, chain,
-    directory_of, is_braced, join, statements_through, walk_scoped,
+    Chain, ChainSyntax, Field, FileIndex, GraphRules, Import, LanguageGraph, LanguageInfo,
+    LanguagePlugin, Locals, Manifest, Qualifier, References, Slot, Spec, Step, TestCandidate,
+    TypeElement, Visit, bind_local, chain, directory_of, is_braced, join, statements_through,
+    walk_scoped,
 };
 use crate::extract::{Entity, Extractor, Found, Owner, Scope};
 use crate::syntax::{Syntax, SyntaxNode as Node};
@@ -25,17 +26,29 @@ fn is_braced_type(node: Node) -> bool {
     matches!(node.kind(), "field_declaration_list" | "interface_type")
 }
 
+static INFO: LanguageInfo = LanguageInfo {
+    string_text_kinds: &[
+        "interpreted_string_literal_content",
+        "raw_string_literal_content",
+    ],
+    statement_block_kinds: &["block"],
+    identifier_kinds: &["identifier", "type_identifier"],
+    ..LanguageInfo::new("go", "Go", &["go"])
+};
+
+static RULES: GraphRules = GraphRules {
+    structural_interfaces: true,
+    owner_kinds: &["type"],
+    ..GraphRules::DEFAULT
+};
+
 impl LanguagePlugin for Go {
-    fn name(&self) -> &'static str {
-        "go"
+    fn info(&self) -> &LanguageInfo {
+        &INFO
     }
 
-    fn label(&self) -> &'static str {
-        "Go"
-    }
-
-    fn extensions(&self) -> &'static [&'static str] {
-        &["go"]
+    fn graph(&self) -> Option<&dyn LanguageGraph> {
+        Some(self)
     }
 
     fn grammar(&self) -> &'static Grammar {
@@ -47,24 +60,9 @@ impl LanguagePlugin for Go {
     }
 
     fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {
-        let mut extractor = Extractor::code(path, syntax.source(), self.comments());
+        let mut extractor = Extractor::code(path, syntax.source(), self.info().comments);
         extractor.walk(syntax.root(), go_entity);
         Some(extractor.finish())
-    }
-
-    fn string_text_kinds(&self) -> &'static [&'static str] {
-        &[
-            "interpreted_string_literal_content",
-            "raw_string_literal_content",
-        ]
-    }
-
-    fn statement_block_kinds(&self) -> &'static [&'static str] {
-        &["block"]
-    }
-
-    fn identifier_kinds(&self) -> &'static [&'static str] {
-        &["identifier", "type_identifier"]
     }
 
     fn lists_members(&self, kind: &str) -> bool {
@@ -89,6 +87,12 @@ impl LanguagePlugin for Go {
 
     fn body_statements(&self, body: Node) -> Vec<(Range<usize>, u16)> {
         statements_through(body, "statement_list")
+    }
+}
+
+impl LanguageGraph for Go {
+    fn rules(&self) -> &GraphRules {
+        &RULES
     }
 
     /// `analysis` classifies `TestXxx` in `_test.go` files but not
@@ -158,17 +162,6 @@ impl LanguagePlugin for Go {
             name: path.to_owned(),
             ..Manifest::default()
         })
-    }
-
-    fn module_rules(&self) -> ModuleRules {
-        ModuleRules {
-            structural_interfaces: true,
-            ..ModuleRules::default()
-        }
-    }
-
-    fn owner_kinds(&self) -> &'static [&'static str] {
-        &["type"]
     }
 }
 

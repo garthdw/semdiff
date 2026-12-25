@@ -253,14 +253,14 @@ impl SideTree {
         }
     }
 
-    /// The blocks of statements (`LanguagePlugin::statement_block_kinds`) in
+    /// The blocks of statements (`LanguageInfo::statement_block_kinds`) in
     /// `item` whose braces hold `changed`, innermost first.
     pub(super) fn blocks_holding(
         &self,
         item: &Item,
         changed: &Range<usize>,
     ) -> Vec<SyntaxNode<'_>> {
-        let kinds = self.language.statement_block_kinds();
+        let kinds = self.language.info().statement_block_kinds;
         let Some(parsed) = self.parsed.as_ref().filter(|_| !kinds.is_empty()) else {
             return Vec::new();
         };
@@ -594,7 +594,7 @@ impl SideTree {
 
         // The file's first lines are its items' leads, not a head. Prose
         // (Markdown) keeps each line break in front of the item after it.
-        let owns_line_break = !self.language.is_prose();
+        let owns_line_break = !self.language.info().is_prose;
         let head_end = if owns_line_break && (is_entity || body.head_end > 0) {
             self.line_end(body.head_end, span.end)
         } else {
@@ -604,7 +604,7 @@ impl SideTree {
         let entries = self
             .entry_separators(&found, span.end, body.collection)
             .or_else(|| {
-                (owns_line_break && self.language.is_data())
+                (owns_line_break && self.language.info().is_data)
                     .then(|| self.compact_joints(&found, head_end))
                     .flatten()
             });

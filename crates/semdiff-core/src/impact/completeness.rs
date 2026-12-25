@@ -169,7 +169,7 @@ fn family(path: &str, language: Option<Language>) -> Family {
     // A language of ours decides by its own extension, so that one chosen by
     // `.gitattributes` or a `#!` line counts; other files go by theirs.
     let extension = language
-        .and_then(|language| language.extensions().first().copied())
+        .and_then(|language| language.info().extensions.first().copied())
         .or_else(|| path.rsplit_once('.').map(|(_, extension)| extension));
     match extension.unwrap_or_default() {
         "py" | "pyi" | "pyx" => Family::Python,
@@ -524,7 +524,9 @@ pub(crate) fn scan_file(
                 let before = source.get(line_start..at).unwrap_or_default();
                 let before_trimmed = before.trim_end();
                 if is_import_line(trimmed)
-                    || language.is_some_and(|language| language.is_import_line(trimmed))
+                    || language
+                        .and_then(|language| language.graph())
+                        .is_some_and(|graph| graph.is_import_line(trimmed))
                 {
                     Kind::Import
                 } else if ["def", "class", "fn", "function", "func", "async def"]

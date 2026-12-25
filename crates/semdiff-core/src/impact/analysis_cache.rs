@@ -156,7 +156,7 @@ impl AnalysisCache {
     fn key(path: &str, source: &str, test_dirs: &[String], languages: &Languages) -> u128 {
         let inputs = Inputs::of(path, source, test_dirs, languages);
         let mut hasher = Xxh3::new();
-        let language = inputs.language.map_or("", |language| language.name());
+        let language = inputs.language.map_or("", |language| language.info().name);
         for text in [language, path] {
             hasher.update(&text.len().to_le_bytes());
             hasher.update(text.as_bytes());

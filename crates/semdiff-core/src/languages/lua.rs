@@ -3,9 +3,9 @@ use std::sync::LazyLock;
 use tree_sitter::{Language as Grammar, Query};
 
 use super::{
-    Body, Chain, Comments, FileIndex, Import, LanguagePlugin, Locals, ModuleRules, Qualifier,
-    References, Start, Step, TestCandidate, Visit, bind_local, returned_values, same_line,
-    statements, walk_scoped,
+    Body, Chain, Comments, FileIndex, GraphRules, Import, LanguageGraph, LanguageInfo,
+    LanguagePlugin, Locals, Qualifier, References, Start, Step, TestCandidate, Visit, bind_local,
+    returned_values, same_line, statements, walk_scoped,
 };
 use crate::extract::{Entity, Extractor, Found, Name, Scope};
 use crate::syntax::{Syntax, SyntaxNode as Node};
@@ -19,25 +19,37 @@ static GRAMMAR: LazyLock<Grammar> = LazyLock::new(|| tree_sitter_lua::LANGUAGE.i
 static HIGHLIGHTS: LazyLock<Option<Query>> =
     LazyLock::new(|| crate::languages::compile_query(&GRAMMAR, tree_sitter_lua::HIGHLIGHTS_QUERY));
 
+static INFO: LanguageInfo = LanguageInfo {
+    qualified_name_fields: &["field", "method"],
+    interpreters: &["lua", "luajit"],
+    comments: Comments {
+        line: "--",
+        inner_doc: None,
+        block: Some(("--[[", "]]")),
+        block_level: Some('='),
+    },
+    string_text_kinds: &["string_content"],
+    identifier_kinds: &["identifier"],
+    ..LanguageInfo::new("lua", "Lua", &["lua"])
+};
+
+static RULES: GraphRules = GraphRules {
+    // A module is the table it returns, `M.f`; its local functions are
+    // private.
+    exports_by_receiver: true,
+    // Module-level code (`describe`/`it` blocks) is no entity, so the graph
+    // misses the calls in it and would still call the callers complete.
+    resolves_calls: false,
+    ..GraphRules::DEFAULT
+};
+
 impl LanguagePlugin for Lua {
-    fn name(&self) -> &'static str {
-        "lua"
+    fn info(&self) -> &LanguageInfo {
+        &INFO
     }
 
-    fn qualified_name_fields(&self) -> &'static [&'static str] {
-        &["field", "method"]
-    }
-
-    fn label(&self) -> &'static str {
-        "Lua"
-    }
-
-    fn extensions(&self) -> &'static [&'static str] {
-        &["lua"]
-    }
-
-    fn interpreters(&self) -> &'static [&'static str] {
-        &["lua", "luajit"]
+    fn graph(&self) -> Option<&dyn LanguageGraph> {
+        Some(self)
     }
 
     fn grammar(&self) -> &'static Grammar {
@@ -48,28 +60,11 @@ impl LanguagePlugin for Lua {
         HIGHLIGHTS.as_ref()
     }
 
+    /// Module-level locals, `M.field = value` and `return M` are not entities.
     fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {
-        let mut extractor = Extractor::code(path, syntax.source(), self.comments());
+        let mut extractor = Extractor::code(path, syntax.source(), self.info().comments);
         extractor.walk(syntax.root(), lua_function);
         Some(extractor.finish())
-    }
-
-    fn comments(&self) -> Comments {
-        Comments {
-            line: "--",
-            inner_doc: None,
-            block: Some(("--[[", "]]")),
-            block_level: Some('='),
-        }
-    }
-
-    /// Module-level locals, `M.field = value` and `return M` are not entities.
-    fn string_text_kinds(&self) -> &'static [&'static str] {
-        &["string_content"]
-    }
-
-    fn identifier_kinds(&self) -> &'static [&'static str] {
-        &["identifier"]
     }
 
     /// `item.quantity` is not a use of a variable `quantity`.
@@ -126,6 +121,12 @@ impl LanguagePlugin for Lua {
             statements: found,
         })
     }
+}
+
+impl LanguageGraph for Lua {
+    fn rules(&self) -> &GraphRules {
+        &RULES
+    }
 
     /// busted's `describe`/`it` blocks are calls, not entities. Whatever a spec or test file says about an entity, in a
     /// function or at module level, is a test reaching it.
@@ -180,21 +181,6 @@ impl LanguagePlugin for Lua {
     /// A receiver is spelled `M › sub`.
     fn owner_key(&self, path: &[&str]) -> String {
         path.join(".").replace(RECEIVER_SEPARATOR, ".")
-    }
-
-    /// A module is the table it returns, `M.f`; its local functions are
-    /// private.
-    fn module_rules(&self) -> ModuleRules {
-        ModuleRules {
-            exports_by_receiver: true,
-            ..ModuleRules::default()
-        }
-    }
-
-    /// Module-level code (`describe`/`it` blocks) is no entity, so the graph
-    /// misses the calls in it and would still call the callers complete.
-    fn resolves_calls(&self) -> bool {
-        false
     }
 }
 
@@ -446,7 +432,9 @@ fn comments_from(start: Option<Node>) -> Vec<Node> {
 #[cfg(test)]
 mod tests {
     use crate::extract::{Entity, comment_start, ids, scope};
-    use crate::languages::{LanguagePlugin, Languages, TestCandidate, statement_kind_names};
+    use crate::languages::{
+        LanguageGraph, LanguagePlugin, Languages, TestCandidate, statement_kind_names,
+    };
     use crate::syntax::Syntax;
     use crate::tokens::parse_tree;
 
@@ -456,7 +444,7 @@ mod tests {
     fn comments_directly_above_a_function_belong_to_it() {
         let source = "local M = {}\n\n--- doc\n-- two\n--[[ three ]]\n--[[\n four\n]]\nfunction M.a() end\n\n-- apart\n\nfunction M.b() end\n";
         let start = |text: &str| source.find(text).expect("text");
-        let found = |text: &str| comment_start(source, start(text), Lua.comments());
+        let found = |text: &str| comment_start(source, start(text), Lua.info().comments);
         assert_eq!(found("function M.a"), start("--- doc"));
         assert_eq!(found("function M.b"), start("function M.b"));
     }
@@ -464,7 +452,11 @@ mod tests {
     #[test]
     fn leveled_block_comments_belong_to_the_function_below() {
         let source = "--[==[\n a ]] b\n]==]\nfunction f() end\n";
-        let found = comment_start(source, source.find("function").expect("f"), Lua.comments());
+        let found = comment_start(
+            source,
+            source.find("function").expect("f"),
+            Lua.info().comments,
+        );
         assert_eq!(found, 0);
     }
 

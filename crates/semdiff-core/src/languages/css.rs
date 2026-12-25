@@ -3,7 +3,7 @@ use std::sync::LazyLock;
 
 use tree_sitter::{Language as Grammar, Query, Tree};
 
-use super::{Comments, LanguagePlugin, is_braced, same_line, statements};
+use super::{Comments, LanguageInfo, LanguagePlugin, is_braced, same_line, statements};
 use crate::extract::{Entity, Extractor, Found, Name, without_layout_spaces};
 use crate::languages::data_formats::{DataRules, leaves_of};
 use crate::syntax::{Syntax, SyntaxNode as Node, is_comment};
@@ -19,17 +19,16 @@ static HIGHLIGHTS: LazyLock<Option<Query>> =
 
 /// Not `is_data`: config pairs within one parent, and a rule moves into a
 /// `@media` block and out of it.
+static INFO: LanguageInfo = LanguageInfo {
+    comments: Comments::SLASH,
+    module_name: "top level",
+    siblings_override: true,
+    ..LanguageInfo::new("css", "CSS", &["css"])
+};
+
 impl LanguagePlugin for Css {
-    fn name(&self) -> &'static str {
-        "css"
-    }
-
-    fn label(&self) -> &'static str {
-        "CSS"
-    }
-
-    fn extensions(&self) -> &'static [&'static str] {
-        &["css"]
+    fn info(&self) -> &LanguageInfo {
+        &INFO
     }
 
     fn grammar(&self) -> &'static Grammar {
@@ -41,21 +40,9 @@ impl LanguagePlugin for Css {
     }
 
     fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {
-        let mut extractor = Extractor::code(path, syntax.source(), self.comments());
+        let mut extractor = Extractor::code(path, syntax.source(), self.info().comments);
         extractor.walk(syntax.root(), rule);
         Some(extractor.finish())
-    }
-
-    fn comments(&self) -> Comments {
-        Comments::SLASH
-    }
-
-    fn module_name(&self) -> &'static str {
-        "top level"
-    }
-
-    fn siblings_override(&self) -> bool {
-        true
     }
 
     fn leaves(&self, syntax: &Syntax, _deferrable: &[Range<usize>]) -> Tokens {
@@ -104,10 +91,6 @@ impl LanguagePlugin for Css {
                 )
                 .errors
                 .is_empty()
-    }
-
-    fn has_consumers(&self) -> bool {
-        false
     }
 }
 

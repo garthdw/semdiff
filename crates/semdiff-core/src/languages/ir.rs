@@ -438,7 +438,7 @@ pub(crate) fn signature_key(name: &str) -> Option<&str> {
 
 /// How a language's modules and imports behave.
 #[derive(Clone, Copy)]
-pub(crate) struct ModuleRules {
+pub(crate) struct GraphRules {
     /// `import a.b` can name a module below the module `a`, when `b` is not
     /// one of its names.
     pub imports_submodules: bool,
@@ -459,18 +459,47 @@ pub(crate) struct ModuleRules {
     /// spells an owner, a glob or alias that is exported holds in every file,
     /// and what several files declare under one path is one owner.
     pub namespace_kind: Option<&'static str>,
+    /// Whether the graph finds every caller of an entity. When it does not
+    /// (Lua calls from module-level code), the report is incomplete and the
+    /// places that mention the name are possible callers.
+    pub resolves_calls: bool,
+    /// Whether `super` stands for the supertypes of the class it is written
+    /// in, so a call through it names one method, rather than for what comes
+    /// after that class in the method resolution order of the instance.
+    pub lexical_super: bool,
+    /// Kinds of entity that a call builds a value of (a class called like a
+    /// function).
+    pub constructor_kinds: &'static [&'static str],
+    /// Names of the members that create or initialise a value of their
+    /// owner (`__init__`): one is no override of a supertype's.
+    pub constructor_members: &'static [&'static str],
+    /// Kinds of entity whose direct children are their members, reached
+    /// through `self`/`this` or by naming the owner.
+    pub owner_kinds: &'static [&'static str],
+    /// Kinds of entity whose children are reached only through the entity,
+    /// never by a bare name from a sibling. Others (a function) leave their
+    /// nested functions visible to each other.
+    pub member_only_kinds: Option<&'static [&'static str]>,
 }
 
-impl Default for ModuleRules {
-    fn default() -> Self {
-        Self {
-            imports_submodules: true,
-            submodules_first: false,
-            star_exports_default: true,
-            exports_by_receiver: false,
-            structural_interfaces: false,
-            namespace_kind: None,
-        }
+impl GraphRules {
+    pub(crate) const DEFAULT: Self = Self {
+        imports_submodules: true,
+        submodules_first: false,
+        star_exports_default: true,
+        exports_by_receiver: false,
+        structural_interfaces: false,
+        namespace_kind: None,
+        resolves_calls: true,
+        lexical_super: false,
+        constructor_kinds: &[],
+        constructor_members: &[],
+        owner_kinds: &[],
+        member_only_kinds: None,
+    };
+
+    pub(crate) fn member_only_kinds(&self) -> &'static [&'static str] {
+        self.member_only_kinds.unwrap_or(self.owner_kinds)
     }
 }
 

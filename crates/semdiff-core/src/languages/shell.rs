@@ -4,8 +4,8 @@ use std::sync::LazyLock;
 use tree_sitter::{Language as Grammar, Query};
 
 use super::{
-    Body, Comments, FileIndex, LanguagePlugin, Qualifier, References, directory_of, is_braced,
-    relative, same_line,
+    Body, Comments, FileIndex, GraphRules, LanguageGraph, LanguageInfo, LanguagePlugin, Qualifier,
+    References, directory_of, is_braced, relative, same_line,
 };
 use crate::extract::{Entity, Extractor, Found};
 use crate::syntax::{Syntax, SyntaxNode as Node};
@@ -20,21 +20,35 @@ static GRAMMAR: LazyLock<Grammar> = LazyLock::new(|| tree_sitter_bash::LANGUAGE.
 static HIGHLIGHTS: LazyLock<Option<Query>> =
     LazyLock::new(|| crate::languages::compile_query(&GRAMMAR, tree_sitter_bash::HIGHLIGHT_QUERY));
 
+static INFO: LanguageInfo = LanguageInfo {
+    interpreters: &["sh", "bash", "dash"],
+    comments: Comments::SCRIPT,
+    // The text of a heredoc and of a quoted string is its value, spaces
+    // and all.
+    string_text_kinds: &[
+        "string_content",
+        "raw_string",
+        "heredoc_body",
+        "heredoc_content",
+    ],
+    identifier_kinds: &["variable_name"],
+    ..LanguageInfo::new("shell", "Shell", &["sh", "bash"])
+};
+
+static RULES: GraphRules = GraphRules {
+    // A function can be called from a name that is computed (`"$command"`),
+    // from `eval`, `trap` or another script.
+    resolves_calls: false,
+    ..GraphRules::DEFAULT
+};
+
 impl LanguagePlugin for Shell {
-    fn name(&self) -> &'static str {
-        "shell"
+    fn info(&self) -> &LanguageInfo {
+        &INFO
     }
 
-    fn label(&self) -> &'static str {
-        "Shell"
-    }
-
-    fn extensions(&self) -> &'static [&'static str] {
-        &["sh", "bash"]
-    }
-
-    fn interpreters(&self) -> &'static [&'static str] {
-        &["sh", "bash", "dash"]
+    fn graph(&self) -> Option<&dyn LanguageGraph> {
+        Some(self)
     }
 
     fn grammar(&self) -> &'static Grammar {
@@ -48,24 +62,9 @@ impl LanguagePlugin for Shell {
     /// Functions, `f() { … }` and `function f { … }`. Everything else (most
     /// of many scripts) is module-level code.
     fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {
-        let mut extractor = Extractor::code(path, syntax.source(), self.comments());
+        let mut extractor = Extractor::code(path, syntax.source(), self.info().comments);
         extractor.walk(syntax.root(), shell_function);
         Some(extractor.finish())
-    }
-
-    fn comments(&self) -> Comments {
-        Comments::SCRIPT
-    }
-
-    /// The text of a heredoc and of a quoted string is its value, spaces
-    /// and all.
-    fn string_text_kinds(&self) -> &'static [&'static str] {
-        &[
-            "string_content",
-            "raw_string",
-            "heredoc_body",
-            "heredoc_content",
-        ]
     }
 
     /// tree-sitter-bash starts a heredoc's body after the indentation of its
@@ -84,10 +83,6 @@ impl LanguagePlugin for Shell {
         Some(before.rfind('\n').map_or(0, |at| at + 1))
     }
 
-    fn identifier_kinds(&self) -> &'static [&'static str] {
-        &["variable_name"]
-    }
-
     /// A body on one line is one value: its statements share that line, so
     /// staging one alone would make a line that is on neither side.
     fn is_delimited(&self, body: Node) -> bool {
@@ -104,6 +99,12 @@ impl LanguagePlugin for Shell {
 
     fn body_statements(&self, body: Node) -> Vec<(Range<usize>, u16)> {
         terminated_statements(body)
+    }
+}
+
+impl LanguageGraph for Shell {
+    fn rules(&self) -> &GraphRules {
+        &RULES
     }
 
     /// A command is used by name: a function's, an alias's or a program's.
@@ -142,12 +143,6 @@ impl LanguagePlugin for Shell {
             return files.get(&relative(directory_of(from), module)?);
         }
         files.find_module(from, &[module.trim_start_matches("./").to_owned()])
-    }
-
-    /// A function can be called from a name that is computed (`"$command"`),
-    /// from `eval`, `trap` or another script.
-    fn resolves_calls(&self) -> bool {
-        false
     }
 }
 
@@ -220,7 +215,7 @@ fn flatten<'s>(node: Node<'s>, parts: &mut Vec<Option<&'s str>>) {
 #[cfg(test)]
 mod tests {
     use crate::extract::{Entity, comment_start, ids};
-    use crate::languages::{LanguagePlugin, Languages, statement_kind_names};
+    use crate::languages::{LanguageGraph, LanguagePlugin, Languages, statement_kind_names};
     use crate::syntax::Syntax;
     use crate::tokens::{LeafKind, parse_tree};
 
@@ -287,7 +282,7 @@ mod tests {
         let source =
             "#!/bin/bash\n# Build it.\n# Twice.\nbuild() { :; }\n\n# apart\n\nclean() { :; }\n";
         let start = |text: &str| source.find(text).expect("text");
-        let found = |text: &str| comment_start(source, start(text), Shell.comments());
+        let found = |text: &str| comment_start(source, start(text), Shell.info().comments);
         assert_eq!(found("build()"), start("# Build it."));
         assert_eq!(found("clean()"), start("clean()"));
         let entity = &extract("#!/bin/sh\nbuild() { :; }\n")[0];

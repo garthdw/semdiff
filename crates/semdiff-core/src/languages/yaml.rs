@@ -3,7 +3,7 @@ use std::sync::LazyLock;
 
 use tree_sitter::{Language as Grammar, Query};
 
-use super::{Body, Comments, LanguagePlugin};
+use super::{Body, Comments, LanguageInfo, LanguagePlugin};
 use crate::extract::{Entity, Extractor, without_comments_below};
 use crate::languages::data_formats::{
     DataRules, Entry, Layout, entity_node, layout, leaves_of, named_children, push_entries,
@@ -20,17 +20,17 @@ static GRAMMAR: LazyLock<Grammar> = LazyLock::new(|| tree_sitter_yaml::LANGUAGE.
 static HIGHLIGHTS: LazyLock<Option<Query>> =
     LazyLock::new(|| crate::languages::compile_query(&GRAMMAR, tree_sitter_yaml::HIGHLIGHTS_QUERY));
 
+static INFO: LanguageInfo = LanguageInfo {
+    comments: Comments::HASH,
+    module_name: "top level",
+    is_data: true,
+    field_kinds: &["property", "item"],
+    ..LanguageInfo::new("yaml", "YAML", &["yml", "yaml"])
+};
+
 impl LanguagePlugin for Yaml {
-    fn name(&self) -> &'static str {
-        "yaml"
-    }
-
-    fn label(&self) -> &'static str {
-        "YAML"
-    }
-
-    fn extensions(&self) -> &'static [&'static str] {
-        &["yml", "yaml"]
+    fn info(&self) -> &LanguageInfo {
+        &INFO
     }
 
     fn grammar(&self) -> &'static Grammar {
@@ -42,25 +42,9 @@ impl LanguagePlugin for Yaml {
     }
 
     fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {
-        let mut extractor = Extractor::data(path, syntax.source(), self.comments());
+        let mut extractor = Extractor::data(path, syntax.source(), self.info().comments);
         yaml_stream(&mut extractor, syntax.root());
         Some(extractor.finish())
-    }
-
-    fn comments(&self) -> Comments {
-        Comments::HASH
-    }
-
-    fn module_name(&self) -> &'static str {
-        "top level"
-    }
-
-    fn is_data(&self) -> bool {
-        true
-    }
-
-    fn field_kinds(&self) -> &'static [&'static str] {
-        &["property", "item"]
     }
 
     /// An entry of a compact collection (`- name: a`) has no lead: the line

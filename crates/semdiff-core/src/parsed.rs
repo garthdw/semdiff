@@ -48,7 +48,7 @@ impl Parsed {
             source: self.syntax.source(),
             leaves: &self.leaves,
             by_lines: true,
-            pair_lines: self.language.is_data(),
+            pair_lines: self.language.info().is_data,
         }
     }
 
@@ -106,7 +106,7 @@ impl Parsed {
     /// separating commas are layout that stays in front of the next entry.
     pub(crate) fn staged_span(&self, entity: &Entity) -> Range<usize> {
         let mut span = entity.span.start_byte..entity.span.end_byte;
-        if self.language.is_data() {
+        if self.language.info().is_data {
             // A YAML entry whose value is a block ends past its line break;
             // the line break is its slot's, as for every other entry.
             return trimmed(self.syntax.source(), span);
@@ -156,7 +156,8 @@ impl Parsed {
             .chain(once((entity.kind.as_str(), entity.name.as_str())));
         let mut breadcrumb = vec![self.path.clone()];
         for (kind, name) in names {
-            let is_container = self.language.container_key() == Some(name) && breadcrumb.len() > 1;
+            let is_container =
+                self.language.info().container_key == Some(name) && breadcrumb.len() > 1;
             // An array's item reads as an index: `include[1]`. A TOML array
             // table's name says its own (`bin[1]`).
             let is_index = kind == "item" && name.bytes().all(|byte| byte.is_ascii_digit());

@@ -3,7 +3,7 @@ use std::sync::LazyLock;
 
 use tree_sitter::{Language as Grammar, Query};
 
-use super::{Body, Comments, LanguagePlugin, same_line};
+use super::{Body, Comments, LanguageInfo, LanguagePlugin, same_line};
 use crate::extract::{Entity, Extractor, trimmed, words_hash};
 use crate::languages::data_formats::{
     DataRules, Layout, entity_node, layout, leaves_of, named_children, statement,
@@ -25,17 +25,18 @@ static HIGHLIGHTS: LazyLock<Option<Query>> = LazyLock::new(|| {
 /// The kinds of node with a body of statements.
 const DECLARATIONS: &[&str] = &["kind_block", "definition", "block"];
 
+static INFO: LanguageInfo = LanguageInfo {
+    comments: Comments::SLASH,
+    module_name: "top level",
+    is_data: true,
+    container_key: Some("children"),
+    field_kinds: &["field", "block"],
+    ..LanguageInfo::new("ferric-content", "Ferric content", &[])
+};
+
 impl LanguagePlugin for FerricContent {
-    fn name(&self) -> &'static str {
-        "ferric-content"
-    }
-
-    fn label(&self) -> &'static str {
-        "Ferric content"
-    }
-
-    fn extensions(&self) -> &'static [&'static str] {
-        &[]
+    fn info(&self) -> &LanguageInfo {
+        &INFO
     }
 
     fn grammar(&self) -> &'static Grammar {
@@ -47,29 +48,9 @@ impl LanguagePlugin for FerricContent {
     }
 
     fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {
-        let mut extractor = Extractor::data(path, syntax.source(), self.comments());
+        let mut extractor = Extractor::data(path, syntax.source(), self.info().comments);
         push_statements(&mut extractor, syntax.root(), None);
         Some(extractor.finish())
-    }
-
-    fn comments(&self) -> Comments {
-        Comments::SLASH
-    }
-
-    fn module_name(&self) -> &'static str {
-        "top level"
-    }
-
-    fn is_data(&self) -> bool {
-        true
-    }
-
-    fn container_key(&self) -> Option<&'static str> {
-        Some("children")
-    }
-
-    fn field_kinds(&self) -> &'static [&'static str] {
-        &["field", "block"]
     }
 
     fn layout_of<'a>(&self, syntax: &'a Syntax, span: &Range<usize>) -> Option<Layout<'a>> {

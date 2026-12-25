@@ -4,10 +4,10 @@ use std::sync::LazyLock;
 use tree_sitter::{Language as Grammar, Query, Tree};
 
 use super::{
-    Body, Chain, ChainSyntax, Comments, Export, FileIndex, Implements, Import, LanguagePlugin,
-    Locals, Qualifier, References, Visit, bind_local, chain, directory_of,
-    dotted_path as shared_path, is_async, relative, returned_values, same_line, statements,
-    walk_scoped,
+    Body, Chain, ChainSyntax, Comments, Export, FileIndex, GraphRules, Implements, Import,
+    LanguageGraph, LanguageInfo, LanguagePlugin, Locals, Qualifier, References, Visit, bind_local,
+    chain, directory_of, dotted_path as shared_path, is_async, relative, returned_values,
+    same_line, statements, walk_scoped,
 };
 use crate::extract::{Entity, Extractor, Found, indent_before};
 use crate::syntax::{Syntax, SyntaxNode as Node};
@@ -22,21 +22,32 @@ static HIGHLIGHTS: LazyLock<Option<Query>> = LazyLock::new(|| {
     crate::languages::compile_query(&GRAMMAR, tree_sitter_python::HIGHLIGHTS_QUERY)
 });
 
+static INFO: LanguageInfo = LanguageInfo {
+    interpreters: &["python"],
+    comments: Comments::SCRIPT,
+    string_text_kinds: &["string_content"],
+    identifier_kinds: &["identifier"],
+    indented_block: Some("block"),
+    // tree-sitter-python leaves the text of a string around its escape
+    // sequences, and of an f-string's format spec, without a node.
+    text_gap_kinds: &["string_content", "format_specifier"],
+    ..LanguageInfo::new("python", "Python", &["py", "pyi"])
+};
+
+static RULES: GraphRules = GraphRules {
+    owner_kinds: &["class"],
+    constructor_kinds: &["class"],
+    constructor_members: &["__new__", "__init__"],
+    ..GraphRules::DEFAULT
+};
+
 impl LanguagePlugin for Python {
-    fn name(&self) -> &'static str {
-        "python"
+    fn info(&self) -> &LanguageInfo {
+        &INFO
     }
 
-    fn label(&self) -> &'static str {
-        "Python"
-    }
-
-    fn extensions(&self) -> &'static [&'static str] {
-        &["py", "pyi"]
-    }
-
-    fn interpreters(&self) -> &'static [&'static str] {
-        &["python"]
+    fn graph(&self) -> Option<&dyn LanguageGraph> {
+        Some(self)
     }
 
     fn grammar(&self) -> &'static Grammar {
@@ -47,40 +58,18 @@ impl LanguagePlugin for Python {
         HIGHLIGHTS.as_ref()
     }
 
+    /// Module constants, imports and `if __name__` blocks are not entities.
     fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {
         let mut extractor =
-            Extractor::code(path, syntax.source(), self.comments()).methods_in(&["class"]);
+            Extractor::code(path, syntax.source(), self.info().comments).methods_in(&["class"]);
         extractor.walk(syntax.root(), python_definition);
         Some(extractor.finish())
-    }
-
-    fn comments(&self) -> Comments {
-        Comments::SCRIPT
-    }
-
-    /// Module constants, imports and `if __name__` blocks are not entities.
-    fn string_text_kinds(&self) -> &'static [&'static str] {
-        &["string_content"]
-    }
-
-    fn identifier_kinds(&self) -> &'static [&'static str] {
-        &["identifier"]
     }
 
     /// A docstring (the first statement of a module, class or def) is prose:
     /// it is diffed by word like the data formats.
     fn words(&self, node: Node) -> Option<Range<usize>> {
         (node.kind() == "string_content" && is_docstring(node)).then(|| node.byte_range())
-    }
-
-    fn indented_block(&self) -> Option<&'static str> {
-        Some("block")
-    }
-
-    /// tree-sitter-python leaves the text of a string around its escape
-    /// sequences, and of an f-string's format spec, without a node.
-    fn text_gap_kinds(&self) -> &'static [&'static str] {
-        &["string_content", "format_specifier"]
     }
 
     /// `item.quantity` is not a use of a variable `quantity`.
@@ -138,6 +127,20 @@ impl LanguagePlugin for Python {
         })
     }
 
+    /// tree-sitter-python accepts what Python rejects (`a = 1` then a
+    /// shallower `b = 2` that matches no enclosing level), and staging half of
+    /// a reindent makes exactly that.
+    fn has_syntax_error(&self, tree: &Tree, source: &str) -> bool {
+        tree.root_node().has_error()
+            || uneven_indentation(&Syntax::new(tree.clone(), source, self.grammar()))
+    }
+}
+
+impl LanguageGraph for Python {
+    fn rules(&self) -> &GraphRules {
+        &RULES
+    }
+
     fn references(&self, syntax: &Syntax) -> References {
         let mut found = References::default();
         walk_scoped(
@@ -180,26 +183,6 @@ impl LanguagePlugin for Python {
         [format!("{joined}.py"), format!("{joined}/__init__.py")]
             .iter()
             .find_map(|candidate| files.get(candidate))
-    }
-
-    fn owner_kinds(&self) -> &'static [&'static str] {
-        &["class"]
-    }
-
-    fn constructor_kinds(&self) -> &'static [&'static str] {
-        &["class"]
-    }
-
-    fn constructor_members(&self) -> &'static [&'static str] {
-        &["__new__", "__init__"]
-    }
-
-    /// tree-sitter-python accepts what Python rejects (`a = 1` then a
-    /// shallower `b = 2` that matches no enclosing level), and staging half of
-    /// a reindent makes exactly that.
-    fn has_syntax_error(&self, tree: &Tree, source: &str) -> bool {
-        tree.root_node().has_error()
-            || uneven_indentation(&Syntax::new(tree.clone(), source, self.grammar()))
     }
 }
 
@@ -828,7 +811,7 @@ mod tests {
     fn hashes_directly_above_an_item_belong_to_it() {
         let source = "x = 1\n\n# one\n  # two\n@deco\ndef b(): pass\n#! shebang-like\n\n# apart\n\ndef c(): pass\n";
         let start = |text: &str| source.find(text).expect("text");
-        let found = |text: &str| comment_start(source, start(text), Python.comments());
+        let found = |text: &str| comment_start(source, start(text), Python.info().comments);
         assert_eq!(found("@deco"), start("# one"));
         assert_eq!(found("def c"), start("def c"));
     }

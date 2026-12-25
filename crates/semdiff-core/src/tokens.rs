@@ -371,7 +371,11 @@ impl<'a, L: LanguagePlugin + ?Sized> Collector<'a, L> {
         loop {
             if is_comment(node.kind())
                 || self.language.words(node).is_some()
-                || self.language.string_text_kinds().contains(&node.kind())
+                || self
+                    .language
+                    .info()
+                    .string_text_kinds
+                    .contains(&node.kind())
             {
                 return false;
             }
@@ -433,7 +437,7 @@ impl<'a, L: LanguagePlugin + ?Sized> Collector<'a, L> {
             self.push_words(range, member, Spaces::Layout);
             return;
         }
-        if language.string_text_kinds().contains(&node.kind()) {
+        if language.info().string_text_kinds.contains(&node.kind()) {
             let (spaces, mut start) = match language.verbatim_text_start(node) {
                 Some(start) => (Spaces::All, start),
                 None => (Spaces::InLine, node.start_byte()),
@@ -488,14 +492,15 @@ impl<'a, L: LanguagePlugin + ?Sized> Collector<'a, L> {
             });
             return;
         }
-        let in_block = language.indented_block() == Some(node.kind());
+        let in_block = language.info().indented_block == Some(node.kind());
         let blocks = nesting.blocks + usize::from(in_block);
         let name_id = node
             .child_by_field_name(language.name_field(node.kind()))
             .map(Node::id);
         let name_parts: Vec<_> = if is_name {
             language
-                .qualified_name_fields()
+                .info()
+                .qualified_name_fields
                 .iter()
                 .filter_map(|field| node.child_by_field_name(field))
                 .map(Node::id)
@@ -503,7 +508,7 @@ impl<'a, L: LanguagePlugin + ?Sized> Collector<'a, L> {
         } else {
             Vec::new()
         };
-        let has_text_gaps = language.text_gap_kinds().contains(&node.kind());
+        let has_text_gaps = language.info().text_gap_kinds.contains(&node.kind());
         let mut covered = node.start_byte();
         let members = if member.is_none() {
             language.unordered_members(node)

@@ -10,10 +10,11 @@ use serde_json::Value;
 use tree_sitter::{Language as Grammar, Query};
 
 use super::{
-    Body, Chain, ChainSyntax, Export, Field, FileIndex, Implements, Import, LanguagePlugin, Locals,
-    Manifest, ManifestDetails, ModuleRules, Package, PathMap, Qualifier, References, Slot, Start,
-    Step, Visit, ancestors, bind_local, chain, directory_of, dotted_path, is_async, is_braced,
-    join, relative, returned_values, statements, unwrap_generic, walk_scoped,
+    Body, Chain, ChainSyntax, Export, Field, FileIndex, GraphRules, Implements, Import,
+    LanguageGraph, LanguageInfo, LanguagePlugin, Locals, Manifest, ManifestDetails, Package,
+    PathMap, Qualifier, References, Slot, Start, Step, Visit, ancestors, bind_local, chain,
+    directory_of, dotted_path, is_async, is_braced, join, relative, returned_values, statements,
+    unwrap_generic, walk_scoped,
 };
 use crate::extract::{Entity, Extractor, Found, Name};
 use crate::syntax::{Syntax, SyntaxNode as Node};
@@ -32,10 +33,7 @@ static TYPESCRIPT_HIGHLIGHTS: LazyLock<Option<Query>> = LazyLock::new(|| {
 });
 
 static TYPESCRIPT: Script = Script {
-    name: "typescript",
-    label: "TypeScript",
-    extensions: &["ts", "mts", "cts"],
-    interpreters: &[],
+    info: script_info("typescript", "TypeScript", &["ts", "mts", "cts"]),
     grammar: &TYPESCRIPT_GRAMMAR,
     highlights: &TYPESCRIPT_HIGHLIGHTS,
 };
@@ -53,10 +51,7 @@ static TSX_HIGHLIGHTS: LazyLock<Option<Query>> = LazyLock::new(|| {
 });
 
 static TSX: Script = Script {
-    name: "tsx",
-    label: "TSX",
-    extensions: &["tsx"],
-    interpreters: &[],
+    info: script_info("tsx", "TSX", &["tsx"]),
     grammar: &TSX_GRAMMAR,
     highlights: &TSX_HIGHLIGHTS,
 };
@@ -73,10 +68,10 @@ static JAVASCRIPT_HIGHLIGHTS: LazyLock<Option<Query>> = LazyLock::new(|| {
 });
 
 static JAVASCRIPT: Script = Script {
-    name: "javascript",
-    label: "JavaScript",
-    extensions: &["js", "jsx", "mjs", "cjs"],
-    interpreters: &["node"],
+    info: LanguageInfo {
+        interpreters: &["node"],
+        ..script_info("javascript", "JavaScript", &["js", "jsx", "mjs", "cjs"])
+    },
     grammar: &JAVASCRIPT_GRAMMAR,
     highlights: &JAVASCRIPT_HIGHLIGHTS,
 };
@@ -86,20 +81,14 @@ static JAVASCRIPT: Script = Script {
 /// the JSX that Flow code (React's) is full of; a TypeScript-only parse
 /// would make every JSX element an error.
 static FLOW: Script = Script {
-    name: "flow",
-    label: "Flow",
     // Chosen by `dialect`, never by extension.
-    extensions: &[],
-    interpreters: &[],
+    info: script_info("flow", "Flow", &[]),
     grammar: &TSX_GRAMMAR,
     highlights: &TSX_HIGHLIGHTS,
 };
 
 struct Script {
-    name: &'static str,
-    label: &'static str,
-    extensions: &'static [&'static str],
-    interpreters: &'static [&'static str],
+    info: LanguageInfo,
     grammar: &'static LazyLock<Grammar>,
     highlights: &'static LazyLock<Option<Query>>,
 }
@@ -132,21 +121,44 @@ fn has_flow_pragma(source: &str) -> bool {
     }
 }
 
+const fn script_info(
+    name: &'static str,
+    label: &'static str,
+    extensions: &'static [&'static str],
+) -> LanguageInfo {
+    LanguageInfo {
+        string_text_kinds: &["string_fragment"],
+        statement_block_kinds: &["statement_block"],
+        identifier_kinds: &[
+            "identifier",
+            "type_identifier",
+            "shorthand_property_identifier",
+            "shorthand_property_identifier_pattern",
+        ],
+        ..LanguageInfo::new(name, label, extensions)
+    }
+}
+
+static RULES: GraphRules = GraphRules {
+    owner_kinds: &["class", "interface", "enum", "internal_module", "variable"],
+    constructor_members: &["constructor"],
+    lexical_super: true,
+    // A variable that holds a function leaves the functions in it visible to
+    // each other.
+    member_only_kinds: Some(&["class", "interface", "enum", "internal_module"]),
+
+    imports_submodules: false,
+    star_exports_default: false,
+    ..GraphRules::DEFAULT
+};
+
 impl LanguagePlugin for Script {
-    fn name(&self) -> &'static str {
-        self.name
+    fn info(&self) -> &LanguageInfo {
+        &self.info
     }
 
-    fn label(&self) -> &'static str {
-        self.label
-    }
-
-    fn extensions(&self) -> &'static [&'static str] {
-        self.extensions
-    }
-
-    fn interpreters(&self) -> &'static [&'static str] {
-        self.interpreters
+    fn graph(&self) -> Option<&dyn LanguageGraph> {
+        Some(self)
     }
 
     fn grammar(&self) -> &'static Grammar {
@@ -163,29 +175,12 @@ impl LanguagePlugin for Script {
     }
 
     fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {
-        let mut extractor = Extractor::code(path, syntax.source(), self.comments());
+        let mut extractor = Extractor::code(path, syntax.source(), self.info().comments);
         let mut classifier = Classifier {
             implementations: HashMap::new(),
         };
         extractor.walk(syntax.root(), |node| classifier.classify(node));
         Some(extractor.finish())
-    }
-
-    fn string_text_kinds(&self) -> &'static [&'static str] {
-        &["string_fragment"]
-    }
-
-    fn statement_block_kinds(&self) -> &'static [&'static str] {
-        &["statement_block"]
-    }
-
-    fn identifier_kinds(&self) -> &'static [&'static str] {
-        &[
-            "identifier",
-            "type_identifier",
-            "shorthand_property_identifier",
-            "shorthand_property_identifier_pattern",
-        ]
     }
 
     fn words(&self, node: Node) -> Option<Range<usize>> {
@@ -206,65 +201,6 @@ impl LanguagePlugin for Script {
             "string_fragment" => is_jsx_attribute_string(node).then(|| node.byte_range()),
             _ => None,
         }
-    }
-
-    fn references(&self, syntax: &Syntax) -> References {
-        let mut found = References::default();
-        walk_scoped(
-            (syntax.root(), Slot::default()),
-            &mut found,
-            FUNCTIONS,
-            walk,
-            |(function, _), locals| bound_names(function, locals),
-            |function, _| returned_in(function),
-        );
-        default_uses(syntax, &mut found);
-        found
-    }
-
-    /// A relative specifier, a bare one that the nearest `tsconfig.json`
-    /// maps through `paths` or `baseUrl`, or else one that names a workspace
-    /// package; any other package name is not in the tree. A `.js` specifier
-    /// names the `.ts` source it is compiled from.
-    fn resolve_module<'a>(
-        &self,
-        from: &str,
-        module: &str,
-        files: &FileIndex<'a>,
-    ) -> Option<&'a str> {
-        if module.starts_with('.') {
-            return probe(&relative(directory_of(from), module)?, files);
-        }
-        path_map(from, files)
-            .and_then(|map| alias_bases(map, module).find_map(|base| probe(&base, files)))
-            .or_else(|| {
-                let paths = package_paths(module, files, |package| {
-                    let entries = package.entries.iter().cloned();
-                    entries
-                        .chain(["index".to_owned(), "src/index".to_owned()])
-                        .collect()
-                });
-                paths?.iter().find_map(|base| probe(base, files))
-            })
-    }
-
-    fn is_manifest_name(&self, name: &str) -> bool {
-        name == "jsconfig.json"
-            || name == "package.json"
-            || (name.starts_with("tsconfig") && name.ends_with(".json"))
-    }
-
-    /// A config that does not parse is no config, so the one above applies.
-    /// Its options are read when a file first needs them (`path_maps`).
-    fn parse_manifest(&self, name: &str, text: &str) -> Option<Manifest> {
-        if name == "package.json" {
-            return read_package(text);
-        }
-        read_config(text)?;
-        Some(Manifest {
-            details: ManifestDetails::TypeScriptConfig(OnceLock::new()),
-            ..Manifest::default()
-        })
     }
 
     fn lists_members(&self, kind: &str) -> bool {
@@ -326,36 +262,6 @@ impl LanguagePlugin for Script {
         })
     }
 
-    fn declares_only(&self, parent_kind: &str, _kind: &str, _text: &str) -> bool {
-        parent_kind == "interface"
-    }
-
-    fn owner_kinds(&self) -> &'static [&'static str] {
-        &["class", "interface", "enum", "internal_module", "variable"]
-    }
-
-    fn constructor_members(&self) -> &'static [&'static str] {
-        &["constructor"]
-    }
-
-    fn lexical_super(&self) -> bool {
-        true
-    }
-
-    /// A variable that holds a function leaves the functions in it visible to
-    /// each other.
-    fn member_only_kinds(&self) -> &'static [&'static str] {
-        &["class", "interface", "enum", "internal_module"]
-    }
-
-    fn module_rules(&self) -> ModuleRules {
-        ModuleRules {
-            imports_submodules: false,
-            star_exports_default: false,
-            ..ModuleRules::default()
-        }
-    }
-
     fn unordered_members(&self, node: Node) -> Vec<usize> {
         let kinds: &[&str] = match node.kind() {
             "jsx_opening_element" | "jsx_self_closing_element" => &["jsx_attribute"],
@@ -384,6 +290,75 @@ impl LanguagePlugin for Script {
         } else {
             members
         }
+    }
+}
+
+impl LanguageGraph for Script {
+    fn rules(&self) -> &GraphRules {
+        &RULES
+    }
+
+    fn references(&self, syntax: &Syntax) -> References {
+        let mut found = References::default();
+        walk_scoped(
+            (syntax.root(), Slot::default()),
+            &mut found,
+            FUNCTIONS,
+            walk,
+            |(function, _), locals| bound_names(function, locals),
+            |function, _| returned_in(function),
+        );
+        default_uses(syntax, &mut found);
+        found
+    }
+
+    /// A relative specifier, a bare one that the nearest `tsconfig.json`
+    /// maps through `paths` or `baseUrl`, or else one that names a workspace
+    /// package; any other package name is not in the tree. A `.js` specifier
+    /// names the `.ts` source it is compiled from.
+    fn resolve_module<'a>(
+        &self,
+        from: &str,
+        module: &str,
+        files: &FileIndex<'a>,
+    ) -> Option<&'a str> {
+        if module.starts_with('.') {
+            return probe(&relative(directory_of(from), module)?, files);
+        }
+        path_map(from, files)
+            .and_then(|map| alias_bases(map, module).find_map(|base| probe(&base, files)))
+            .or_else(|| {
+                let paths = package_paths(module, files, |package| {
+                    let entries = package.entries.iter().cloned();
+                    entries
+                        .chain(["index".to_owned(), "src/index".to_owned()])
+                        .collect()
+                });
+                paths?.iter().find_map(|base| probe(base, files))
+            })
+    }
+
+    fn is_manifest_name(&self, name: &str) -> bool {
+        name == "jsconfig.json"
+            || name == "package.json"
+            || (name.starts_with("tsconfig") && name.ends_with(".json"))
+    }
+
+    /// A config that does not parse is no config, so the one above applies.
+    /// Its options are read when a file first needs them (`path_maps`).
+    fn parse_manifest(&self, name: &str, text: &str) -> Option<Manifest> {
+        if name == "package.json" {
+            return read_package(text);
+        }
+        read_config(text)?;
+        Some(Manifest {
+            details: ManifestDetails::TypeScriptConfig(OnceLock::new()),
+            ..Manifest::default()
+        })
+    }
+
+    fn declares_only(&self, parent_kind: &str, _kind: &str, _text: &str) -> bool {
+        parent_kind == "interface"
     }
 }
 
@@ -831,9 +806,9 @@ fn strip_jsonc(text: &str) -> String {
 fn extensions() -> impl Iterator<Item = &'static str> {
     [&TYPESCRIPT, &TSX]
         .into_iter()
-        .flat_map(|plugin| plugin.extensions.iter().copied())
+        .flat_map(|plugin| plugin.info.extensions.iter().copied())
         .chain(["d.ts"])
-        .chain(JAVASCRIPT.extensions.iter().copied())
+        .chain(JAVASCRIPT.info.extensions.iter().copied())
 }
 
 const BODY_KINDS: &[&str] = &[
@@ -2389,12 +2364,12 @@ mod tests {
         let language = Languages::default()
             .for_file("f.js", source)
             .expect("language");
-        assert_eq!(language.name(), "flow");
+        assert_eq!(language.info().name, "flow");
         assert_eq!(kinds(&extract("f.js", source)), ["function"]);
         let plain = Languages::default()
             .for_file("f.js", "function f() {}\n")
             .expect("language");
-        assert_eq!(plain.name(), "javascript");
+        assert_eq!(plain.info().name, "javascript");
     }
 
     fn kinds(entities: &[Entity]) -> Vec<&str> {

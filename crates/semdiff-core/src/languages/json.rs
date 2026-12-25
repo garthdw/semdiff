@@ -3,7 +3,7 @@ use std::sync::LazyLock;
 
 use tree_sitter::{Language as Grammar, Query};
 
-use super::{Body, Comments, LanguagePlugin};
+use super::{Body, Comments, LanguageInfo, LanguagePlugin};
 use crate::extract::{Entity, Extractor};
 use crate::languages::data_formats::{
     DataRules, Entry, Layout, entity_node, layout, leaves_of, named_children, push_entries,
@@ -20,17 +20,17 @@ static GRAMMAR: LazyLock<Grammar> = LazyLock::new(|| tree_sitter_json::LANGUAGE.
 static HIGHLIGHTS: LazyLock<Option<Query>> =
     LazyLock::new(|| crate::languages::compile_query(&GRAMMAR, tree_sitter_json::HIGHLIGHTS_QUERY));
 
+static INFO: LanguageInfo = LanguageInfo {
+    comments: Comments::SLASH,
+    module_name: "top level",
+    is_data: true,
+    field_kinds: &["property", "item"],
+    ..LanguageInfo::new("json", "JSON", &["json", "jsonc"])
+};
+
 impl LanguagePlugin for Json {
-    fn name(&self) -> &'static str {
-        "json"
-    }
-
-    fn label(&self) -> &'static str {
-        "JSON"
-    }
-
-    fn extensions(&self) -> &'static [&'static str] {
-        &["json", "jsonc"]
+    fn info(&self) -> &LanguageInfo {
+        &INFO
     }
 
     fn grammar(&self) -> &'static Grammar {
@@ -42,27 +42,11 @@ impl LanguagePlugin for Json {
     }
 
     fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {
-        let mut extractor = Extractor::data(path, syntax.source(), self.comments());
+        let mut extractor = Extractor::data(path, syntax.source(), self.info().comments);
         if let Some(value) = json_root(syntax.root()) {
             push_entries(&mut extractor, None, json_entries(value), json_entries);
         }
         Some(extractor.finish())
-    }
-
-    fn comments(&self) -> Comments {
-        Comments::SLASH
-    }
-
-    fn module_name(&self) -> &'static str {
-        "top level"
-    }
-
-    fn is_data(&self) -> bool {
-        true
-    }
-
-    fn field_kinds(&self) -> &'static [&'static str] {
-        &["property", "item"]
     }
 
     fn entry_separator(&self, _collection: Option<u16>) -> Option<&'static str> {

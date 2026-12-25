@@ -5,9 +5,9 @@ use std::sync::LazyLock;
 use tree_sitter::{Language as Grammar, Query};
 
 use super::{
-    Chain, Comments, FileIndex, Implements, LanguagePlugin, Locals, Manifest, Qualifier,
-    References, Slot, Start, Step, TestCandidate, Visit, bind_local, directory_of, join,
-    statements_through, walk_scoped,
+    Chain, Comments, FileIndex, GraphRules, Implements, LanguageGraph, LanguageInfo,
+    LanguagePlugin, Locals, Manifest, Qualifier, References, Slot, Start, Step, TestCandidate,
+    Visit, bind_local, directory_of, join, statements_through, walk_scoped,
 };
 use crate::extract::{Entity, Extractor, Found, Name};
 use crate::syntax::{Syntax, SyntaxNode as Node};
@@ -25,17 +25,26 @@ static HIGHLIGHTS: LazyLock<Option<Query>> = LazyLock::new(|| {
 /// Entity kinds whose functions are methods.
 const TYPES: &[&str] = &["class", "struct", "enum", "actor", "extension", "protocol"];
 
+static INFO: LanguageInfo = LanguageInfo {
+    comments: Comments::SLASH,
+    string_text_kinds: &["line_str_text", "multi_line_str_text"],
+    identifier_kinds: &["simple_identifier", "type_identifier"],
+    ..LanguageInfo::new("swift", "Swift", &["swift"])
+};
+
+static RULES: GraphRules = GraphRules {
+    constructor_kinds: &["class", "struct", "enum", "actor"],
+    owner_kinds: TYPES,
+    ..GraphRules::DEFAULT
+};
+
 impl LanguagePlugin for Swift {
-    fn name(&self) -> &'static str {
-        "swift"
+    fn info(&self) -> &LanguageInfo {
+        &INFO
     }
 
-    fn label(&self) -> &'static str {
-        "Swift"
-    }
-
-    fn extensions(&self) -> &'static [&'static str] {
-        &["swift"]
+    fn graph(&self) -> Option<&dyn LanguageGraph> {
+        Some(self)
     }
 
     fn grammar(&self) -> &'static Grammar {
@@ -48,21 +57,9 @@ impl LanguagePlugin for Swift {
 
     fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {
         let mut extractor =
-            Extractor::code(path, syntax.source(), self.comments()).methods_in(TYPES);
+            Extractor::code(path, syntax.source(), self.info().comments).methods_in(TYPES);
         extractor.walk(syntax.root(), swift_entity);
         Some(extractor.finish())
-    }
-
-    fn comments(&self) -> Comments {
-        Comments::SLASH
-    }
-
-    fn string_text_kinds(&self) -> &'static [&'static str] {
-        &["line_str_text", "multi_line_str_text"]
-    }
-
-    fn identifier_kinds(&self) -> &'static [&'static str] {
-        &["simple_identifier", "type_identifier"]
     }
 
     /// `item.price` is not a use of a variable `price`.
@@ -104,6 +101,12 @@ impl LanguagePlugin for Swift {
 
     fn body_statements(&self, body: Node) -> Vec<(Range<usize>, u16)> {
         statements_through(body, "statements")
+    }
+}
+
+impl LanguageGraph for Swift {
+    fn rules(&self) -> &GraphRules {
+        &RULES
     }
 
     fn references(&self, syntax: &Syntax) -> References {
@@ -180,14 +183,6 @@ impl LanguagePlugin for Swift {
 
     fn parse_manifest(&self, _name: &str, _text: &str) -> Option<Manifest> {
         Some(Manifest::default())
-    }
-
-    fn constructor_kinds(&self) -> &'static [&'static str] {
-        &["class", "struct", "enum", "actor"]
-    }
-
-    fn owner_kinds(&self) -> &'static [&'static str] {
-        TYPES
     }
 
     /// `test*` methods of an `XCTestCase`, and functions marked `@Test`.
@@ -762,7 +757,9 @@ fn pattern_names(pattern: Node<'_>) -> Vec<Node<'_>> {
 mod tests {
     use super::Swift;
     use crate::extract::{Entity, ids};
-    use crate::languages::{LanguagePlugin, Languages, TestCandidate, statement_kind_names};
+    use crate::languages::{
+        LanguageGraph, LanguagePlugin, Languages, TestCandidate, statement_kind_names,
+    };
     use crate::syntax::Syntax;
     use crate::tokens::parse_tree;
 

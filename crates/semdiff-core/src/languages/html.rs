@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 
 use tree_sitter::{Language as Grammar, Query};
 
-use super::{Body, Comments, LanguagePlugin};
+use super::{Body, Comments, LanguageInfo, LanguagePlugin};
 use crate::extract::{Entity, Extractor, Found, LineIndex, Name, trimmed};
 use crate::languages::data_formats::entity_node;
 use crate::syntax::{Syntax, SyntaxNode as Node};
@@ -121,17 +121,25 @@ const PREFORMATTED: &[&str] = &["pre", "textarea"];
 /// separates.
 const SPACED_ATTRIBUTES: &[&str] = &["class", "style", "rel", "sizes", "srcset"];
 
+static INFO: LanguageInfo = LanguageInfo {
+    comments: Comments {
+        line: "<!--",
+        inner_doc: None,
+        block: Some(("<!--", "-->")),
+        block_level: None,
+    },
+    module_name: "page",
+    wraps_entities: true,
+    tag_kinds: Some(["start_tag", "end_tag"]),
+    string_text_kinds: &["raw_text"],
+    // The type of a doctype (`html`) has no node.
+    text_gap_kinds: &["doctype"],
+    ..LanguageInfo::new("html", "HTML", &["html", "htm"])
+};
+
 impl LanguagePlugin for Html {
-    fn name(&self) -> &'static str {
-        "html"
-    }
-
-    fn label(&self) -> &'static str {
-        "HTML"
-    }
-
-    fn extensions(&self) -> &'static [&'static str] {
-        &["html", "htm"]
+    fn info(&self) -> &LanguageInfo {
+        &INFO
     }
 
     fn grammar(&self) -> &'static Grammar {
@@ -166,19 +174,6 @@ impl LanguagePlugin for Html {
         Some(extractor.finish())
     }
 
-    fn comments(&self) -> Comments {
-        Comments {
-            line: "<!--",
-            inner_doc: None,
-            block: Some(("<!--", "-->")),
-            block_level: None,
-        }
-    }
-
-    fn module_name(&self) -> &'static str {
-        "page"
-    }
-
     fn written_name<'n>(&self, name: &'n str) -> &'n str {
         let label = name.strip_suffix('"').and_then(|name| name.split_once('"'));
         label
@@ -200,18 +195,6 @@ impl LanguagePlugin for Html {
             ("</", Some("end_tag")) => LeafKind::TagClosing,
             _ => LeafKind::Grammar(node.kind_id()),
         }
-    }
-
-    fn has_consumers(&self) -> bool {
-        false
-    }
-
-    fn wraps_entities(&self) -> bool {
-        true
-    }
-
-    fn tag_kinds(&self) -> Option<[&'static str; 2]> {
-        Some(["start_tag", "end_tag"])
     }
 
     /// The grammar has no node for the whitespace between two nodes, nor for
@@ -243,15 +226,6 @@ impl LanguagePlugin for Html {
 
     fn words(&self, node: Node) -> Option<Range<usize>> {
         matches!(node.kind(), "text" | "attribute_value").then(|| node.byte_range())
-    }
-
-    fn string_text_kinds(&self) -> &'static [&'static str] {
-        &["raw_text"]
-    }
-
-    /// The type of a doctype (`html`) has no node.
-    fn text_gap_kinds(&self) -> &'static [&'static str] {
-        &["doctype"]
     }
 
     /// The attributes of a tag. The first of two with the same name wins, and

@@ -3,7 +3,7 @@ use std::sync::LazyLock;
 
 use tree_sitter::{Language as Grammar, Query};
 
-use super::{Body, LanguagePlugin};
+use super::{Body, LanguageInfo, LanguagePlugin};
 use crate::extract::{Entity, Extractor, trimmed, words_hash};
 use crate::languages::data_formats::{
     DataRules, Layout, entity_node, layout, leaves_of, named_children,
@@ -24,17 +24,17 @@ static INLINE_HIGHLIGHTS: LazyLock<Option<Query>> = LazyLock::new(|| {
     crate::languages::compile_query(&INLINE_GRAMMAR, tree_sitter_md::HIGHLIGHT_QUERY_INLINE)
 });
 
+static INFO: LanguageInfo = LanguageInfo {
+    // Blocks before the first heading.
+    module_name: "intro",
+    is_data: true,
+    is_prose: true,
+    ..LanguageInfo::new("markdown", "Markdown", &["md", "markdown"])
+};
+
 impl LanguagePlugin for Markdown {
-    fn name(&self) -> &'static str {
-        "markdown"
-    }
-
-    fn label(&self) -> &'static str {
-        "Markdown"
-    }
-
-    fn extensions(&self) -> &'static [&'static str] {
-        &["md", "markdown"]
+    fn info(&self) -> &LanguageInfo {
+        &INFO
     }
 
     fn grammar(&self) -> &'static Grammar {
@@ -53,19 +53,6 @@ impl LanguagePlugin for Markdown {
         let mut extractor = Extractor::new(path, syntax.source());
         sections(&mut extractor, syntax.root(), None);
         Some(extractor.finish())
-    }
-
-    /// Blocks before the first heading.
-    fn module_name(&self) -> &'static str {
-        "intro"
-    }
-
-    fn is_data(&self) -> bool {
-        true
-    }
-
-    fn is_prose(&self) -> bool {
-        true
     }
 
     fn layout_of<'a>(&self, syntax: &'a Syntax, span: &Range<usize>) -> Option<Layout<'a>> {

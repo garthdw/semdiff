@@ -8,10 +8,10 @@ use tree_sitter::{Language as Grammar, Query};
 use serde::Deserialize;
 
 use super::{
-    Body, CargoManifest, Chain, ChainSyntax, Export, Field, FileIndex, Implements, Import,
-    LanguagePlugin, Locals, Manifest, ManifestDetails, ModuleRules, Qualifier, References, Slot,
-    TestCandidate, Visit, ancestors, bind_local, chain, directory_of, is_async, join, statements,
-    unwrap_generic, walk_scoped,
+    Body, CargoManifest, Chain, ChainSyntax, Export, Field, FileIndex, GraphRules, Implements,
+    Import, LanguageGraph, LanguageInfo, LanguagePlugin, Locals, Manifest, ManifestDetails,
+    Qualifier, References, Slot, TestCandidate, Visit, ancestors, bind_local, chain, directory_of,
+    is_async, join, statements, unwrap_generic, walk_scoped,
 };
 use crate::extract::{Entity, Extractor, Found, Name};
 use crate::syntax::{Syntax, SyntaxNode as Node, is_comment};
@@ -24,22 +24,36 @@ static GRAMMAR: LazyLock<Grammar> = LazyLock::new(|| tree_sitter_rust::LANGUAGE.
 static HIGHLIGHTS: LazyLock<Option<Query>> =
     LazyLock::new(|| crate::languages::compile_query(&GRAMMAR, tree_sitter_rust::HIGHLIGHTS_QUERY));
 
+static INFO: LanguageInfo = LanguageInfo {
+    string_text_kinds: &["string_content"],
+    statement_block_kinds: &["block"],
+    identifier_kinds: &[
+        "identifier",
+        "type_identifier",
+        "shorthand_field_identifier",
+    ],
+    ..LanguageInfo::new("rust", "Rust", &["rs"])
+};
+
+static RULES: GraphRules = GraphRules {
+    owner_kinds: &["impl", "trait"],
+
+    submodules_first: true,
+    ..GraphRules::DEFAULT
+};
+
 impl LanguagePlugin for Rust {
-    fn name(&self) -> &'static str {
-        "rust"
+    fn info(&self) -> &LanguageInfo {
+        &INFO
+    }
+
+    fn graph(&self) -> Option<&dyn LanguageGraph> {
+        Some(self)
     }
 
     /// An `impl` is named by its type.
     fn name_field(&self, kind: &str) -> &'static str {
         if kind == "impl_item" { "type" } else { "name" }
-    }
-
-    fn label(&self) -> &'static str {
-        "Rust"
-    }
-
-    fn extensions(&self) -> &'static [&'static str] {
-        &["rs"]
     }
 
     fn grammar(&self) -> &'static Grammar {
@@ -51,26 +65,42 @@ impl LanguagePlugin for Rust {
     }
 
     fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>> {
-        let mut extractor =
-            Extractor::code(path, syntax.source(), self.comments()).methods_in(&["impl", "trait"]);
+        let mut extractor = Extractor::code(path, syntax.source(), self.info().comments)
+            .methods_in(&["impl", "trait"]);
         extractor.walk(syntax.root(), rust_item);
         Some(extractor.finish())
     }
 
-    fn string_text_kinds(&self) -> &'static [&'static str] {
-        &["string_content"]
+    fn file_body(&self, syntax: &Syntax) -> Body {
+        Body {
+            collection: None,
+            head_end: 0,
+            statements: rust_statements(syntax.root()),
+        }
     }
 
-    fn statement_block_kinds(&self) -> &'static [&'static str] {
-        &["block"]
+    fn body_statements(&self, body: Node) -> Vec<(Range<usize>, u16)> {
+        rust_statements(body)
     }
 
-    fn identifier_kinds(&self) -> &'static [&'static str] {
-        &[
-            "identifier",
-            "type_identifier",
-            "shorthand_field_identifier",
-        ]
+    /// A block's tail expression: an expression that is not a statement. A
+    /// block-like expression followed by more is an `expression_statement`.
+    /// A macro call ends a block too, but tree-sitter gives the statement
+    /// `m!(x);` the same kind, so it is left out.
+    fn ends_block(&self, kind: &str) -> bool {
+        kind.ends_with("_expression")
+            || kind.ends_with("_literal")
+            || kind.ends_with("_identifier")
+            || matches!(
+                kind,
+                "identifier" | "self" | "block" | "unsafe_block" | "async_block" | "const_block"
+            )
+    }
+}
+
+impl LanguageGraph for Rust {
+    fn rules(&self) -> &GraphRules {
+        &RULES
     }
 
     /// A function marked `#[test]` (or `#[tokio::test]`, ...) is a test
@@ -148,36 +178,6 @@ impl LanguagePlugin for Rust {
         self.resolve_module(file, &format!("self.{name}"), files)
     }
 
-    fn owner_kinds(&self) -> &'static [&'static str] {
-        &["impl", "trait"]
-    }
-
-    fn file_body(&self, syntax: &Syntax) -> Body {
-        Body {
-            collection: None,
-            head_end: 0,
-            statements: rust_statements(syntax.root()),
-        }
-    }
-
-    fn body_statements(&self, body: Node) -> Vec<(Range<usize>, u16)> {
-        rust_statements(body)
-    }
-
-    /// A block's tail expression: an expression that is not a statement. A
-    /// block-like expression followed by more is an `expression_statement`.
-    /// A macro call ends a block too, but tree-sitter gives the statement
-    /// `m!(x);` the same kind, so it is left out.
-    fn ends_block(&self, kind: &str) -> bool {
-        kind.ends_with("_expression")
-            || kind.ends_with("_literal")
-            || kind.ends_with("_identifier")
-            || matches!(
-                kind,
-                "identifier" | "self" | "block" | "unsafe_block" | "async_block" | "const_block"
-            )
-    }
-
     fn is_manifest_name(&self, name: &str) -> bool {
         name == "Cargo.toml"
     }
@@ -216,13 +216,6 @@ impl LanguagePlugin for Rust {
 
     fn declares_only(&self, parent_kind: &str, _kind: &str, text: &str) -> bool {
         parent_kind == "trait" && text.trim_end().ends_with(';')
-    }
-
-    fn module_rules(&self) -> ModuleRules {
-        ModuleRules {
-            submodules_first: true,
-            ..ModuleRules::default()
-        }
     }
 }
 
@@ -1453,7 +1446,7 @@ mod tests {
     fn comments_directly_above_an_item_belong_to_it() {
         let source = "fn a() {}\n\n/// one\n  // two\n  /* three\n  four */\n  fn b() {}\n//! inner\nfn c() {}\n\n// apart\n\nfn d() {}\nx(); // trailing\nfn e() {}\n";
         let start = |text: &str| source.find(text).expect("text");
-        let found = |text: &str| comment_start(source, start(text), Rust.comments());
+        let found = |text: &str| comment_start(source, start(text), Rust.info().comments);
         assert_eq!(found("  fn b"), start("/// one"));
         assert_eq!(found("fn b"), start("/// one"));
         assert_eq!(found("fn c"), start("fn c"));

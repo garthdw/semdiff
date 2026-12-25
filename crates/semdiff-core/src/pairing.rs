@@ -21,7 +21,7 @@ pub struct Pair {
     pub reparented: bool,
     /// The nearest of this pair and its ancestors (old and new entity) that an
     /// entity was put around or taken away from around
-    /// (`LanguagePlugin::wraps_entities`), whose new indentation is no change.
+    /// (`LanguageInfo::wraps_entities`), whose new indentation is no change.
     pub rewrapped: Option<(usize, usize)>,
 }
 
@@ -258,7 +258,7 @@ fn pair_entities(old: &Parsed, new: &Parsed, has_errors: bool) -> Vec<Pair> {
         &new.entities,
         &mut pairs,
         has_errors,
-        new.language.wraps_entities(),
+        new.language.info().wraps_entities,
     );
     pairs
 }
@@ -1034,7 +1034,7 @@ fn receiver_kept(
 /// Pairs the entities of a file in the way its language needs. `has_errors`:
 /// see `pair_entities`.
 pub(crate) fn pair_file(old: &Parsed, new: &Parsed, has_errors: bool) -> Vec<Pair> {
-    if new.language.is_data() {
+    if new.language.info().is_data {
         pair_nested_entities(old, new)
     } else {
         pair_entities(old, new, has_errors)
@@ -1076,7 +1076,7 @@ fn pair_nested_entities(old: &Parsed, new: &Parsed) -> Vec<Pair> {
         pairs.extend(found);
     }
     pairs.sort_by_key(|pair| pair.new);
-    let wraps = new.language.wraps_entities();
+    let wraps = new.language.info().wraps_entities;
     mark_moves(&old.entities, &new.entities, &mut pairs, false, wraps);
     pairs
 }

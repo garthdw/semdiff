@@ -206,7 +206,7 @@ impl StagePlan {
                             found.user + 1,
                             found.declaring + 1,
                             found.name,
-                            Some((&module.owner, self.old.language.module_name())),
+                            Some((&module.owner, self.old.language.info().module_name)),
                         )
                     }),
                 );

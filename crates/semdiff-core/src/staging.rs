@@ -946,7 +946,7 @@ impl StagePlan {
         side: Side,
         at: usize,
     ) -> Option<(&str, Option<usize>)> {
-        if self.tree(side).language.is_data() {
+        if self.tree(side).language.info().is_data {
             return None;
         }
         self.owner_and_unit_at(side, at)
