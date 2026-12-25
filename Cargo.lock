@@ -2243,10 +2243,10 @@ version = "0.4.1"
 dependencies = [
  "anyhow",
  "clap",
- "git2",
  "osc1717e",
  "semdiff-core",
  "semdiff-languages",
+ "semdiff-test-support",
  "serde",
  "serde_json",
  "tempfile",
@@ -2274,6 +2274,7 @@ dependencies = [
  "semdiff-languages",
  "semdiff-source-id",
  "semdiff-staging",
+ "semdiff-test-support",
  "serde",
  "serde_json",
  "similar 3.3.0",
@@ -2479,6 +2480,17 @@ dependencies = [
  "serde",
  "similar 3.3.0",
  "tree-sitter",
+]
+
+[[package]]
+name = "semdiff-test-support"
+version = "0.4.1"
+dependencies = [
+ "anyhow",
+ "git2",
+ "semdiff-core",
+ "semdiff-languages",
+ "tempfile",
 ]
 
 [[package]]

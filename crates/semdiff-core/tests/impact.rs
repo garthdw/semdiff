@@ -8,10 +8,7 @@ use semdiff_core::{
     DiffSource, ImpactReport, ImpactSummary, RenderOptions, diff, impact_diff, impact_entity,
     render,
 };
-
-#[path = "support/harness.rs"]
-mod harness;
-use harness::{TestRepo, every_language, git};
+use semdiff_test_support::{TestRepo, every_language, git};
 
 const FORMAT_PRICE: &str = "src/cart.ts::function::formatPrice";
 const ADD_ITEM: &str = "src/cart.ts::class::Cart::addItem";

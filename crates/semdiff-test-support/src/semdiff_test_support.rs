@@ -1,9 +1,6 @@
 //! Temporary repositories built from the fixtures in tests/fixtures/m1, and
 //! helpers for reading what semdiff renders from them.
 
-// Each test crate includes this file and uses a part of it.
-#![allow(dead_code)]
-
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -14,11 +11,16 @@ use git2::{IndexAddOption, Repository, Signature, Time};
 use semdiff_core::Languages;
 use tempfile::TempDir;
 
-/// Every compiled-in language, on.
+/// Every language of the build, on.
 pub fn every_language() -> Languages {
     Languages::new(semdiff_languages::ALL)
 }
 
+/// The `side` (`before` or `after`) of a fixture in `m1` or `m4`.
+///
+/// # Panics
+///
+/// When neither has a fixture called `case`.
 pub fn fixture(case: &str, side: &str) -> PathBuf {
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures");
     let Some(directory) = ["m1", "m4"]

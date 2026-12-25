@@ -40,4 +40,5 @@ git2.workspace = true
 insta.workspace = true
 proptest.workspace = true
 semdiff-languages = { workspace = true, features = ["default"] }
+semdiff-test-support.workspace = true
 tempfile.workspace = true

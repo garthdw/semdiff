@@ -34,10 +34,7 @@ use semdiff_core::{
     StagingFile, StagingWarning, diff_contents, diff_contents_reusing, parse_contents,
     patch_contents, render, staging_contents,
 };
-
-#[path = "support/harness.rs"]
-mod harness;
-use harness::{every_language, git_with_input, strip_colors};
+use semdiff_test_support::{every_language, git_with_input, strip_colors};
 
 /// A patch to check with `git apply`: applied to `base`, it must leave
 /// `result`, the text that `semdiff stage` writes.

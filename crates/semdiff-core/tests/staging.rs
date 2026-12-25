@@ -9,11 +9,10 @@ use semdiff_core::{
     DiffSource, EntitiesReport, PatchRequest, RenderOptions, Report, StageDirection, StageReport,
     StagedPatch, StagingWarning, diff_contents, render, render_patch_stream,
 };
+use semdiff_test_support::{
+    TestRepo, copy_tree, every_language, fixture, git, git_with_input, strip_colors,
+};
 use tempfile::TempDir;
-
-#[path = "support/harness.rs"]
-mod harness;
-use harness::{TestRepo, copy_tree, every_language, fixture, git, git_with_input, strip_colors};
 
 fn diff(repo: &Path, source: &DiffSource, paths: &[String]) -> Result<Report> {
     semdiff_core::diff(&every_language(), repo, source, paths)

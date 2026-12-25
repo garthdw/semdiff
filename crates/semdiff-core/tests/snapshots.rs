@@ -8,10 +8,7 @@ use semdiff_core::{
     Collapse, Colors, DiffSource, ExternalDiff, FileStatus, Icons, ImageMode, RenderOptions,
     Report, Rgb, Theme, render, staging_contents,
 };
-
-#[path = "support/harness.rs"]
-mod harness;
-use harness::{TestRepo, every_language, fixture};
+use semdiff_test_support::{TestRepo, every_language, fixture, git, strip_colors};
 use tempfile::TempDir;
 
 fn diff(directory: &Path, source: &DiffSource, pathspecs: &[String]) -> Result<Report> {
@@ -533,7 +530,7 @@ fn changed_files_are_those_git_lists(format: &str) -> Result<()> {
     use std::os::unix::fs::{PermissionsExt, symlink};
 
     let commit = |directory: &Path, message: &str| {
-        harness::git(
+        git(
             directory,
             &[
                 "-c",
@@ -549,14 +546,18 @@ fn changed_files_are_those_git_lists(format: &str) -> Result<()> {
         )
     };
     let module = TempDir::new()?;
-    harness::git(module.path(), &["init", "--quiet", format])?;
+    git(module.path(), &["init", "--quiet", format])?;
     fs::write(module.path().join("a.txt"), "a\n")?;
-    harness::git(module.path(), &["add", "."])?;
+    git(module.path(), &["add", "."])?;
     commit(module.path(), "base")?;
+    let ref_format = format!(
+        "--ref-format={}",
+        git(module.path(), &["rev-parse", "--show-ref-format"])?.trim()
+    );
 
     let directory = TempDir::new()?;
     let root = directory.path();
-    let git = |args: &[&str]| harness::git(root, args);
+    let git = |args: &[&str]| git(root, args);
     git(&["init", "--quiet", format])?;
     let write = |path: &str, text: &str| fs::write(root.join(path), text);
     let text = |name: &str| format!("{name}\n{}", "the same line\n".repeat(20));
@@ -576,10 +577,6 @@ fn changed_files_are_those_git_lists(format: &str) -> Result<()> {
     }
     write("empty", "")?;
     let url = module.path().to_string_lossy();
-    let ref_format = format!(
-        "--ref-format={}",
-        harness::git(module.path(), &["rev-parse", "--show-ref-format"])?.trim()
-    );
     git(&["add", "."])?;
     write("edited", &text("edited early"))?;
     for (source, expected) in [
@@ -2462,11 +2459,11 @@ fn a_three_dot_range_diffs_from_the_merge_base() -> Result<()> {
     let write = |path: &str| fs::write(test_repo.path().join(path), "changed\n");
     fs::write(test_repo.path().join("base.txt"), "base\n")?;
     test_repo.commit("base")?;
-    harness::git(test_repo.path(), &["branch", "-M", "main"])?;
-    harness::git(test_repo.path(), &["branch", "feature"])?;
+    git(test_repo.path(), &["branch", "-M", "main"])?;
+    git(test_repo.path(), &["branch", "feature"])?;
     write("main.txt")?;
     test_repo.commit("main")?;
-    harness::git(test_repo.path(), &["switch", "-q", "feature"])?;
+    git(test_repo.path(), &["switch", "-q", "feature"])?;
     write("feature.txt")?;
     test_repo.commit("feature")?;
 
@@ -2595,7 +2592,7 @@ fn pager_previews_an_svg_next_to_its_line_diff() -> Result<()> {
     test_repo.stage_all()?;
     test_repo.commit("red")?;
     fs::write(&path, svg("blue"))?;
-    let patch = harness::git(test_repo.path(), &["diff"])?;
+    let patch = git(test_repo.path(), &["diff"])?;
     let output = render_patch_stream(test_repo.path(), &patch, &image_options(ImageMode::Blocks));
     assert!(output.contains("SVG 2×2 → 2×2"), "{output}");
     assert!(output.contains("▀"), "{output}");
@@ -3201,7 +3198,7 @@ fn a_line_diff_marks_replaced_spans_in_colour() -> Result<()> {
         color: true,
         ..plain()
     };
-    let text = harness::strip_colors(&render(&range_report("syntax_errors")?, &options));
+    let text = strip_colors(&render(&range_report("syntax_errors")?, &options));
     assert_rows(&text, &["~ import { a, b } from \"./a\";"]);
     Ok(())
 }

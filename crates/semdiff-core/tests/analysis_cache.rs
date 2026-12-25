@@ -5,10 +5,7 @@ use std::path::PathBuf;
 
 use anyhow::{Context, Result, ensure};
 use semdiff_core::graph::Graph;
-
-#[path = "support/harness.rs"]
-mod harness;
-use harness::{TestRepo, every_language, git};
+use semdiff_test_support::{TestRepo, every_language, git};
 
 const FORMAT_PRICE: &str = "src/cart.ts::function::formatPrice";
 

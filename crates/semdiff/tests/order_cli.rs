@@ -4,10 +4,7 @@
 use std::path::Path;
 
 use anyhow::{Context, Result};
-
-#[path = "../../semdiff-core/tests/support/harness.rs"]
-mod harness;
-use harness::{TestRepo, git, git_with_input};
+use semdiff_test_support::{TestRepo, git, git_with_input};
 
 #[path = "support/cli.rs"]
 mod cli;

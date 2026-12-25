@@ -6,10 +6,7 @@ use std::process::{Command, Output};
 use std::time::{Duration, Instant};
 
 use anyhow::{Result, ensure};
-
-#[path = "../../semdiff-core/tests/support/harness.rs"]
-mod harness;
-use harness::TestRepo;
+use semdiff_test_support::TestRepo;
 
 #[path = "support/cli.rs"]
 mod cli;
