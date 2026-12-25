@@ -10,6 +10,7 @@
 use std::collections::BTreeMap;
 
 use anyhow::Result;
+use semdiff_core::Languages;
 use semdiff_core::repository::{Entity, Repository};
 use serde_json::{Value, json};
 
@@ -77,7 +78,7 @@ fn golden_impact_of_every_m4_entity() -> Result<()> {
         else {
             continue;
         };
-        let repository = Repository::open(&tree);
+        let repository = Repository::open(&Languages::default(), &tree);
         let entities = repository.entities()?;
         let searches: BTreeMap<String, Vec<String>> = [entities.first(), entities.last()]
             .into_iter()
@@ -107,7 +108,7 @@ fn golden_impact_of_every_m4_entity() -> Result<()> {
 fn golden_impact_in_the_corpus() -> Result<()> {
     let settings = corpus_settings("impact")?;
     for root in corpus_roots()? {
-        let repository = Repository::open(&root);
+        let repository = Repository::open(&Languages::default(), &root);
         let mut by_file: BTreeMap<&str, Vec<&Entity>> = BTreeMap::new();
         let entities = repository.entities()?;
         for entity in &entities {

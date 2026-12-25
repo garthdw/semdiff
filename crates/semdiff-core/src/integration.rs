@@ -79,7 +79,12 @@ impl ExternalDiff {
 
     /// Renders the change, its languages by the attributes of the repository
     /// containing `directory`, which git runs an external diff in.
-    pub fn render(&self, directory: &Path, options: &RenderOptions) -> Result<String> {
+    pub fn render(
+        &self,
+        languages: &Languages,
+        directory: &Path,
+        options: &RenderOptions,
+    ) -> Result<String> {
         let (path, old_file, new_file, new_path) = match self {
             Self::Change {
                 path,
@@ -99,7 +104,7 @@ impl ExternalDiff {
         };
         let new_path = new_path.as_ref().unwrap_or(path);
         Ok(render_contents(
-            &Languages::of_directory(directory),
+            &languages.in_directory(directory),
             read(old_file, path)?,
             read(new_file, new_path)?,
             options,
@@ -132,10 +137,15 @@ impl ContentsDiff {
 
     /// Renders the change, its path relative to the root of the repository
     /// containing `directory`, whose attributes choose its language.
-    pub fn render(self, directory: &Path, options: &RenderOptions) -> String {
+    pub fn render(
+        self,
+        languages: &Languages,
+        directory: &Path,
+        options: &RenderOptions,
+    ) -> String {
         let side = |text: Option<String>| text.map(|text| (self.path.clone(), text.into_bytes()));
         render_contents(
-            &Languages::of_directory(directory),
+            &languages.in_directory(directory),
             side(self.old),
             side(self.new),
             options,
@@ -146,15 +156,20 @@ impl ContentsDiff {
 /// Renders the file diffs in a unified diff (`git diff`, `git show`) with
 /// both sides read from the repository containing `directory`. Everything
 /// that is not a file diff passes through unchanged, in order.
-pub fn render_patch_stream(directory: &Path, input: &str, options: &RenderOptions) -> String {
-    let (repository, languages) = open_repository(directory)
+pub fn render_patch_stream(
+    languages: &Languages,
+    directory: &Path,
+    input: &str,
+    options: &RenderOptions,
+) -> String {
+    let (repository, repository_languages) = open_repository(directory)
         .map(|(repository, root)| {
-            let languages = Languages::of_repository(&repository, root);
+            let languages = languages.in_repository(&repository, &root);
             (repository.into_sync(), languages)
         })
         .ok()
         .unzip();
-    let languages = languages.unwrap_or_default();
+    let languages = repository_languages.as_ref().unwrap_or(languages);
     let paths = input
         .lines()
         .filter(|line| line.starts_with("diff --git "))
@@ -164,7 +179,7 @@ pub fn render_patch_stream(directory: &Path, input: &str, options: &RenderOption
     let renderer = Renderer::new(options, paths);
     split_stream(
         repository.as_ref(),
-        &languages,
+        languages,
         &renderer,
         input,
         &mut writer,

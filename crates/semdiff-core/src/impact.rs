@@ -12,7 +12,7 @@ use anyhow::{Result, bail};
 use serde::Serialize;
 
 use crate::git::DiffSource;
-use crate::languages::{Language, Registry, TestCandidate};
+use crate::languages::{Language, TestCandidate};
 use crate::model::{ImpactSummary, SCHEMA_VERSION};
 use crate::parallel::map_in_parallel;
 use crate::repository::{Entity, Impact, Kind, PossibleCaller, Reason, Repository, Site};
@@ -367,7 +367,7 @@ pub(crate) fn report_in(repository: &Repository, id: &str, depth: usize) -> Resu
         .tree()
         .language_of(repository.languages(), file)?;
     if let Some(language) = language {
-        if !Registry::is_enabled(language.name()) {
+        if !repository.languages().is_enabled(language) {
             bail!("language {} is disabled", language.name());
         }
         if !language.has_consumers() {
@@ -425,10 +425,10 @@ pub(crate) fn changed_entity_ids_building(
     thread::scope(|scope| {
         let building = scope.spawn(|| repository.build_graph());
         let (ids, _) = map_changes(
+            repository.languages(),
             directory,
             source,
             &[],
-            Some(repository.languages()),
             diff::changed_entity_ids,
         )?;
         building
@@ -445,6 +445,7 @@ mod tests {
     use anyhow::{Result, anyhow};
 
     use super::{ImpactFailure, gathered, report_in};
+    use crate::languages::Languages;
     use crate::repository::Repository;
 
     #[test]
@@ -477,10 +478,11 @@ mod tests {
             ("ci.yml::property::jobs", "yaml"),
             ("README.md::section::Install", "markdown"),
         ] {
-            if crate::languages::by_name(format).is_none() {
+            if !Languages::default().names().contains(&format) {
                 continue;
             }
-            let error = report_in(&Repository::open(Path::new(".")), id, 1).expect_err(id);
+            let repository = Repository::open(&Languages::default(), Path::new("."));
+            let error = report_in(&repository, id, 1).expect_err(id);
             assert!(
                 error
                     .to_string()

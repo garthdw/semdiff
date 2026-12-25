@@ -51,7 +51,7 @@ pub use impact::{
 };
 pub use impact_cache::{cached_summaries, warm as warm_impact_cache};
 pub use integration::{ContentsDiff, ExternalDiff, render_patch_stream};
-pub use languages::{Languages, Registry, UnknownLanguage};
+pub use languages::{Languages, UnknownLanguage};
 use model::SCHEMA_VERSION;
 pub use model::{
     ChangeKind, EntitiesReport, FileStatus, ImpactSummary, StagingFile, StagingWarning, WarningKind,
@@ -88,8 +88,12 @@ pub struct EntityRecord {
 /// The entities of a file in document order; `None` when no enabled language
 /// takes the file or it does not parse.
 #[doc(hidden)]
-pub fn extract_entities(path: &str, source: &str) -> Option<Vec<EntityRecord>> {
-    let entities = Languages::default().extract_entities(path, source)?;
+pub fn extract_entities(
+    languages: &Languages,
+    path: &str,
+    source: &str,
+) -> Option<Vec<EntityRecord>> {
+    let entities = languages.extract_entities(path, source)?;
     let parents: Vec<_> = entities
         .iter()
         .map(|entity| {
@@ -168,8 +172,15 @@ pub fn render_contents(
     )
 }
 
-pub fn diff(directory: &Path, source: &DiffSource, pathspecs: &[String]) -> Result<Report> {
-    let (files, unmerged) = map_changes(directory, source, pathspecs, None, diff::diff_file)?;
+/// The changes of `source` in the repository containing `directory`, whose
+/// attributes choose among `languages`, as for every function that takes both.
+pub fn diff(
+    languages: &Languages,
+    directory: &Path,
+    source: &DiffSource,
+    pathspecs: &[String],
+) -> Result<Report> {
+    let (files, unmerged) = map_changes(languages, directory, source, pathspecs, diff::diff_file)?;
     Ok(Report {
         schema_version: SCHEMA_VERSION,
         files,
@@ -180,13 +191,13 @@ pub fn diff(directory: &Path, source: &DiffSource, pathspecs: &[String]) -> Resu
 /// `work` on each changed file in parallel (with whether it is the only
 /// one), in git's order, and the unmerged paths.
 pub(crate) fn map_changes<R: Send>(
+    languages: &Languages,
     directory: &Path,
     source: &DiffSource,
     pathspecs: &[String],
-    languages: Option<&Languages>,
     work: impl Fn(git::FileInput, bool) -> R + Sync,
 ) -> Result<(Vec<R>, Vec<String>)> {
-    let (inputs, unmerged) = git::read_changes(directory, source, pathspecs, languages)?;
+    let (inputs, unmerged) = git::read_changes(languages, directory, source, pathspecs)?;
     let inputs: Vec<_> = inputs
         .into_iter()
         .map(|input| Mutex::new(Some(input)))
@@ -250,8 +261,13 @@ fn staging_source(staged: bool) -> DiffSource {
 
 /// The changed entities of `pathspecs` in the unstaged (or, with `staged`,
 /// staged) diff, with the change units to stage them by.
-pub fn entities(directory: &Path, staged: bool, pathspecs: &[String]) -> Result<EntitiesReport> {
-    let report = diff(directory, &staging_source(staged), pathspecs)?;
+pub fn entities(
+    languages: &Languages,
+    directory: &Path,
+    staged: bool,
+    pathspecs: &[String],
+) -> Result<EntitiesReport> {
+    let report = diff(languages, directory, &staging_source(staged), pathspecs)?;
     Ok(EntitiesReport {
         schema_version: SCHEMA_VERSION,
         files: report.files.iter().map(patch::staging_file).collect(),
@@ -261,13 +277,14 @@ pub fn entities(directory: &Path, staged: bool, pathspecs: &[String]) -> Result<
 /// A patch for `git apply --cached` that stages (or, with `staged` and
 /// `reverse`, unstages) one entity or some of its change units.
 pub fn patch(
+    languages: &Languages,
     directory: &Path,
     staged: bool,
     request: &PatchRequest,
     pathspecs: &[String],
 ) -> Result<StagedPatch> {
     patch_contents(
-        &changed_file(directory, staged, request, pathspecs)?,
+        &changed_file(languages, directory, staged, request, pathspecs)?,
         request,
     )
 }
@@ -285,6 +302,7 @@ pub struct StageReport {
 /// its change units, leaving the index as `git apply --cached` would with
 /// `patch`'s patch.
 pub fn stage(
+    languages: &Languages,
     directory: &Path,
     staged: bool,
     request: &PatchRequest,
@@ -296,7 +314,7 @@ pub fn stage(
         staged == request.reverse,
         "stage unstages with --staged and --reverse together, and stages with neither"
     );
-    let file = changed_file(directory, staged, request, pathspecs)?;
+    let file = changed_file(languages, directory, staged, request, pathspecs)?;
     ensure_changed_entity(&file, request)?;
     let staged = patch::staged(&file, request)?;
     git::write_index(directory, staged.base, staged.result(), || {
@@ -310,12 +328,13 @@ pub fn stage(
 
 /// The file in the unstaged (or staged) diff that holds `request`'s entity.
 fn changed_file(
+    languages: &Languages,
     directory: &Path,
     staged: bool,
     request: &PatchRequest,
     pathspecs: &[String],
 ) -> Result<FileChange> {
-    let input = git::read_changes(directory, &staging_source(staged), pathspecs, None)?
+    let input = git::read_changes(languages, directory, &staging_source(staged), pathspecs)?
         .0
         .into_iter()
         .find(|input| {

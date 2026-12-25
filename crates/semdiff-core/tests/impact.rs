@@ -6,8 +6,8 @@ use std::collections::BTreeSet;
 use anyhow::Result;
 use semdiff_core::repository::Repository;
 use semdiff_core::{
-    DiffSource, ImpactReport, ImpactSummary, RenderOptions, diff, impact_diff, impact_entity,
-    render,
+    DiffSource, ImpactReport, ImpactSummary, Languages, RenderOptions, diff, impact_diff,
+    impact_entity, render,
 };
 
 #[path = "support/harness.rs"]
@@ -23,7 +23,11 @@ fn ids(items: &[semdiff_core::ImpactItem]) -> BTreeSet<&str> {
 }
 
 fn consumers(case: &TestRepo, id: &str, depth: usize) -> Result<ImpactReport> {
-    impact_entity(&Repository::discover(case.path())?, id, depth)
+    impact_entity(
+        &Repository::discover(&Languages::default(), case.path())?,
+        id,
+        depth,
+    )
 }
 
 #[cfg(feature = "lang-typescript")]
@@ -117,7 +121,7 @@ fn a_deleted_repeat_or_accessor_is_searched_by_its_name_not_its_id_suffix() -> R
 fn diff_gives_one_report_per_changed_entity() -> Result<()> {
     let case = TestRepo::unstaged("consumers")?;
     let report = impact_diff(
-        &Repository::discover(case.path())?,
+        &Repository::discover(&Languages::default(), case.path())?,
         case.path(),
         &DiffSource::WorkingTreeVsIndex,
         1,
@@ -134,7 +138,7 @@ fn diff_gives_one_report_per_changed_entity() -> Result<()> {
 
 /// The reports on `source`, as JSON so that they can be compared.
 fn diff_reports(case: &TestRepo, source: &DiffSource) -> Result<serde_json::Value> {
-    let repository = Repository::of_diff(case.path(), source)?;
+    let repository = Repository::of_diff(&Languages::default(), case.path(), source)?;
     let report = impact_diff(&repository, case.path(), source, 0)?;
     Ok(serde_json::to_value(report)?)
 }
@@ -227,12 +231,17 @@ fn tests_say_whether_they_are_direct() -> Result<()> {
 fn headers_carry_the_badge_of_a_warm_summary() -> Result<()> {
     let case = TestRepo::unstaged("consumers")?;
     let source = DiffSource::WorkingTreeVsIndex;
-    let impact = impact_diff(&Repository::discover(case.path())?, case.path(), &source, 1)?
-        .reports
-        .into_iter()
-        .map(|report| (report.entity.id.clone(), report.summary()))
-        .collect();
-    let report = diff(case.path(), &source, &[])?;
+    let impact = impact_diff(
+        &Repository::discover(&Languages::default(), case.path())?,
+        case.path(),
+        &source,
+        1,
+    )?
+    .reports
+    .into_iter()
+    .map(|report| (report.entity.id.clone(), report.summary()))
+    .collect();
+    let report = diff(&Languages::default(), case.path(), &source, &[])?;
     let rendered = render(
         &report,
         &RenderOptions {
@@ -430,12 +439,17 @@ fn go_interface_method_calls_are_resolved_through_the_interface() -> Result<()> 
 fn go_headers_carry_test_and_possible_badges() -> Result<()> {
     let case = TestRepo::unstaged("go_consumers")?;
     let source = DiffSource::WorkingTreeVsIndex;
-    let impact = impact_diff(&Repository::discover(case.path())?, case.path(), &source, 1)?
-        .reports
-        .into_iter()
-        .map(|report| (report.entity.id.clone(), report.summary()))
-        .collect();
-    let report = diff(case.path(), &source, &[])?;
+    let impact = impact_diff(
+        &Repository::discover(&Languages::default(), case.path())?,
+        case.path(),
+        &source,
+        1,
+    )?
+    .reports
+    .into_iter()
+    .map(|report| (report.entity.id.clone(), report.summary()))
+    .collect();
+    let report = diff(&Languages::default(), case.path(), &source, &[])?;
     let options = RenderOptions {
         impact,
         ..RenderOptions::default()
@@ -526,12 +540,17 @@ fn python_calls_on_an_untyped_receiver_are_possible_callers() -> Result<()> {
 fn python_headers_carry_test_and_possible_badges() -> Result<()> {
     let case = TestRepo::unstaged("py_consumers")?;
     let source = DiffSource::WorkingTreeVsIndex;
-    let impact = impact_diff(&Repository::discover(case.path())?, case.path(), &source, 1)?
-        .reports
-        .into_iter()
-        .map(|report| (report.entity.id.clone(), report.summary()))
-        .collect();
-    let report = diff(case.path(), &source, &[])?;
+    let impact = impact_diff(
+        &Repository::discover(&Languages::default(), case.path())?,
+        case.path(),
+        &source,
+        1,
+    )?
+    .reports
+    .into_iter()
+    .map(|report| (report.entity.id.clone(), report.summary()))
+    .collect();
+    let report = diff(&Languages::default(), case.path(), &source, &[])?;
     let options = RenderOptions {
         impact,
         ..RenderOptions::default()
@@ -607,12 +626,17 @@ fn lua_calls_sem_resolves_stay_consumers_and_the_report_stays_incomplete() -> Re
 fn lua_headers_carry_possible_badges() -> Result<()> {
     let case = TestRepo::unstaged("lua_consumers")?;
     let source = DiffSource::WorkingTreeVsIndex;
-    let impact = impact_diff(&Repository::discover(case.path())?, case.path(), &source, 1)?
-        .reports
-        .into_iter()
-        .map(|report| (report.entity.id.clone(), report.summary()))
-        .collect();
-    let report = diff(case.path(), &source, &[])?;
+    let impact = impact_diff(
+        &Repository::discover(&Languages::default(), case.path())?,
+        case.path(),
+        &source,
+        1,
+    )?
+    .reports
+    .into_iter()
+    .map(|report| (report.entity.id.clone(), report.summary()))
+    .collect();
+    let report = diff(&Languages::default(), case.path(), &source, &[])?;
     let options = RenderOptions {
         impact,
         ..RenderOptions::default()
@@ -660,8 +684,13 @@ fn shell_callers_through_sourced_files_are_consumers_and_never_complete() -> Res
 fn a_changed_script_without_an_extension_has_impact_by_its_hashbang() -> Result<()> {
     let case = TestRepo::unstaged("shell_consumers")?;
     let source = DiffSource::WorkingTreeVsIndex;
-    let reports =
-        impact_diff(&Repository::discover(case.path())?, case.path(), &source, 1)?.reports;
+    let reports = impact_diff(
+        &Repository::discover(&Languages::default(), case.path())?,
+        case.path(),
+        &source,
+        1,
+    )?
+    .reports;
     let changed: BTreeSet<_> = reports
         .iter()
         .map(|report| report.entity.id.as_str())

@@ -8,7 +8,7 @@ use serde::Deserialize;
 
 use crate::file_order::FileOrder;
 use crate::git::config_home;
-use crate::languages::Registry;
+use crate::languages::Languages;
 use crate::render::style::{ChangedLines, Collapse, Colors, Icons, SyntaxMode, Theme};
 
 #[derive(Debug, Default, Deserialize, PartialEq, Eq)]
@@ -187,23 +187,23 @@ impl Config {
         Self::explicit_path(flag).or_else(Self::default_location)
     }
 
-    /// The config at `path(flag)`, its languages applied. A missing default
-    /// file is the defaults; a missing `--config` or `$SEMDIFF_CONFIG` one is
-    /// an error.
-    pub fn resolve(flag: Option<&Path>) -> Result<Self> {
+    /// The config at `path(flag)` and the languages it leaves on. A missing
+    /// default file is the defaults; a missing `--config` or
+    /// `$SEMDIFF_CONFIG` one is an error.
+    pub fn resolve(flag: Option<&Path>) -> Result<(Self, Languages)> {
         let explicit = Self::explicit_path(flag);
         let Some(path) = explicit.clone().or_else(Self::default_location) else {
-            return Ok(Self::default());
+            return Ok(Default::default());
         };
         let config = match (Self::load(&path)?, explicit.is_some()) {
             (Some(config), _) => config,
             (None, true) => anyhow::bail!("config {} does not exist", path.display()),
-            (None, false) => return Ok(Self::default()),
+            (None, false) => return Ok(Default::default()),
         };
-        config
-            .apply_languages()
+        let languages = config
+            .enabled_languages()
             .with_context(|| format!("invalid config {}", path.display()))?;
-        Ok(config)
+        Ok((config, languages))
     }
 
     /// An empty `$SEMDIFF_CONFIG` is unset, as an empty `$XDG_CONFIG_HOME` is.
@@ -250,16 +250,14 @@ impl Config {
             .with_context(|| format!("invalid config {}", path.display()))
     }
 
-    pub fn apply_languages(&self) -> Result<()> {
+    fn enabled_languages(&self) -> Result<Languages> {
+        let mut languages = Languages::default();
         for (name, enabled) in &self.languages {
-            if *enabled {
-                Registry::enable(name)
-            } else {
-                Registry::disable(name)
-            }
-            .with_context(|| format!("config key languages.{name}"))?;
+            languages
+                .set_enabled(name, *enabled)
+                .with_context(|| format!("config key languages.{name}"))?;
         }
-        Ok(())
+        Ok(languages)
     }
 }
 
@@ -342,7 +340,7 @@ mod tests {
     use anyhow::Context;
 
     use super::{Config, TemplateSetting, template_settings};
-    use crate::languages::Registry;
+    use crate::languages::Languages;
     use crate::render::style::{Collapse, Icons, Theme};
 
     fn parse(text: &str) -> Result<Config, toml::de::Error> {
@@ -381,7 +379,7 @@ mod tests {
             .map_or_default(|error| error.to_string());
         assert!(message.contains("missing.toml"), "{message}");
         std::fs::write(&path, "context = 1\n")?;
-        assert_eq!(Config::resolve(Some(&path))?.context, Some(1));
+        assert_eq!(Config::resolve(Some(&path))?.0.context, Some(1));
         Ok(())
     }
 
@@ -489,7 +487,7 @@ mod tests {
             .and_then(|line| line.split_once("  # "))
             .map(|(_, names)| names.split(", ").collect::<Vec<_>>())
             .context("no language list in the template")?;
-        let mut names = Registry::names();
+        let mut names = Languages::default().names();
         listed.sort_unstable();
         names.sort_unstable();
         assert_eq!(listed, names);
@@ -599,7 +597,7 @@ mod tests {
     fn an_unknown_language_is_an_error_naming_its_key() -> anyhow::Result<()> {
         let config = parse("[languages]\nklingon = false\n")?;
         let message = config
-            .apply_languages()
+            .enabled_languages()
             .err()
             .map_or_default(|error| error.to_string());
         assert!(message.contains("languages.klingon"), "{message}");

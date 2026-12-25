@@ -10,13 +10,21 @@ use anyhow::{Context, Result};
 use git2::DiffFormat;
 use semdiff_core::{
     Collapse, Config, DiffSource, ExternalDiff, FileStatus, Icons, ImageMode, Languages,
-    RenderOptions, Report, Theme, diff, render, render_patch_stream, staging_contents,
+    RenderOptions, Report, Theme, render, staging_contents,
 };
 
 #[path = "support/harness.rs"]
 mod harness;
 use harness::{TestRepo, fixture};
 use tempfile::TempDir;
+
+fn diff(directory: &Path, source: &DiffSource, pathspecs: &[String]) -> Result<Report> {
+    semdiff_core::diff(&Languages::default(), directory, source, pathspecs)
+}
+
+fn render_patch_stream(directory: &Path, input: &str, options: &RenderOptions) -> String {
+    semdiff_core::render_patch_stream(&Languages::default(), directory, input, options)
+}
 
 fn range_report(case: &str) -> Result<Report> {
     let test_repo = TestRepo::with_changes(case, false)?;
@@ -1295,7 +1303,7 @@ fn external_diff_renders_like_the_git_diff() -> Result<()> {
     ]))
     .context("not an external diff")?;
     assert_eq!(
-        external.render(directory.path(), &plain())?,
+        external.render(&Languages::default(), directory.path(), &plain())?,
         render(&range_report("cart")?, &plain())
     );
     Ok(())
@@ -1317,7 +1325,11 @@ fn external_diff_renders_an_added_file() -> Result<()> {
     ]))
     .context("not an external diff")?;
     let outside_any_repository = TempDir::new()?;
-    let text = external.render(outside_any_repository.path(), &plain())?;
+    let text = external.render(
+        &Languages::default(),
+        outside_any_repository.path(),
+        &plain(),
+    )?;
     assert!(text.starts_with("src/greeter.ts · TypeScript · new file\n"));
     Ok(())
 }

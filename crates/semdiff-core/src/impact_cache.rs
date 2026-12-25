@@ -30,7 +30,7 @@ use crate::git::DiffSource;
 use crate::git::open::open_repository;
 use crate::impact::cache::{cache_directory, create_cache_directory, write_atomically};
 use crate::impact::{changed_entity_ids_building, report_in};
-use crate::languages::{self, Registry};
+use crate::languages::{self, Languages};
 use crate::model::ImpactSummary;
 use crate::parallel::map_in_parallel;
 use crate::repository::Repository as ImpactRepository;
@@ -64,7 +64,12 @@ fn fresh_cache_file(path: &Path, root: &Path) -> Option<CacheFile> {
         .then_some(file)
 }
 
-fn state_key(repo: &Repository, workdir: &Path, changed: &ChangedFiles) -> Result<String> {
+fn state_key(
+    languages: &Languages,
+    repo: &Repository,
+    workdir: &Path,
+    changed: &ChangedFiles,
+) -> Result<String> {
     let mut paths = changed.paths.clone();
     // They decide what the graph reads even when git ignores them.
     paths.extend([".semrc".to_owned(), ".semignore".to_owned()]);
@@ -79,7 +84,7 @@ fn state_key(repo: &Repository, workdir: &Path, changed: &ChangedFiles) -> Resul
     let mut state = format!(
         "{FORMAT}\n{}\n{}\n",
         changed.head,
-        Registry::disabled().join(",")
+        languages.disabled().collect::<Vec<_>>().join(",")
     );
     for path in paths {
         // Stat data instead of content: rendering must stay cheap. An edit
@@ -148,6 +153,7 @@ impl Drop for WarmLock {
 /// (unless there is no program to start), reading the render's `config`. Best effort: a repository we cannot
 /// key just gets no badges.
 pub fn cached_summaries(
+    languages: &Languages,
     directory: &Path,
     warm_program: Option<&Path>,
     config: Option<&Path>,
@@ -166,7 +172,7 @@ pub fn cached_summaries(
             .any(|entry| entry.file_name().to_string_lossy().starts_with("impact-"))
     }) {
         let Ok((changed, key)) = ChangedFiles::of(&repo, &workdir).and_then(|changed| {
-            let key = state_key(&repo, &workdir, &changed)?;
+            let key = state_key(languages, &repo, &workdir, &changed)?;
             Ok((changed, key))
         }) else {
             return HashMap::new();
@@ -207,12 +213,12 @@ pub fn cached_summaries(
 /// Fills the cache for the current repository state: the direct consumers and
 /// tests of every entity changed between HEAD and the working tree. Returns
 /// quietly when another warm-up is running or the state is already cached.
-pub fn warm(directory: &Path) -> Result<()> {
+pub fn warm(languages: &Languages, directory: &Path) -> Result<()> {
     let (repo, root) = open_repository(directory)?;
     let cache = cache_directory(&repo);
     create_cache_directory(&cache)?;
     let changed = ChangedFiles::of(&repo, &root)?;
-    let path = cache_path(&cache, &state_key(&repo, &root, &changed)?);
+    let path = cache_path(&cache, &state_key(languages, &repo, &root, &changed)?);
     let Some(_lock) = WarmLock::acquire(&cache)? else {
         return Ok(());
     };
@@ -225,7 +231,7 @@ pub fn warm(directory: &Path) -> Result<()> {
     } else {
         DiffSource::WorkingTreeVsCommit("HEAD".to_owned())
     };
-    let repository = ImpactRepository::of_git(&repo, root);
+    let repository = ImpactRepository::of_git(languages, &repo, root);
     let ids = changed_entity_ids_building(&repository, directory, &source);
     let listed = ids.as_deref().unwrap_or_default();
     let summaries = map_in_parallel(listed, |id| {
@@ -343,7 +349,9 @@ mod tests {
             ),
         )?;
         fs::set_permissions(&program, fs::Permissions::from_mode(0o755))?;
-        assert!(cached_summaries(&workdir, Some(&program), config).is_empty());
+        assert!(
+            cached_summaries(&Languages::default(), &workdir, Some(&program), config).is_empty()
+        );
         for _ in 0..100 {
             if let Ok(seen) = fs::read_to_string(&output) {
                 return Ok(seen.trim().to_owned());
@@ -415,15 +423,15 @@ mod tests {
         commit_all(&repo)?;
         fs::write(root.join("src/a.ts"), "export function a() { return 1; }\n")?;
         let consumers = || {
-            cached_summaries(root, None, None)
+            cached_summaries(&Languages::default(), root, None, None)
                 .get("src/a.ts::function::a")
                 .map(|summary| summary.consumers)
         };
-        warm(root)?;
+        warm(&Languages::default(), root)?;
         assert_eq!(consumers(), Some(1));
         fs::write(&base, "{\"compilerOptions\": {\"paths\": {}}}")?;
         assert_eq!(consumers(), None);
-        warm(root)?;
+        warm(&Languages::default(), root)?;
         assert_eq!(consumers(), Some(0));
         Ok(())
     }
@@ -455,7 +463,7 @@ mod tests {
 
     #[cfg(feature = "lang-rust")]
     fn helper_consumers(root: &Path) -> Option<usize> {
-        cached_summaries(root, None, None)
+        cached_summaries(&Languages::default(), root, None, None)
             .get("core/src/lib.rs::function::helper")
             .map(|summary| summary.consumers)
     }
@@ -466,14 +474,14 @@ mod tests {
         let directory = tempfile::tempdir()?;
         let root = directory.path();
         edited_helper_with_one_consumer(root)?;
-        warm(root)?;
+        warm(&Languages::default(), root)?;
         assert_eq!(helper_consumers(root), Some(1));
         fs::write(
             root.join("core/Cargo.toml"),
             "[package]\nname = \"core-renamed\"\n",
         )?;
         assert_eq!(helper_consumers(root), None);
-        warm(root)?;
+        warm(&Languages::default(), root)?;
         assert_eq!(helper_consumers(root), Some(0));
         Ok(())
     }
@@ -486,7 +494,7 @@ mod tests {
         let directory = tempfile::tempdir()?;
         let root = directory.path();
         let repo = edited_helper_with_one_consumer(root)?;
-        warm(root)?;
+        warm(&Languages::default(), root)?;
         // Old enough for the hit to remember the list.
         std::thread::sleep(Duration::from_millis(250));
         assert_eq!(helper_consumers(root), Some(1));
@@ -499,13 +507,18 @@ mod tests {
             "use core_lib::helper;\npub fn f() { helper(); }\npub fn g() { helper(); }\n",
         )?;
         assert_eq!(helper_consumers(root), None, "edited");
-        warm(root)?;
+        warm(&Languages::default(), root)?;
         assert_eq!(helper_consumers(root), Some(2));
         Ok(())
     }
 
     fn key_of(repo: &Repository, workdir: &Path) -> Result<String> {
-        state_key(repo, workdir, &ChangedFiles::of(repo, workdir)?)
+        state_key(
+            &Languages::default(),
+            repo,
+            workdir,
+            &ChangedFiles::of(repo, workdir)?,
+        )
     }
 
     #[test]

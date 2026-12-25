@@ -13,7 +13,7 @@ use clap::{CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 use semdiff_core::repository::Repository;
 use semdiff_core::{
     ChangedLines, Config, ContentsDiff, DiffSource, ExternalDiff, FileOrder, Icons, ImageMode,
-    PatchRequest, RenderOptions, StagingWarning, SyntaxMode, Theme,
+    Languages, PatchRequest, RenderOptions, StagingWarning, SyntaxMode, Theme,
 };
 use serde::Serialize;
 
@@ -250,8 +250,8 @@ enum ConfigCommand {
 fn main() -> Result<()> {
     let (args, external) = parse_arguments();
     // A missing or broken file must not stop `config init` from writing one.
-    let config = if matches!(args.command, Some(Command::Config { .. })) {
-        Config::default()
+    let (config, languages) = if matches!(args.command, Some(Command::Config { .. })) {
+        Default::default()
     } else {
         Config::resolve(args.config.as_deref())?
     };
@@ -287,9 +287,15 @@ fn main() -> Result<()> {
         }
         Some(Command::Entities {
             staged, pathspecs, ..
-        }) => to_json(&semdiff_core::entities(Path::new("."), staged, &pathspecs)?)?,
+        }) => to_json(&semdiff_core::entities(
+            &languages,
+            Path::new("."),
+            staged,
+            &pathspecs,
+        )?)?,
         Some(Command::Patch(change)) => {
             let staged_patch = semdiff_core::patch(
+                &languages,
                 Path::new("."),
                 change.staged,
                 &change.request(),
@@ -300,6 +306,7 @@ fn main() -> Result<()> {
         }
         Some(Command::Stage(change)) => {
             let report = semdiff_core::stage(
+                &languages,
                 Path::new("."),
                 change.staged,
                 &change.request(),
@@ -318,7 +325,7 @@ fn main() -> Result<()> {
             ..
         }) => match (entity, diff, warm) {
             (Some(entity), ..) => {
-                let repository = Repository::discover(Path::new("."))?;
+                let repository = Repository::discover(&languages, Path::new("."))?;
                 let output = to_json(&semdiff_core::impact_entity(&repository, &entity, depth)?)?;
                 // Freeing the whole graph takes a noticeable part of the run,
                 // and the process exits right after.
@@ -327,7 +334,7 @@ fn main() -> Result<()> {
             }
             (_, true, _) => {
                 let source = DiffSource::from_args(staged, range.as_deref())?;
-                let repository = Repository::of_diff(Path::new("."), &source)?;
+                let repository = Repository::of_diff(&languages, Path::new("."), &source)?;
                 let report =
                     semdiff_core::impact_diff(&repository, Path::new("."), &source, depth)?;
                 std::mem::forget(repository);
@@ -337,11 +344,11 @@ fn main() -> Result<()> {
                 to_json(&report)?
             }
             _ => {
-                semdiff_core::warm_impact_cache(Path::new("."))?;
+                semdiff_core::warm_impact_cache(&languages, Path::new("."))?;
                 String::new()
             }
         },
-        None => diff_output(&args, external, config)?,
+        None => diff_output(&args, external, config, &languages)?,
     };
     match std::io::stdout().write_all(output.as_bytes()) {
         // A pager or `head` that stops reading early is not a failure.
@@ -495,7 +502,12 @@ fn kitty_graphics() -> bool {
             || variable("TERM_PROGRAM") == "ghostty")
 }
 
-fn diff_output(args: &Args, external: Option<ExternalDiff>, config: Config) -> Result<String> {
+fn diff_output(
+    args: &Args,
+    external: Option<ExternalDiff>,
+    config: Config,
+    languages: &Languages,
+) -> Result<String> {
     if args.stdin {
         if args.json
             || args.pager
@@ -512,7 +524,7 @@ fn diff_output(args: &Args, external: Option<ExternalDiff>, config: Config) -> R
         std::io::stdin().read_to_string(&mut input)?;
         let diff = ContentsDiff::parse(&input).context("invalid --stdin input")?;
         // No repository is involved, so there are no consumer badges to look up.
-        return Ok(diff.render(Path::new("."), &render_options(args, config)));
+        return Ok(diff.render(languages, Path::new("."), &render_options(args, config)));
     }
 
     let order = args.order.or(config.order).unwrap_or_default();
@@ -524,6 +536,7 @@ fn diff_output(args: &Args, external: Option<ExternalDiff>, config: Config) -> R
             // `SEMDIFF_NO_WARM` is for throwaway repositories, which a detached
             // warm-up would still be writing to while they are deleted.
             semdiff_core::cached_summaries(
+                languages,
                 Path::new("."),
                 std::env::current_exe()
                     .ok()
@@ -545,9 +558,9 @@ fn diff_output(args: &Args, external: Option<ExternalDiff>, config: Config) -> R
     Ok(if args.pager {
         let mut input = String::new();
         std::io::stdin().read_to_string(&mut input)?;
-        semdiff_core::render_patch_stream(Path::new("."), &input, &options)
+        semdiff_core::render_patch_stream(languages, Path::new("."), &input, &options)
     } else if let Some(external) = external {
-        external.render(Path::new("."), &options)?
+        external.render(languages, Path::new("."), &options)?
     } else {
         let revision = match args.positional.as_slice() {
             [] => None,
@@ -555,9 +568,9 @@ fn diff_output(args: &Args, external: Option<ExternalDiff>, config: Config) -> R
             _ => bail!("expected at most one <commit>, <from>..<to> or <from>...<to>"),
         };
         let source = DiffSource::from_args(args.staged, revision)?;
-        let mut report = semdiff_core::diff(Path::new("."), &source, &args.pathspecs)?;
+        let mut report = semdiff_core::diff(languages, Path::new("."), &source, &args.pathspecs)?;
         if order == FileOrder::Dependency {
-            let repository = Repository::of_diff(Path::new("."), &source)?;
+            let repository = Repository::of_diff(languages, Path::new("."), &source)?;
             semdiff_core::order_by_dependency(&repository, &mut report)?;
             // As for `impact`: freeing the graph takes a while.
             std::mem::forget(repository);
