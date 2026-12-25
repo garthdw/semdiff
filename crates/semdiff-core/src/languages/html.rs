@@ -195,11 +195,9 @@ impl LanguagePlugin for Html {
                 .is_some_and(|element| element.children().any(|child| child.kind() == "end_tag"))
         };
         match (node.kind(), tag.map(Node::kind)) {
-            ("<", Some("start_tag")) if tag.is_some_and(is_closed) => {
-                LeafKind::Named(tokens::OPENING)
-            }
-            ("<", Some("start_tag" | "self_closing_tag")) => LeafKind::Named(tokens::LONE),
-            ("</", Some("end_tag")) => LeafKind::Named(tokens::CLOSING),
+            ("<", Some("start_tag")) if tag.is_some_and(is_closed) => LeafKind::TagOpening,
+            ("<", Some("start_tag" | "self_closing_tag")) => LeafKind::LoneTag,
+            ("</", Some("end_tag")) => LeafKind::TagClosing,
             _ => LeafKind::Grammar(node.kind_id()),
         }
     }
@@ -642,18 +640,18 @@ fn with_whitespace(leaves: Vec<Leaf>, root: Node) -> Vec<Leaf> {
     let push = |all: &mut Vec<Leaf>, kind, bytes: Range<usize>, member| {
         let start = lines.point(bytes.start);
         all.push(Leaf {
-            kind: LeafKind::Named(kind),
+            kind,
             start,
             // A line break ends its line.
             end: tree_sitter::Point::new(start.row, start.column + bytes.len()),
             bytes,
             is_name: false,
-            weak: kind != "line_break",
+            weak: kind != LeafKind::LineBreak,
             indent: 0,
             member,
         });
     };
-    let is_word = |leaf: &Leaf| leaf.kind == LeafKind::Named("word");
+    let is_word = |leaf: &Leaf| leaf.kind == LeafKind::Word;
     for leaf in leaves {
         let gap = all.last().map_or(0, |last| last.bytes.end)..leaf.bytes.start;
         let written = source.get(gap.clone()).unwrap_or_default();
@@ -676,7 +674,7 @@ fn with_whitespace(leaves: Vec<Leaf>, root: Node) -> Vec<Leaf> {
                 let space = usize::from(written.ends_with([' ', '\t']));
                 push(
                     &mut all,
-                    tokens::SEPARATOR,
+                    LeafKind::Separator,
                     gap.end - space..gap.end,
                     member,
                 );
@@ -686,11 +684,11 @@ fn with_whitespace(leaves: Vec<Leaf>, root: Node) -> Vec<Leaf> {
                 for line in content.split_inclusive('\n') {
                     let spaces = line.trim_end_matches(['\r', '\n']).len();
                     if spaces > 0 {
-                        push(&mut all, "space", at..at + spaces, member);
+                        push(&mut all, LeafKind::Space, at..at + spaces, member);
                     }
                     at += line.len();
                     if line.ends_with('\n') {
-                        push(&mut all, "line_break", at - 1..at, member);
+                        push(&mut all, LeafKind::LineBreak, at - 1..at, member);
                     }
                 }
             }
@@ -705,7 +703,7 @@ mod tests {
     use crate::extract::{Entity, scope};
     use crate::languages::data_formats::test_support::syntax;
     use crate::languages::{LanguagePlugin, Languages, statement_kind_names};
-    use crate::tokens::{self, LeafKind};
+    use crate::tokens::LeafKind;
 
     use super::Html;
 
@@ -737,7 +735,7 @@ mod tests {
             .leaves
             .into_iter()
             .map(|leaf| match leaf.kind {
-                LeafKind::Named(kind) if kind == tokens::SEPARATOR => "·".to_owned(),
+                LeafKind::Separator => "·".to_owned(),
                 _ => source[leaf.bytes].to_owned(),
             })
             .collect()

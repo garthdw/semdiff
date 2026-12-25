@@ -16,24 +16,33 @@ use crate::line_diff::line_diff;
 use crate::model::TokenRange;
 use crate::syntax::{Syntax, SyntaxNode as Node, is_comment};
 
-/// What a leaf is compared by: tree-sitter's symbol, or a name of our own
-/// where the symbol alone does not say (words of a text node, `field_name`).
+/// What a leaf is compared by: tree-sitter's symbol, or a kind of our own
+/// where the symbol alone does not say.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug)]
+#[cfg_attr(
+    not(all(feature = "lang-html", feature = "lang-python")),
+    allow(dead_code)
+)]
 pub enum LeafKind {
     Grammar(u16),
-    Named(&'static str),
+    /// The name of a field or attribute where its symbol is any identifier's.
+    FieldName,
+    /// The `<` of a tag that opens an HTML element: it opens a block without
+    /// being a bracket.
+    TagOpening,
+    /// The `</` of a tag that closes one.
+    TagClosing,
+    /// The `<` of a tag with no counterpart (`<br>`).
+    LoneTag,
+    /// Of a text split into words.
+    Word,
+    Punctuation,
+    Space,
+    LineBreak,
+    /// Whitespace that separates what is around it, however much of it there
+    /// is (between two words of an HTML page).
+    Separator,
 }
-
-/// The kinds of a leaf that opens and closes a block without being a bracket
-/// (the `<` and `</` of an HTML element's tags).
-pub(crate) const OPENING: &str = "opening";
-pub(crate) const CLOSING: &str = "closing";
-/// The kind of a leaf that starts a tag with no counterpart (`<br>`).
-pub(crate) const LONE: &str = "lone";
-
-/// The kind of a leaf for whitespace that separates what is around it, however
-/// much of it there is (between two words of an HTML page).
-pub(crate) const SEPARATOR: &str = "separator";
 
 #[derive(Debug, Clone)]
 pub struct Leaf {
@@ -571,7 +580,7 @@ impl SideTokens<'_> {
         Some(Key {
             kind: leaf.kind,
             text: match leaf.kind {
-                LeafKind::Named(SEPARATOR) => " ",
+                LeafKind::Separator => " ",
                 _ => self.source.get(leaf.bytes.clone())?,
             },
             indent: leaf.indent,
@@ -873,14 +882,17 @@ type Keyed<'k> = [(usize, Key<'k>)];
 /// bracket inside a string or prose is text.
 fn depth(key: &Key) -> i32 {
     match (key.kind, key.text) {
-        (LeafKind::Grammar(_), "{" | "(" | "[") | (LeafKind::Named(OPENING), _) => 1,
-        (LeafKind::Grammar(_), "}" | ")" | "]") | (LeafKind::Named(CLOSING), _) => -1,
+        (LeafKind::Grammar(_), "{" | "(" | "[") | (LeafKind::TagOpening, _) => 1,
+        (LeafKind::Grammar(_), "}" | ")" | "]") | (LeafKind::TagClosing, _) => -1,
         _ => 0,
     }
 }
 
 fn starts_tag(key: &Key) -> bool {
-    matches!(key.kind, LeafKind::Named(OPENING | CLOSING | LONE))
+    matches!(
+        key.kind,
+        LeafKind::TagOpening | LeafKind::TagClosing | LeafKind::LoneTag
+    )
 }
 
 /// One side of `align`: its elements, the column of an element that starts

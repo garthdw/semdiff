@@ -123,7 +123,7 @@ impl LanguagePlugin for CSharp {
                 )
             })
         {
-            LeafKind::Named("field_name")
+            LeafKind::FieldName
         } else {
             LeafKind::Grammar(node.kind_id())
         }

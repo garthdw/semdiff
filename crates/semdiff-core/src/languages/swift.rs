@@ -72,7 +72,7 @@ impl LanguagePlugin for Swift {
                 .parent()
                 .is_some_and(|parent| parent.kind() == "navigation_suffix")
         {
-            LeafKind::Named("field_name")
+            LeafKind::FieldName
         } else {
             LeafKind::Grammar(node.kind_id())
         }

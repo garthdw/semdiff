@@ -312,7 +312,7 @@ mod tests {
             .leaves(&syntax, &[])
             .leaves
             .iter()
-            .filter(|leaf| leaf.kind == LeafKind::Named("space"))
+            .filter(|leaf| leaf.kind == LeafKind::Space)
             .filter_map(|leaf| source.get(leaf.bytes.clone()))
             .map(str::to_owned)
             .collect()
