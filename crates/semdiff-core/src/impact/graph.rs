@@ -20,8 +20,9 @@ use crate::impact::analysis_cache::analyse_cached;
 use crate::impact::completeness::Words;
 use crate::impact::source_tree::SourceTree;
 use crate::languages::{
-    Chain, Export, FileIndex, Implements, Import, Language, LanguagePlugin, Languages, Name, Names,
-    Qualifier, ReadFile, Reference, Returned, Start, Step, TypeElement, UsedAs, signature_key,
+    Chain, Export, FileIndex, Implements, Import, Language, LanguagePlugin, Languages, Manifest,
+    Name, Names, Qualifier, ReadFile, Reference, Returned, Start, Step, TypeElement, UsedAs,
+    signature_key,
 };
 use crate::parallel::map_in_parallel;
 
@@ -1083,10 +1084,7 @@ fn opened_in<'a>(
     opened
         .owners
         .splice(0..0, file.globs.iter().map(|(module, _)| module.as_str()));
-    for owner in index
-        .manifests_above(&file.path)
-        .flat_map(|manifest| &manifest.opened)
-    {
+    for owner in index.manifests_above(&file.path).flat_map(Manifest::opened) {
         match &owner.alias {
             Some(alias) => {
                 opened.renamed.insert(alias, &owner.path);

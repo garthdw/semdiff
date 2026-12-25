@@ -8,9 +8,10 @@ use tree_sitter::{Language as Grammar, Query};
 use serde::Deserialize;
 
 use super::{
-    Body, Chain, ChainSyntax, Export, Field, FileIndex, Implements, Import, LanguagePlugin, Locals,
-    Manifest, ModuleRules, Qualifier, References, Slot, TestCandidate, Visit, ancestors,
-    bind_local, chain, directory_of, is_async, join, statements, unwrap_generic, walk_scoped,
+    Body, CargoManifest, Chain, ChainSyntax, Export, Field, FileIndex, Implements, Import,
+    LanguagePlugin, Locals, Manifest, ManifestDetails, ModuleRules, Qualifier, References, Slot,
+    TestCandidate, Visit, ancestors, bind_local, chain, directory_of, is_async, join, statements,
+    unwrap_generic, walk_scoped,
 };
 use crate::extract::{Entity, Extractor, Found, Name};
 use crate::syntax::{Syntax, SyntaxNode as Node, is_comment};
@@ -209,9 +210,7 @@ impl LanguagePlugin for Rust {
             name: library_name
                 .or(cargo.package.map(|package| package.name))
                 .map_or_default(|name| crate_name(&name)),
-            root,
-            renamed,
-            ..Manifest::default()
+            details: ManifestDetails::Cargo(CargoManifest { root, renamed }),
         })
     }
 
@@ -293,9 +292,9 @@ fn sibling_library<'a>(
 ) -> Option<&'a str> {
     let package = manifest
         .and_then(|(directory, manifest)| {
-            manifest.renamed.get(name).or_else(|| {
+            manifest.cargo()?.renamed.get(name).or_else(|| {
                 let (_, workspace) = files.manifest(directory, "Cargo.toml")?;
-                workspace.renamed.get(name)
+                workspace.cargo()?.renamed.get(name)
             })
         })
         .map_or(name, String::as_str);
@@ -309,7 +308,7 @@ fn library_root<'a>(
     manifest: &Manifest,
     files: &FileIndex<'a>,
 ) -> Option<&'a str> {
-    let root = manifest.root.as_deref().map_or_else(
+    let root = manifest.cargo()?.root.as_deref().map_or_else(
         || join(directory, "src/lib.rs"),
         |path| join(directory, path),
     );

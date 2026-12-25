@@ -6,8 +6,8 @@ use tree_sitter::{Language as Grammar, Query};
 
 use super::{
     Body, Chain, Comments, Export, Field, Implements, Import, LanguagePlugin, Locals, Manifest,
-    Mentioned, ModuleRules, OpenedOwner, Qualifier, References, Slot, Start, Step, TestCandidate,
-    UsedAs, Visit, bind_local, is_braced, signature_key, statements, walk_scoped,
+    ManifestDetails, Mentioned, ModuleRules, OpenedOwner, Qualifier, References, Slot, Start, Step,
+    TestCandidate, UsedAs, Visit, bind_local, is_braced, signature_key, statements, walk_scoped,
 };
 use crate::extract::{Entity, Extractor, Found, Name};
 use crate::syntax::{Syntax, SyntaxNode as Node};
@@ -246,7 +246,7 @@ impl LanguagePlugin for CSharp {
 
     fn parse_manifest(&self, _name: &str, text: &str) -> Option<Manifest> {
         Some(Manifest {
-            opened: project_usings(text).collect(),
+            details: ManifestDetails::Opens(project_usings(text).collect()),
             ..Manifest::default()
         })
     }

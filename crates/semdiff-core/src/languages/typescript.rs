@@ -11,9 +11,9 @@ use tree_sitter::{Language as Grammar, Query};
 
 use super::{
     Body, Chain, ChainSyntax, Export, Field, FileIndex, Implements, Import, LanguagePlugin, Locals,
-    Manifest, ModuleRules, Package, PathMap, Qualifier, References, Slot, Start, Step, Visit,
-    ancestors, bind_local, chain, directory_of, dotted_path, is_async, is_braced, join, relative,
-    returned_values, statements, unwrap_generic, walk_scoped,
+    Manifest, ManifestDetails, ModuleRules, Package, PathMap, Qualifier, References, Slot, Start,
+    Step, Visit, ancestors, bind_local, chain, directory_of, dotted_path, is_async, is_braced,
+    join, relative, returned_values, statements, unwrap_generic, walk_scoped,
 };
 use crate::extract::{Entity, Extractor, Found, Name};
 use crate::syntax::{Syntax, SyntaxNode as Node};
@@ -262,7 +262,7 @@ impl LanguagePlugin for Script {
         }
         read_config(text)?;
         Some(Manifest {
-            aliases: Some(OnceLock::new()),
+            details: ManifestDetails::TypeScriptConfig(OnceLock::new()),
             ..Manifest::default()
         })
     }
@@ -615,10 +615,10 @@ fn path_map<'f>(from: &'f str, files: &'f FileIndex) -> Option<&'f PathMap> {
             Some((directory, name, manifest))
         })
         .max_by_key(|(directory, ..)| directory.len())?;
-    let maps = manifest
-        .aliases
-        .as_ref()?
-        .get_or_init(|| path_maps(files, &join(directory, name)));
+    let ManifestDetails::TypeScriptConfig(aliases) = &manifest.details else {
+        return None;
+    };
+    let maps = aliases.get_or_init(|| path_maps(files, &join(directory, name)));
     maps.iter()
         .find(|(held, _)| ancestors(directory_of(from)).any(|ancestor| ancestor == held))
         .map(|(_, map)| map)
@@ -775,11 +775,10 @@ fn read_package(text: &str) -> Option<Manifest> {
         .collect();
     Some(Manifest {
         name: package.name,
-        package: Some(Package {
+        details: ManifestDetails::Node(Package {
             exports: pattern_map(exports),
             entries,
         }),
-        ..Manifest::default()
     })
 }
 
