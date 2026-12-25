@@ -2871,17 +2871,23 @@ fn members_and_their_class_edited_on_one_line_each_mark_their_own_change() {
 #[test]
 fn code_beside_a_member_that_moved_shows_as_deleted_or_added() {
     let shared = "  static { setup(); } rate() { return compute(1, 2, 3); }";
-    let class = format!("export class Tax {{\n  id = 1;\n{shared}\n  last = 2;\n}}\n");
     let with_member = "export class Order {\n  rate() { return compute(1, 2, 3); }\n}\n";
-    let both = format!("{class}export class Order {{\n}}\n");
-    assert_rows(
-        &rendered_edit("shop.ts", &both, with_member),
-        &[&format!("- {shared}"), "  ⋯ rate, moved to Order"],
-    );
-    assert_rows(
-        &rendered_edit("shop.ts", with_member, &both),
-        &[&format!("+ {shared}"), "  ⋯ rate, moved from Order"],
-    );
+    // Beside a syntax error, a member isn't said to have moved.
+    for (last, moved_to, moved_from) in [
+        ("last = 2;", ", moved to Order", ", moved from Order"),
+        ("last = ;", "", ""),
+    ] {
+        let class = format!("export class Tax {{\n  id = 1;\n{shared}\n  {last}\n}}\n");
+        let both = format!("{class}export class Order {{\n}}\n");
+        assert_rows(
+            &rendered_edit("shop.ts", &both, with_member),
+            &[&format!("- {shared}"), &format!("  ⋯ rate{moved_to}")],
+        );
+        assert_rows(
+            &rendered_edit("shop.ts", with_member, &both),
+            &[&format!("+ {shared}"), &format!("  ⋯ rate{moved_from}")],
+        );
+    }
 }
 
 #[test]

@@ -524,7 +524,9 @@ fn pair_sides(
 }
 
 /// Which pairs are unchanged (`is_unchanged`), once the leaves of the
-/// entities of the others are collected: no other entity's are compared.
+/// entities of the others are collected: no other entity's are compared. So
+/// are those of an added or deleted entity around paired ones, which tell the
+/// lines that it shares with them.
 fn collect_changed_leaves(
     old: Option<&mut Parsed>,
     new: Option<&mut Parsed>,
@@ -544,11 +546,22 @@ fn collect_changed_leaves(
         let Some(side) = side else {
             return Vec::new();
         };
+        let paired: FastSet<usize> = pairs.iter().map(index).collect();
+        let is_lone = |index: usize| !paired.contains(&index);
+        let around_paired = (side.entities.iter().enumerate())
+            .filter(|&(index, entity)| is_lone(index) && !entity.parent.is_some_and(is_lone))
+            .map(|(index, _)| index)
+            .filter(|&index| {
+                let members = side.paired_descendants(index, &|child| !is_lone(child));
+                !members.is_empty()
+            });
         pairs
             .iter()
             .zip(&unchanged)
             .filter(|&(_, &unchanged)| !unchanged)
-            .filter_map(|(pair, _)| side.entities.get(index(pair)))
+            .map(|(pair, _)| index(pair))
+            .chain(around_paired)
+            .filter_map(|index| side.entities.get(index))
             .map(|entity| side.staged_span(entity))
             .collect()
     };
