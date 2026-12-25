@@ -13,18 +13,18 @@ use std::path::Path;
 
 use anyhow::Result;
 
-use crate::FastMap;
-use crate::extract::Entity;
 use crate::impact::analysis::{Analysed, analyse};
 use crate::impact::analysis_cache::analyse_cached;
 use crate::impact::completeness::Words;
 use crate::impact::source_tree::SourceTree;
-use crate::languages::{
-    Chain, Export, FileIndex, Implements, Import, Language, LanguagePlugin, Languages, Manifest,
-    Name, Names, Qualifier, ReadFile, Reference, Returned, Start, Step, TypeElement, UsedAs,
-    signature_key,
-};
+use crate::languages::Languages;
 use crate::parallel::map_in_parallel;
+use semdiff_lang_api::FastMap;
+use semdiff_lang_api::extract::Entity;
+use semdiff_lang_api::{
+    Chain, Export, FileIndex, GraphLanguage, GraphRules, Implements, Import, Manifest, Name, Names,
+    Qualifier, ReadFile, Reference, Returned, Start, Step, TypeElement, UsedAs, signature_key,
+};
 
 /// The most entities `Graph::impact_bounded` returns.
 const IMPACT_CAP: usize = 10_000;
@@ -87,7 +87,7 @@ struct Edges {
 /// What a file contributes, until every file's entities are known.
 struct Parsed {
     path: String,
-    language: Language,
+    language: GraphLanguage,
     imports: Vec<Import>,
     /// The modules whose names the file takes all of, each with the range
     /// it holds in.
@@ -158,7 +158,7 @@ impl Graph {
                 .iter()
                 .zip(analysed)
                 .filter_map(|((path, source), analysed)| {
-                    Some((path, languages.for_file(path, source)?, analysed?))
+                    Some((path, languages.for_file(path, source)?.graph()?, analysed?))
                 })
         {
             let Analysed {
@@ -300,7 +300,9 @@ impl Graph {
             });
         }
         let mut files = FileIndex::new(
-            languages,
+            sources.iter().filter_map(|(path, text)| {
+                Some((path.as_str(), languages.parse_manifest(path, text)?))
+            }),
             parsed
                 .iter()
                 .map(|file| (file.path.as_str(), file.language.scope_of(&file.path))),
@@ -595,7 +597,7 @@ fn keys(nodes: &[Node], parsed: &[Parsed], owner_types: &FastMap<usize, (usize, 
         }
     }
     for file in parsed {
-        let kinds = file.language.owner_kinds();
+        let kinds = file.language.rules().owner_kinds;
         for index in file.range.clone() {
             let Some(node) = nodes.get(index) else {
                 continue;
@@ -683,7 +685,7 @@ struct Resolver<'a> {
     /// its own.
     module_members: FastMap<&'a str, (&'a str, &'a str)>,
     /// The scopes whose names a scope offers whole.
-    stars: FastMap<&'a str, Vec<(&'a str, Language)>>,
+    stars: FastMap<&'a str, Vec<(&'a str, GraphLanguage)>>,
     /// The entities that stand for an alias, with what it names.
     alias_entities: Vec<(usize, (&'a str, &'a str))>,
     /// Each subtype entity with an entity its supertype path names.
@@ -896,7 +898,7 @@ struct Opened<'a> {
 }
 
 struct FileState<'a> {
-    language: Language,
+    language: GraphLanguage,
     scope: &'a str,
     imports: FileImports<'a>,
     opened: Opened<'a>,
@@ -905,16 +907,16 @@ struct FileState<'a> {
 
 impl FileState<'_> {
     fn exports_by_receiver(&self) -> bool {
-        self.language.module_rules().exports_by_receiver
+        self.language.rules().exports_by_receiver
     }
 
     fn has_namespaces(&self) -> bool {
-        self.language.module_rules().namespace_kind.is_some()
+        self.language.rules().namespace_kind.is_some()
     }
 
     /// Whether `node` only groups names: naming what is in it is no use of it.
     fn is_namespace(&self, node: &Node) -> bool {
-        self.language.module_rules().namespace_kind == Some(node.kind.as_str())
+        self.language.rules().namespace_kind == Some(node.kind.as_str())
     }
 
     /// The keys an entity of the file is kept under.
@@ -1047,7 +1049,7 @@ fn opened_everywhere<'a>(
     let mut opened: FastMap<&str, Opened> = FastMap::default();
     for file in parsed
         .iter()
-        .filter(|file| file.language.module_rules().namespace_kind.is_some())
+        .filter(|file| file.language.rules().namespace_kind.is_some())
     {
         let Some(scope) = index.get(&file.path) else {
             continue;
@@ -1282,7 +1284,7 @@ impl<'a> Resolver<'a> {
                 Some(&declared) => declared,
                 None => (state.scope, path.as_str()),
             };
-            let members = if self.is_kind_of(node, LanguagePlugin::owner_kinds) {
+            let members = if self.is_kind_of(node, |rules| rules.owner_kinds) {
                 (extending + 1..self.nodes.len())
                     .take_while(|&index| self.ancestors(index).any(|outer| outer == extending))
                     .filter(|&index| {
@@ -1343,7 +1345,7 @@ impl<'a> Resolver<'a> {
             .nodes
             .iter()
             .zip(&self.keys.owner)
-            .filter(|(node, _)| self.is_kind_of(node, LanguagePlugin::owner_kinds))
+            .filter(|(node, _)| self.is_kind_of(node, |rules| rules.owner_kinds))
             .filter_map(|(node, key)| Some((self.scope(&node.file), key.as_deref()?)))
             .collect();
         let mut embeds_outside = HashSet::new();
@@ -1515,14 +1517,14 @@ impl<'a> Resolver<'a> {
                     .and_then(|target| self.namespaces.get(&(target, member)).copied());
                 offered.or_else(|| {
                     file.language
-                        .module_rules()
+                        .rules()
                         .imports_submodules
                         .then(|| resolve_spelled(&format!("{}{separator}{member}", import.module)))
                         .flatten()
                 })
             };
             let as_name = || self.declaring(resolve(&import.module)?, member);
-            if file.language.module_rules().submodules_first {
+            if file.language.rules().submodules_first {
                 if let Some(target) = as_module() {
                     imports.add_module(local, within.clone(), target);
                 }
@@ -1580,9 +1582,7 @@ impl<'a> Resolver<'a> {
                 .get(scope)
                 .into_iter()
                 .flatten()
-                .filter(|(_, language)| {
-                    name != "default" || language.module_rules().star_exports_default
-                })
+                .filter(|(_, language)| name != "default" || language.rules().star_exports_default)
                 .find_map(|&(target, _)| self.declared_through(target, name, seen))
         })
     }
@@ -1595,7 +1595,12 @@ impl<'a> Resolver<'a> {
             return node.parent;
         }
         let receiver = node.receiver.as_deref()?;
-        let kinds = self.files.get(node.file.as_str())?.language.owner_kinds();
+        let kinds = self
+            .files
+            .get(node.file.as_str())?
+            .language
+            .rules()
+            .owner_kinds;
         self.top_level
             .get(&(self.scope(&node.file), receiver))?
             .iter()
@@ -1623,6 +1628,7 @@ impl<'a> Resolver<'a> {
                 self.files.get(node.file.as_str()).is_some_and(|state| {
                     state
                         .language
+                        .rules()
                         .member_only_kinds()
                         .contains(&node.kind.as_str())
                 })
@@ -1646,7 +1652,7 @@ impl<'a> Resolver<'a> {
             return Some((self.scope(&node.file), key));
         }
         let parent = node.parent?;
-        self.is_kind_of(self.nodes.get(parent)?, LanguagePlugin::owner_kinds)
+        self.is_kind_of(self.nodes.get(parent)?, |rules| rules.owner_kinds)
             .then(|| self.owner_of(parent))?
     }
 
@@ -1724,7 +1730,7 @@ impl<'a> Resolver<'a> {
         };
         // `use crate::cart` brings in the module and its `mod cart` item, and
         // a path names what is below the module.
-        let named = if state.language.module_rules().submodules_first {
+        let named = if state.language.rules().submodules_first {
             as_module().or_else(as_name)
         } else {
             as_name().or_else(as_module)
@@ -1778,10 +1784,10 @@ impl<'a> Resolver<'a> {
     }
 
     /// Whether the entity is of one of the kinds its language lists.
-    fn is_kind_of(&self, node: &Node, kinds: fn(Language) -> &'static [&'static str]) -> bool {
+    fn is_kind_of(&self, node: &Node, kinds: fn(&GraphRules) -> &'static [&'static str]) -> bool {
         self.files
             .get(node.file.as_str())
-            .is_some_and(|state| kinds(state.language).contains(&node.kind.as_str()))
+            .is_some_and(|state| kinds(state.language.rules()).contains(&node.kind.as_str()))
     }
 
     /// The holders an entity stands for: itself when it is a type, and the
@@ -1791,7 +1797,7 @@ impl<'a> Resolver<'a> {
             return Vec::new();
         };
         let mut holders = Vec::new();
-        if self.is_kind_of(node, LanguagePlugin::owner_kinds)
+        if self.is_kind_of(node, |rules| rules.owner_kinds)
             && let Some((scope, key)) = self.owner_of(entity)
         {
             holders.push(Holder::Type(scope, Cow::Borrowed(key)));
@@ -1851,7 +1857,7 @@ impl<'a> Resolver<'a> {
         if let Some(spelled) = self.types.returns.get(&callee) {
             return Some(self.type_holders(callee, spelled, 0));
         }
-        self.is_kind_of(node, LanguagePlugin::constructor_kinds)
+        self.is_kind_of(node, |rules| rules.constructor_kinds)
             .then(|| self.entity_holders(callee))
     }
 
@@ -1870,7 +1876,7 @@ impl<'a> Resolver<'a> {
             .find(|&entity| {
                 self.nodes
                     .get(entity)
-                    .is_some_and(|node| self.is_kind_of(node, LanguagePlugin::owner_kinds))
+                    .is_some_and(|node| self.is_kind_of(node, |rules| rules.owner_kinds))
             })
             .and_then(|owner| self.keys.owner.get(owner)?.as_deref())
             .unwrap_or_default();
@@ -1893,7 +1899,7 @@ impl<'a> Resolver<'a> {
             hits.entities.retain(|&entity| {
                 self.nodes
                     .get(entity)
-                    .is_some_and(|node| self.is_kind_of(node, LanguagePlugin::owner_kinds))
+                    .is_some_and(|node| self.is_kind_of(node, |rules| rules.owner_kinds))
             });
         }
         hits.entities
@@ -2281,7 +2287,7 @@ impl<'a> Resolver<'a> {
             .nodes
             .get(from)
             .and_then(|node| self.files.get(node.file.as_str()))
-            .map_or(&[][..], |state| state.language.member_only_kinds());
+            .map_or(&[][..], |state| state.language.rules().member_only_kinds());
         for enclosing in std::iter::once(from).chain(self.ancestors(from)) {
             let is_owner = self
                 .nodes
@@ -2412,7 +2418,7 @@ impl<'a> Resolver<'a> {
                 let structural = self
                     .files
                     .get(node.file.as_str())
-                    .is_some_and(|state| state.language.module_rules().structural_interfaces);
+                    .is_some_and(|state| state.language.rules().structural_interfaces);
                 if !structural {
                     continue;
                 }
@@ -2617,7 +2623,7 @@ impl<'a> Resolver<'a> {
                     let is_static = matches!(
                         &reference.qualifier,
                         Qualifier::Chain(Chain { start: Start::Super(_), steps }) if steps.is_empty()
-                    ) && file.language.lexical_super();
+                    ) && file.language.rules().lexical_super;
                     links(from, &found, is_static, &mut edges);
                 }
             }
@@ -2659,7 +2665,8 @@ impl<'a> Resolver<'a> {
                 && !self.files.get(node.file.as_str()).is_some_and(|state| {
                     state
                         .language
-                        .constructor_members()
+                        .rules()
+                        .constructor_members
                         .contains(&node.name.as_str())
                 })
             {

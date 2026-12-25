@@ -4,8 +4,8 @@ use std::ops::Range;
 
 use tree_sitter::{Node, Parser, Query, QueryCursor, StreamingIterator, Tree};
 
-use crate::languages::LanguagePlugin;
 use crate::render::style::Theme;
+use semdiff_lang_api::LanguagePlugin;
 
 /// Syntax roles mapped from tree-sitter highlight captures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -388,7 +388,7 @@ fn split_by_line(source: &str, spans: &[HighlightSpan]) -> Vec<LineHighlights> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::languages::{self, Languages};
+    use crate::languages::every_language;
     use crate::render::RenderOptions;
     use crate::render::style::{SyntaxMode, Theme};
     use crate::render_contents;
@@ -413,7 +413,7 @@ mod tests {
             "html",
             "shell",
         ] {
-            let Some(language) = languages::by_name(name) else {
+            let Some(language) = semdiff_languages::ALL.by_name(name) else {
                 continue;
             };
             assert!(
@@ -423,13 +423,12 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "lang-rust")]
     #[test]
     fn rust_new_file_highlights_tokens_and_keeps_green_marker() {
         let source =
             "// greeting\nfn greet(name: &str) -> usize {\n    println!(\"hi\\n\");\n    999\n}\n";
         let rendered = render_contents(
-            &Languages::default(),
+            &every_language(),
             None,
             Some(("src/greet.rs".to_owned(), source.as_bytes().to_vec())),
             &RenderOptions {
@@ -473,7 +472,7 @@ mod tests {
 
     #[test]
     fn multiline_comment_highlights_every_line() {
-        let Some(rust) = languages::by_name("rust") else {
+        let Some(rust) = semdiff_languages::ALL.by_name("rust") else {
             return;
         };
         let source = "/* first\n   second */\nlet x = 1;\n";
@@ -486,7 +485,7 @@ mod tests {
 
     #[test]
     fn template_string_resets_embedded_expression() {
-        let Some(javascript) = languages::by_name("javascript") else {
+        let Some(javascript) = semdiff_languages::ALL.by_name("javascript") else {
             return;
         };
         let source = "const message = `hi ${format(name)}!`;\n";
@@ -510,7 +509,7 @@ mod tests {
     fn deleted_file_stays_monochrome_removed() {
         let source = "fn old() -> usize { 1 }\n";
         let rendered = render_contents(
-            &Languages::default(),
+            &every_language(),
             Some(("src/old.rs".to_owned(), source.as_bytes().to_vec())),
             None,
             &RenderOptions {
@@ -526,7 +525,7 @@ mod tests {
     fn no_color_new_file_has_no_ansi_escapes() {
         let source = "fn plain() -> usize { 1 }\n";
         let rendered = render_contents(
-            &Languages::default(),
+            &every_language(),
             None,
             Some(("src/plain.rs".to_owned(), source.as_bytes().to_vec())),
             &RenderOptions::default(),
@@ -534,12 +533,11 @@ mod tests {
         assert!(!rendered.contains('\x1b'));
     }
 
-    #[cfg(feature = "lang-rust")]
     #[test]
     fn light_theme_uses_light_palette() {
         let source = "fn light() -> usize { 999 }\n";
         let rendered = render_contents(
-            &Languages::default(),
+            &every_language(),
             None,
             Some(("src/light.rs".to_owned(), source.as_bytes().to_vec())),
             &RenderOptions {
@@ -554,13 +552,12 @@ mod tests {
         assert!(rendered.contains(Highlight::Number.sgr(Theme::Light)));
     }
 
-    #[cfg(feature = "lang-rust")]
     #[test]
     fn deeply_indented_new_file_aligns_highlights_after_dedent() {
         let source =
             "                fn deep() -> usize {\n                    999\n                }\n";
         let rendered = render_contents(
-            &Languages::default(),
+            &every_language(),
             None,
             Some(("src/deep.rs".to_owned(), source.as_bytes().to_vec())),
             &RenderOptions {
@@ -576,13 +573,12 @@ mod tests {
         );
     }
 
-    #[cfg(feature = "lang-markdown")]
     #[test]
     fn markdown_highlights_inline_strong_emphasis_code_and_links() {
         let source =
             "# Title\n\nUse `code`, *italic*, **bold**, and [site](https://example.com).\n";
         let rendered = render_contents(
-            &Languages::default(),
+            &every_language(),
             None,
             Some(("README.md".to_owned(), source.as_bytes().to_vec())),
             &RenderOptions {
@@ -617,14 +613,13 @@ mod tests {
         );
     }
 
-    #[cfg(feature = "lang-rust")]
     #[test]
     fn added_entity_in_modified_file_is_highlighted() {
         let old = "fn existing() -> usize {\n    1\n}\n";
         let new =
             "fn existing() -> usize {\n    2\n}\n\nfn added(name: &str) -> usize {\n    999\n}\n";
         let rendered = render_contents(
-            &Languages::default(),
+            &every_language(),
             Some(("src/lib.rs".to_owned(), old.as_bytes().to_vec())),
             Some(("src/lib.rs".to_owned(), new.as_bytes().to_vec())),
             &RenderOptions {
@@ -656,13 +651,12 @@ mod tests {
         );
     }
 
-    #[cfg(feature = "lang-rust")]
     #[test]
     fn context_lines_use_dimmed_syntax_colours() {
         let old = "fn existing(name: &str) -> usize {\n    1\n}\n";
         let new = "fn existing(name: &str) -> usize {\n    2\n}\n";
         let rendered = render_contents(
-            &Languages::default(),
+            &every_language(),
             Some(("src/lib.rs".to_owned(), old.as_bytes().to_vec())),
             Some(("src/lib.rs".to_owned(), new.as_bytes().to_vec())),
             &RenderOptions {
@@ -684,13 +678,12 @@ mod tests {
         );
     }
 
-    #[cfg(feature = "lang-markdown")]
     #[test]
     fn dimmed_markdown_context_re_enables_dim_after_bold() {
         let old = "# Title\n\nKeep **bold** context.\nOld line.\n";
         let new = "# Title\n\nKeep **bold** context.\nNew line.\n";
         let rendered = render_contents(
-            &Languages::default(),
+            &every_language(),
             Some(("README.md".to_owned(), old.as_bytes().to_vec())),
             Some(("README.md".to_owned(), new.as_bytes().to_vec())),
             &RenderOptions {
@@ -710,14 +703,13 @@ mod tests {
         );
     }
 
-    #[cfg(feature = "lang-rust")]
     #[test]
     fn syntax_all_highlights_changed_lines_with_backgrounds_and_keeps_new_files_default() {
         let old =
             "fn calc() -> usize {\n    let old_val = 100;\n    let gone = 300;\n    old_val\n}\n";
         let new = "fn calc() -> usize {\n    let new_val = 200;\n    new_val\n}\n";
         let rendered = render_contents(
-            &Languages::default(),
+            &every_language(),
             Some(("src/calc.rs".to_owned(), old.as_bytes().to_vec())),
             Some(("src/calc.rs".to_owned(), new.as_bytes().to_vec())),
             &RenderOptions {
@@ -748,7 +740,7 @@ mod tests {
         );
 
         let new_file = render_contents(
-            &Languages::default(),
+            &every_language(),
             None,
             Some(("src/fresh.rs".to_owned(), new.as_bytes().to_vec())),
             &RenderOptions {
@@ -764,13 +756,12 @@ mod tests {
         );
     }
 
-    #[cfg(feature = "lang-rust")]
     #[test]
     fn syntax_all_without_emphasis_uses_line_background_for_tokens() {
         let old = "fn calc() -> usize {\n    old_val\n}\n";
         let new = "fn calc() -> usize {\n    new_val\n}\n";
         let rendered = render_contents(
-            &Languages::default(),
+            &every_language(),
             Some(("src/calc.rs".to_owned(), old.as_bytes().to_vec())),
             Some(("src/calc.rs".to_owned(), new.as_bytes().to_vec())),
             &RenderOptions {

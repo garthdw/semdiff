@@ -17,8 +17,9 @@ use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use xxhash_rust::xxh3::xxh3_64;
 
-use crate::languages::{Language, Languages};
-use crate::tokens::{is_identifier, occurrences};
+use crate::languages::Languages;
+use semdiff_lang_api::Language;
+use semdiff_lang_api::tokens::{is_identifier, occurrences};
 
 /// How a line mentions the name. The order is the strength used to pick one
 /// mention per line and to sort possible callers.
@@ -169,7 +170,7 @@ fn family(path: &str, language: Option<Language>) -> Family {
     // A language of ours decides by its own extension, so that one chosen by
     // `.gitattributes` or a `#!` line counts; other files go by theirs.
     let extension = language
-        .and_then(|language| language.extensions().first().copied())
+        .and_then(|language| language.info().extensions.first().copied())
         .or_else(|| path.rsplit_once('.').map(|(_, extension)| extension));
     match extension.unwrap_or_default() {
         "py" | "pyi" | "pyx" => Family::Python,
@@ -524,7 +525,9 @@ pub(crate) fn scan_file(
                 let before = source.get(line_start..at).unwrap_or_default();
                 let before_trimmed = before.trim_end();
                 if is_import_line(trimmed)
-                    || language.is_some_and(|language| language.is_import_line(trimmed))
+                    || language
+                        .and_then(|language| language.graph())
+                        .is_some_and(|graph| graph.is_import_line(trimmed))
                 {
                     Kind::Import
                 } else if ["def", "class", "fn", "function", "func", "async def"]
@@ -933,6 +936,7 @@ pub(crate) fn alias_hop(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::languages::every_language;
 
     const PERMUTATIONS: &str = r#"class Permutation(object):
     def __new__(cls, *args):
@@ -961,7 +965,7 @@ REG = {'_af_new': Permutation._af_new}
 
     #[test]
     fn classifies_alias_calls_strings_and_skips_prose() {
-        let mentions = scan_file("p.py", PERMUTATIONS, "_af_new", &Languages::default());
+        let mentions = scan_file("p.py", PERMUTATIONS, "_af_new", &every_language());
         assert_eq!(
             kinds(&mentions),
             [
@@ -980,7 +984,7 @@ REG = {'_af_new': Permutation._af_new}
 
     #[test]
     fn verdict_lists_alias_callers_and_is_incomplete() {
-        let mentions = scan_file("p.py", PERMUTATIONS, "_af_new", &Languages::default());
+        let mentions = scan_file("p.py", PERMUTATIONS, "_af_new", &every_language());
         let target = Target {
             name: "_af_new",
             file: "p.py",
@@ -1020,7 +1024,7 @@ REG = {'_af_new': Permutation._af_new}
     #[test]
     fn resolved_callers_explain_their_mentions() {
         let source = "def target():\n    return 1\n\ndef a():\n    return target()\n";
-        let mentions = scan_file("m.py", source, "target", &Languages::default());
+        let mentions = scan_file("m.py", source, "target", &every_language());
         let target = Target {
             name: "target",
             file: "m.py",
@@ -1043,7 +1047,7 @@ REG = {'_af_new': Permutation._af_new}
     #[test]
     fn unexplained_mentions_group_by_enclosing_entity_calls_first() {
         let source = "function target() {}\nconst table = { a: target };\nfunction user() {\n  target();\n  other.target();\n}\n";
-        let mentions = scan_file("a.ts", source, "target", &Languages::default());
+        let mentions = scan_file("a.ts", source, "target", &every_language());
         let target = Target {
             name: "target",
             file: "a.ts",
@@ -1129,7 +1133,7 @@ REG = {'_af_new': Permutation._af_new}
     fn js_comments_and_template_strings() {
         let source = "// foo() here\nconst x = `foo`;\n/* foo */ foo();\nobj.foo(1);\n";
         assert_eq!(
-            kinds(&scan_file("a.ts", source, "foo", &Languages::default())),
+            kinds(&scan_file("a.ts", source, "foo", &every_language())),
             [(2, Kind::StringKey), (3, Kind::Call), (4, Kind::MemberCall)]
         );
     }
@@ -1138,15 +1142,14 @@ REG = {'_af_new': Permutation._af_new}
     fn rust_lifetimes_are_not_strings() {
         let source = "fn f<'a>(x: &'a str) { foo(x) }\n// foo\n";
         assert_eq!(
-            kinds(&scan_file("a.rs", source, "foo", &Languages::default())),
+            kinds(&scan_file("a.rs", source, "foo", &every_language())),
             [(1, Kind::Call)]
         );
     }
 
-    #[cfg(feature = "lang-go")]
     #[test]
     fn a_manifest_that_is_no_code_mentions_nothing() {
-        let scan = |path| scan_file(path, "module foo\n", "foo", &Languages::default());
+        let scan = |path| scan_file(path, "module foo\n", "foo", &every_language());
         assert!(scan("go.mod").is_empty());
         assert_eq!(kinds(&scan("notes.txt")).len(), 1);
     }
@@ -1155,7 +1158,7 @@ REG = {'_af_new': Permutation._af_new}
     fn a_shell_command_is_a_call_and_a_path_is_no_mention() {
         let source = "log() {\n  :\n}\nfunction log { :; }\nsource lib/log.sh\nlog hi\nok && log hi\nif log; then :; fi\ntrap log EXIT\necho \"$log\" # log\n";
         assert_eq!(
-            kinds(&scan_file("run.sh", source, "log", &Languages::default())),
+            kinds(&scan_file("run.sh", source, "log", &every_language())),
             [
                 (1, Kind::Definition),
                 (4, Kind::Definition),
@@ -1171,7 +1174,7 @@ REG = {'_af_new': Permutation._af_new}
     fn unknown_languages_are_not_lexed() {
         let source = "-- foo() in a comment\nlocal x = foo\n";
         assert_eq!(
-            kinds(&scan_file("a.lua", source, "foo", &Languages::default())),
+            kinds(&scan_file("a.lua", source, "foo", &every_language())),
             [(1, Kind::Call), (2, Kind::ValueRef)]
         );
     }
@@ -1179,7 +1182,7 @@ REG = {'_af_new': Permutation._af_new}
     #[test]
     fn import_alias_hop() {
         let source = "from p import _af_new as mk\n\ndef g():\n    return mk([1])\n";
-        let mentions = scan_file("g.py", source, "_af_new", &Languages::default());
+        let mentions = scan_file("g.py", source, "_af_new", &every_language());
         assert_eq!(kinds(&mentions), [(1, Kind::Import)]);
         assert_eq!(
             mentions
@@ -1189,7 +1192,7 @@ REG = {'_af_new': Permutation._af_new}
         );
         let hop = alias_hop(&mentions, "_af_new", |alias, file| {
             assert_eq!(file, "g.py");
-            scan_file("g.py", source, alias, &Languages::default())
+            scan_file("g.py", source, alias, &every_language())
         });
         let found: Vec<(usize, Option<&str>)> = hop
             .iter()

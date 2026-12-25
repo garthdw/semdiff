@@ -37,10 +37,10 @@ pub(crate) fn did(work: Work) {
     DONE.set(done);
 }
 
-#[cfg(feature = "lang-json")]
 mod tests {
     use super::{DONE, KINDS, Work};
-    use crate::{FileChange, Languages, RenderOptions, Report, diff_contents, render};
+    use crate::languages::every_language;
+    use crate::{FileChange, RenderOptions, Report, diff_contents, render};
 
     const ENTRIES: usize = 300;
 
@@ -60,13 +60,13 @@ mod tests {
     /// every entry changes.
     fn diffed() -> FileChange {
         let side = |line_break| Some(("cities.json".to_owned(), list(line_break, "").into_bytes()));
-        diff_contents(&Languages::default(), side("\r\n"), side("\n"))
+        diff_contents(&every_language(), side("\r\n"), side("\n"))
     }
 
     /// The list with every entry's value changed.
     fn edited() -> FileChange {
         let side = |suffix| Some(("cities.json".to_owned(), list("\n", suffix).into_bytes()));
-        diff_contents(&Languages::default(), side("a"), side("b"))
+        diff_contents(&every_language(), side("a"), side("b"))
     }
 
     /// How many steps of `work` `run` did.

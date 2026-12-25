@@ -5,7 +5,7 @@ use std::ops::Range;
 use crate::model::{Side, UnitKind};
 use crate::staging::StagePlan;
 use crate::staging::side_tree::{List, ListItem, SideTree, Spans, encloses};
-use crate::{FastMap, FastSet};
+use semdiff_lang_api::{FastMap, FastSet};
 
 pub(super) type EditId = usize;
 

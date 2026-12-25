@@ -18,10 +18,7 @@ trap 'rm -rf "$scratch"' EXIT
 mkdir -p "$cache/versions"
 find "$cache/versions" -mindepth 1 -maxdepth 1 -mtime +14 -exec rm -rf {} +
 
-# The files that decide what a replay finds.
-sources=(Cargo.toml Cargo.lock rust-toolchain.toml crates/semdiff-core/Cargo.toml
-  crates/semdiff-core/build.rs crates/semdiff-core/src crates/semdiff-core/tests/staging_fuzz.rs
-  crates/semdiff-core/tests/support)
+sources=(Cargo.toml Cargo.lock rust-toolchain.toml crates)
 
 if (($#)); then
   tree=$1
@@ -32,7 +29,11 @@ else
   tree=$(git write-tree)
   unset GIT_INDEX_FILE
 fi
-version=$(git ls-tree -r "$tree" -- "${sources[@]}" | git hash-object --stdin)
+# The command line and the other tests don't decide what a replay finds.
+version=$(git ls-tree -r "$tree" -- "${sources[@]}" |
+  awk -F '\t' '$2 !~ /^crates\/semdiff\// &&
+    ($2 !~ /^crates\/semdiff-core\/tests\// || $2 ~ /\/tests\/(support\/|staging_fuzz\.rs$)/)' |
+  git hash-object --stdin)
 directory=$cache/versions/$version
 mkdir -p "$directory"
 touch "$directory"

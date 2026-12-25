@@ -288,11 +288,8 @@ fn prune(directory: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::languages::every_language;
 
-    #[cfg_attr(
-        not(any(feature = "lang-typescript", feature = "lang-rust")),
-        allow(dead_code)
-    )]
     fn commit_all(repo: &git2::Repository) -> Result<()> {
         let mut index = repo.index()?;
         index.add_all(["*"], git2::IndexAddOption::DEFAULT, None)?;
@@ -350,9 +347,7 @@ mod tests {
             ),
         )?;
         fs::set_permissions(&program, fs::Permissions::from_mode(0o755))?;
-        assert!(
-            cached_summaries(&Languages::default(), &workdir, Some(&program), config).is_empty()
-        );
+        assert!(cached_summaries(&every_language(), &workdir, Some(&program), config).is_empty());
         for _ in 0..100 {
             if let Ok(seen) = fs::read_to_string(&output) {
                 return Ok(seen.trim().to_owned());
@@ -398,7 +393,6 @@ mod tests {
 
     /// `git status` does not see an ignored file, but the graph reads one
     /// that a `tsconfig.json` extends.
-    #[cfg(feature = "lang-typescript")]
     #[test]
     fn an_edit_to_an_ignored_extended_config_is_no_cache_hit() -> Result<()> {
         let directory = tempfile::tempdir()?;
@@ -424,22 +418,21 @@ mod tests {
         commit_all(&repo)?;
         fs::write(root.join("src/a.ts"), "export function a() { return 1; }\n")?;
         let consumers = || {
-            cached_summaries(&Languages::default(), root, None, None)
+            cached_summaries(&every_language(), root, None, None)
                 .get("src/a.ts::function::a")
                 .map(|summary| summary.consumers)
         };
-        warm(&Languages::default(), root)?;
+        warm(&every_language(), root)?;
         assert_eq!(consumers(), Some(1));
         fs::write(&base, "{\"compilerOptions\": {\"paths\": {}}}")?;
         assert_eq!(consumers(), None);
-        warm(&Languages::default(), root)?;
+        warm(&every_language(), root)?;
         assert_eq!(consumers(), Some(0));
         Ok(())
     }
 
     /// Two crates, where `app` calls `helper` in `core`, which is edited
     /// after the commit.
-    #[cfg(feature = "lang-rust")]
     fn edited_helper_with_one_consumer(root: &Path) -> Result<git2::Repository> {
         let repo = git2::Repository::init(root)?;
         fs::create_dir_all(root.join("core/src"))?;
@@ -462,40 +455,37 @@ mod tests {
         Ok(repo)
     }
 
-    #[cfg(feature = "lang-rust")]
     fn helper_consumers(root: &Path) -> Option<usize> {
-        cached_summaries(&Languages::default(), root, None, None)
+        cached_summaries(&every_language(), root, None, None)
             .get("core/src/lib.rs::function::helper")
             .map(|summary| summary.consumers)
     }
 
-    #[cfg(feature = "lang-rust")]
     #[test]
     fn an_edit_to_a_cargo_manifest_is_no_cache_hit() -> Result<()> {
         let directory = tempfile::tempdir()?;
         let root = directory.path();
         edited_helper_with_one_consumer(root)?;
-        warm(&Languages::default(), root)?;
+        warm(&every_language(), root)?;
         assert_eq!(helper_consumers(root), Some(1));
         fs::write(
             root.join("core/Cargo.toml"),
             "[package]\nname = \"core-renamed\"\n",
         )?;
         assert_eq!(helper_consumers(root), None);
-        warm(&Languages::default(), root)?;
+        warm(&every_language(), root)?;
         assert_eq!(helper_consumers(root), Some(0));
         Ok(())
     }
 
     /// Staging keeps the remembered list of changed files, which must still
     /// notice an edit to a file that was not on it.
-    #[cfg(feature = "lang-rust")]
     #[test]
     fn staging_keeps_the_badges_and_a_later_edit_drops_them() -> Result<()> {
         let directory = tempfile::tempdir()?;
         let root = directory.path();
         let repo = edited_helper_with_one_consumer(root)?;
-        warm(&Languages::default(), root)?;
+        warm(&every_language(), root)?;
         // Old enough for the hit to remember the list.
         std::thread::sleep(Duration::from_millis(250));
         assert_eq!(helper_consumers(root), Some(1));
@@ -508,14 +498,14 @@ mod tests {
             "use core_lib::helper;\npub fn f() { helper(); }\npub fn g() { helper(); }\n",
         )?;
         assert_eq!(helper_consumers(root), None, "edited");
-        warm(&Languages::default(), root)?;
+        warm(&every_language(), root)?;
         assert_eq!(helper_consumers(root), Some(2));
         Ok(())
     }
 
     fn key_of(repo: &Repository, workdir: &Path) -> Result<String> {
         state_key(
-            &Languages::default(),
+            &every_language(),
             repo,
             workdir,
             &ChangedFiles::of(repo, workdir)?,

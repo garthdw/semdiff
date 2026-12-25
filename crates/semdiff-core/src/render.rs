@@ -18,10 +18,9 @@ use osc1717e::LineKind;
 
 use crate::file_lines::{FileLines, RelinedEnd, contains_line, text_lines};
 use crate::images::format_of;
-use crate::languages::{Comments, Language, LanguagePlugin};
 use crate::model::{
     ChangeKind, ChangeUnit, ChangedTokens, EntityChange, FileStatus, FormattingChange,
-    ImpactSummary, LinePair, LineRange, Side, Span, TokenRange, UnitKind, chain, module_id,
+    ImpactSummary, LinePair, LineRange, Side, TokenRange, UnitKind, chain, module_id,
 };
 use crate::render::align::{
     HunkFile, PlacedRow, RowRun, diff_rows, hunk_rows, insert_removed, mark_relined_end,
@@ -45,8 +44,10 @@ use crate::render::window::{
 };
 use crate::report::{FallbackReason, FileChange, FileMode, Report};
 use crate::staging::StagePlan;
-use crate::tokens::occurrences;
-use crate::{FastMap, FastSet};
+use semdiff_lang_api::extract::Span;
+use semdiff_lang_api::tokens::occurrences;
+use semdiff_lang_api::{Comments, Language};
+use semdiff_lang_api::{FastMap, FastSet};
 
 #[derive(Debug, Clone)]
 pub struct RenderOptions {
@@ -937,7 +938,7 @@ impl<'a> Renderer<'a> {
         let new_text = file.new_text.as_deref().unwrap_or_default();
         let old_lines: Vec<&str> = text_lines(old_text).collect();
         let language = file.language();
-        let comments = language.map_or_default(LanguagePlugin::comments);
+        let comments = language.map_or_default(|language| language.info().comments);
         let new_lines: Vec<&str> = text_lines(new_text).collect();
         let source = FileLines::new(old_text, new_text, file.plan().ok(), &file.entities);
         let tags = Tags {
@@ -989,22 +990,22 @@ impl<'a> Renderer<'a> {
                 "{stats}{}{}",
                 match &file.mode {
                     FileMode::LineDiff(FallbackReason::Minified(language)) => {
-                        format!("{} · minified, line diff", language.label())
+                        format!("{} · minified, line diff", language.info().label)
                     }
                     FileMode::LineDiff(FallbackReason::ParseTimedOut(language)) => {
-                        format!("{} · too slow to parse, line diff", language.label())
+                        format!("{} · too slow to parse, line diff", language.info().label)
                     }
                     FileMode::Entities { language, .. } if unreliable => {
-                        format!("{} · syntax error, line diff", language.label())
+                        format!("{} · syntax error, line diff", language.info().label)
                     }
-                    FileMode::Entities { language, .. } => language.label().to_owned(),
+                    FileMode::Entities { language, .. } => language.info().label.to_owned(),
                     FileMode::Binary | FileMode::LineDiff(FallbackReason::Unsupported) => {
                         "line diff".to_owned()
                     }
                 },
                 state(file.status)
             );
-            let in_data = language.is_some_and(LanguagePlugin::is_data);
+            let in_data = language.is_some_and(|language| language.info().is_data);
             let scoped_rows = if unreliable && in_data {
                 enclose_in_blocks(rows, &old_lines, &new_lines)
             } else {
@@ -1373,7 +1374,7 @@ impl<'a> Renderer<'a> {
     fn file_header(&self, file: &FileChange) -> String {
         let count = file.entities.len();
         let noun = if count == 1 { "entity" } else { "entities" };
-        let language = file.language().map_or("", LanguagePlugin::label);
+        let language = file.language().map_or("", |language| language.info().label);
         self.header(
             &file.path,
             file.old_path.as_deref(),
@@ -1993,7 +1994,7 @@ impl<'a> Renderer<'a> {
         }
     }
 
-    /// `is_field`: the entity's kind is one of `LanguagePlugin::field_kinds`.
+    /// `is_field`: the entity's kind is one of `LanguageInfo::field_kinds`.
     #[allow(clippy::too_many_arguments)]
     fn body(
         &self,
@@ -2557,20 +2558,20 @@ impl Holders {
     }
 }
 
-/// Whether the entity's kind is one of `LanguagePlugin::field_kinds`.
+/// Whether the entity's kind is one of `LanguageInfo::field_kinds`.
 fn is_field_kind(entity: &EntityChange, language: Option<Language>) -> bool {
-    language.is_some_and(|language| language.field_kinds().contains(&entity.kind.as_str()))
+    language.is_some_and(|language| language.info().field_kinds.contains(&entity.kind.as_str()))
 }
 
 /// Whether the entity only moved among siblings whose order counts: the
-/// entries of a list, a block that `LanguagePlugin::container_key` names (a
+/// entries of a list, a block that `LanguageInfo::container_key` names (a
 /// menu's buttons), or any of a language's where `siblings_override`.
 fn moved_in_list(entity: &EntityChange, language: Option<Language>) -> bool {
     entity.change == ChangeKind::Moved
         && !entity.reparented
         && language.is_some_and(|language| {
-            language.siblings_override()
-                || language.container_key().is_some_and(|key| {
+            language.info().siblings_override
+                || language.info().container_key.is_some_and(|key| {
                     parent_id(entity).and_then(|parent| parent.rsplit("::").next()) == Some(key)
                 })
         })
@@ -2598,7 +2599,7 @@ fn parent_breadcrumb(entity: &EntityChange) -> Vec<String> {
         .collect()
 }
 
-/// The parents of changed fields (`LanguagePlugin::field_kinds`) with no
+/// The parents of changed fields (`LanguageInfo::field_kinds`) with no
 /// changed entity around them, two or more fields to a parent, to show the
 /// fields in one block: unchanged, spanning the fields' new lines.
 fn field_groups(

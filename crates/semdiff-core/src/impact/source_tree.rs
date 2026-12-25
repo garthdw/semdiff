@@ -12,8 +12,9 @@ use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use ignore::{WalkBuilder, WalkState};
 
 use crate::git::blobs_of;
-use crate::languages::{Language, Languages, ReadFile};
+use crate::languages::Languages;
 use crate::parallel::map_in_parallel;
+use semdiff_lang_api::{Language, ReadFile};
 
 /// More than any `#!` line needs.
 const HASHBANG_LIMIT: u64 = 256;
@@ -251,7 +252,7 @@ impl SourceTree {
             .filter(|language| languages.is_enabled(*language))
             // Config can name code.
             .is_some_and(|language| {
-                language.has_consumers() || language.is_data() && !language.is_prose()
+                language.graph().is_some() || language.info().is_data && !language.info().is_prose
             })
             || languages.is_manifest(path)
     }
@@ -472,11 +473,6 @@ pub(crate) fn relative_path(root: &Path, path: &Path) -> String {
 
 #[cfg(test)]
 mod tests {
-    #![cfg_attr(
-        not(all(feature = "lang-typescript", feature = "lang-shell")),
-        allow(dead_code, unused_imports)
-    )]
-
     use std::process::Command;
 
     use anyhow::ensure;
@@ -484,6 +480,7 @@ mod tests {
 
     use super::*;
     use crate::git::open::open_repository;
+    use crate::languages::every_language;
 
     fn git(directory: &Path, arguments: &[&str]) -> Result<()> {
         let status = Command::new("git")
@@ -515,7 +512,6 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(all(feature = "lang-typescript", feature = "lang-shell"))]
     #[test]
     fn a_commit_has_the_files_of_its_checkout() -> Result<()> {
         let directory = TempDir::new()?;
@@ -548,7 +544,7 @@ mod tests {
         git(root, &["commit", "--quiet", "--message", "base"])?;
 
         let (repository, root) = open_repository(root)?;
-        let languages = Languages::default().in_repository(&repository, &root);
+        let languages = every_language().in_repository(&repository, &root);
         let head = repository.head_tree_id()?.detach();
         let commit = SourceTree::Commit(CommitTree::new(&repository, root.clone(), head)?);
         let worktree = SourceTree::Worktree(root.clone());

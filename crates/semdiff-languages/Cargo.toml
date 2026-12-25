@@ -1,0 +1,74 @@
+[package]
+name = "semdiff-languages"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "The languages a build of semdiff has"
+
+[lib]
+path = "src/semdiff_languages.rs"
+
+[lints]
+workspace = true
+
+[features]
+default = [
+  "lang-typescript",
+  "lang-rust",
+  "lang-go",
+  "lang-python",
+  "lang-json",
+  "lang-yaml",
+  "lang-markdown",
+  "lang-lua",
+  "lang-ferric-content",
+  "lang-toml",
+  "lang-css",
+  "lang-html",
+  "lang-swift",
+  "lang-shell",
+  "lang-csharp",
+]
+lang-typescript = ["dep:semdiff-lang-typescript"]
+lang-rust = ["dep:semdiff-lang-rust"]
+lang-go = ["dep:semdiff-lang-go"]
+lang-python = ["dep:semdiff-lang-python"]
+lang-json = ["dep:semdiff-lang-json"]
+lang-yaml = ["dep:semdiff-lang-yaml"]
+lang-markdown = ["dep:semdiff-lang-markdown"]
+lang-lua = ["dep:semdiff-lang-lua"]
+lang-ferric-content = ["dep:semdiff-lang-ferric-content"]
+lang-toml = ["dep:semdiff-lang-toml"]
+lang-css = ["dep:semdiff-lang-css"]
+lang-html = ["dep:semdiff-lang-html"]
+lang-swift = ["dep:semdiff-lang-swift"]
+lang-shell = ["dep:semdiff-lang-shell"]
+lang-csharp = ["dep:semdiff-lang-csharp"]
+
+[dependencies]
+semdiff-lang-api.workspace = true
+semdiff-lang-csharp = { workspace = true, optional = true }
+semdiff-lang-css = { workspace = true, optional = true }
+semdiff-lang-ferric-content = { workspace = true, optional = true }
+semdiff-lang-go = { workspace = true, optional = true }
+semdiff-lang-html = { workspace = true, optional = true }
+semdiff-lang-json = { workspace = true, optional = true }
+semdiff-lang-lua = { workspace = true, optional = true }
+semdiff-lang-markdown = { workspace = true, optional = true }
+semdiff-lang-python = { workspace = true, optional = true }
+semdiff-lang-rust = { workspace = true, optional = true }
+semdiff-lang-shell = { workspace = true, optional = true }
+semdiff-lang-swift = { workspace = true, optional = true }
+semdiff-lang-toml = { workspace = true, optional = true }
+semdiff-lang-typescript = { workspace = true, optional = true }
+semdiff-lang-yaml = { workspace = true, optional = true }
+
+[build-dependencies]
+semdiff-source-id.workspace = true
+
+[dev-dependencies]
+ignore.workspace = true
+tree-sitter.workspace = true
+xxhash-rust.workspace = true

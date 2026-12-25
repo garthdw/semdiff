@@ -1,0 +1,17 @@
+[package]
+name = "semdiff-source-id"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "Hashes source for a build script, to name what a cache was made by"
+
+[lib]
+path = "src/semdiff_source_id.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+xxhash-rust.workspace = true

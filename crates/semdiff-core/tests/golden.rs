@@ -1,21 +1,5 @@
 //! The extraction recorded as it is, so that a change to it shows every
 //! difference. Review a diff here like any snapshot.
-#![cfg(all(
-    feature = "lang-typescript",
-    feature = "lang-rust",
-    feature = "lang-go",
-    feature = "lang-python",
-    feature = "lang-json",
-    feature = "lang-yaml",
-    feature = "lang-markdown",
-    feature = "lang-lua",
-    feature = "lang-toml",
-    feature = "lang-css",
-    feature = "lang-html",
-    feature = "lang-swift",
-    feature = "lang-shell",
-    feature = "lang-csharp",
-))]
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
@@ -59,8 +43,9 @@ fn entities_by_file(root: &Path) -> Result<BTreeMap<String, Option<Vec<EntityRec
         .into_iter()
         .map(|file| {
             let source = fs::read_to_string(root.join(&file)).ok();
-            let entities =
-                source.and_then(|source| extract_entities(&Languages::default(), &file, &source));
+            let entities = source.and_then(|source| {
+                extract_entities(&Languages::new(semdiff_languages::ALL), &file, &source)
+            });
             Ok((file, entities))
         })
         .collect()

@@ -12,7 +12,7 @@ use crate::render::rows::{
     has_code, is_hidden, pair_changed_and_kept, shared_prefix_length, slices, starts_changed,
     unpaired,
 };
-use crate::tokens::patience;
+use crate::token_diff::patience;
 
 /// The characters of `text` outside `spans`, whitespace aside, and where each
 /// is.

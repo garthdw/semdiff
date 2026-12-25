@@ -2246,6 +2246,7 @@ dependencies = [
  "git2",
  "osc1717e",
  "semdiff-core",
+ "semdiff-languages",
  "serde",
  "serde_json",
  "tempfile",
@@ -2257,7 +2258,6 @@ version = "0.4.1"
 dependencies = [
  "anyhow",
  "base64",
- "foldhash",
  "git2",
  "gix",
  "ignore",
@@ -2269,28 +2269,199 @@ dependencies = [
  "proptest",
  "regex",
  "resvg",
+ "semdiff-lang-api",
+ "semdiff-languages",
+ "semdiff-source-id",
  "serde",
  "serde_json",
  "similar 3.3.0",
  "tempfile",
  "toml",
  "tree-sitter",
- "tree-sitter-bash",
+ "xxhash-rust",
+]
+
+[[package]]
+name = "semdiff-lang-api"
+version = "0.4.1"
+dependencies = [
+ "foldhash",
+ "memchr",
+ "serde",
+ "tree-sitter",
+ "xxhash-rust",
+]
+
+[[package]]
+name = "semdiff-lang-csharp"
+version = "0.4.1"
+dependencies = [
+ "semdiff-lang-api",
+ "tree-sitter",
  "tree-sitter-c-sharp",
+]
+
+[[package]]
+name = "semdiff-lang-css"
+version = "0.4.1"
+dependencies = [
+ "semdiff-lang-api",
+ "tree-sitter",
  "tree-sitter-css",
+]
+
+[[package]]
+name = "semdiff-lang-ferric-content"
+version = "0.4.1"
+dependencies = [
+ "semdiff-lang-api",
+ "tree-sitter",
  "tree-sitter-ferric-content",
+]
+
+[[package]]
+name = "semdiff-lang-go"
+version = "0.4.1"
+dependencies = [
+ "semdiff-lang-api",
+ "tree-sitter",
  "tree-sitter-go",
+]
+
+[[package]]
+name = "semdiff-lang-html"
+version = "0.4.1"
+dependencies = [
+ "semdiff-lang-api",
+ "tree-sitter",
  "tree-sitter-html",
- "tree-sitter-javascript",
+]
+
+[[package]]
+name = "semdiff-lang-json"
+version = "0.4.1"
+dependencies = [
+ "semdiff-lang-api",
+ "tree-sitter",
  "tree-sitter-json",
+]
+
+[[package]]
+name = "semdiff-lang-lua"
+version = "0.4.1"
+dependencies = [
+ "semdiff-lang-api",
+ "tree-sitter",
  "tree-sitter-lua",
+]
+
+[[package]]
+name = "semdiff-lang-markdown"
+version = "0.4.1"
+dependencies = [
+ "semdiff-lang-api",
+ "tree-sitter",
  "tree-sitter-md",
+]
+
+[[package]]
+name = "semdiff-lang-python"
+version = "0.4.1"
+dependencies = [
+ "semdiff-lang-api",
+ "tree-sitter",
  "tree-sitter-python",
+]
+
+[[package]]
+name = "semdiff-lang-rust"
+version = "0.4.1"
+dependencies = [
+ "semdiff-lang-api",
+ "serde",
+ "toml",
+ "tree-sitter",
  "tree-sitter-rust",
+]
+
+[[package]]
+name = "semdiff-lang-shell"
+version = "0.4.1"
+dependencies = [
+ "semdiff-lang-api",
+ "tree-sitter",
+ "tree-sitter-bash",
+]
+
+[[package]]
+name = "semdiff-lang-swift"
+version = "0.4.1"
+dependencies = [
+ "semdiff-lang-api",
+ "tree-sitter",
  "tree-sitter-swift",
+]
+
+[[package]]
+name = "semdiff-lang-toml"
+version = "0.4.1"
+dependencies = [
+ "semdiff-lang-api",
+ "tree-sitter",
  "tree-sitter-toml-ng",
+]
+
+[[package]]
+name = "semdiff-lang-typescript"
+version = "0.4.1"
+dependencies = [
+ "semdiff-lang-api",
+ "serde",
+ "serde_json",
+ "tree-sitter",
+ "tree-sitter-javascript",
  "tree-sitter-typescript",
+]
+
+[[package]]
+name = "semdiff-lang-yaml"
+version = "0.4.1"
+dependencies = [
+ "semdiff-lang-api",
+ "tree-sitter",
  "tree-sitter-yaml",
+]
+
+[[package]]
+name = "semdiff-languages"
+version = "0.4.1"
+dependencies = [
+ "ignore",
+ "semdiff-lang-api",
+ "semdiff-lang-csharp",
+ "semdiff-lang-css",
+ "semdiff-lang-ferric-content",
+ "semdiff-lang-go",
+ "semdiff-lang-html",
+ "semdiff-lang-json",
+ "semdiff-lang-lua",
+ "semdiff-lang-markdown",
+ "semdiff-lang-python",
+ "semdiff-lang-rust",
+ "semdiff-lang-shell",
+ "semdiff-lang-swift",
+ "semdiff-lang-toml",
+ "semdiff-lang-typescript",
+ "semdiff-lang-yaml",
+ "semdiff-source-id",
+ "tree-sitter",
+ "xxhash-rust",
+]
+
+[[package]]
+name = "semdiff-source-id"
+version = "0.4.1"
+dependencies = [
  "xxhash-rust",
 ]
 

@@ -5,7 +5,6 @@ use std::ops::{Range, RangeInclusive};
 
 use osc1717e::{Breadcrumb, Entity, Line, LineKind, Record};
 
-use crate::FastSet;
 use crate::file_lines::{FileLines, contains_line, one_sided};
 use crate::model::{ChangeUnit, EntityChange, LinePair, LineRange, Side, UnitKind, chain};
 use crate::render::Renderer;
@@ -13,6 +12,7 @@ use crate::render::paint::RowHighlights;
 use crate::render::rows::{Change, Row};
 use crate::render::style::{DEFAULT_FOREGROUND, DIM, SyntaxMode};
 use crate::report::FileChange;
+use semdiff_lang_api::FastSet;
 
 /// Gives each blank changed row that git keeps and no unit has yet the
 /// unit of `entity` that stages a blank line beside it, with only removed

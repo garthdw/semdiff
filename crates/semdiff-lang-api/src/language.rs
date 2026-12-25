@@ -1,0 +1,635 @@
+//! What semdiff asks of a language.
+
+use std::ops::Range;
+use std::sync::{Mutex, PoisonError};
+
+use tree_sitter::{Language as Grammar, Query, Tree};
+
+use crate::data_formats::Layout;
+use crate::extract::{Entity, compute_hashes};
+use crate::ir::{FileIndex, GraphRules, Manifest, Mentioned, References, signature_key};
+use crate::syntax::{Syntax, SyntaxNode};
+use crate::tokens::{self, LeafKind, Tokens};
+
+/// Compiles `source` against `grammar`, returning `None` if the query is
+/// invalid.
+pub fn compile_query(grammar: &Grammar, source: &str) -> Option<Query> {
+    Query::new(grammar, source).ok()
+}
+
+/// The facts about a language that don't depend on the code.
+pub struct LanguageInfo {
+    /// Lower-case id: the `language` of a file in the JSON report, and the
+    /// name `Languages::set_enabled` takes.
+    pub name: &'static str,
+    /// How the file header spells the language.
+    pub label: &'static str,
+    /// File extensions, without the dot.
+    pub extensions: &'static [&'static str],
+    /// The programs that run a script of this language, as the `#!` line of
+    /// a file without an extension names them, without a version (`python`
+    /// for `python3`).
+    pub interpreters: &'static [&'static str],
+    /// Line comments directly above an entity belong to it.
+    pub comments: Comments,
+    /// What the synthetic entity for text outside every entity is called.
+    pub module_name: &'static str,
+    /// Config and prose: entities nest by the document's structure and are
+    /// paired top-down, replaced lines are paired by likeness, and the layout
+    /// in front of an entity is part of it.
+    pub is_data: bool,
+    /// Prose, not config: no name in it is a use of code.
+    pub is_prose: bool,
+    /// The key of a block that only holds its parent's nested entities
+    /// (ferric content's `children`): breadcrumbs leave it out and mark the
+    /// parent `{}` instead.
+    pub container_key: Option<&'static str>,
+    /// Whether a later sibling overrides an earlier one, so that moving an
+    /// entity among them shows where it went.
+    pub siblings_override: bool,
+    /// The kinds of a record's fields, whose changes are drawn as rows of
+    /// their parent's block, with no header of their own: the order of a
+    /// record's fields rarely matters, so a block per field only splits the
+    /// record up. Entities and staging are unchanged.
+    pub field_kinds: &'static [&'static str],
+    /// Whether an entity put around others, or taken away from around them,
+    /// leaves them where they are (HTML's `<main>` around sections) instead of
+    /// moving them into another parent.
+    pub wraps_entities: bool,
+    /// Kinds of node holding the text of a string, which is diffed by word,
+    /// so that an edit inside a string marks only what it changed.
+    pub string_text_kinds: &'static [&'static str],
+    /// The kind of node whose statements' first tokens carry the block depth,
+    /// for languages where indentation is syntax: a dedented statement is a
+    /// change, a uniformly reindented block is not.
+    pub indented_block: Option<&'static str>,
+    /// Kinds of node whose text tree-sitter leaves (partly) in no child; the
+    /// gaps become leaves of that kind.
+    pub text_gap_kinds: &'static [&'static str],
+    /// Fields of a qualified name whose child names the entity too, as its
+    /// last part (Lua's `M.format_price`).
+    pub qualified_name_fields: &'static [&'static str],
+    /// Leaf kinds that name a variable, parameter or type. Property and field
+    /// names after a `.` are a different kind, so `item.quantity` does not
+    /// count as `quantity`.
+    pub identifier_kinds: &'static [&'static str],
+    /// The kinds of the statements that open and close a block around others
+    /// (an HTML element's tags), which stage as one. Changed neighbours in
+    /// such a language are one unit: they are parts of a page, not statements.
+    pub tag_kinds: Option<[&'static str; 2]>,
+    /// The kinds of a braced block of statements inside a statement (an
+    /// `if`'s body, a closure's). When only such a block of a statement
+    /// changed, its statements are change units of their own.
+    pub statement_block_kinds: &'static [&'static str],
+}
+
+impl LanguageInfo {
+    /// A braced language with nothing special.
+    pub const fn new(
+        name: &'static str,
+        label: &'static str,
+        extensions: &'static [&'static str],
+    ) -> Self {
+        Self {
+            name,
+            label,
+            extensions,
+            interpreters: &[],
+            comments: Comments::DEFAULT,
+            module_name: "module",
+            is_data: false,
+            is_prose: false,
+            container_key: None,
+            siblings_override: false,
+            field_kinds: &[],
+            wraps_entities: false,
+            string_text_kinds: &[],
+            indented_block: None,
+            text_gap_kinds: &[],
+            qualified_name_fields: &[],
+            identifier_kinds: &[],
+            tag_kinds: None,
+            statement_block_kinds: &[],
+        }
+    }
+}
+
+/// A language semdiff can diff structurally. The methods with a default suit a
+/// braced language.
+pub trait LanguagePlugin: Sync {
+    fn info(&self) -> &LanguageInfo;
+
+    /// What the impact graph asks of the language, if other code can use its
+    /// entities: the graph reads its files and answers for its entities.
+    fn graph(&self) -> Option<&dyn LanguageGraph> {
+        None
+    }
+
+    fn grammar(&self) -> &'static Grammar;
+
+    /// Tree-sitter highlight query for syntax highlighting entire new files.
+    fn highlights_query(&self) -> Option<&'static Query> {
+        None
+    }
+
+    /// Optional secondary grammar and highlight query injected into nodes of
+    /// the returned kind (Markdown's `inline` nodes).
+    fn inline_highlights(&self) -> Option<(&'static str, &'static Grammar, &'static Query)> {
+        None
+    }
+
+    /// The language a file of this one's extensions is written in when its
+    /// text says so (Flow in a JavaScript file); `None` keeps this one.
+    fn dialect(&self, _source: &str) -> Option<Language> {
+        None
+    }
+
+    // Entities
+
+    /// Entities in document order. A code entity's hash is deferred to
+    /// `syntax` (see `extract::compute_hashes`).
+    fn extract_entities(&self, path: &str, syntax: &Syntax) -> Option<Vec<Entity>>;
+
+    /// What joins the entries of a data format's container of grammar kind
+    /// `collection` (JSON's `,`): staging composes it between whichever
+    /// entries it puts together.
+    fn entry_separator(&self, _collection: Option<u16>) -> Option<&'static str> {
+        None
+    }
+
+    /// The whitespace around an entity, for languages where layout is part
+    /// of an entity (`is_data`).
+    fn layout_of<'a>(&self, _syntax: &'a Syntax, _span: &Range<usize>) -> Option<Layout<'a>> {
+        None
+    }
+
+    // Tokens
+
+    /// Leaf tokens in document order, and the byte ranges of syntax errors
+    /// (ERROR and MISSING nodes). Subtrees inside `deferrable` (sorted, apart)
+    /// may be left out, as `Tokens::deferred`.
+    fn leaves(&self, syntax: &Syntax, deferrable: &[Range<usize>]) -> Tokens {
+        tokens::code_leaves(self, syntax, deferrable)
+    }
+
+    /// The text of `node` that is diffed by word and punctuation instead of as
+    /// one token (docstrings, JSX text); an empty range drops the node.
+    fn words(&self, _node: SyntaxNode) -> Option<Range<usize>> {
+        None
+    }
+
+    /// Where the value of the string text `node` starts, when the spaces at
+    /// the start and end of its lines are part of it (a shell heredoc's);
+    /// `None` takes them as layout.
+    fn verbatim_text_start(&self, _node: SyntaxNode) -> Option<usize> {
+        None
+    }
+
+    /// The field of a declaration of `kind` that holds its name.
+    fn name_field(&self, _kind: &str) -> &'static str {
+        "name"
+    }
+
+    /// The part of an entity's `name` that its source spells (`cart` of HTML's
+    /// `div#cart`).
+    fn written_name<'n>(&self, name: &'n str) -> &'n str {
+        name
+    }
+
+    /// The part of an entity's `name` that stays when its signature changes
+    /// (`add` of Swift's `add(item:)`): a deleted and an added entity of one
+    /// base name pair when no other is left to.
+    fn base_name<'n>(&self, name: &'n str) -> &'n str {
+        name
+    }
+
+    /// The kind a leaf is compared by, when it depends on where it sits
+    /// (`item.quantity`'s `quantity` is not the variable `quantity`).
+    fn leaf_kind(&self, node: SyntaxNode) -> LeafKind {
+        LeafKind::Grammar(node.kind_id())
+    }
+
+    /// The ids of the children of `node` that may be reordered freely, when it
+    /// is such a list of at least two.
+    fn unordered_members(&self, _node: SyntaxNode) -> Vec<usize> {
+        Vec::new()
+    }
+
+    // Staging
+
+    /// Whether a node of `kind` lists members that keep their own change
+    /// units when they have a body of their own, though the list is inside
+    /// a statement (Go's `type ( … )`, an object literal). Several
+    /// declarators of one statement are no such list.
+    fn lists_members(&self, _kind: &str) -> bool {
+        false
+    }
+
+    /// Whether the unnamed `token` starts the statement after it (the `#` of
+    /// a C# directive). Any other, such as a `;`, ends the entity before it.
+    fn starts_statement(&self, _token: SyntaxNode) -> bool {
+        false
+    }
+
+    /// Whether a statement of `kind` has to end its block (Lua's `return`, a
+    /// Rust tail expression): a statement staged after it breaks the block.
+    fn ends_block(&self, _kind: &str) -> bool {
+        false
+    }
+
+    /// The statements of the whole file, which has no delimiters.
+    fn file_body(&self, syntax: &Syntax) -> Body {
+        Body {
+            collection: None,
+            head_end: 0,
+            statements: statements(syntax.root()),
+        }
+    }
+
+    /// The delimited body of the declaration at `span`; `None` when it has
+    /// none to split.
+    fn declaration_body(&self, syntax: &Syntax, span: &Range<usize>) -> Option<Body> {
+        let node = syntax.descendant_for_byte_range(span.start, span.end)?;
+        let body = body_within(self, node, span)?;
+        self.declaration_parts(body)
+    }
+
+    /// The body of the declaration `node` itself, if it has one. It must be
+    /// `node` or a descendant: `body_within` skips children outside the span.
+    fn own_body<'t>(&self, node: SyntaxNode<'t>) -> Option<SyntaxNode<'t>> {
+        node.child_by_field_name("body")
+    }
+
+    /// Whether `body` has delimiters whose statements can be split. An
+    /// expression body (`=> x + 1`) has none, and looking further would find a
+    /// nested function's body.
+    fn is_delimited(&self, body: SyntaxNode) -> bool {
+        is_braced(body)
+    }
+
+    /// The head and statements of the declaration owning `body`.
+    fn declaration_parts(&self, body: SyntaxNode) -> Option<Body> {
+        let opening = body.children().find(|child| child.kind() == "{")?;
+        Some(Body {
+            collection: None,
+            head_end: opening.end_byte(),
+            statements: self.body_statements(body),
+        })
+    }
+
+    /// The statements of the braced `body`. Only the default
+    /// `declaration_parts` asks.
+    fn body_statements(&self, body: SyntaxNode) -> Vec<(Range<usize>, u16)> {
+        statements(body)
+    }
+
+    /// Whether `source` does not parse. tree-sitter's own errors, plus what
+    /// its grammar accepts but the language rejects.
+    fn has_syntax_error(&self, tree: &Tree, _source: &str) -> bool {
+        tree.root_node().has_error()
+    }
+}
+
+/// How code of a language uses other code.
+pub trait LanguageGraph: LanguagePlugin {
+    fn rules(&self) -> &GraphRules {
+        &GraphRules::DEFAULT
+    }
+
+    /// Whether `candidate` is a test by this language's own conventions, beyond
+    /// the ones `analysis` knows for every language.
+    fn is_test(&self, _candidate: &TestCandidate) -> bool {
+        false
+    }
+
+    /// The names the file uses, and what it imports, for the impact graph.
+    /// What binds a name (a declaration, a parameter) is not a use of it.
+    fn references(&self, _syntax: &Syntax) -> References {
+        References::default()
+    }
+
+    /// Whether an entity of `kind` with the source `text` in an entity of
+    /// `parent_kind` is only declared, without a body (an interface's
+    /// member): a mention of its name there declares, it does not call.
+    fn declares_only(&self, _parent_kind: &str, _kind: &str, _text: &str) -> bool {
+        false
+    }
+
+    /// The scope of the module `module` names as imported from `from`, among
+    /// `files`. `None` when it is not in the tree (a standard library).
+    fn resolve_module<'a>(
+        &self,
+        _from: &str,
+        _module: &str,
+        _files: &FileIndex<'a>,
+    ) -> Option<&'a str> {
+        None
+    }
+
+    /// The scope of the module that the top-level `module` entity `name` of
+    /// `file` declares, when that is a file of its own (Rust `mod cart;`), so
+    /// that a path can step into it (`shop::cart`).
+    fn submodule<'a>(&self, _file: &str, _name: &str, _files: &FileIndex<'a>) -> Option<&'a str> {
+        None
+    }
+
+    /// The unit whose top-level symbols a file shares without importing
+    /// them: the file itself, or all the files of a directory.
+    fn scope_of<'p>(&self, path: &'p str) -> &'p str {
+        path
+    }
+
+    /// The name other files give the module of this file when they import it
+    /// without an alias, if the file declares one.
+    fn declared_name(&self, _syntax: &Syntax) -> Option<String> {
+        None
+    }
+
+    /// Whether the file `name` says where code lives and what it is called
+    /// (not code itself), to be read by `parse_manifest`.
+    fn is_manifest_name(&self, _name: &str) -> bool {
+        false
+    }
+
+    /// What the manifest file `name` with `text` declares, if it is valid.
+    fn parse_manifest(&self, _name: &str, _text: &str) -> Option<Manifest> {
+        None
+    }
+
+    /// What a use can call the entity `name` of `kind` besides its whole
+    /// name.
+    fn names_in_uses<'n>(&self, _kind: &str, name: &'n str) -> Vec<&'n str> {
+        signature_key(name).into_iter().collect()
+    }
+
+    /// How many parameters the `name` of a function says it takes, in a
+    /// language whose calls say how many arguments they pass.
+    fn parameter_count(&self, _name: &str) -> Option<usize> {
+        None
+    }
+
+    /// How code mentions the entity `name` of `kind`.
+    fn mentioned<'n>(&self, _kind: &str, name: &'n str) -> Mentioned<'n> {
+        Mentioned::Anywhere(self.base_name(name))
+    }
+
+    /// Whether `line` only brings names in or says where they belong, in a
+    /// way of this language's own: a mention in it is no use.
+    fn is_import_line(&self, _line: &str) -> bool {
+        false
+    }
+
+    /// How a qualifier spells the owner `path` names (the names of the
+    /// owners holding a member, outermost first, or its receiver).
+    fn owner_key(&self, path: &[&str]) -> String {
+        path.join(".")
+    }
+}
+
+/// The statements of a container (the file, or a declaration with a body) and
+/// where its header ends (after `{`, or after the `:` of a Python `def`); the
+/// text before is its head. Whatever follows the last statement is the tail:
+/// a closing `}`, or nothing for an indented body.
+pub struct Body {
+    /// The grammar kind of a data format's collection (a JSON object or
+    /// array, a YAML mapping or sequence): entries of another kind do not
+    /// fit its brackets or markers.
+    pub collection: Option<u16>,
+    pub head_end: usize,
+    /// Byte range and tree-sitter kind id of each statement.
+    pub statements: Vec<(Range<usize>, u16)>,
+}
+
+/// How comments attach to the entity below them.
+#[derive(Clone, Copy)]
+pub struct Comments {
+    pub line: &'static str,
+    /// A line comment that documents the enclosing item, not the one below.
+    pub inner_doc: Option<&'static str>,
+    /// Opening and closing delimiter of a comment that spans lines.
+    pub block: Option<(&'static str, &'static str)>,
+    /// Repeated any number of times between the brackets of a block
+    /// delimiter, as in Lua's `--[==[ ]==]`.
+    pub block_level: Option<char>,
+}
+
+impl Comments {
+    /// Whether `text` starts with the opener of a block comment, at any
+    /// level (Lua's `--[==[`).
+    pub fn opens_block(self, text: &str) -> bool {
+        let Some((opening, _)) = self.block else {
+            return false;
+        };
+        match (self.block_level, opening.chars().last()) {
+            (Some(level), Some(bracket)) => opening.strip_suffix(bracket).is_some_and(|prefix| {
+                text.strip_prefix(prefix)
+                    .is_some_and(|rest| rest.trim_start_matches(level).starts_with(bracket))
+            }),
+            _ => text.starts_with(opening),
+        }
+    }
+
+    /// Whether `text` ends with the closer of a block comment, at any level.
+    pub fn closes_block(self, text: &str) -> bool {
+        let Some((_, closing)) = self.block else {
+            return false;
+        };
+        match (self.block_level, closing.chars().next()) {
+            (Some(level), Some(bracket)) => closing.strip_prefix(bracket).is_some_and(|suffix| {
+                text.strip_suffix(suffix)
+                    .is_some_and(|rest| rest.trim_end_matches(level).ends_with(bracket))
+            }),
+            _ => text.ends_with(closing),
+        }
+    }
+
+    /// `#` line comments only.
+    pub const HASH: Self = Self {
+        line: "#",
+        inner_doc: None,
+        block: None,
+        block_level: None,
+    };
+    /// `#` line comments of a script, whose `#!` line is the file's, naming
+    /// its interpreter.
+    pub const SCRIPT: Self = Self {
+        inner_doc: Some("#!"),
+        ..Self::HASH
+    };
+    pub const DEFAULT: Self = Self {
+        inner_doc: Some("//!"),
+        ..Self::SLASH
+    };
+    /// `//` and `/* */`, with no inner doc comments.
+    pub const SLASH: Self = Self {
+        line: "//",
+        inner_doc: None,
+        block: Some(("/*", "*/")),
+        block_level: None,
+    };
+}
+
+impl Default for Comments {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
+/// An entity, to decide whether it is a test.
+pub struct TestCandidate<'a> {
+    pub file: &'a str,
+    pub kind: &'a str,
+    pub name: &'a str,
+    /// The entity's source text.
+    pub declaration: &'a str,
+    /// The source text of the entity it is declared in, if any.
+    pub parent: Option<&'a str>,
+}
+
+impl<'a> TestCandidate<'a> {
+    pub fn of(
+        file: &'a str,
+        entity: &'a Entity,
+        parent: Option<&'a Entity>,
+        source: &'a str,
+    ) -> Self {
+        let text = |entity: &Entity| {
+            source
+                .get(entity.span.start_byte..entity.span.end_byte)
+                .unwrap_or_default()
+        };
+        Self {
+            file,
+            kind: &entity.kind,
+            name: &entity.name,
+            declaration: text(entity),
+            parent: parent.map(text),
+        }
+    }
+}
+
+pub type Language = &'static dyn LanguagePlugin;
+
+pub type GraphLanguage = &'static dyn LanguageGraph;
+
+impl std::fmt::Debug for dyn LanguagePlugin {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(self.info().name)
+    }
+}
+
+/// The grammar ids of `identifier_kinds`, resolved once per language.
+pub fn identifier_kind_ids(language: Language) -> &'static [u16] {
+    static IDS: Mutex<Vec<(&str, &[u16])>> = Mutex::new(Vec::new());
+    let mut known = IDS.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some((_, ids)) = known.iter().find(|(name, _)| *name == language.info().name) {
+        return ids;
+    }
+    let grammar = language.grammar();
+    let ids: &'static [u16] = Box::leak(
+        language
+            .info()
+            .identifier_kinds
+            .iter()
+            .map(|kind| grammar.id_for_node_kind(kind, true))
+            .collect(),
+    );
+    known.push((language.info().name, ids));
+    ids
+}
+
+pub fn statements(container: SyntaxNode) -> Vec<(Range<usize>, u16)> {
+    container
+        .children()
+        .filter(|node| node.is_named() || is_stray_semicolon(*node))
+        .map(|node| (node.byte_range(), node.kind_id()))
+        .collect()
+}
+
+/// The statements of `body`, with those of its child of kind `list` in its
+/// place: a grammar that wraps a non-empty block's statements in a list
+/// leaves the comments before the first and after the last in the block.
+pub fn statements_through(body: SyntaxNode, list: &str) -> Vec<(Range<usize>, u16)> {
+    let mut found = statements(body);
+    if let Some(inner) = body.named_children().find(|child| child.kind() == list)
+        && let Some(at) = found
+            .iter()
+            .position(|(range, _)| *range == inner.byte_range())
+    {
+        found.splice(at..=at, statements(inner));
+    }
+    found
+}
+
+/// A `;` that ends nothing (a class body's empty member): left out, it would
+/// be layout in front of the next item, while the diff counts it as the
+/// container's own change.
+fn is_stray_semicolon(node: SyntaxNode) -> bool {
+    node.kind() == ";"
+        && node
+            .prev_sibling()
+            .is_none_or(|previous| !previous.is_named() || previous.end_byte() != node.start_byte())
+}
+
+/// Whether no line break separates the bytes `from` and `to` of `text`: the
+/// arena has no rows to compare.
+pub fn same_line(text: &str, from: usize, to: usize) -> bool {
+    text.get(from..to)
+        .is_some_and(|between| !between.contains('\n'))
+}
+
+pub fn is_braced(body: SyntaxNode) -> bool {
+    let text = body.text();
+    text.starts_with('{') && text.ends_with('}')
+}
+
+/// The first delimited body within `span`, in document order, of `root` and
+/// the nodes below it, but for those inside a node with a body of its own. A
+/// loop with a stack of its own, not recursion: a chain of operators nests
+/// deeper than a worker thread's stack has room for.
+fn body_within<'t, L: LanguagePlugin + ?Sized>(
+    language: &L,
+    root: SyntaxNode<'t>,
+    span: &Range<usize>,
+) -> Option<SyntaxNode<'t>> {
+    let mut pending = vec![root];
+    while let Some(node) = pending.pop() {
+        // A node that starts above the span encloses the entity (comments
+        // above a first Python method sit in the class, outside its block),
+        // so its body is not the entity's.
+        let body = if node.start_byte() < span.start {
+            None
+        } else {
+            language.own_body(node)
+        };
+        if let Some(body) = body {
+            let range = body.byte_range();
+            if language.is_delimited(body) && span.start <= range.start && range.end <= span.end {
+                return Some(body);
+            }
+            continue;
+        }
+        // A body inside the span can only sit in a child overlapping it; the
+        // node enclosing a doc-comment-widened span may be the whole file.
+        let before = pending.len();
+        pending.extend(
+            node.named_children()
+                .filter(|child| child.start_byte() < span.end && span.start < child.end_byte()),
+        );
+        pending[before..].reverse();
+    }
+    None
+}
+
+/// The entities of the file at `path` in document order, with their hashes;
+/// `None` when it does not parse.
+pub fn extract_entities(language: Language, path: &str, source: &str) -> Option<Vec<Entity>> {
+    let syntax = Syntax::new(
+        tokens::parse_tree_in_full(language, source)?,
+        source,
+        language.grammar(),
+    );
+    let mut entities = language.extract_entities(path, &syntax)?;
+    compute_hashes(&mut entities, &syntax);
+    Some(entities)
+}

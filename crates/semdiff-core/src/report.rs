@@ -7,9 +7,9 @@ use std::sync::Arc;
 use serde::{Serialize, Serializer};
 
 use crate::git::ImageSource;
-use crate::languages::{Language, LanguagePlugin};
 use crate::model::{EntityChange, FileStatus};
 use crate::staging::StagePlan;
+use semdiff_lang_api::Language;
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -74,7 +74,7 @@ impl FileChange {
     }
 
     pub fn language_name(&self) -> Option<&'static str> {
-        self.language().map(LanguagePlugin::name)
+        self.language().map(|language| language.info().name)
     }
 
     pub(crate) fn language(&self) -> Option<Language> {
@@ -185,7 +185,7 @@ impl Serialize for FileMode {
             ),
             parse_timed_out: matches!(self, Self::LineDiff(FallbackReason::ParseTimedOut(_))),
             minified: matches!(self, Self::LineDiff(FallbackReason::Minified(_))),
-            language: self.language().map(LanguagePlugin::name),
+            language: self.language().map(|language| language.info().name),
         }
         .serialize(serializer)
     }

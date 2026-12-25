@@ -24,10 +24,10 @@ use crate::git::DiffSource;
 use crate::impact::repository::{
     Entity, Impact, Kind, PossibleCaller, Reason, ReasonCode, Repository, Site,
 };
-use crate::languages::{Language, TestCandidate};
 use crate::model::{ImpactSummary, SCHEMA_VERSION};
 use crate::parallel::map_in_parallel;
 use crate::{diff, map_changes};
+use semdiff_lang_api::{Language, TestCandidate};
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -277,6 +277,7 @@ fn add_name_matches(
         let is_test = repository
             .languages()
             .for_path(&hit.file)
+            .and_then(|language| language.graph())
             .is_some_and(|language| {
                 language.is_test(&TestCandidate {
                     file: &hit.file,
@@ -288,9 +289,9 @@ fn add_name_matches(
             });
         if is_test {
             let entity = holder.clone().unwrap_or_else(|| Entity {
-                breadcrumb: vec![hit.file.clone(), language.module_name().to_owned()],
+                breadcrumb: vec![hit.file.clone(), language.info().module_name.to_owned()],
                 id: format!("{}::module::imports", hit.file),
-                name: language.module_name().to_owned(),
+                name: language.info().module_name.to_owned(),
                 kind: kind.to_owned(),
                 file: hit.file.clone(),
                 start_line: hit.line,
@@ -324,7 +325,7 @@ fn add_name_matches(
         code: ReasonCode::NameSearch,
         detail: format!(
             "{} reaches code through values the call graph cannot follow; places that mention `{}` are possible callers",
-            language.label(),
+            language.info().label,
             target.name
         ),
     });
@@ -409,12 +410,12 @@ pub(crate) fn report_in(repository: &Repository, id: &str, depth: usize) -> Resu
         .language_of(repository.languages(), file)?;
     if let Some(language) = language {
         if !repository.languages().is_enabled(language) {
-            bail!("language {} is disabled", language.name());
+            bail!("language {} is disabled", language.info().name);
         }
-        if !language.has_consumers() {
+        if language.graph().is_none() {
             bail!(
                 "impact is not supported for {}: its entities have no consumers",
-                language.name()
+                language.info().name
             );
         }
     }
@@ -423,7 +424,11 @@ pub(crate) fn report_in(repository: &Repository, id: &str, depth: usize) -> Resu
     };
     let target = impact.entity.clone();
     let mut report = graph_report(id, depth, impact);
-    if let Some(language) = language.filter(|language| !language.resolves_calls()) {
+    if let Some(language) = language.filter(|language| {
+        language
+            .graph()
+            .is_some_and(|graph| !graph.rules().resolves_calls)
+    }) {
         add_name_matches(repository, language, &target, &mut report)?;
     }
     Ok(report)
@@ -487,7 +492,7 @@ mod tests {
 
     use super::{ImpactFailure, gathered, report_in};
     use crate::impact::repository::Repository;
-    use crate::languages::Languages;
+    use crate::languages::every_language;
 
     #[test]
     fn a_failing_entity_is_skipped_with_its_error() -> Result<()> {
@@ -519,10 +524,10 @@ mod tests {
             ("ci.yml::property::jobs", "yaml"),
             ("README.md::section::Install", "markdown"),
         ] {
-            if !Languages::default().names().contains(&format) {
+            if !every_language().names().contains(&format) {
                 continue;
             }
-            let repository = Repository::open(&Languages::default(), Path::new("."));
+            let repository = Repository::open(&every_language(), Path::new("."));
             let error = report_in(&repository, id, 1).expect_err(id);
             assert!(
                 error

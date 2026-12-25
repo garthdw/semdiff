@@ -1,27 +1,17 @@
 // Tests are gated by the languages they parse; a build without all of
 // them leaves some helpers unused.
-#![cfg_attr(
-    not(all(
-        feature = "lang-typescript",
-        feature = "lang-rust",
-        feature = "lang-go",
-        feature = "lang-python",
-        feature = "lang-lua"
-    )),
-    allow(dead_code, unused_imports)
-)]
-
 use std::fs;
 
 use super::*;
 use crate::impact::analysis::PATHOLOGICAL_LIMIT;
+use crate::languages::every_language;
 
 fn graph_of(files: &[(&str, &str)]) -> Graph {
     let sources = files
         .iter()
         .map(|(path, source)| ((*path).to_owned(), (*source).to_owned()))
         .collect();
-    Graph::from_sources(&Languages::default(), &sources, &[])
+    Graph::from_sources(&every_language(), &sources, &[])
 }
 
 fn dependents(graph: &Graph, id: &str) -> Vec<String> {
@@ -43,7 +33,6 @@ fn dispatchers(graph: &Graph, id: &str) -> Vec<String> {
         .collect()
 }
 
-#[cfg(feature = "lang-lua")]
 #[test]
 fn a_name_is_resolved_in_its_own_file_but_never_across_the_tree() {
     let graph = graph_of(&[
@@ -59,7 +48,6 @@ fn a_name_is_resolved_in_its_own_file_but_never_across_the_tree() {
     );
 }
 
-#[cfg(feature = "lang-lua")]
 #[test]
 fn owner_members_are_reached_through_self_and_the_owner_name() {
     let graph = graph_of(&[(
@@ -72,11 +60,6 @@ fn owner_members_are_reached_through_self_and_the_owner_name() {
     );
 }
 
-#[cfg(all(
-    feature = "lang-python",
-    feature = "lang-rust",
-    feature = "lang-typescript"
-))]
 #[test]
 fn the_root_of_a_qualifier_that_names_an_entity_is_a_use_of_it() {
     for (path, source, id) in [
@@ -121,7 +104,6 @@ fn reaches(graph: &Graph, id: &str, name: &str) -> bool {
 const PLUGIN: &str =
     "pub trait Plugin { fn run(&self); }\npub struct A;\nimpl Plugin for A { fn run(&self) {} }\n";
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn a_rust_trait_method_reaches_the_methods_of_its_impls() {
     let graph = graph_of(&[(
@@ -131,7 +113,6 @@ fn a_rust_trait_method_reaches_the_methods_of_its_impls() {
     assert!(reaches(&graph, "a.rs::impl::Plugin for A::run", "call"));
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn rust_receivers_typed_by_a_bound_or_a_trait_object_call_the_trait() {
     for call in [
@@ -150,7 +131,6 @@ fn rust_receivers_typed_by_a_bound_or_a_trait_object_call_the_trait() {
     }
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn a_rust_trait_and_its_alias_are_followed_across_files() {
     let graph = graph_of(&[
@@ -172,14 +152,12 @@ fn a_rust_trait_and_its_alias_are_followed_across_files() {
     assert!(reaches(&graph, "src/b.rs::impl::Plugin for B::run", "call"));
 }
 
-#[cfg(feature = "lang-lua")]
 #[test]
 fn a_bare_name_is_not_a_member() {
     let graph = graph_of(&[("m.lua", "function M.a() end\nfunction M.b() a() end\n")]);
     assert!(dependents(&graph, "m.lua::function::M.a").is_empty());
 }
 
-#[cfg(all(feature = "lang-lua", feature = "lang-typescript"))]
 #[test]
 fn a_function_depends_on_the_functions_it_declares_and_calls() {
     let graph = graph_of(&[
@@ -229,7 +207,6 @@ fn chained_calls(link: &str) -> String {
     link.repeat(3_000)
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_use_past_a_long_typescript_chain_is_found() {
     let source = "export function f() { return 1 }\nexport function g() { return {chain} + f() }\n";
@@ -249,7 +226,6 @@ fn a_use_past_a_long_typescript_chain_is_found() {
     );
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn a_use_past_a_long_python_chain_is_found() {
     let source = "def f():\n    return 1\n\ndef g():\n    return {chain} + f()\n";
@@ -264,7 +240,6 @@ fn a_use_past_a_long_python_chain_is_found() {
     );
 }
 
-#[cfg(feature = "lang-go")]
 #[test]
 fn a_use_past_a_long_go_chain_is_found() {
     let source =
@@ -280,7 +255,6 @@ fn a_use_past_a_long_go_chain_is_found() {
     );
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn a_use_past_a_long_rust_chain_is_found() {
     let source = "fn f() -> i32 { 1 }\n\nfn g() -> i32 { {chain} + f() }\n";
@@ -295,7 +269,6 @@ fn a_use_past_a_long_rust_chain_is_found() {
     );
 }
 
-#[cfg(feature = "lang-lua")]
 #[test]
 fn a_use_past_a_long_lua_chain_is_found() {
     let source = "local function f() return 1 end\nlocal function g() return {chain} + f() end\n";
@@ -310,7 +283,6 @@ fn a_use_past_a_long_lua_chain_is_found() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn an_owner_and_its_members_are_not_dependents_of_each_other() {
     let graph = graph_of(&[(
@@ -321,7 +293,6 @@ fn an_owner_and_its_members_are_not_dependents_of_each_other() {
     assert!(dependents(&graph, "a.ts::class::Cart::make").is_empty());
 }
 
-#[cfg(feature = "lang-lua")]
 #[test]
 fn imports_resolve_to_their_file() {
     let graph = graph_of(&[
@@ -340,7 +311,6 @@ fn imports_resolve_to_their_file() {
     );
 }
 
-#[cfg(feature = "lang-lua")]
 #[test]
 fn a_lua_member_of_a_call_result_reaches_what_the_call_returns() {
     let graph = graph_of(&[(
@@ -364,7 +334,6 @@ fn a_lua_member_of_a_call_result_reaches_what_the_call_returns() {
     );
 }
 
-#[cfg(feature = "lang-lua")]
 #[test]
 fn a_lua_require_of_a_computed_name_reaches_no_module() {
     let graph = graph_of(&[(
@@ -374,7 +343,6 @@ fn a_lua_require_of_a_computed_name_reaches_no_module() {
     assert_dependents(&graph, &[("app.lua::function::M.price", &[])]);
 }
 
-#[cfg(feature = "lang-lua")]
 #[test]
 fn a_lua_chain_starting_at_an_inline_require_reaches_the_module() {
     let graph = graph_of(&[
@@ -411,7 +379,6 @@ fn a_lua_chain_starting_at_an_inline_require_reaches_the_module() {
     );
 }
 
-#[cfg(feature = "lang-lua")]
 #[test]
 fn a_require_in_a_function_binds_the_name_there_only() {
     let graph = graph_of(&[
@@ -432,7 +399,6 @@ fn a_require_in_a_function_binds_the_name_there_only() {
     );
 }
 
-#[cfg(feature = "lang-lua")]
 #[test]
 fn a_plain_assignment_of_require_binds_the_name_file_wide() {
     let graph = graph_of(&[
@@ -448,7 +414,6 @@ fn a_plain_assignment_of_require_binds_the_name_file_wide() {
     );
 }
 
-#[cfg(feature = "lang-lua")]
 #[test]
 fn a_local_require_holds_from_its_declaration_to_the_end_of_its_block() {
     let graph = graph_of(&[
@@ -464,7 +429,6 @@ fn a_local_require_holds_from_its_declaration_to_the_end_of_its_block() {
     );
 }
 
-#[cfg(feature = "lang-lua")]
 #[test]
 fn a_require_binds_only_the_first_name_of_its_declaration() {
     let graph = graph_of(&[
@@ -477,7 +441,6 @@ fn a_require_binds_only_the_first_name_of_its_declaration() {
     assert!(dependents(&graph, "app.lua::function::make").is_empty());
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn the_innermost_function_import_of_a_name_wins() {
     let graph = graph_of(&[
@@ -494,7 +457,6 @@ fn the_innermost_function_import_of_a_name_wins() {
     );
 }
 
-#[cfg(feature = "lang-lua")]
 #[test]
 fn dependents_are_followed_breadth_first_with_their_depth() {
     let graph = graph_of(&[(
@@ -513,7 +475,6 @@ fn dependents_are_followed_breadth_first_with_their_depth() {
     assert_eq!(ids(0).len(), 3);
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn tests_are_found_by_name_path_and_content() {
     let graph = graph_of(&[
@@ -539,18 +500,16 @@ fn tests_are_found_by_name_path_and_content() {
     );
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn custom_test_directories_make_a_path_a_test_path() {
     let sources = BTreeMap::from([(
         "qa/a.py".to_owned(),
         "def check():\n    # @pytest\n    pass\n".to_owned(),
     )]);
-    let graph = Graph::from_sources(&Languages::default(), &sources, &["QA".to_owned()]);
+    let graph = Graph::from_sources(&every_language(), &sources, &["QA".to_owned()]);
     assert!(graph.entities().iter().all(|node| node.is_test));
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn a_file_over_the_size_limit_with_a_line_over_it_is_skipped() {
     let long_line = "x".repeat(PATHOLOGICAL_LIMIT + 1);
@@ -563,7 +522,6 @@ fn a_file_over_the_size_limit_with_a_line_over_it_is_skipped() {
     assert_eq!(graph_of(&[("many.py", &many_lines)]).entities().len(), 1);
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn python_self_calls_reach_the_methods_of_the_class_only() {
     let graph = graph_of(&[(
@@ -576,7 +534,6 @@ fn python_self_calls_reach_the_methods_of_the_class_only() {
     );
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn python_imports_name_a_symbol_or_a_module() {
     let graph = graph_of(&[
@@ -605,7 +562,6 @@ fn python_imports_name_a_symbol_or_a_module() {
     );
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn python_the_last_binding_of_a_module_name_wins() {
     let graph = graph_of(&[
@@ -647,7 +603,6 @@ fn python_the_last_binding_of_a_module_name_wins() {
     );
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn python_imports_in_blocks_and_class_bodies_bind_where_they_stand() {
     let graph = graph_of(&[
@@ -671,7 +626,6 @@ fn python_imports_in_blocks_and_class_bodies_bind_where_they_stand() {
     );
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn python_relative_imports_start_at_the_importing_package() {
     let graph = graph_of(&[
@@ -686,7 +640,6 @@ fn python_relative_imports_start_at_the_importing_package() {
     assert!(dependents(&graph, "other/a.py::function::f").is_empty());
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn python_parameters_and_keyword_names_are_not_uses() {
     let graph = graph_of(&[(
@@ -696,7 +649,6 @@ fn python_parameters_and_keyword_names_are_not_uses() {
     assert!(dependents(&graph, "a.py::function::f").is_empty());
 }
 
-#[cfg(feature = "lang-go")]
 #[test]
 fn go_type_aliases_are_reached_by_their_readers() {
     let graph = graph_of(&[(
@@ -710,7 +662,6 @@ fn go_type_aliases_are_reached_by_their_readers() {
     );
 }
 
-#[cfg(feature = "lang-go")]
 #[test]
 fn go_symbols_are_shared_by_the_files_of_a_package() {
     let graph = graph_of(&[
@@ -737,7 +688,6 @@ fn go_symbols_are_shared_by_the_files_of_a_package() {
     );
 }
 
-#[cfg(feature = "lang-go")]
 #[test]
 fn a_go_method_is_owned_by_its_type_in_another_file_of_the_package() {
     let graph = graph_of(&[
@@ -751,7 +701,6 @@ fn a_go_method_is_owned_by_its_type_in_another_file_of_the_package() {
     );
 }
 
-#[cfg(feature = "lang-go")]
 #[test]
 fn go_imports_resolve_to_the_package_directory_through_go_mod() {
     let graph = graph_of(&[
@@ -777,7 +726,6 @@ fn go_imports_resolve_to_the_package_directory_through_go_mod() {
     assert!(dependents(&graph, "net/http/h.go::function::Get").is_empty());
 }
 
-#[cfg(feature = "lang-swift")]
 fn swift_package(files: &[(&str, &str)]) -> Graph {
     let manifest = (
         "Package.swift",
@@ -786,7 +734,6 @@ fn swift_package(files: &[(&str, &str)]) -> Graph {
     graph_of(&[&[manifest], files].concat())
 }
 
-#[cfg(feature = "lang-swift")]
 #[test]
 fn swift_symbols_are_shared_by_a_target_and_imported_by_its_name() {
     let graph = swift_package(&[
@@ -840,7 +787,6 @@ fn swift_symbols_are_shared_by_a_target_and_imported_by_its_name() {
     ));
 }
 
-#[cfg(feature = "lang-swift")]
 #[test]
 fn a_swift_path_through_a_target_name_reaches_that_target() {
     let graph = swift_package(&[
@@ -877,7 +823,6 @@ fn a_swift_path_through_a_target_name_reaches_that_target() {
     );
 }
 
-#[cfg(feature = "lang-swift")]
 #[test]
 fn a_swift_call_of_a_selector_no_entity_has_reaches_its_overloads() {
     let graph = graph_of(&[(
@@ -901,7 +846,6 @@ fn a_swift_call_of_a_selector_no_entity_has_reaches_its_overloads() {
     ));
 }
 
-#[cfg(feature = "lang-swift")]
 #[test]
 fn swift_members_are_reached_without_self_and_from_extensions() {
     let graph = graph_of(&[
@@ -922,7 +866,6 @@ fn swift_members_are_reached_without_self_and_from_extensions() {
     assert!(calls(&graph, "Cart.swift::struct::Cart::count()", "show()"));
 }
 
-#[cfg(feature = "lang-swift")]
 #[test]
 fn a_swift_call_on_a_protocol_reaches_its_conformers() {
     let graph = graph_of(&[(
@@ -941,7 +884,6 @@ fn a_swift_call_on_a_protocol_reaches_its_conformers() {
     assert!(calls(&graph, "a.swift::class::Base::name()", "label(of:)"));
 }
 
-#[cfg(feature = "lang-csharp")]
 #[test]
 fn csharp_names_are_found_in_the_namespaces_around_and_those_a_file_opens() {
     let graph = graph_of(&[
@@ -1021,7 +963,6 @@ fn csharp_names_are_found_in_the_namespaces_around_and_those_a_file_opens() {
     assert!(dependents(&graph, "other/Cart.cs::namespace::Other::Cart").is_empty());
 }
 
-#[cfg(feature = "lang-csharp")]
 #[test]
 fn a_csharp_global_using_opens_a_namespace_for_every_file() {
     let graph = graph_of(&[
@@ -1050,7 +991,6 @@ fn a_csharp_global_using_opens_a_namespace_for_every_file() {
     }
 }
 
-#[cfg(feature = "lang-csharp")]
 #[test]
 fn the_parts_of_a_partial_csharp_class_share_members_and_supertypes() {
     let graph = graph_of(&[
@@ -1086,7 +1026,6 @@ fn the_parts_of_a_partial_csharp_class_share_members_and_supertypes() {
     assert!(calls(&graph, "Cart.cs::namespace::Shop::Cart", "Run(Cart)"));
 }
 
-#[cfg(feature = "lang-csharp")]
 #[test]
 fn csharp_members_are_inherited_implemented_and_constructed() {
     let graph = graph_of(&[(
@@ -1122,7 +1061,6 @@ fn csharp_members_are_inherited_implemented_and_constructed() {
     );
 }
 
-#[cfg(feature = "lang-csharp")]
 #[test]
 fn csharp_locals_take_the_type_they_are_declared_built_or_matched_with() {
     let graph = graph_of(&[(
@@ -1178,7 +1116,6 @@ class App(Repo repo)
     );
 }
 
-#[cfg(feature = "lang-csharp")]
 #[test]
 fn csharp_extensions_are_members_of_the_type_they_extend() {
     let graph = graph_of(&[
@@ -1208,7 +1145,6 @@ fn csharp_extensions_are_members_of_the_type_they_extend() {
     }
 }
 
-#[cfg(feature = "lang-csharp")]
 #[test]
 fn a_csharp_project_opens_namespaces_for_the_files_below_it() {
     let run = "class App\n{\n    void Run(Cart cart) { cart.Clear(); Cash.Round(); }\n}\n";
@@ -1237,7 +1173,6 @@ fn a_csharp_project_opens_namespaces_for_the_files_below_it() {
     }
 }
 
-#[cfg(feature = "lang-csharp")]
 #[test]
 fn a_csharp_call_reaches_the_overloads_that_take_its_arguments() {
     let graph = graph_of(&[(
@@ -1270,7 +1205,6 @@ fn a_csharp_call_reaches_the_overloads_that_take_its_arguments() {
     }
 }
 
-#[cfg(feature = "lang-csharp")]
 #[test]
 fn a_csharp_member_shadows_a_type_of_its_name_only_as_a_value() {
     let graph = graph_of(&[(
@@ -1305,7 +1239,6 @@ fn a_csharp_member_shadows_a_type_of_its_name_only_as_a_value() {
     ));
 }
 
-#[cfg(feature = "lang-go")]
 #[test]
 fn go_locals_take_the_type_they_are_declared_or_built_with() {
     let graph = graph_of(&[(
@@ -1322,7 +1255,6 @@ fn go_locals_take_the_type_they_are_declared_or_built_with() {
     );
 }
 
-#[cfg(feature = "lang-go")]
 #[test]
 fn go_names_bound_in_a_function_are_not_uses() {
     let graph = graph_of(&[(
@@ -1335,7 +1267,6 @@ fn go_names_bound_in_a_function_are_not_uses() {
     );
 }
 
-#[cfg(feature = "lang-go")]
 #[test]
 fn a_go_receiver_type_is_a_use_of_the_type() {
     let graph = graph_of(&[(
@@ -1348,7 +1279,6 @@ fn a_go_receiver_type_is_a_use_of_the_type() {
     );
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn python_locals_take_the_type_they_are_annotated_or_built_with() {
     let graph = graph_of(&[
@@ -1376,7 +1306,6 @@ fn python_locals_take_the_type_they_are_annotated_or_built_with() {
     );
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn python_locals_take_the_type_a_function_returns_and_the_local_they_copy() {
     let graph = graph_of(&[
@@ -1399,7 +1328,6 @@ fn python_locals_take_the_type_a_function_returns_and_the_local_they_copy() {
     );
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn a_function_returns_what_its_own_file_names() {
     let graph = graph_of(&[
@@ -1419,7 +1347,6 @@ fn a_function_returns_what_its_own_file_names() {
     );
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn a_python_call_on_a_value_that_is_no_name_is_typed_by_it() {
     let graph = graph_of(&[(
@@ -1437,7 +1364,6 @@ fn a_python_call_on_a_value_that_is_no_name_is_typed_by_it() {
     );
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn a_python_function_returns_the_type_it_is_annotated_with() {
     let graph = graph_of(&[
@@ -1459,7 +1385,6 @@ fn a_python_function_returns_the_type_it_is_annotated_with() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn javascript_locals_take_the_type_a_function_returns() {
     let graph = graph_of(&[
@@ -1479,7 +1404,6 @@ fn javascript_locals_take_the_type_a_function_returns() {
     );
 }
 
-#[cfg(feature = "lang-lua")]
 #[test]
 fn lua_locals_take_the_type_a_function_returns() {
     let graph = graph_of(&[(
@@ -1492,7 +1416,6 @@ fn lua_locals_take_the_type_a_function_returns() {
     );
 }
 
-#[cfg(feature = "lang-lua")]
 #[test]
 fn a_lua_local_called_self_is_not_the_owner() {
     let graph = graph_of(&[(
@@ -1506,7 +1429,6 @@ fn a_lua_local_called_self_is_not_the_owner() {
     assert!(dependents(&graph, "m.lua::function::Factory:sell").is_empty());
 }
 
-#[cfg(feature = "lang-lua")]
 #[test]
 fn a_lua_metatable_of_self_makes_an_instance_of_the_owner() {
     let graph = graph_of(&[(
@@ -1519,7 +1441,6 @@ fn a_lua_metatable_of_self_makes_an_instance_of_the_owner() {
     );
 }
 
-#[cfg(all(feature = "lang-lua", feature = "lang-typescript"))]
 #[test]
 fn the_returns_of_an_anonymous_function_are_not_the_enclosing_functions() {
     let graph = graph_of(&[
@@ -1537,7 +1458,6 @@ fn the_returns_of_an_anonymous_function_are_not_the_enclosing_functions() {
     assert!(dependents(&graph, "c.lua::function::Cart:add").is_empty());
 }
 
-#[cfg(all(feature = "lang-python", feature = "lang-typescript"))]
 #[test]
 fn an_async_function_returns_a_promise_its_await_unwraps() {
     let graph = graph_of(&[
@@ -1563,7 +1483,6 @@ fn an_async_function_returns_a_promise_its_await_unwraps() {
     assert_eq!(python, ["d.py::function::twice", "d.py::function::w"]);
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn a_rust_async_function_returns_a_future_its_await_unwraps() {
     let graph = graph_of(&[(
@@ -1576,7 +1495,6 @@ fn a_rust_async_function_returns_a_future_its_await_unwraps() {
     );
 }
 
-#[cfg(all(feature = "lang-python", feature = "lang-typescript"))]
 #[test]
 fn python_methods_returning_self_and_arrow_expressions_are_inferred() {
     let graph = graph_of(&[
@@ -1600,7 +1518,6 @@ fn python_methods_returning_self_and_arrow_expressions_are_inferred() {
     );
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn inferred_returns_follow_calls_of_any_depth_and_stop_at_cycles() {
     let graph = graph_of(&[(
@@ -1613,7 +1530,6 @@ fn inferred_returns_follow_calls_of_any_depth_and_stop_at_cycles() {
     );
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn python_classes_called_through_an_alias_or_a_module_type_their_locals() {
     let graph = graph_of(&[
@@ -1629,7 +1545,6 @@ fn python_classes_called_through_an_alias_or_a_module_type_their_locals() {
     );
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn a_cycle_of_returns_gives_no_type_whichever_function_is_resolved_first() {
     for (first, second) in [("a", "b"), ("b", "a")] {
@@ -1644,7 +1559,6 @@ fn a_cycle_of_returns_gives_no_type_whichever_function_is_resolved_first() {
     }
 }
 
-#[cfg(feature = "lang-lua")]
 #[test]
 fn a_lua_local_called_self_types_the_member_uses_of_self() {
     let graph = graph_of(&[(
@@ -1661,7 +1575,6 @@ fn a_lua_local_called_self_types_the_member_uses_of_self() {
     );
 }
 
-#[cfg(feature = "lang-lua")]
 #[test]
 fn a_closure_in_a_lua_method_reads_self_as_the_owner() {
     let graph = graph_of(&[(
@@ -1674,7 +1587,6 @@ fn a_closure_in_a_lua_method_reads_self_as_the_owner() {
     );
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn rust_paths_and_imports_resolve_through_the_module_files() {
     let graph = graph_of(&[
@@ -1711,7 +1623,6 @@ fn rust_paths_and_imports_resolve_through_the_module_files() {
     );
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn a_rust_path_attribute_says_which_file_a_module_is() {
     let graph = graph_of(&[
@@ -1765,7 +1676,6 @@ fn a_rust_path_attribute_says_which_file_a_module_is() {
     }
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn super_in_a_rust_file_named_by_a_path_attribute_is_the_module_that_names_it() {
     let graph = graph_of(&[
@@ -1789,7 +1699,6 @@ fn super_in_a_rust_file_named_by_a_path_attribute_is_the_module_that_names_it() 
     assert!(dependents(&graph, "src/lib.rs::function::price").is_empty());
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn rust_paths_resolve_into_sibling_workspace_crates() {
     let graph = graph_of(&[
@@ -1825,7 +1734,6 @@ fn rust_paths_resolve_into_sibling_workspace_crates() {
     );
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn rust_dependency_renames_come_from_targets_and_the_workspace() {
     let graph = graph_of(&[
@@ -1854,7 +1762,6 @@ fn rust_dependency_renames_come_from_targets_and_the_workspace() {
     );
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn a_rust_crate_is_named_by_its_library() {
     let graph = graph_of(&[
@@ -1879,7 +1786,6 @@ fn a_rust_crate_is_named_by_its_library() {
     );
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn a_rust_child_module_comes_before_a_sibling_crate_of_its_name() {
     let graph = graph_of(&[
@@ -1899,7 +1805,6 @@ fn a_rust_child_module_comes_before_a_sibling_crate_of_its_name() {
     );
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn rust_paths_resolve_without_a_use_through_modules_and_the_package_name() {
     let graph = graph_of(&[
@@ -1944,7 +1849,6 @@ fn rust_paths_resolve_without_a_use_through_modules_and_the_package_name() {
     );
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn a_rust_local_has_the_type_its_function_returns() {
     let graph = graph_of(&[
@@ -1965,7 +1869,6 @@ fn a_rust_local_has_the_type_its_function_returns() {
     }
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn a_rust_use_brings_in_the_module_and_the_function_of_a_name() {
     let graph = graph_of(&[
@@ -1983,7 +1886,6 @@ fn a_rust_use_brings_in_the_module_and_the_function_of_a_name() {
     );
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn a_rust_let_binds_its_name_after_its_own_value() {
     let graph = graph_of(&[(
@@ -1996,7 +1898,6 @@ fn a_rust_let_binds_its_name_after_its_own_value() {
     );
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn a_rust_static_has_its_declared_type() {
     let graph = graph_of(&[(
@@ -2009,7 +1910,6 @@ fn a_rust_static_has_its_declared_type() {
     );
 }
 
-#[cfg(feature = "lang-go")]
 #[test]
 fn go_calls_resolve_through_fields_method_results_and_embedded_types() {
     let graph = graph_of(&[
@@ -2030,7 +1930,6 @@ fn go_calls_resolve_through_fields_method_results_and_embedded_types() {
     assert!(reaches(&graph, "common/common.go::type::Base::Hello", "k"));
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn rust_calls_resolve_through_fields_and_method_results() {
     let graph = graph_of(&[(
@@ -2045,7 +1944,6 @@ fn rust_calls_resolve_through_fields_and_method_results() {
     }
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn typescript_calls_resolve_through_fields_and_method_results() {
     let graph = graph_of(&[(
@@ -2061,7 +1959,6 @@ fn typescript_calls_resolve_through_fields_and_method_results() {
     assert!(reaches(&graph, "a.ts::class::Common::git", "m"));
 }
 
-#[cfg(feature = "lang-go")]
 #[test]
 fn a_go_call_on_a_field_or_an_element_is_typed_by_it() {
     let graph = graph_of(&[(
@@ -2073,7 +1970,6 @@ fn a_go_call_on_a_field_or_an_element_is_typed_by_it() {
     assert!(reaches(&graph, "a.go::type::Cart::Total", "f"));
 }
 
-#[cfg(feature = "lang-go")]
 #[test]
 fn a_go_interface_method_result_types_a_chain() {
     let graph = graph_of(&[(
@@ -2083,7 +1979,6 @@ fn a_go_interface_method_result_types_a_chain() {
     assert!(reaches(&graph, "a.go::type::State::CanShow", "f"));
 }
 
-#[cfg(feature = "lang-go")]
 #[test]
 fn a_go_call_on_an_interface_reaches_the_types_that_have_all_its_methods() {
     let graph = graph_of(&[(
@@ -2095,7 +1990,6 @@ fn a_go_call_on_an_interface_reaches_the_types_that_have_all_its_methods() {
     assert!(!reaches(&graph, "a.go::type::Other::Name", "f"));
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn rust_macro_arguments_resolve_crate_relative_paths() {
     let graph = graph_of(&[
@@ -2113,7 +2007,6 @@ fn rust_macro_arguments_resolve_crate_relative_paths() {
     );
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn rust_self_paths_are_members_of_the_impl_type() {
     let graph = graph_of(&[(
@@ -2123,7 +2016,6 @@ fn rust_self_paths_are_members_of_the_impl_type() {
     assert!(reaches(&graph, "m.rs::impl::Cart::run", "go"));
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_function_valued_local_shadows_a_top_level_name() {
     let graph = graph_of(&[(
@@ -2137,7 +2029,6 @@ fn a_function_valued_local_shadows_a_top_level_name() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_class_name_is_the_holder_of_its_static_members() {
     let graph = graph_of(&[(
@@ -2148,7 +2039,6 @@ fn a_class_name_is_the_holder_of_its_static_members() {
     assert!(reaches(&graph, "a.ts::class::Config::instance.static", "g"));
 }
 
-#[cfg(all(feature = "lang-go", feature = "lang-typescript"))]
 #[test]
 fn loop_variables_have_the_type_of_the_elements() {
     let graph = graph_of(&[
@@ -2165,7 +2055,6 @@ fn loop_variables_have_the_type_of_the_elements() {
     assert!(reaches(&graph, "b.ts::class::Cart::total", "g"));
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_variable_is_no_function_result_and_a_function_holds_no_value() {
     let graph = graph_of(&[(
@@ -2179,7 +2068,6 @@ fn a_variable_is_no_function_result_and_a_function_holds_no_value() {
     assert!(reaches(&graph, total, "m"));
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_class_that_extends_another_is_a_subtype_in_javascript_too() {
     for path in ["a.js", "a.ts"] {
@@ -2202,7 +2090,6 @@ fn calls(graph: &Graph, id: &str, caller: &str) -> bool {
         .any(|dependent| dependent.ends_with(&format!("::{caller}")))
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn typescript_members_are_inherited_through_extends_and_overridden() {
     let graph = graph_of(&[(
@@ -2215,7 +2102,6 @@ fn typescript_members_are_inherited_through_extends_and_overridden() {
     assert!(!calls(&graph, "a.ts::class::Reader::remove", "f"));
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn typescript_supertypes_are_inherited_through_imports() {
     let graph = graph_of(&[
@@ -2235,7 +2121,6 @@ fn typescript_supertypes_are_inherited_through_imports() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn typescript_interfaces_inherit_through_extends_but_classes_not_through_implements() {
     let graph = graph_of(&[(
@@ -2246,7 +2131,6 @@ fn typescript_interfaces_inherit_through_extends_but_classes_not_through_impleme
     assert!(!calls(&graph, "a.ts::interface::Shape::area", "g"));
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn python_members_are_inherited_through_base_classes_and_overridden() {
     let graph = graph_of(&[(
@@ -2261,7 +2145,6 @@ fn python_members_are_inherited_through_base_classes_and_overridden() {
     assert!(!calls(&graph, "a.py::class::Reader::remove", "f"));
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn python_multiple_bases_are_searched_in_order_through_imports() {
     let graph = graph_of(&[
@@ -2285,7 +2168,6 @@ fn python_multiple_bases_are_searched_in_order_through_imports() {
     assert!(!calls(&graph, "base.py::class::A::n", "f"));
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn a_rust_type_inherits_the_default_methods_of_the_traits_it_implements() {
     let graph = graph_of(&[(
@@ -2297,7 +2179,6 @@ fn a_rust_type_inherits_the_default_methods_of_the_traits_it_implements() {
     assert!(!calls(&graph, "a.rs::trait::Plugin::stop", "call"));
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn python_bases_are_searched_in_method_resolution_order() {
     let graph = graph_of(&[(
@@ -2308,7 +2189,6 @@ fn python_bases_are_searched_in_method_resolution_order() {
     assert!(!calls(&graph, "a.py::class::Base::m", "f"));
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn members_are_inherited_through_any_number_of_levels() {
     let graph = graph_of(&[(
@@ -2318,7 +2198,6 @@ fn members_are_inherited_through_any_number_of_levels() {
     assert!(calls(&graph, "a.py::class::L1::m", "f"));
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn a_call_on_a_supertype_dispatches_to_overrides_below_a_level_that_has_none() {
     let graph = graph_of(&[(
@@ -2328,7 +2207,6 @@ fn a_call_on_a_supertype_dispatches_to_overrides_below_a_level_that_has_none() {
     assert!(reaches(&graph, "a.py::class::Alike::remove", "g"));
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn a_cycle_of_bases_still_inherits_what_the_cycle_declares() {
     let graph = graph_of(&[(
@@ -2338,7 +2216,6 @@ fn a_cycle_of_bases_still_inherits_what_the_cycle_declares() {
     assert!(calls(&graph, "a.py::class::A::m", "f"));
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn python_generic_bases_are_inherited() {
     let graph = graph_of(&[(
@@ -2356,7 +2233,6 @@ fn callers(graph: &Graph, id: &str) -> Vec<String> {
         .collect()
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn the_callers_of_an_override_include_those_of_every_level_above_it() {
     let graph = graph_of(&[(
@@ -2366,7 +2242,6 @@ fn the_callers_of_an_override_include_those_of_every_level_above_it() {
     assert_eq!(callers(&graph, "a.py::class::D::m"), ["a.py::function::g"]);
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn a_base_member_that_calls_its_own_name_calls_the_overrides() {
     let graph = graph_of(&[(
@@ -2376,7 +2251,6 @@ fn a_base_member_that_calls_its_own_name_calls_the_overrides() {
     assert_eq!(callers(&graph, "a.py::class::B::m"), ["a.py::class::A::m"]);
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn a_base_member_that_names_itself_statically_calls_no_override() {
     let graph = graph_of(&[(
@@ -2386,7 +2260,6 @@ fn a_base_member_that_names_itself_statically_calls_no_override() {
     assert!(callers(&graph, "a.py::class::B::m").is_empty());
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_super_call_into_a_recursive_base_member_reaches_no_sibling_override() {
     let graph = graph_of(&[(
@@ -2400,7 +2273,6 @@ fn a_super_call_into_a_recursive_base_member_reaches_no_sibling_override() {
     );
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn the_impact_of_an_override_passes_through_the_members_that_dispatch_to_it() {
     let graph = graph_of(&[(
@@ -2413,7 +2285,6 @@ fn the_impact_of_an_override_passes_through_the_members_that_dispatch_to_it() {
     );
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn impact_gives_each_entity_its_shortest_depth_through_dispatchers() {
     let graph = graph_of(&[(
@@ -2426,7 +2297,6 @@ fn impact_gives_each_entity_its_shortest_depth_through_dispatchers() {
     );
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn a_dispatcher_that_also_uses_the_override_passes_its_callers_on_at_its_depth() {
     let graph = graph_of(&[(
@@ -2439,7 +2309,6 @@ fn a_dispatcher_that_also_uses_the_override_passes_its_callers_on_at_its_depth()
     );
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn a_recursive_dispatcher_reached_again_by_a_use_is_reported_once() {
     let graph = graph_of(&[(
@@ -2452,7 +2321,6 @@ fn a_recursive_dispatcher_reached_again_by_a_use_is_reported_once() {
     );
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn a_python_constructor_is_no_override_of_its_bases() {
     let graph = graph_of(&[(
@@ -2470,7 +2338,6 @@ fn a_python_constructor_is_no_override_of_its_bases() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_typescript_constructor_is_no_override_of_its_bases() {
     let graph = graph_of(&[(
@@ -2498,7 +2365,6 @@ fn impact_depths<'graph>(graph: &'graph Graph, id: &str) -> Vec<(&'graph str, us
         .collect()
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn python_super_reaches_the_nearest_base_that_declares_the_member() {
     let graph = graph_of(&[(
@@ -2524,7 +2390,6 @@ fn python_super_reaches_the_nearest_base_that_declares_the_member() {
     );
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn python_super_searches_the_bases_in_method_resolution_order() {
     let graph = graph_of(&[(
@@ -2542,7 +2407,6 @@ fn python_super_searches_the_bases_in_method_resolution_order() {
     assert!(dependents(&graph, "a.py::class::Base::m").is_empty());
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn python_super_of_a_named_type_searches_after_it() {
     let graph = graph_of(&[(
@@ -2563,7 +2427,6 @@ fn python_super_of_a_named_type_searches_after_it() {
     );
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn a_python_super_call_dispatches_but_is_no_caller_of_itself() {
     let graph = graph_of(&[(
@@ -2577,7 +2440,6 @@ fn a_python_super_call_dispatches_but_is_no_caller_of_itself() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn typescript_super_reaches_the_nearest_base_that_declares_the_member() {
     let graph = graph_of(&[(
@@ -2599,7 +2461,6 @@ fn typescript_super_reaches_the_nearest_base_that_declares_the_member() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_typescript_super_call_does_not_dispatch_to_overrides() {
     let graph = graph_of(&[(
@@ -2615,7 +2476,6 @@ fn a_typescript_super_call_does_not_dispatch_to_overrides() {
     assert!(!impact_ids(&graph, "a.ts::class::F::m").contains(&"a.ts::class::C::m".to_owned()));
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_super_caller_is_reached_through_any_direct_path_to_its_method() {
     let graph = graph_of(&[
@@ -2631,7 +2491,6 @@ fn a_super_caller_is_reached_through_any_direct_path_to_its_method() {
     assert!(impact_ids(&graph, "b.ts::function::s").contains(&"a.ts::class::C::m".to_owned()));
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_typescript_super_call_in_a_constructor_uses_the_base_constructor() {
     let graph = graph_of(&[(
@@ -2645,7 +2504,6 @@ fn a_typescript_super_call_in_a_constructor_uses_the_base_constructor() {
     assert!(callers(&graph, "a.ts::class::C::constructor").is_empty());
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn the_members_of_an_object_are_not_reached_by_bare_name_from_inside_it() {
     let graph = graph_of(&[(
@@ -2658,7 +2516,6 @@ fn the_members_of_an_object_are_not_reached_by_bare_name_from_inside_it() {
     );
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn a_trait_imported_inside_a_function_is_the_supertype_of_an_impl_there() {
     let graph = graph_of(&[
@@ -2676,7 +2533,6 @@ fn a_trait_imported_inside_a_function_is_the_supertype_of_an_impl_there() {
     );
 }
 
-#[cfg(all(feature = "lang-go", feature = "lang-typescript"))]
 #[test]
 fn a_method_of_an_array_or_a_slice_is_not_a_method_of_its_elements() {
     let graph = graph_of(&[
@@ -2695,7 +2551,6 @@ fn a_method_of_an_array_or_a_slice_is_not_a_method_of_its_elements() {
     assert!(reaches(&graph, "a.go::type::Cart::Total", "g"));
 }
 
-#[cfg(feature = "lang-go")]
 #[test]
 fn embedded_interfaces_add_their_methods_to_the_ones_a_type_must_have() {
     let graph = graph_of(&[(
@@ -2708,7 +2563,6 @@ fn embedded_interfaces_add_their_methods_to_the_ones_a_type_must_have() {
     assert!(!reaches(&graph, "a.go::type::T2::Close", "Outside"));
 }
 
-#[cfg(feature = "lang-go")]
 #[test]
 fn go_members_are_promoted_through_any_number_of_embeddings() {
     let graph = graph_of(&[(
@@ -2718,7 +2572,6 @@ fn go_members_are_promoted_through_any_number_of_embeddings() {
     assert!(calls(&graph, "a.go::type::L1::M", "f"));
 }
 
-#[cfg(feature = "lang-go")]
 #[test]
 fn go_interfaces_embed_through_any_number_of_levels() {
     let graph = graph_of(&[(
@@ -2728,7 +2581,6 @@ fn go_interfaces_embed_through_any_number_of_levels() {
     assert!(reaches(&graph, "a.go::type::T::Close", "use"));
 }
 
-#[cfg(feature = "lang-go")]
 #[test]
 fn go_promotes_the_shallowest_embedded_member() {
     let graph = graph_of(&[(
@@ -2740,7 +2592,6 @@ fn go_promotes_the_shallowest_embedded_member() {
     assert!(calls(&graph, "a.go::type::B::M", "g"));
 }
 
-#[cfg(feature = "lang-go")]
 #[test]
 fn go_interfaces_of_one_depth_each_list_a_method() {
     let graph = graph_of(&[(
@@ -2751,7 +2602,6 @@ fn go_interfaces_of_one_depth_each_list_a_method() {
     assert!(calls(&graph, "a.go::type::B::Close", "use"));
 }
 
-#[cfg(feature = "lang-go")]
 #[test]
 fn go_interfaces_that_embed_an_empty_one_are_matched() {
     let graph = graph_of(&[(
@@ -2761,7 +2611,6 @@ fn go_interfaces_that_embed_an_empty_one_are_matched() {
     assert!(reaches(&graph, "a.go::type::T::Close", "use"));
 }
 
-#[cfg(feature = "lang-go")]
 #[test]
 fn go_constraints_match_only_the_types_they_name() {
     let graph = graph_of(&[(
@@ -2780,7 +2629,6 @@ fn go_constraints_match_only_the_types_they_name() {
     assert_eq!(reached("both"), ["Square"]);
 }
 
-#[cfg(feature = "lang-go")]
 #[test]
 fn go_approximate_constraints_match_types_of_their_underlying_type() {
     let graph = graph_of(&[(
@@ -2792,7 +2640,6 @@ fn go_approximate_constraints_match_types_of_their_underlying_type() {
     assert!(!reaches(&graph, "a.go::type::Label::Area", "ints"));
 }
 
-#[cfg(feature = "lang-go")]
 #[test]
 fn go_constraints_of_an_interface_or_any_admit_more_than_they_name() {
     let graph = graph_of(&[(
@@ -2807,7 +2654,6 @@ fn go_constraints_of_an_interface_or_any_admit_more_than_they_name() {
     assert_eq!(reached, shapes);
 }
 
-#[cfg(feature = "lang-go")]
 #[test]
 fn a_go_interface_method_is_no_caller_of_its_implementations() {
     let graph = graph_of(&[(
@@ -2825,7 +2671,6 @@ fn a_go_interface_method_is_no_caller_of_its_implementations() {
     );
 }
 
-#[cfg(feature = "lang-go")]
 #[test]
 fn go_types_satisfy_interfaces_through_promoted_methods() {
     let graph = graph_of(&[(
@@ -2850,7 +2695,6 @@ fn go_types_satisfy_interfaces_through_promoted_methods() {
     assert!(!dispatched("Other::Close", "Wrapped::Close"));
 }
 
-#[cfg(feature = "lang-go")]
 #[test]
 fn go_embedded_interfaces_give_all_their_methods_at_their_own_depth() {
     let graph = graph_of(&[(
@@ -2867,7 +2711,6 @@ fn go_embedded_interfaces_give_all_their_methods_at_their_own_depth() {
     assert!(dispatched("Deeper::Size", "Sized::Size"));
 }
 
-#[cfg(feature = "lang-go")]
 #[test]
 fn go_methods_two_embedded_types_of_one_depth_or_a_field_have_are_not_promoted() {
     let graph = graph_of(&[(
@@ -2884,7 +2727,6 @@ fn go_methods_two_embedded_types_of_one_depth_or_a_field_have_are_not_promoted()
     }
 }
 
-#[cfg(feature = "lang-go")]
 #[test]
 fn go_constraints_admit_a_struct_that_embeds_a_type_outside_the_tree() {
     let graph = graph_of(&[(
@@ -2905,7 +2747,6 @@ fn go_constraints_admit_a_struct_that_embeds_a_type_outside_the_tree() {
     assert!(!dispatched("S::Area", "Locker::Area"));
 }
 
-#[cfg(feature = "lang-go")]
 #[test]
 fn go_constraints_over_slices_of_a_type_parameter_match_slice_types() {
     let graph = graph_of(&[(
@@ -2928,7 +2769,6 @@ fn go_constraints_over_slices_of_a_type_parameter_match_slice_types() {
     assert!(reached("Array").is_empty());
 }
 
-#[cfg(all(feature = "lang-go", feature = "lang-rust"))]
 #[test]
 fn declarations_without_a_body_are_transparent_in_impact() {
     let graph = graph_of(&[
@@ -2959,7 +2799,6 @@ fn declarations_without_a_body_are_transparent_in_impact() {
     assert_eq!(names("a.go::type::Cart::Total", 1), [("f".to_owned(), 1)]);
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn a_rust_match_guard_binds_nothing() {
     let graph = graph_of(&[(
@@ -2972,7 +2811,6 @@ fn a_rust_match_guard_binds_nothing() {
     );
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn rust_impl_blocks_of_a_type_share_its_members() {
     let graph = graph_of(&[(
@@ -2988,7 +2826,6 @@ fn rust_impl_blocks_of_a_type_share_its_members() {
     );
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn a_rust_inherent_impl_in_a_sibling_module_holds_the_types_members() {
     let graph = graph_of(&[
@@ -3023,7 +2860,6 @@ fn a_rust_inherent_impl_in_a_sibling_module_holds_the_types_members() {
     );
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn a_rust_trait_impl_in_a_sibling_module_gives_the_type_the_traits_methods() {
     let graph = graph_of(&[
@@ -3046,7 +2882,6 @@ fn a_rust_trait_impl_in_a_sibling_module_gives_the_type_the_traits_methods() {
     assert!(calls(&graph, "src/plugin.rs::trait::Plugin::skip", "call"));
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn a_rust_impl_of_a_type_its_file_declares_is_not_taken_by_an_inline_modules_import() {
     let graph = graph_of(&[
@@ -3067,7 +2902,6 @@ fn a_rust_impl_of_a_type_its_file_declares_is_not_taken_by_an_inline_modules_imp
     );
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn a_rust_impl_of_super_in_an_inline_module_is_of_the_files_type() {
     let graph = graph_of(&[
@@ -3084,7 +2918,6 @@ fn a_rust_impl_of_super_in_an_inline_module_is_of_the_files_type() {
     assert!(dependents(&graph, "src/cart.rs::module::tests::super::Cart::total").is_empty());
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn a_rust_path_below_an_imported_module_goes_through_its_child_modules() {
     let graph = graph_of(&[
@@ -3107,7 +2940,6 @@ fn a_rust_path_below_an_imported_module_goes_through_its_child_modules() {
     );
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn a_rust_parameter_type_spelled_as_a_module_path_resolves() {
     let graph = graph_of(&[
@@ -3128,7 +2960,6 @@ fn a_rust_parameter_type_spelled_as_a_module_path_resolves() {
     );
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn a_rust_type_brought_in_by_a_private_glob_resolves() {
     let graph = graph_of(&[
@@ -3150,7 +2981,6 @@ fn a_rust_type_brought_in_by_a_private_glob_resolves() {
     );
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn a_rust_use_in_an_inline_module_holds_only_in_that_module() {
     let graph = graph_of(&[
@@ -3176,7 +3006,6 @@ fn a_rust_use_in_an_inline_module_holds_only_in_that_module() {
     );
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn a_rust_private_glob_holds_only_where_it_is_written() {
     let graph = graph_of(&[
@@ -3208,7 +3037,6 @@ fn a_rust_private_glob_holds_only_where_it_is_written() {
     );
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn a_rust_path_through_an_imported_module_is_not_taken_by_its_mod_item() {
     let graph = graph_of(&[
@@ -3233,7 +3061,6 @@ fn a_rust_path_through_an_imported_module_is_not_taken_by_its_mod_item() {
     );
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn a_rust_path_through_a_glob_goes_into_a_child_module_it_offers() {
     let graph = graph_of(&[
@@ -3255,7 +3082,6 @@ fn a_rust_path_through_a_glob_goes_into_a_child_module_it_offers() {
     );
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn a_rust_glob_in_a_function_shadows_one_of_the_whole_file() {
     let graph = graph_of(&[
@@ -3284,7 +3110,6 @@ fn a_rust_glob_in_a_function_shadows_one_of_the_whole_file() {
     );
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn a_rust_glob_in_braces_takes_the_module_before_them() {
     let graph = graph_of(&[
@@ -3305,7 +3130,6 @@ fn a_rust_glob_in_braces_takes_the_module_before_them() {
     );
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn a_rust_impl_in_an_inline_module_is_of_the_type_it_imports_there() {
     let graph = graph_of(&[
@@ -3323,7 +3147,6 @@ fn a_rust_impl_in_an_inline_module_is_of_the_type_it_imports_there() {
     );
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn a_rust_type_path_in_an_inline_module_starts_at_that_module() {
     let graph = graph_of(&[
@@ -3347,7 +3170,6 @@ fn a_rust_type_path_in_an_inline_module_starts_at_that_module() {
     );
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn a_rust_call_path_in_an_inline_module_starts_at_that_module() {
     let graph = graph_of(&[
@@ -3365,7 +3187,6 @@ fn a_rust_call_path_in_an_inline_module_starts_at_that_module() {
     );
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn a_rust_bare_name_brought_in_by_a_glob_resolves() {
     let graph = graph_of(&[
@@ -3380,7 +3201,6 @@ fn a_rust_bare_name_brought_in_by_a_glob_resolves() {
     );
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn rust_super_and_self_imports_start_at_the_module_of_the_file() {
     let graph = graph_of(&[
@@ -3410,7 +3230,6 @@ fn rust_super_and_self_imports_start_at_the_module_of_the_file() {
     );
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn a_rust_crate_is_named_by_its_package_and_rooted_at_its_lib_path() {
     let graph = graph_of(&[
@@ -3435,7 +3254,6 @@ fn a_rust_crate_is_named_by_its_package_and_rooted_at_its_lib_path() {
     );
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn rust_macro_arguments_are_uses_and_locals_are_not() {
     let graph = graph_of(&[(
@@ -3448,7 +3266,6 @@ fn rust_macro_arguments_are_uses_and_locals_are_not() {
     );
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn a_rust_use_binds_a_module_only_when_the_whole_path_is_one() {
     let graph = graph_of(&[
@@ -3472,7 +3289,6 @@ fn a_rust_use_binds_a_module_only_when_the_whole_path_is_one() {
     );
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn a_rust_path_is_not_a_local() {
     let graph = graph_of(&[
@@ -3489,7 +3305,6 @@ fn a_rust_path_is_not_a_local() {
     );
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn every_rust_binary_test_and_example_is_a_crate_root_of_its_own() {
     let graph = graph_of(&[
@@ -3530,7 +3345,6 @@ fn every_rust_binary_test_and_example_is_a_crate_root_of_its_own() {
     );
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn an_impl_for_a_reference_type_is_a_member_list_of_the_type() {
     let graph = graph_of(&[(
@@ -3543,7 +3357,6 @@ fn an_impl_for_a_reference_type_is_a_member_list_of_the_type() {
     );
 }
 
-#[cfg(feature = "lang-go")]
 #[test]
 fn a_go_module_path_alone_names_the_package_at_the_module_root() {
     let graph = graph_of(&[
@@ -3560,7 +3373,6 @@ fn a_go_module_path_alone_names_the_package_at_the_module_root() {
     );
 }
 
-#[cfg(all(feature = "lang-go", feature = "lang-python"))]
 #[test]
 fn a_go_package_is_the_files_of_go_in_its_directory() {
     let graph = graph_of(&[
@@ -3578,7 +3390,6 @@ fn a_go_package_is_the_files_of_go_in_its_directory() {
     );
 }
 
-#[cfg(feature = "lang-go")]
 #[test]
 fn an_unaliased_go_import_is_named_by_the_package_clause() {
     let graph = graph_of(&[
@@ -3600,7 +3411,6 @@ fn an_unaliased_go_import_is_named_by_the_package_clause() {
     );
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn a_python_annotation_in_a_nested_function_does_not_type_the_outer_name() {
     let graph = graph_of(&[(
@@ -3610,7 +3420,6 @@ fn a_python_annotation_in_a_nested_function_does_not_type_the_outer_name() {
     assert!(dependents(&graph, "a.py::class::Cart::total").is_empty());
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn a_python_from_import_binds_the_symbol_before_a_submodule_of_its_name() {
     let graph = graph_of(&[
@@ -3632,7 +3441,6 @@ fn id_of(graph: &Graph, name: &str) -> String {
         .map_or_default(|node| node.id.clone())
 }
 
-#[cfg(feature = "lang-lua")]
 #[test]
 fn a_use_after_a_receiver_function_nested_in_a_function_is_still_the_functions() {
     let graph = graph_of(&[(
@@ -3645,7 +3453,6 @@ fn a_use_after_a_receiver_function_nested_in_a_function_is_still_the_functions()
     );
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn a_module_suffix_binds_only_when_one_file_matches() {
     let used = "import config\ndef f():\n    config.x()\n";
@@ -3663,7 +3470,6 @@ fn a_module_suffix_binds_only_when_one_file_matches() {
     );
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn a_module_beside_the_importer_wins_over_a_suffix_match() {
     let graph = graph_of(&[
@@ -3677,7 +3483,6 @@ fn a_module_beside_the_importer_wins_over_a_suffix_match() {
     );
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn python_names_bound_in_a_function_are_not_uses() {
     let graph = graph_of(&[(
@@ -3690,7 +3495,6 @@ fn python_names_bound_in_a_function_are_not_uses() {
     );
 }
 
-#[cfg(feature = "lang-lua")]
 #[test]
 fn lua_names_bound_in_a_function_are_not_uses() {
     let graph = graph_of(&[(
@@ -3703,7 +3507,6 @@ fn lua_names_bound_in_a_function_are_not_uses() {
     );
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn only_direct_children_are_members_of_their_owner() {
     let graph = graph_of(&[(
@@ -3713,7 +3516,6 @@ fn only_direct_children_are_members_of_their_owner() {
     assert!(dependents(&graph, &id_of(&graph, "inner")).is_empty());
 }
 
-#[cfg(feature = "lang-lua")]
 #[test]
 fn a_module_qualifier_reaches_the_tables_members_not_private_functions() {
     let graph = graph_of(&[
@@ -3733,7 +3535,6 @@ fn a_module_qualifier_reaches_the_tables_members_not_private_functions() {
     );
 }
 
-#[cfg(all(feature = "lang-lua", feature = "lang-python"))]
 #[test]
 fn nested_owners_are_named_by_their_whole_path() {
     let python = graph_of(&[(
@@ -3751,7 +3552,6 @@ fn nested_owners_are_named_by_their_whole_path() {
     assert_eq!(dependents(&lua, &id_of(&lua, "f")), [id_of(&lua, "g")]);
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn a_marker_must_start_a_word() {
     let graph = graph_of(&[
@@ -3764,7 +3564,6 @@ fn a_marker_must_start_a_word() {
 
 const CART_TS: &str = "export function price() {}\nexport class Cart {\n  total() {}\n  static make() {}\n}\nexport default class Main {}\n";
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn typescript_named_default_and_namespace_imports_resolve_to_their_file() {
     let graph = graph_of(&[
@@ -3788,7 +3587,6 @@ fn typescript_named_default_and_namespace_imports_resolve_to_their_file() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn typescript_specifiers_resolve_with_extensions_index_files_and_js_for_ts() {
     let graph = graph_of(&[
@@ -3811,7 +3609,6 @@ fn typescript_specifiers_resolve_with_extensions_index_files_and_js_for_ts() {
     }
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn typescript_paths_and_base_url_resolve_bare_specifiers() {
     let graph = graph_of(&[
@@ -3847,7 +3644,6 @@ fn aliased(files: &[(&str, &str)], target: &str, user: &str) -> Graph {
     graph_of(&files)
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn typescript_paths_without_base_url_start_at_their_config() {
     let graph = aliased(
@@ -3864,7 +3660,6 @@ fn typescript_paths_without_base_url_start_at_their_config() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn typescript_extends_inherits_paths_relative_to_the_declaring_config() {
     let graph = aliased(
@@ -3884,7 +3679,6 @@ fn typescript_extends_inherits_paths_relative_to_the_declaring_config() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn the_nearest_tsconfig_decides_the_aliases() {
     let graph = aliased(
@@ -3909,7 +3703,6 @@ fn the_nearest_tsconfig_decides_the_aliases() {
     assert!(dependents(&graph, "root/a.ts::function::a").is_empty());
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn any_tsconfig_name_can_be_extended() {
     let graph = aliased(
@@ -3929,7 +3722,6 @@ fn any_tsconfig_name_can_be_extended() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_json_file_of_any_name_can_be_extended_and_its_paths_start_there() {
     for extends in ["../configs/base.json", "../configs/base"] {
@@ -3955,7 +3747,6 @@ fn a_json_file_of_any_name_can_be_extended_and_its_paths_start_there() {
     }
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_chain_of_extends_reaches_the_base_url_of_the_last_config() {
     let graph = aliased(
@@ -3976,7 +3767,6 @@ fn a_chain_of_extends_reaches_the_base_url_of_the_last_config() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn array_extends_read_json_files_of_any_name() {
     let graph = aliased(
@@ -4005,7 +3795,6 @@ fn array_extends_read_json_files_of_any_name() {
     assert!(dependents(&graph, "one/a.ts::function::a").is_empty());
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_missing_extends_target_leaves_the_config_its_own_options() {
     let graph = aliased(
@@ -4022,7 +3811,6 @@ fn a_missing_extends_target_leaves_the_config_its_own_options() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn an_extends_cycle_ends() {
     let graph = aliased(
@@ -4043,7 +3831,6 @@ fn an_extends_cycle_ends() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_base_url_outside_the_tree_still_overrides_an_inherited_one() {
     let graph = graph_of(&[
@@ -4064,7 +3851,6 @@ fn a_base_url_outside_the_tree_still_overrides_an_inherited_one() {
     assert!(dependents(&graph, "src/a.ts::function::a").is_empty());
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_referenced_config_of_any_name_is_read() {
     let graph = aliased(
@@ -4087,7 +3873,6 @@ fn a_referenced_config_of_any_name_is_read() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn jsconfig_json_is_read() {
     let graph = graph_of(&[
@@ -4107,7 +3892,6 @@ fn jsconfig_json_is_read() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn array_extends_let_later_entries_override_earlier_ones() {
     let graph = aliased(
@@ -4136,7 +3920,6 @@ fn array_extends_let_later_entries_override_earlier_ones() {
     assert!(dependents(&graph, "one/a.ts::function::a").is_empty());
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_solution_style_root_hands_a_file_to_the_referenced_config_that_holds_it() {
     let graph = graph_of(&[
@@ -4178,7 +3961,6 @@ fn a_solution_style_root_hands_a_file_to_the_referenced_config_that_holds_it() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn exact_paths_patterns_beat_wildcards_and_longer_prefixes_win() {
     let graph = graph_of(&[
@@ -4206,7 +3988,6 @@ fn exact_paths_patterns_beat_wildcards_and_longer_prefixes_win() {
     assert!(dependents(&graph, "x/foo.ts::function::xfoo").is_empty());
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn empty_paths_override_inherited_ones() {
     let graph = aliased(
@@ -4239,7 +4020,6 @@ fn workspace(manifest: &str, target: &str, module: &str) -> Graph {
     ])
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_workspace_package_resolves_through_its_entry_points() {
     for manifest in [
@@ -4261,7 +4041,6 @@ fn a_workspace_package_resolves_through_its_entry_points() {
     }
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_workspace_package_root_is_not_resolved_by_subpath_patterns_or_folder_keys() {
     for manifest in [
@@ -4286,7 +4065,6 @@ fn a_workspace_package_root_is_not_resolved_by_subpath_patterns_or_folder_keys()
     }
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_default_export_condition_comes_after_the_named_ones() {
     let graph = graph_of(&[
@@ -4307,7 +4085,6 @@ fn a_default_export_condition_comes_after_the_named_ones() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_workspace_package_index_is_inside_its_directory() {
     let graph = graph_of(&[
@@ -4325,7 +4102,6 @@ fn a_workspace_package_index_is_inside_its_directory() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn built_entry_points_resolve_to_their_sources() {
     for (manifest, target, module) in [
@@ -4374,7 +4150,6 @@ fn built_entry_points_resolve_to_their_sources() {
     }
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn an_export_pattern_star_matches_at_least_one_character() {
     let graph = graph_of(&[
@@ -4391,7 +4166,6 @@ fn an_export_pattern_star_matches_at_least_one_character() {
     assert!(dependents(&graph, "packages/ui/src/features/.ts::function::x").is_empty());
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_null_export_blocks_its_subpath() {
     let graph = graph_of(&[
@@ -4410,7 +4184,6 @@ fn a_null_export_blocks_its_subpath() {
     assert!(dependents(&graph, "packages/ui/internal/x.ts::function::x").is_empty());
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn every_star_of_an_export_target_is_replaced() {
     let graph = workspace(
@@ -4424,7 +4197,6 @@ fn every_star_of_an_export_target_is_replaced() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn export_patterns_with_one_prefix_prefer_the_longer_key() {
     let graph = graph_of(&[
@@ -4446,7 +4218,6 @@ fn export_patterns_with_one_prefix_prefer_the_longer_key() {
     assert!(dependents(&graph, "packages/ui/one/x.ts::function::x").is_empty());
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_workspace_package_without_entry_points_resolves_to_its_index() {
     let graph = workspace(
@@ -4460,7 +4231,6 @@ fn a_workspace_package_without_entry_points_resolves_to_its_index() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_workspace_package_subpath_resolves_through_exports_or_the_path() {
     for (manifest, target) in [
@@ -4488,7 +4258,6 @@ fn a_workspace_package_subpath_resolves_through_exports_or_the_path() {
     }
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn an_unscoped_workspace_package_resolves() {
     for (module, target) in [
@@ -4504,7 +4273,6 @@ fn an_unscoped_workspace_package_resolves() {
     }
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_name_no_workspace_package_has_stays_unresolved() {
     for module in ["@acme/other", "@acme", "@acme/uikit", "uikit", "@acme/ui-x"] {
@@ -4520,7 +4288,6 @@ fn a_name_no_workspace_package_has_stays_unresolved() {
     }
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_name_two_workspace_packages_have_stays_unresolved() {
     let graph = graph_of(&[
@@ -4537,7 +4304,6 @@ fn a_name_two_workspace_packages_have_stays_unresolved() {
     assert!(dependents(&graph, "b/index.ts::function::x").is_empty());
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn tsconfig_paths_win_over_a_workspace_package() {
     let graph = graph_of(&[
@@ -4563,7 +4329,6 @@ fn tsconfig_paths_win_over_a_workspace_package() {
     assert!(dependents(&graph, "packages/ui/index.ts::function::x").is_empty());
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn tsconfig_extends_can_name_a_workspace_package() {
     for (extends, manifest) in [
@@ -4601,7 +4366,6 @@ fn tsconfig_extends_can_name_a_workspace_package() {
     }
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn tsconfig_extends_of_a_bare_package_name_reads_its_tsconfig_json() {
     let graph = aliased(
@@ -4625,7 +4389,6 @@ fn tsconfig_extends_of_a_bare_package_name_reads_its_tsconfig_json() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn typescript_re_exports_are_followed_through_barrels() {
     let graph = graph_of(&[
@@ -4653,7 +4416,6 @@ fn typescript_re_exports_are_followed_through_barrels() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn typescript_exports_name_local_declarations_under_other_names() {
     let graph = graph_of(&[
@@ -4682,7 +4444,6 @@ fn assert_dependents(graph: &Graph, expected: &[(&str, &[&str])]) {
     }
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn commonjs_exports_name_local_declarations() {
     let graph = graph_of(&[
@@ -4706,7 +4467,6 @@ fn commonjs_exports_name_local_declarations() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_commonjs_module_exports_assignment_is_the_default_export() {
     let graph = graph_of(&[
@@ -4722,7 +4482,6 @@ fn a_commonjs_module_exports_assignment_is_the_default_export() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_call_of_a_require_binding_reaches_the_default_export_wherever_it_is_required() {
     let graph = graph_of(&[
@@ -4748,7 +4507,6 @@ fn a_call_of_a_require_binding_reaches_the_default_export_wherever_it_is_require
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn anonymous_commonjs_functions_are_exports_of_their_own() {
     let graph = graph_of(&[
@@ -4773,7 +4531,6 @@ fn anonymous_commonjs_functions_are_exports_of_their_own() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_module_exporting_a_local_offers_its_members() {
     let graph = graph_of(&[
@@ -4799,7 +4556,6 @@ fn a_module_exporting_a_local_offers_its_members() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_namespace_does_not_reach_the_members_of_a_default_export() {
     let graph = graph_of(&[
@@ -4815,7 +4571,6 @@ fn a_namespace_does_not_reach_the_members_of_a_default_export() {
     assert_dependents(&graph, &[("src/m.ts::variable::api::get", &[])]);
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn commonjs_barrels_forward_required_modules() {
     let graph = graph_of(&[
@@ -4839,7 +4594,6 @@ fn commonjs_barrels_forward_required_modules() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_field_of_a_module_steps_into_the_module_it_offers() {
     let graph = graph_of(&[
@@ -4856,7 +4610,6 @@ fn a_field_of_a_module_steps_into_the_module_it_offers() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_destructured_require_imports_its_keys_and_binds_the_rest_as_locals() {
     let graph = graph_of(&[
@@ -4882,7 +4635,6 @@ fn a_destructured_require_imports_its_keys_and_binds_the_rest_as_locals() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_require_binding_uses_its_type_and_defaults_not_its_value() {
     let graph = graph_of(&[
@@ -4912,7 +4664,6 @@ fn a_require_binding_uses_its_type_and_defaults_not_its_value() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_chain_starting_at_an_inline_require_reaches_the_module() {
     let graph = graph_of(&[
@@ -4941,7 +4692,6 @@ fn a_chain_starting_at_an_inline_require_reaches_the_module() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_module_exporting_an_imported_module_offers_its_names() {
     let graph = graph_of(&[
@@ -4983,7 +4733,6 @@ fn a_module_exporting_an_imported_module_offers_its_names() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_module_exporting_an_imported_member_offers_its_members() {
     let graph = graph_of(&[
@@ -5043,7 +4792,6 @@ fn a_module_exporting_an_imported_member_offers_its_members() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn chained_commonjs_exports_offer_every_name() {
     let graph = graph_of(&[
@@ -5089,7 +4837,6 @@ fn chained_commonjs_exports_offer_every_name() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn namespace_cycles_between_commonjs_modules_end() {
     let graph = graph_of(&[
@@ -5109,7 +4856,6 @@ fn namespace_cycles_between_commonjs_modules_end() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn commonjs_objects_re_export_required_names_and_quoted_keys() {
     let graph = graph_of(&[
@@ -5132,7 +4878,6 @@ fn commonjs_objects_re_export_required_names_and_quoted_keys() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn commonjs_exports_inside_a_function_are_no_exports() {
     let graph = graph_of(&[
@@ -5151,7 +4896,6 @@ fn commonjs_exports_inside_a_function_are_no_exports() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn an_explicit_export_alias_wins_over_an_internal_declaration() {
     let graph = graph_of(&[
@@ -5189,7 +4933,6 @@ fn an_explicit_export_alias_wins_over_an_internal_declaration() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn typescript_require_and_dynamic_imports_bind_modules_and_members() {
     let graph = graph_of(&[
@@ -5211,7 +4954,6 @@ fn typescript_require_and_dynamic_imports_bind_modules_and_members() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn typescript_this_and_typed_receivers_reach_the_members_of_their_class() {
     let graph = graph_of(&[
@@ -5236,7 +4978,6 @@ fn typescript_this_and_typed_receivers_reach_the_members_of_their_class() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn typescript_new_expressions_and_module_instances_type_their_receivers() {
     let graph = graph_of(&[
@@ -5260,7 +5001,6 @@ fn typescript_new_expressions_and_module_instances_type_their_receivers() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn typescript_types_and_jsx_elements_are_uses() {
     let graph = graph_of(&[(
@@ -5285,7 +5025,6 @@ fn typescript_types_and_jsx_elements_are_uses() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn typescript_names_bound_in_a_function_are_not_uses() {
     let graph = graph_of(&[(
@@ -5298,7 +5037,6 @@ fn typescript_names_bound_in_a_function_are_not_uses() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn typescript_test_blocks_use_what_they_call() {
     let graph = graph_of(&[
@@ -5317,7 +5055,6 @@ fn typescript_test_blocks_use_what_they_call() {
     assert_eq!(tests, ["src/cart.spec.ts::test_suite::cart::prices"]);
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn an_import_inside_a_function_applies_to_that_function_only() {
     let graph = graph_of(&[
@@ -5338,7 +5075,6 @@ fn an_import_inside_a_function_applies_to_that_function_only() {
     );
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn a_python_import_inside_a_function_applies_to_that_function_only() {
     let graph = graph_of(&[
@@ -5354,7 +5090,6 @@ fn a_python_import_inside_a_function_applies_to_that_function_only() {
     );
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn a_rust_use_inside_a_function_applies_to_that_function_only() {
     let graph = graph_of(&[
@@ -5370,7 +5105,6 @@ fn a_rust_use_inside_a_function_applies_to_that_function_only() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn typescript_import_equals_require_binds_a_module() {
     let graph = graph_of(&[
@@ -5386,7 +5120,6 @@ fn typescript_import_equals_require_binds_a_module() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn export_star_never_forwards_the_default_export() {
     let graph = graph_of(&[
@@ -5404,7 +5137,6 @@ fn export_star_never_forwards_the_default_export() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn typescript_re_exports_of_imported_bindings_are_followed() {
     let graph = graph_of(&[
@@ -5430,7 +5162,6 @@ fn typescript_re_exports_of_imported_bindings_are_followed() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_namespace_member_path_follows_barrels() {
     let graph = graph_of(&[
@@ -5447,7 +5178,6 @@ fn a_namespace_member_path_follows_barrels() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn typescript_namespace_re_exports_bind_a_module() {
     let graph = graph_of(&[
@@ -5464,7 +5194,6 @@ fn typescript_namespace_re_exports_bind_a_module() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_re_export_specifier_depends_on_its_target() {
     let graph = graph_of(&[
@@ -5481,7 +5210,6 @@ fn a_re_export_specifier_depends_on_its_target() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn typescript_qualified_type_names_are_uses() {
     let graph = graph_of(&[
@@ -5500,7 +5228,6 @@ fn typescript_qualified_type_names_are_uses() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_loop_variable_without_a_declaration_is_a_use() {
     let graph = graph_of(&[(
@@ -5513,7 +5240,6 @@ fn a_loop_variable_without_a_declaration_is_a_use() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn typescript_unions_with_a_leading_pipe_type_their_one_class() {
     let graph = graph_of(&[
@@ -5529,7 +5255,6 @@ fn typescript_unions_with_a_leading_pipe_type_their_one_class() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_variable_holding_a_function_does_not_hide_its_inner_functions() {
     let graph = graph_of(&[(
@@ -5542,7 +5267,6 @@ fn a_variable_holding_a_function_does_not_hide_its_inner_functions() {
     );
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_using_declaration_is_reached_by_its_readers() {
     let graph = graph_of(&[(
@@ -5555,7 +5279,6 @@ fn a_using_declaration_is_reached_by_its_readers() {
     );
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn python_names_imported_by_a_package_are_reached_through_it() {
     let graph = graph_of(&[
@@ -5577,7 +5300,6 @@ fn python_names_imported_by_a_package_are_reached_through_it() {
     );
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn rust_pub_use_re_exports_names_and_modules() {
     let graph = graph_of(&[
@@ -5605,7 +5327,6 @@ fn rust_pub_use_re_exports_names_and_modules() {
 }
 
 #[cfg(unix)]
-#[cfg(feature = "lang-python")]
 #[test]
 fn a_file_that_is_not_text_or_cannot_be_read_is_skipped() -> Result<()> {
     use std::os::unix::fs::PermissionsExt;
@@ -5613,7 +5334,7 @@ fn a_file_that_is_not_text_or_cannot_be_read_is_skipped() -> Result<()> {
     fs::write(directory.path().join("good.py"), "def f(): pass\n")?;
     fs::write(directory.path().join("binary.py"), [0xff, 0xfe, 0x00])?;
     assert_eq!(
-        Graph::build(&Languages::default(), directory.path())?
+        Graph::build(&every_language(), directory.path())?
             .entities()
             .len(),
         1
@@ -5621,13 +5342,12 @@ fn a_file_that_is_not_text_or_cannot_be_read_is_skipped() -> Result<()> {
     let blocked = directory.path().join("blocked.py");
     fs::write(&blocked, "def g(): pass\n")?;
     fs::set_permissions(&blocked, fs::Permissions::from_mode(0o000))?;
-    let built = Graph::build(&Languages::default(), directory.path());
+    let built = Graph::build(&every_language(), directory.path());
     fs::set_permissions(&blocked, fs::Permissions::from_mode(0o644))?;
     assert_eq!(built?.entities().len(), 1);
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn an_extended_config_the_walk_skips_is_read_from_the_worktree() -> Result<()> {
     let directory = tempfile::TempDir::new()?;
@@ -5647,7 +5367,7 @@ fn an_extended_config_the_walk_skips_is_read_from_the_worktree() -> Result<()> {
         root.join("use.ts"),
         "import { a } from '@/a';\nexport function u() { a() }\n",
     )?;
-    let graph = Graph::build(&Languages::default(), root)?;
+    let graph = Graph::build(&every_language(), root)?;
     assert_eq!(
         dependents(&graph, "src/a.ts::function::a"),
         ["use.ts::function::u"]
@@ -5660,7 +5380,6 @@ fn an_extended_config_the_walk_skips_is_read_from_the_worktree() -> Result<()> {
 }
 
 #[cfg(unix)]
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn an_extended_pipe_is_not_read() -> Result<()> {
     let directory = tempfile::TempDir::new()?;
@@ -5671,16 +5390,11 @@ fn an_extended_pipe_is_not_read() -> Result<()> {
     assert!(made.success());
     fs::write(root.join("tsconfig.json"), "{\"extends\": \"./pipe.json\"}")?;
     fs::write(root.join("a.ts"), "import { x } from 'x';\n")?;
-    let graph = Graph::build(&Languages::default(), root)?;
+    let graph = Graph::build(&every_language(), root)?;
     assert_eq!(graph.tree_reads().get("pipe.json"), Some(&None));
     Ok(())
 }
 
-#[cfg(all(
-    feature = "lang-python",
-    feature = "lang-json",
-    feature = "lang-markdown"
-))]
 #[test]
 fn data_formats_have_no_entities_in_the_graph() {
     let graph = graph_of(&[
@@ -5691,7 +5405,6 @@ fn data_formats_have_no_entities_in_the_graph() {
     assert_eq!(graph.entities().len(), 1);
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn a_graph_lists_the_entities_of_a_file() {
     let graph = graph_of(&[

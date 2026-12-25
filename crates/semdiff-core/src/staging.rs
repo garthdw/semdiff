@@ -11,7 +11,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use anyhow::{Context, Result, bail};
 
-use crate::languages::Language;
+use crate::line_diff::reparse_tree;
 use crate::model::{ChangeUnit, LinePair, Side, Sides, StageDirection, UnitKind};
 use crate::pairing::Pair;
 use crate::parsed::Parsed;
@@ -21,9 +21,10 @@ use crate::staging::compose::{
     UnitPlace, claims, edit_spans, innermost, sites,
 };
 use crate::staging::side_tree::{Shape, SideTree, Spans, shapes};
-use crate::syntax::Syntax;
-use crate::tokens::{parse_tree, reparse_tree};
-use crate::{FastMap, FastSet};
+use semdiff_lang_api::Language;
+use semdiff_lang_api::syntax::Syntax;
+use semdiff_lang_api::tokens::parse_tree;
+use semdiff_lang_api::{FastMap, FastSet};
 
 /// How the blank lines of one side of a file are staged.
 #[derive(Default)]
@@ -946,7 +947,7 @@ impl StagePlan {
         side: Side,
         at: usize,
     ) -> Option<(&str, Option<usize>)> {
-        if self.tree(side).language.is_data() {
+        if self.tree(side).language.info().is_data {
             return None;
         }
         self.owner_and_unit_at(side, at)

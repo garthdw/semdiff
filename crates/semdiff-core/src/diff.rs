@@ -6,13 +6,12 @@ use std::thread;
 use similar::{Algorithm, DiffOp, capture_diff_slices};
 use tree_sitter::Tree;
 
-use crate::extract::{Entity, indent_before};
 use crate::git::{FileContent, FileInput, ImageSource};
 use crate::images;
-use crate::languages::{Language, Languages};
+use crate::languages::Languages;
+use crate::line_diff::reparse_tree;
 use crate::model::{
-    ChangeKind, ChangedTokens, EntityChange, FileStatus, FormattingChange, NestedMember, Span,
-    module_id,
+    ChangeKind, ChangedTokens, EntityChange, FileStatus, FormattingChange, NestedMember, module_id,
 };
 use crate::pairing::{
     Pair, SIMILARITY_THRESHOLD, kept_lines, pair_file, rename_deleted_twins, words,
@@ -20,8 +19,12 @@ use crate::pairing::{
 use crate::parsed::{Parsed, parse};
 use crate::report::{FallbackReason, FileChange, FileMode, Unstageable};
 use crate::staging::StagePlan;
-use crate::tokens::{SideTokens, TokenDiff, diff_tokens, leaf_range, parse_tree, reparse_tree};
-use crate::{FastMap, FastSet};
+use crate::token_diff::{SideTokens, TokenDiff, diff_tokens};
+use semdiff_lang_api::Language;
+use semdiff_lang_api::extract::Span;
+use semdiff_lang_api::extract::{Entity, indent_before};
+use semdiff_lang_api::tokens::{leaf_range, parse_tree};
+use semdiff_lang_api::{FastMap, FastSet};
 
 struct PairedFile {
     language: Language,
@@ -302,7 +305,7 @@ pub(crate) fn changed_entity_ids(input: FileInput, split_sides: bool) -> Vec<Str
     if input
         .languages
         .for_text(input.path(), input.head())
-        .is_none_or(|language| !language.has_consumers())
+        .is_none_or(|language| language.graph().is_none())
     {
         return Vec::new();
     }
@@ -428,7 +431,7 @@ fn pair_sides(
     };
     let reusable = |path: &Option<String>, text: &Option<Arc<str>>| {
         parsed.iter().copied().find(|side| {
-            side.parsed.language.name() == language.name()
+            side.parsed.language.info().name == language.info().name
                 && path.as_deref() == Some(side.path())
                 && text.as_deref() == Some(side.text())
         })
@@ -482,7 +485,7 @@ fn pair_sides(
     let (Some(mut old), Some(mut new)) = sides else {
         return (change, None);
     };
-    if language.is_data()
+    if language.info().is_data
         && let (Some(old), Some(new)) = (old.as_mut(), new.as_mut())
     {
         unfold_reflowed(old, new);
@@ -495,7 +498,7 @@ fn pair_sides(
     let pairs = match (&mut old, &mut new) {
         (Some(old), Some(new)) => {
             let pairs = pair_file(old, new, parse_errors);
-            if language.wraps_entities() && dissolve_wrappers(old, new, &pairs) {
+            if language.info().wraps_entities && dissolve_wrappers(old, new, &pairs) {
                 pair_file(old, new, parse_errors)
             } else {
                 pairs
@@ -1630,7 +1633,7 @@ fn module_entity(path: &str, language: Language, change: ChangeKind) -> EntityCh
         reparented: false,
         formatting_only: None,
         parse_error: false,
-        breadcrumb: vec![path.to_owned(), language.module_name().to_owned()],
+        breadcrumb: vec![path.to_owned(), language.info().module_name.to_owned()],
         old_breadcrumb: None,
         old_span: None,
         new_span: None,
@@ -1701,16 +1704,32 @@ fn module_change(
     })
 }
 
-#[cfg(all(test, feature = "lang-rust", feature = "lang-json"))]
+#[cfg(test)]
 mod tests {
     use std::time::Duration;
 
     use super::changed_entity_ids;
     use crate::git::FileInput;
-    use crate::languages::{LanguagePlugin, Languages};
+    use crate::languages::every_language;
     use crate::report::{FallbackReason, FileMode};
-    use crate::tokens::with_parse_budget;
     use crate::{RenderOptions, diff_contents, render_contents};
+    use semdiff_lang_api::tokens::with_parse_budget;
+
+    /// tree-sitter puts the `fi` it finds missing at the very end, past the
+    /// last line break.
+    #[test]
+    fn a_token_missing_at_the_end_of_the_file_is_no_change_of_its_own() {
+        let side = |text: &str| Some(("orders.sh".to_owned(), text.as_bytes().to_vec()));
+        let old = "a() {\n  ls\n}\n\nb() {\n  cat x\n}\n";
+        let new = "a() {\n  ls\n}\n\nb() {\n  if true; then\n    cat x\n}\n";
+        let file = diff_contents(&every_language(), side(old), side(new));
+        let changed: Vec<_> = file
+            .entities
+            .iter()
+            .map(|entity| entity.id.as_str())
+            .collect();
+        assert_eq!(changed, ["orders.sh::function::b"]);
+    }
 
     #[test]
     fn changed_entity_ids_are_the_diffs_entities_impact_runs_on() {
@@ -1721,7 +1740,7 @@ mod tests {
         };
         let ids = |old, new, split_sides| {
             changed_entity_ids(
-                FileInput::from_contents(Languages::default(), side(old), side(new)),
+                FileInput::from_contents(every_language(), side(old), side(new)),
                 split_sides,
             )
         };
@@ -1754,10 +1773,10 @@ mod tests {
             (Some(("notes.txt", "a\n")), Some(("notes.txt", "b\n"))),
         ];
         for (old, new) in cases {
-            let file = diff_contents(&Languages::default(), side(old), side(new));
-            let has_impact = Languages::default()
+            let file = diff_contents(&every_language(), side(old), side(new));
+            let has_impact = every_language()
                 .for_path(&file.path)
-                .is_none_or(LanguagePlugin::has_consumers);
+                .is_none_or(|language| language.graph().is_some());
             let expected: Vec<String> = file
                 .entities
                 .into_iter()
@@ -1772,12 +1791,11 @@ mod tests {
 
     /// The line diff can keep either copy of a repeated comment; the one
     /// above the entity that stays is still that entity's.
-    #[cfg(feature = "lang-yaml")]
     #[test]
     fn an_entity_added_above_a_repeated_comment_takes_its_own_copy() {
         let side = |text: &str| Some(("x.yaml".to_owned(), text.as_bytes().to_vec()));
         let file = diff_contents(
-            &Languages::default(),
+            &every_language(),
             side("# default\na: 1\n"),
             side("# default\nb: 2\n# default\na: 1\n"),
         );
@@ -1805,12 +1823,12 @@ mod tests {
             (source, &bundle),
             (&bundle, source),
         ] {
-            let file = diff_contents(&Languages::default(), side(old), side(new));
+            let file = diff_contents(&every_language(), side(old), side(new));
             assert!(file.minified() && !file.supported(), "{file:?}");
             assert_eq!(file.entities.len(), 0);
         }
         let rendered = render_contents(
-            &Languages::default(),
+            &every_language(),
             side(&bundle),
             side(&edited),
             &RenderOptions::default(),
@@ -1827,7 +1845,7 @@ mod tests {
         let data = format!("const data = \"{}\";\n", "x".repeat(6000));
         let old = data + &"function a(b) {\n  return b + 1;\n}\n".repeat(300);
         let new = old.replacen("b + 1", "b + 2", 1);
-        let file = diff_contents(&Languages::default(), side(&old), side(&new));
+        let file = diff_contents(&every_language(), side(&old), side(&new));
         assert!(file.supported() && !file.minified(), "{file:?}");
     }
 
@@ -1838,9 +1856,9 @@ mod tests {
         let side = |text: &str| Some(("lib.rs".to_owned(), text.as_bytes().to_vec()));
         let (file, rendered) = with_parse_budget(Duration::ZERO, || {
             (
-                diff_contents(&Languages::default(), side(&old), side(&new)),
+                diff_contents(&every_language(), side(&old), side(&new)),
                 render_contents(
-                    &Languages::default(),
+                    &every_language(),
                     side(&old),
                     side(&new),
                     &RenderOptions::default(),
@@ -1869,16 +1887,17 @@ mod tests {
 #[cfg(test)]
 mod deferred_tests {
     use super::*;
-    use crate::syntax::tests::fixture_sources;
-    use crate::tokens::Leaf;
+    use crate::languages::every_language;
+    use semdiff_lang_api::testing::fixture_sources;
+    use semdiff_lang_api::tokens::Leaf;
 
     /// Each fixture file as `parse` leaves it, with the leaves of a walk of
     /// its whole tree.
     fn parsed_fixtures() -> Vec<(String, Parsed, Vec<Leaf>)> {
-        fixture_sources()
+        fixture_sources(semdiff_languages::ALL)
             .into_iter()
             .filter_map(|(path, source)| {
-                let language = Languages::default().for_path(&path)?;
+                let language = every_language().for_path(&path)?;
                 let tree = parse_tree(language, &source)?;
                 let parsed = parse(path.clone(), Arc::from(source), language, tree)?;
                 let whole = language.leaves(&parsed.syntax, &[]).leaves;
@@ -1907,7 +1926,7 @@ mod deferred_tests {
     #[test]
     fn a_pair_told_unchanged_changes_no_token_of_a_whole_walk() {
         let mut unchanged_pairs = 0;
-        for (path, old_source) in fixture_sources() {
+        for (path, old_source) in fixture_sources(semdiff_languages::ALL) {
             let new_path = path
                 .replace("/before/", "/after/")
                 .replace("/old.", "/new.");
@@ -1919,7 +1938,7 @@ mod deferred_tests {
             }
             let side = |source: String| Some((path.clone(), source.into_bytes()));
             let input =
-                FileInput::from_contents(Languages::default(), side(old_source), side(new_source));
+                FileInput::from_contents(every_language(), side(old_source), side(new_source));
             let (
                 _,
                 Some(PairedFile {

@@ -4,10 +4,10 @@ use std::cmp::Reverse;
 
 use similar::{Algorithm, DiffTag, capture_diff_slices};
 
-use crate::extract::{Entity, scope};
-use crate::languages::Language;
 use crate::parsed::Parsed;
-use crate::{FastMap, FastSet};
+use semdiff_lang_api::Language;
+use semdiff_lang_api::extract::{Entity, scope};
+use semdiff_lang_api::{FastMap, FastSet};
 
 pub(crate) const SIMILARITY_THRESHOLD: f64 = 0.5;
 
@@ -21,7 +21,7 @@ pub struct Pair {
     pub reparented: bool,
     /// The nearest of this pair and its ancestors (old and new entity) that an
     /// entity was put around or taken away from around
-    /// (`LanguagePlugin::wraps_entities`), whose new indentation is no change.
+    /// (`LanguageInfo::wraps_entities`), whose new indentation is no change.
     pub rewrapped: Option<(usize, usize)>,
 }
 
@@ -258,7 +258,7 @@ fn pair_entities(old: &Parsed, new: &Parsed, has_errors: bool) -> Vec<Pair> {
         &new.entities,
         &mut pairs,
         has_errors,
-        new.language.wraps_entities(),
+        new.language.info().wraps_entities,
     );
     pairs
 }
@@ -1034,7 +1034,7 @@ fn receiver_kept(
 /// Pairs the entities of a file in the way its language needs. `has_errors`:
 /// see `pair_entities`.
 pub(crate) fn pair_file(old: &Parsed, new: &Parsed, has_errors: bool) -> Vec<Pair> {
-    if new.language.is_data() {
+    if new.language.info().is_data {
         pair_nested_entities(old, new)
     } else {
         pair_entities(old, new, has_errors)
@@ -1076,7 +1076,7 @@ fn pair_nested_entities(old: &Parsed, new: &Parsed) -> Vec<Pair> {
         pairs.extend(found);
     }
     pairs.sort_by_key(|pair| pair.new);
-    let wraps = new.language.wraps_entities();
+    let wraps = new.language.info().wraps_entities;
     mark_moves(&old.entities, &new.entities, &mut pairs, false, wraps);
     pairs
 }
@@ -1237,20 +1237,20 @@ fn pair_siblings(
     pairs
 }
 
-#[cfg(all(test, feature = "lang-typescript"))]
+#[cfg(test)]
 mod tests {
-    use crate::{ChangeKind, Languages, diff_contents};
+    use crate::languages::every_language;
+    use crate::{ChangeKind, diff_contents};
 
     /// Namesakes edited in place keep their own partners: ranking them by
     /// likeness must not cross them into moves.
-    #[cfg(feature = "lang-markdown")]
     #[test]
     fn edited_namesakes_pair_in_place() {
         let old = "# Guide\n\n## Example\n\nInstall the tool with cargo.\n\n## Usage\n\nRun it in a repository.\n\n## Example\n\nRun it on a diff of two commits.\n";
         let new = "# Guide\n\n## Example\n\nInstall the tool with cargo or brew.\n\n## Usage\n\nRun it in a repository.\n\n## Example\n\nRun it on a diff of two branches.\n";
         let file = |text: &str| Some(("README.md".to_owned(), text.as_bytes().to_vec()));
         let changed: Vec<(ChangeKind, bool, String)> =
-            diff_contents(&Languages::default(), file(old), file(new))
+            diff_contents(&every_language(), file(old), file(new))
                 .entities
                 .into_iter()
                 .map(|entity| (entity.change, entity.moved, entity.id))
@@ -1274,12 +1274,11 @@ mod tests {
 
     /// Array-table elements pair only within their own `[[header]]`: the
     /// removed `bin` must not pair with the added `test`.
-    #[cfg(feature = "lang-toml")]
     #[test]
     fn array_table_elements_do_not_pair_across_headers() {
         let file = |text: &str| Some(("Cargo.toml".to_owned(), text.as_bytes().to_vec()));
         let changed: Vec<(ChangeKind, String)> = diff_contents(
-            &Languages::default(),
+            &every_language(),
             file("[[bin]]\nname = \"a\"\n\n[[test]]\nname = \"b\"\n"),
             file("[[test]]\nname = \"b\"\n\n[[test]]\nname = \"c\"\n"),
         )
@@ -1298,7 +1297,7 @@ mod tests {
 
     fn changes(old: &str, new: &str) -> Vec<(ChangeKind, String)> {
         let file = |text: &str| Some(("a.ts".to_owned(), text.as_bytes().to_vec()));
-        diff_contents(&Languages::default(), file(old), file(new))
+        diff_contents(&every_language(), file(old), file(new))
             .entities
             .into_iter()
             .map(|entity| (entity.change, entity.id))
@@ -1398,12 +1397,11 @@ mod tests {
     }
 
     /// A Go method lies outside its type, which is its owner all the same.
-    #[cfg(feature = "lang-go")]
     #[test]
     fn methods_follow_their_renamed_receiver_type() {
         let file = |text: &str| Some(("a.go".to_owned(), text.as_bytes().to_vec()));
         let changes: Vec<(ChangeKind, bool, String)> = diff_contents(
-            &Languages::default(),
+            &every_language(),
             file(
                 "package p\n\ntype Wishlist struct{ owner User }\n\nfunc (b *Wishlist) Total() int { return 1 }\n\ntype Basket struct{ coupon Coupon }\n\nfunc (b *Basket) Total() int { return 1 }\n",
             ),
@@ -1525,7 +1523,7 @@ mod tests {
     }
 
     fn deleted_ids_that_survive(old: &str, new: &str) -> Vec<String> {
-        let new_ids: Vec<String> = Languages::default()
+        let new_ids: Vec<String> = every_language()
             .extract_entities("a.ts", new)
             .expect("the new side parses")
             .into_iter()

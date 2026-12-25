@@ -1,18 +1,17 @@
 //! `semdiff impact` on tests/fixtures/m4.
-#![cfg_attr(not(feature = "lang-typescript"), allow(dead_code, unused_imports))]
 
 use std::collections::BTreeSet;
 
 use anyhow::Result;
 use semdiff_core::repository::{ReasonCode, Repository};
 use semdiff_core::{
-    DiffSource, ImpactReport, ImpactSummary, Languages, RenderOptions, diff, impact_diff,
-    impact_entity, render,
+    DiffSource, ImpactReport, ImpactSummary, RenderOptions, diff, impact_diff, impact_entity,
+    render,
 };
 
 #[path = "support/harness.rs"]
 mod harness;
-use harness::{TestRepo, git};
+use harness::{TestRepo, every_language, git};
 
 const FORMAT_PRICE: &str = "src/cart.ts::function::formatPrice";
 const ADD_ITEM: &str = "src/cart.ts::class::Cart::addItem";
@@ -24,13 +23,12 @@ fn ids<Reach>(items: &[semdiff_core::ImpactItem<Reach>]) -> BTreeSet<&str> {
 
 fn consumers(case: &TestRepo, id: &str, depth: usize) -> Result<ImpactReport> {
     impact_entity(
-        &Repository::discover(&Languages::default(), case.path())?,
+        &Repository::discover(&every_language(), case.path())?,
         id,
         depth,
     )
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn direct_consumers_tests_and_possible_callers() -> Result<()> {
     let case = TestRepo::unstaged("consumers")?;
@@ -74,7 +72,6 @@ fn direct_consumers_tests_and_possible_callers() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn depth_adds_transitive_dependents() -> Result<()> {
     let case = TestRepo::unstaged("consumers")?;
@@ -89,7 +86,6 @@ fn depth_adds_transitive_dependents() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn deleted_entity_lists_what_still_mentions_it() -> Result<()> {
     let case = TestRepo::unstaged("consumers")?;
@@ -104,7 +100,6 @@ fn deleted_entity_lists_what_still_mentions_it() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_deleted_repeat_or_accessor_is_searched_by_its_name_not_its_id_suffix() -> Result<()> {
     let case = TestRepo::unstaged("consumers")?;
@@ -119,12 +114,11 @@ fn a_deleted_repeat_or_accessor_is_searched_by_its_name_not_its_id_suffix() -> R
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn diff_gives_one_report_per_changed_entity() -> Result<()> {
     let case = TestRepo::unstaged("consumers")?;
     let report = impact_diff(
-        &Repository::discover(&Languages::default(), case.path())?,
+        &Repository::discover(&every_language(), case.path())?,
         case.path(),
         &DiffSource::WorkingTreeVsIndex,
         1,
@@ -141,12 +135,11 @@ fn diff_gives_one_report_per_changed_entity() -> Result<()> {
 
 /// The reports on `source`, as JSON so that they can be compared.
 fn diff_reports(case: &TestRepo, source: &DiffSource) -> Result<serde_json::Value> {
-    let repository = Repository::of_diff(&Languages::default(), case.path(), source)?;
+    let repository = Repository::of_diff(&every_language(), case.path(), source)?;
     let report = impact_diff(&repository, case.path(), source, 0)?;
     Ok(serde_json::to_value(report)?)
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn a_range_has_the_consumers_of_its_last_commit_whatever_is_checked_out() -> Result<()> {
     let case = TestRepo::with_changes("consumers", true)?;
@@ -212,7 +205,6 @@ fn badge_wording() {
     assert_eq!(badge(0, 0, 0, false, false), None);
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn tests_say_whether_they_are_direct() -> Result<()> {
     let case = TestRepo::unstaged("consumers")?;
@@ -229,13 +221,12 @@ fn tests_say_whether_they_are_direct() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-typescript")]
 #[test]
 fn headers_carry_the_badge_of_a_warm_summary() -> Result<()> {
     let case = TestRepo::unstaged("consumers")?;
     let source = DiffSource::WorkingTreeVsIndex;
     let impact = impact_diff(
-        &Repository::discover(&Languages::default(), case.path())?,
+        &Repository::discover(&every_language(), case.path())?,
         case.path(),
         &source,
         1,
@@ -244,7 +235,7 @@ fn headers_carry_the_badge_of_a_warm_summary() -> Result<()> {
     .into_iter()
     .map(|report| (report.entity.id.clone(), report.summary()))
     .collect();
-    let report = diff(&Languages::default(), case.path(), &source, &[])?;
+    let report = diff(&every_language(), case.path(), &source, &[])?;
     let rendered = render(
         &report,
         &RenderOptions {
@@ -268,7 +259,6 @@ fn headers_carry_the_badge_of_a_warm_summary() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn rust_test_functions_count_as_tests_not_consumers() -> Result<()> {
     let case = TestRepo::unstaged("rust_consumers")?;
@@ -294,7 +284,6 @@ fn rust_test_functions_count_as_tests_not_consumers() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn rust_entity_breadcrumbs_keep_paths_in_impl_names_whole() -> Result<()> {
     let case = TestRepo::unstaged("rust_consumers")?;
@@ -311,7 +300,6 @@ fn rust_entity_breadcrumbs_keep_paths_in_impl_names_whole() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-go")]
 #[test]
 fn go_test_benchmark_and_example_functions_count_as_tests() -> Result<()> {
     let case = TestRepo::unstaged("go_consumers")?;
@@ -336,7 +324,6 @@ fn go_test_benchmark_and_example_functions_count_as_tests() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-swift")]
 #[test]
 fn swift_consumers_reach_across_targets_and_into_tests() -> Result<()> {
     let case = TestRepo::unstaged("swift_consumers")?;
@@ -372,7 +359,6 @@ fn swift_consumers_reach_across_targets_and_into_tests() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-csharp")]
 #[test]
 fn csharp_consumers_reach_across_namespaces_and_partial_classes() -> Result<()> {
     let case = TestRepo::unstaged("csharp_consumers")?;
@@ -419,7 +405,6 @@ fn csharp_consumers_reach_across_namespaces_and_partial_classes() -> Result<()> 
     Ok(())
 }
 
-#[cfg(feature = "lang-go")]
 #[test]
 fn go_interface_method_calls_are_resolved_through_the_interface() -> Result<()> {
     let case = TestRepo::unstaged("go_consumers")?;
@@ -437,13 +422,12 @@ fn go_interface_method_calls_are_resolved_through_the_interface() -> Result<()> 
     Ok(())
 }
 
-#[cfg(feature = "lang-go")]
 #[test]
 fn go_headers_carry_test_and_possible_badges() -> Result<()> {
     let case = TestRepo::unstaged("go_consumers")?;
     let source = DiffSource::WorkingTreeVsIndex;
     let impact = impact_diff(
-        &Repository::discover(&Languages::default(), case.path())?,
+        &Repository::discover(&every_language(), case.path())?,
         case.path(),
         &source,
         1,
@@ -452,7 +436,7 @@ fn go_headers_carry_test_and_possible_badges() -> Result<()> {
     .into_iter()
     .map(|report| (report.entity.id.clone(), report.summary()))
     .collect();
-    let report = diff(&Languages::default(), case.path(), &source, &[])?;
+    let report = diff(&every_language(), case.path(), &source, &[])?;
     let options = RenderOptions {
         impact,
         ..RenderOptions::default()
@@ -475,7 +459,6 @@ fn go_headers_carry_test_and_possible_badges() -> Result<()> {
 
 /// Reports name a method declared outside its type's file by the id that
 /// extracting its own file gives, for the target and its dependents alike.
-#[cfg(feature = "lang-go")]
 #[test]
 fn go_methods_outside_their_type_file_have_consumers() -> Result<()> {
     let case = TestRepo::new()?;
@@ -497,7 +480,6 @@ fn go_methods_outside_their_type_file_have_consumers() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn python_test_functions_and_testcase_methods_count_as_tests() -> Result<()> {
     let case = TestRepo::unstaged("py_consumers")?;
@@ -523,7 +505,6 @@ fn python_test_functions_and_testcase_methods_count_as_tests() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn python_calls_on_an_untyped_receiver_are_possible_callers() -> Result<()> {
     let case = TestRepo::unstaged("py_consumers")?;
@@ -538,13 +519,12 @@ fn python_calls_on_an_untyped_receiver_are_possible_callers() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-python")]
 #[test]
 fn python_headers_carry_test_and_possible_badges() -> Result<()> {
     let case = TestRepo::unstaged("py_consumers")?;
     let source = DiffSource::WorkingTreeVsIndex;
     let impact = impact_diff(
-        &Repository::discover(&Languages::default(), case.path())?,
+        &Repository::discover(&every_language(), case.path())?,
         case.path(),
         &source,
         1,
@@ -553,7 +533,7 @@ fn python_headers_carry_test_and_possible_badges() -> Result<()> {
     .into_iter()
     .map(|report| (report.entity.id.clone(), report.summary()))
     .collect();
-    let report = diff(&Languages::default(), case.path(), &source, &[])?;
+    let report = diff(&every_language(), case.path(), &source, &[])?;
     let options = RenderOptions {
         impact,
         ..RenderOptions::default()
@@ -574,7 +554,6 @@ fn python_headers_carry_test_and_possible_badges() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-lua")]
 #[test]
 fn lua_callers_through_required_tables_are_consumers_and_never_complete() -> Result<()> {
     let case = TestRepo::unstaged("lua_consumers")?;
@@ -613,7 +592,6 @@ fn lua_callers_through_required_tables_are_consumers_and_never_complete() -> Res
     Ok(())
 }
 
-#[cfg(feature = "lang-lua")]
 #[test]
 fn lua_calls_sem_resolves_stay_consumers_and_the_report_stays_incomplete() -> Result<()> {
     let case = TestRepo::unstaged("lua_consumers")?;
@@ -627,13 +605,12 @@ fn lua_calls_sem_resolves_stay_consumers_and_the_report_stays_incomplete() -> Re
     Ok(())
 }
 
-#[cfg(feature = "lang-lua")]
 #[test]
 fn lua_headers_carry_possible_badges() -> Result<()> {
     let case = TestRepo::unstaged("lua_consumers")?;
     let source = DiffSource::WorkingTreeVsIndex;
     let impact = impact_diff(
-        &Repository::discover(&Languages::default(), case.path())?,
+        &Repository::discover(&every_language(), case.path())?,
         case.path(),
         &source,
         1,
@@ -642,7 +619,7 @@ fn lua_headers_carry_possible_badges() -> Result<()> {
     .into_iter()
     .map(|report| (report.entity.id.clone(), report.summary()))
     .collect();
-    let report = diff(&Languages::default(), case.path(), &source, &[])?;
+    let report = diff(&every_language(), case.path(), &source, &[])?;
     let options = RenderOptions {
         impact,
         ..RenderOptions::default()
@@ -663,7 +640,6 @@ fn lua_headers_carry_possible_badges() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-shell")]
 #[test]
 fn shell_callers_through_sourced_files_are_consumers_and_never_complete() -> Result<()> {
     let case = TestRepo::unstaged("shell_consumers")?;
@@ -685,13 +661,12 @@ fn shell_callers_through_sourced_files_are_consumers_and_never_complete() -> Res
     Ok(())
 }
 
-#[cfg(feature = "lang-shell")]
 #[test]
 fn a_changed_script_without_an_extension_has_impact_by_its_hashbang() -> Result<()> {
     let case = TestRepo::unstaged("shell_consumers")?;
     let source = DiffSource::WorkingTreeVsIndex;
     let reports = impact_diff(
-        &Repository::discover(&Languages::default(), case.path())?,
+        &Repository::discover(&every_language(), case.path())?,
         case.path(),
         &source,
         1,
@@ -708,7 +683,6 @@ fn a_changed_script_without_an_extension_has_impact_by_its_hashbang() -> Result<
     Ok(())
 }
 
-#[cfg(feature = "lang-go")]
 #[test]
 fn a_deleted_entity_nothing_mentions_has_no_dependents() -> Result<()> {
     let case = TestRepo::unstaged("go_consumers")?;

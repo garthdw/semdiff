@@ -1,0 +1,19 @@
+[package]
+name = "semdiff-lang-python"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "semdiff's plugin for Python"
+
+[lib]
+path = "src/semdiff_lang_python.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+semdiff-lang-api.workspace = true
+tree-sitter.workspace = true
+tree-sitter-python.workspace = true

@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/semdiff", "crates/semdiff-core", "crates/tree-sitter"]
+members = ["crates/*"]
 resolver = "3"
 
 [workspace.package]
@@ -7,6 +7,7 @@ version = "0.4.1"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/garthdw/semdiff"
+publish = false
 
 [workspace.lints.rust]
 unused_qualifications = "warn"
@@ -82,6 +83,25 @@ resvg = { version = "0.51", default-features = false, features = [
   "system-fonts",
   "memmap-fonts",
 ] }
+semdiff-core = { path = "crates/semdiff-core" }
+semdiff-lang-api = { path = "crates/semdiff-lang-api" }
+semdiff-lang-csharp = { path = "crates/semdiff-lang-csharp" }
+semdiff-lang-css = { path = "crates/semdiff-lang-css" }
+semdiff-lang-ferric-content = { path = "crates/semdiff-lang-ferric-content" }
+semdiff-lang-go = { path = "crates/semdiff-lang-go" }
+semdiff-lang-html = { path = "crates/semdiff-lang-html" }
+semdiff-lang-json = { path = "crates/semdiff-lang-json" }
+semdiff-lang-lua = { path = "crates/semdiff-lang-lua" }
+semdiff-lang-markdown = { path = "crates/semdiff-lang-markdown" }
+semdiff-lang-python = { path = "crates/semdiff-lang-python" }
+semdiff-lang-rust = { path = "crates/semdiff-lang-rust" }
+semdiff-lang-shell = { path = "crates/semdiff-lang-shell" }
+semdiff-lang-swift = { path = "crates/semdiff-lang-swift" }
+semdiff-lang-toml = { path = "crates/semdiff-lang-toml" }
+semdiff-lang-typescript = { path = "crates/semdiff-lang-typescript" }
+semdiff-lang-yaml = { path = "crates/semdiff-lang-yaml" }
+semdiff-languages = { path = "crates/semdiff-languages", default-features = false }
+semdiff-source-id = { path = "crates/semdiff-source-id" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 similar = "3"

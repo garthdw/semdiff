@@ -4,10 +4,11 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::extract::{Entity, LineIndex};
-use crate::languages::{Language, Languages, Name, Names, References, TestCandidate};
-use crate::syntax::Syntax;
-use crate::tokens;
+use crate::languages::Languages;
+use semdiff_lang_api::extract::{Entity, LineIndex};
+use semdiff_lang_api::syntax::Syntax;
+use semdiff_lang_api::tokens;
+use semdiff_lang_api::{GraphLanguage, Name, Names, References, TestCandidate};
 
 /// A file over this size with a line over it is not parsed: some grammars
 /// take minutes on one huge line (minified bundles, data dumps).
@@ -32,7 +33,7 @@ pub(crate) struct Analysed {
 /// cache keys on it.
 pub(crate) struct Inputs {
     /// The enabled language of code that takes the file.
-    pub(crate) language: Option<Language>,
+    pub(crate) language: Option<GraphLanguage>,
     pub(crate) in_test_file: bool,
 }
 
@@ -46,7 +47,7 @@ impl Inputs {
         Self {
             language: languages
                 .for_file(path, source)
-                .filter(|language| language.has_consumers()),
+                .and_then(|language| language.graph()),
             in_test_file: is_test_path(path, test_dirs),
         }
     }

@@ -14,8 +14,8 @@ use crate::staging::compose::{Bases, Container, EditId, Frame, Part, Piece, Unit
 use crate::staging::side_tree::{
     FrameLines, Item, ItemKind, List, Shape, SideTree, encloses, indentation,
 };
-use crate::tokens::like_pairs;
-use crate::{FastMap, FastSet};
+use crate::token_diff::like_pairs;
+use semdiff_lang_api::{FastMap, FastSet};
 
 /// A range of the old side and one of the new.
 type OldAndNew = (Range<usize>, Range<usize>);
@@ -389,7 +389,7 @@ impl Builder<'_> {
         // side, which the two ends of a move would stretch over the entities
         // between them. Tags that move are a new nesting, not a move:
         // `tie_tags` keeps an element's tags and neighbours together.
-        if !is_root && self.old.language.tag_kinds().is_none() {
+        if !is_root && self.old.language.info().tag_kinds.is_none() {
             self.tie_moves(owner, &mut parts, &mut units);
         }
         if let Some(header) = own_header.filter(|_| relocation.is_none()) {
@@ -517,7 +517,7 @@ impl Builder<'_> {
         }
     }
 
-    /// In a language with `LanguagePlugin::tag_kinds`, makes changed
+    /// In a language with `LanguageInfo::tag_kinds`, makes changed
     /// neighbours one unit, and the tags of an element that comes, goes or
     /// changes its name, with the statements it only indents anew.
     fn tie_tags(
@@ -529,7 +529,7 @@ impl Builder<'_> {
         new_items: &[Item],
     ) {
         let language = self.old.language;
-        let Some([opening, closing]) = language.tag_kinds() else {
+        let Some([opening, closing]) = language.info().tag_kinds else {
             return;
         };
         let mut together: Vec<(EditId, EditId)> = Vec::new();
@@ -985,7 +985,7 @@ impl Builder<'_> {
         let (old_text, new_text) = (self.old.text(), self.new.text());
         // A statement only reindented is the same statement: its new
         // indentation is its own change. Not where indentation is syntax.
-        let reindents = self.old.language.indented_block().is_none();
+        let reindents = self.old.language.info().indented_block.is_none();
         let cores = |items: &[Item], text: &str| -> Vec<String> {
             items
                 .iter()
@@ -1025,7 +1025,7 @@ impl Builder<'_> {
         let mut pending: Option<(usize, Own, Option<OldAndNew>)> = None;
 
         let mut alignment = anchored_alignment(&old_keys, &new_keys);
-        if let Some(tags) = self.old.language.tag_kinds() {
+        if let Some(tags) = self.old.language.info().tag_kinds {
             let language = self.old.language;
             let nesting = |items: &[Item]| -> Vec<isize> {
                 items
@@ -1069,7 +1069,7 @@ impl Builder<'_> {
                     // The end of an entity's last line, changed along with
                     // its lead, is lines away from it: a change of its own.
                     let trail_apart = matches!(old_item.kind, ItemKind::Entity(_))
-                        && !self.old.language.is_data()
+                        && !self.old.language.info().is_data
                         && (lead_differs || closing.is_some())
                         && trail_differs
                         && !separator_changed;
@@ -1102,7 +1102,7 @@ impl Builder<'_> {
                             // layout, as the renderer lists the entry for it.
                             let language = self.old.language;
                             let rides = open_edit.filter(|_| {
-                                (!language.is_data() || language.is_prose())
+                                (!language.info().is_data || language.info().is_prose)
                                     && indentation(old_text.get(old_lead.clone()))
                                         == indentation(new_text.get(new_lead.clone()))
                             });
@@ -1666,7 +1666,7 @@ impl Builder<'_> {
                 let new_indentation = indentation(self.new.text().get(new_lead.clone()));
                 // The layout of a key or heading, or a new indentation, is the
                 // entity's own change, not the file's.
-                if self.old.language.is_data()
+                if self.old.language.info().is_data
                     || indentation(self.old.text().get(old_lead.clone())) != new_indentation
                 {
                     let edit = self.placement(pair);

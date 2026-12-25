@@ -7,7 +7,6 @@ use std::ops::{Range, RangeInclusive};
 
 use similar::DiffTag;
 
-use crate::FastMap;
 use crate::file_lines::{FileLines, RelinedEnd};
 use crate::model::{FileStatus, Side};
 use crate::render::replace::{CLOSERS, replace_rows};
@@ -16,7 +15,9 @@ use crate::render::rows::{
     one_side, pair_changed_and_kept, starts_changed, unpaired, whole_line,
 };
 use crate::render::style::ChangedLines;
-use crate::tokens::{is_word, patience};
+use crate::token_diff::patience;
+use semdiff_lang_api::FastMap;
+use semdiff_lang_api::tokens::is_word;
 
 /// A run of a block's rows with no `⋯` row in it.
 pub(super) struct RowRun {

@@ -24,9 +24,10 @@ use crate::impact::completeness::{
 pub use crate::impact::completeness::{Kind, PossibleCaller, Reason, ReasonCode, Site, Verdict};
 use crate::impact::graph::{Graph, Node};
 use crate::impact::source_tree::{CommitTree, SourceTree};
-use crate::languages::{LanguagePlugin, Languages, Mentioned, ReadFile};
+use crate::languages::Languages;
 use crate::parallel::map_in_parallel;
-use crate::tokens::{is_identifier, occurrences};
+use semdiff_lang_api::tokens::{is_identifier, occurrences};
+use semdiff_lang_api::{Mentioned, ReadFile};
 
 /// More files than this mentioning a name are not all classified.
 const MAX_SCANNED_FILES: usize = 4000;
@@ -317,7 +318,7 @@ impl Built {
             // Config can name code but holds no dynamic lookup.
             let has_lookups = languages
                 .for_file(file, source)
-                .is_none_or(LanguagePlugin::has_consumers);
+                .is_none_or(|language| language.graph().is_some());
             if !has_lookups {
                 return Vec::new();
             }
@@ -544,6 +545,7 @@ impl Built {
 fn mentioned<'n>(entity: &'n Node, languages: &Languages) -> Mentioned<'n> {
     languages
         .for_path(&entity.file)
+        .and_then(|language| language.graph())
         .map_or(Mentioned::Anywhere(&entity.name), |language| {
             language.mentioned(&entity.kind, &entity.name)
         })
@@ -551,19 +553,6 @@ fn mentioned<'n>(entity: &'n Node, languages: &Languages) -> Mentioned<'n> {
 
 #[cfg(test)]
 mod tests {
-    // Tests are gated by the languages they parse; a build without all of
-    // them leaves some helpers unused.
-    #![cfg_attr(
-        not(all(
-            feature = "lang-typescript",
-            feature = "lang-rust",
-            feature = "lang-go",
-            feature = "lang-python",
-            feature = "lang-lua"
-        )),
-        allow(dead_code)
-    )]
-
     use std::fs;
     use std::process::Command;
 
@@ -571,6 +560,7 @@ mod tests {
     use tempfile::TempDir;
 
     use super::*;
+    use crate::languages::every_language;
 
     fn copy_tree(from: &Path, to: &Path) -> Result<()> {
         for entry in fs::read_dir(from)? {
@@ -604,7 +594,7 @@ mod tests {
 
     fn impact_of(case: &str, entity_id: &str, depth: usize) -> Result<Impact> {
         let directory = fixture(case)?;
-        Repository::open(&Languages::default(), directory.path())
+        Repository::open(&every_language(), directory.path())
             .impact(entity_id, depth)?
             .with_context(|| format!("{entity_id} not found"))
     }
@@ -634,7 +624,6 @@ mod tests {
             .collect()
     }
 
-    #[cfg(feature = "lang-rust")]
     #[test]
     fn the_declaration_of_another_entity_of_the_name_is_no_possible_caller() -> Result<()> {
         let directory = TempDir::new()?;
@@ -650,7 +639,7 @@ mod tests {
             .current_dir(directory.path())
             .status()?;
         ensure!(status.success(), "git init failed");
-        let impact = Repository::open(&Languages::default(), directory.path())
+        let impact = Repository::open(&every_language(), directory.path())
             .impact("a.rs::struct::Total", 1)?
             .context("not found")?;
         let possible: Vec<_> = impact
@@ -663,7 +652,6 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(feature = "lang-typescript")]
     #[test]
     fn typescript_dependents_by_depth_tests_and_value_references() -> Result<()> {
         let direct = impact_of("consumers", "src/cart.ts::function::formatPrice", 1)?;
@@ -713,7 +701,6 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(feature = "lang-rust")]
     #[test]
     fn rust_test_functions_are_tests_inside_src_too() -> Result<()> {
         let impact = impact_of("rust_consumers", "src/cart.rs::function::format_price", 1)?;
@@ -737,7 +724,6 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(feature = "lang-go")]
     #[test]
     fn go_test_benchmark_and_example_functions_are_tests() -> Result<()> {
         let impact = impact_of("go_consumers", "cart/cart.go::function::FormatPrice", 1)?;
@@ -760,7 +746,6 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(feature = "lang-go")]
     #[test]
     fn go_interface_spec_callers_reach_the_methods_that_have_them() -> Result<()> {
         let impact = impact_of("go_consumers", "cart/cart.go::type::Cart::Total", 1)?;
@@ -780,7 +765,6 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(feature = "lang-python")]
     #[test]
     fn python_testcase_methods_are_tests() -> Result<()> {
         let impact = impact_of("py_consumers", "cart/cart.py::class::Cart::total", 0)?;
@@ -804,7 +788,6 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(feature = "lang-lua")]
     #[test]
     fn lua_calls_through_required_tables_are_resolved() -> Result<()> {
         let local = impact_of("lua_consumers", "lua/cart/init.lua::function::round", 1)?;
@@ -834,13 +817,12 @@ mod tests {
     #[test]
     fn an_unknown_entity_has_no_impact() -> Result<()> {
         let directory = fixture("consumers")?;
-        let repository = Repository::open(&Languages::default(), directory.path());
+        let repository = Repository::open(&every_language(), directory.path());
         assert_eq!(repository.impact("src/cart.ts::function::gone", 1)?, None);
         Ok(())
     }
 
     /// A tree with a Go type in `state.go` and its methods in `vouch.go`.
-    #[cfg(feature = "lang-go")]
     fn go_methods_beside_their_type() -> Result<TempDir> {
         let directory = TempDir::new()?;
         fs::write(
@@ -854,11 +836,10 @@ mod tests {
         Ok(directory)
     }
 
-    #[cfg(feature = "lang-go")]
     #[test]
     fn go_methods_beside_their_type_carry_their_file_ids() -> Result<()> {
         let directory = go_methods_beside_their_type()?;
-        let impact = Repository::open(&Languages::default(), directory.path())
+        let impact = Repository::open(&every_language(), directory.path())
             .impact("vouch.go::type::State::Vouch", 1)?
             .context("Vouch not found")?;
         assert_eq!(impact.entity.id, "vouch.go::type::State::Vouch");
@@ -889,7 +870,7 @@ mod tests {
         }
         #[cfg(unix)]
         std::os::unix::fs::symlink("notes.txt", directory.path().join("link.txt"))?;
-        let hits = Repository::open(&Languages::default(), directory.path()).grep("^needle$")?;
+        let hits = Repository::open(&every_language(), directory.path()).grep("^needle$")?;
         assert_eq!(
             hits,
             [GrepHit {
@@ -900,21 +881,19 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(feature = "lang-python")]
     #[test]
     fn a_call_in_a_file_too_long_to_parse_still_makes_the_verdict_incomplete() -> Result<()> {
         let directory = TempDir::new()?;
         fs::write(directory.path().join("a.py"), "def target(): pass\n")?;
         let long_line = format!("target(){}", " ".repeat(6 * 1024 * 1024 + 1));
         fs::write(directory.path().join("long.py"), format!("{long_line}\n"))?;
-        let impact = Repository::open(&Languages::default(), directory.path())
+        let impact = Repository::open(&every_language(), directory.path())
             .impact("a.py::function::target", 1)?
             .context("target")?;
         assert_eq!(reason_codes(&impact), [ReasonCode::UnresolvedCalls]);
         Ok(())
     }
 
-    #[cfg(all(feature = "lang-python", feature = "lang-yaml"))]
     #[test]
     fn config_that_names_code_leaves_the_verdict_incomplete_but_prose_does_not() -> Result<()> {
         let directory = TempDir::new()?;
@@ -923,7 +902,7 @@ mod tests {
             directory.path().join("README.md"),
             "Call `target_run()`; see getattr(o, 'target_' + name).\n",
         )?;
-        let repository = Repository::open(&Languages::default(), directory.path());
+        let repository = Repository::open(&every_language(), directory.path());
         let id = "a.py::function::target_run";
         let impact = repository.impact(id, 1)?.context("target_run")?;
         assert!(impact.verdict.complete(), "{:?}", reason_codes(&impact));
@@ -931,7 +910,7 @@ mod tests {
             directory.path().join("serverless.yml"),
             "functions:\n  run:\n    handler: a.target_run\n",
         )?;
-        let impact = Repository::open(&Languages::default(), directory.path())
+        let impact = Repository::open(&every_language(), directory.path())
             .impact(id, 1)?
             .context("target_run")?;
         assert_eq!(reason_codes(&impact), [ReasonCode::StringKeys]);
@@ -939,11 +918,10 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(feature = "lang-go")]
     #[test]
     fn the_entity_at_an_interface_spec_is_the_interface() -> Result<()> {
         let directory = fixture("go_consumers")?;
-        let repository = Repository::open(&Languages::default(), directory.path());
+        let repository = Repository::open(&every_language(), directory.path());
         let at = repository.entity_at("cart/cart.go", 6)?.context("entity")?;
         assert_eq!(at.id, "cart/cart.go::type::Priced");
         Ok(())
@@ -952,7 +930,7 @@ mod tests {
     #[test]
     fn grep_lists_matching_lines_by_file() -> Result<()> {
         let directory = fixture("consumers")?;
-        let repository = Repository::open(&Languages::default(), directory.path());
+        let repository = Repository::open(&every_language(), directory.path());
         let hits: Vec<(String, usize)> = repository
             .grep(r"\bformatPrice\b")?
             .into_iter()

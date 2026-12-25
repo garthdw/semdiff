@@ -9,7 +9,6 @@
 //!
 //! `replayed_history_stages_and_renders` runs the same checks on the files of
 //! real commits in every language (`scripts/replay-corpus` fetches a corpus).
-#![cfg(feature = "lang-typescript")]
 // The picks come from matching on an `&Edit`.
 #![allow(clippy::trivially_copy_pass_by_ref)]
 
@@ -38,7 +37,7 @@ use semdiff_core::{
 
 #[path = "support/harness.rs"]
 mod harness;
-use harness::{git_with_input, strip_colors};
+use harness::{every_language, git_with_input, strip_colors};
 
 /// A patch to check with `git apply`: applied to `base`, it must leave
 /// `result`, the text that `semdiff stage` writes.
@@ -266,7 +265,7 @@ fn ensure_result(applied: &Applied, by_git: Option<String>) -> Result<()> {
 thread_local! {
     /// The resolver the checks pick languages by: the replayed repository's,
     /// so that its `.gitattributes` choose as they do for its users.
-    static LANGUAGES: RefCell<Languages> = RefCell::default();
+    static LANGUAGES: RefCell<Languages> = RefCell::new(every_language());
 }
 
 fn languages() -> Languages {
@@ -1668,13 +1667,9 @@ fn mutation() -> impl Strategy<Value = Mutation> {
 }
 
 fn parse(name: &str, text: &str) -> Option<tree_sitter::Tree> {
-    let language: tree_sitter::Language = if name.ends_with(".tsx") {
-        tree_sitter_typescript::LANGUAGE_TSX.into()
-    } else {
-        tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into()
-    };
+    let language = semdiff_languages::ALL.by_extension(name)?;
     let mut parser = tree_sitter::Parser::new();
-    parser.set_language(&language).ok()?;
+    parser.set_language(language.grammar()).ok()?;
     parser.parse(text, None)
 }
 
@@ -2432,7 +2427,7 @@ fn replay_cases(
     limit: usize,
     cases: &mut Vec<ReplayCase>,
 ) -> Result<()> {
-    let languages = Languages::default().in_directory(root);
+    let languages = every_language().in_directory(root);
     let repo = Repository::open(root)?;
     let mut walk = repo.revwalk()?;
     walk.push_head()?;
@@ -2518,9 +2513,9 @@ fn replay_verdicts(case: &ReplayCase) -> Verdicts {
 /// the signature and the message of each.
 fn checked_pair(languages: &Languages, name: &str, old: &str, new: &str) -> Verdicts {
     std::panic::catch_unwind(AssertUnwindSafe(|| {
-        LANGUAGES.set(languages.clone());
+        let earlier = LANGUAGES.replace(languages.clone());
         let checks = with_fixed_sides(name, &[old, new], || replay_checks(name, old, new));
-        LANGUAGES.take();
+        LANGUAGES.set(earlier);
         checks
             .into_iter()
             .filter_map(|(check, verdict)| {
@@ -2771,7 +2766,7 @@ fn case_signatures() -> Result<()> {
         !has_syntax_errors(&name, &old),
         !has_syntax_errors(&name, &new)
     );
-    for (signature, _) in checked_pair(&Languages::default(), &name, &old, &new) {
+    for (signature, _) in checked_pair(&every_language(), &name, &old, &new) {
         println!("signature: {signature}");
     }
     Ok(())
@@ -2798,19 +2793,16 @@ fn stages_without_syntax_errors(case: &str) -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn a_statement_after_a_tail_expression_stages_with_it() -> Result<()> {
     stages_without_syntax_errors("rust_statement_after_tail_expression")
 }
 
-#[cfg(feature = "lang-lua")]
 #[test]
 fn a_statement_after_a_return_stages_with_it() -> Result<()> {
     stages_without_syntax_errors("lua_statement_after_return")
 }
 
-#[cfg(feature = "lang-lua")]
 #[test]
 fn a_return_moved_past_a_comment_stages_with_the_old_one() -> Result<()> {
     stages_without_syntax_errors("lua_return_moved_past_comment")
@@ -2818,7 +2810,6 @@ fn a_return_moved_past_a_comment_stages_with_the_old_one() -> Result<()> {
 
 /// The attributes and comments right above a field are one change unit with
 /// it: an attribute staged alone would apply to the next field.
-#[cfg(feature = "lang-rust")]
 #[test]
 fn a_fields_attributes_stage_with_it() -> Result<()> {
     let (path, old, new) = replayed_pair("rust_attributed_field_added")?;
@@ -2832,25 +2823,21 @@ fn a_fields_attributes_stage_with_it() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-json")]
 #[test]
 fn a_key_added_after_the_last_one_stages_with_a_comma() -> Result<()> {
     stages_without_syntax_errors("json_property_replaced_by_new_key")
 }
 
-#[cfg(feature = "lang-json")]
 #[test]
 fn an_object_that_became_an_array_stages_its_items_with_it() -> Result<()> {
     stages_without_syntax_errors("json_object_became_array")
 }
 
-#[cfg(feature = "lang-json")]
 #[test]
 fn an_object_below_a_kept_comment_that_became_a_value_stages_as_shown() -> Result<()> {
     replayed_case("json_object_became_value_below_kept_comment")
 }
 
-#[cfg(feature = "lang-yaml")]
 #[test]
 fn a_compact_items_last_key_stages_without_its_line_break() -> Result<()> {
     the_only_entity_stages_to_the_new_text("yaml_last_compact_key_deleted")
@@ -2858,7 +2845,6 @@ fn a_compact_items_last_key_stages_without_its_line_break() -> Result<()> {
 
 /// A file that had no collection is no collection that changed kind: each
 /// key added to it stages on its own.
-#[cfg(feature = "lang-yaml")]
 #[test]
 fn keys_added_to_an_empty_file_stage_one_by_one() -> Result<()> {
     let (path, old, new) = replayed_pair("yaml_keys_added_to_empty_file")?;
@@ -2880,7 +2866,6 @@ fn keys_added_to_an_empty_file_stage_one_by_one() -> Result<()> {
 
 /// A comment that was there before is not part of the item added below it,
 /// though it would be had both come together.
-#[cfg(feature = "lang-rust")]
 #[test]
 fn an_item_added_below_a_kept_comment_stages_without_it() -> Result<()> {
     let (path, old, new) = replayed_pair("rust_items_below_kept_comment")?;
@@ -2901,13 +2886,11 @@ fn an_item_added_below_a_kept_comment_stages_without_it() -> Result<()> {
 }
 
 /// tree-sitter-yaml puts a comment above an item in the item before.
-#[cfg(feature = "lang-yaml")]
 #[test]
 fn a_comment_above_a_nested_item_stages_with_it() -> Result<()> {
     replayed_case("yaml_comment_above_next_item")
 }
 
-#[cfg(feature = "lang-yaml")]
 #[test]
 fn an_entry_whose_node_ends_in_a_comment_below_it_stages() -> Result<()> {
     replayed_case("yaml_entry_ending_in_comment_below")
@@ -2915,25 +2898,21 @@ fn an_entry_whose_node_ends_in_a_comment_below_it_stages() -> Result<()> {
 
 /// The item's `- ` and its first key's change share a line: the line's
 /// change is the key's.
-#[cfg(feature = "lang-yaml")]
 #[test]
 fn an_item_added_where_a_comment_changed_stages_with_its_comment() -> Result<()> {
     replayed_case("yaml_item_added_where_a_comment_changed")
 }
 
-#[cfg(feature = "lang-yaml")]
 #[test]
 fn a_comment_added_above_an_item_whose_key_changed_stages_apart() -> Result<()> {
     replayed_case("yaml_comment_added_above_item_with_key_changed")
 }
 
-#[cfg(feature = "lang-rust")]
 #[test]
 fn a_doc_comment_of_a_one_line_function_stages_with_it() -> Result<()> {
     replayed_case("rust_doc_comment_of_one_line_function")
 }
 
-#[cfg(feature = "lang-yaml")]
 #[test]
 fn a_mapping_that_became_a_sequence_stages_its_items_with_it() -> Result<()> {
     stages_without_syntax_errors("yaml_mapping_became_sequence")
@@ -2960,19 +2939,16 @@ fn the_only_entity_stages_to_the_new_text(case: &str) -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "lang-yaml")]
 #[test]
 fn a_first_key_stages_without_the_document_start() -> Result<()> {
     the_only_entity_stages_to_the_new_text("yaml_first_key_deleted_after_document_start")
 }
 
-#[cfg(feature = "lang-yaml")]
 #[test]
 fn a_first_nested_key_stages_without_the_anchor_above_it() -> Result<()> {
     the_only_entity_stages_to_the_new_text("yaml_first_nested_key_deleted_below_anchor")
 }
 
-#[cfg(feature = "lang-yaml")]
 #[test]
 fn a_first_nested_key_stages_with_its_crlf() -> Result<()> {
     the_only_entity_stages_to_the_new_text("yaml_first_nested_key_deleted_crlf")
@@ -2990,7 +2966,6 @@ fn unit_count(case: &str, id_end: &str) -> Result<usize> {
         .with_context(|| format!("no entity {id_end}"))
 }
 
-#[cfg(feature = "lang-go")]
 #[test]
 fn a_struct_in_a_type_group_keeps_its_field_units() -> Result<()> {
     assert_eq!(
@@ -3133,12 +3108,10 @@ fn a_deep_change_is_listed_rendered_and_staged(
     })
 }
 
-#[cfg(feature = "lang-json")]
 fn deep_json_arrays() -> String {
     deeply_nested("{\n\"a\": 1,\n\"deep\": {nest}\n}\n", "[\n", "true", "\n]")
 }
 
-#[cfg(feature = "lang-json")]
 #[test]
 fn an_edit_deep_in_json_arrays_is_listed_rendered_and_staged() -> Result<()> {
     let old = deep_json_arrays();
@@ -3146,7 +3119,6 @@ fn an_edit_deep_in_json_arrays_is_listed_rendered_and_staged() -> Result<()> {
     a_deep_change_is_listed_rendered_and_staged("a.json", &old, &new, &["- true", "+ false"])
 }
 
-#[cfg(feature = "lang-json")]
 #[test]
 fn an_edit_beside_deep_json_arrays_is_listed_rendered_and_staged() -> Result<()> {
     let old = deep_json_arrays();
@@ -3155,7 +3127,6 @@ fn an_edit_beside_deep_json_arrays_is_listed_rendered_and_staged() -> Result<()>
     a_deep_change_is_listed_rendered_and_staged("a.json", &old, &new, &rows)
 }
 
-#[cfg(feature = "lang-json")]
 #[test]
 fn deep_json_arrays_added_are_listed_rendered_and_staged() -> Result<()> {
     let new = deep_json_arrays();
@@ -3163,7 +3134,6 @@ fn deep_json_arrays_added_are_listed_rendered_and_staged() -> Result<()> {
     a_deep_change_is_listed_rendered_and_staged("a.json", old, &new, &["+ true"])
 }
 
-#[cfg(feature = "lang-json")]
 #[test]
 fn deep_json_arrays_deleted_are_listed_rendered_and_staged() -> Result<()> {
     let old = deep_json_arrays();
@@ -3171,7 +3141,6 @@ fn deep_json_arrays_deleted_are_listed_rendered_and_staged() -> Result<()> {
     a_deep_change_is_listed_rendered_and_staged("a.json", &old, new, &["- true"])
 }
 
-#[cfg(feature = "lang-json")]
 #[test]
 fn an_edit_deep_in_json_objects_is_listed_rendered_and_staged() -> Result<()> {
     let old = deeply_nested(
@@ -3184,12 +3153,10 @@ fn an_edit_deep_in_json_objects_is_listed_rendered_and_staged() -> Result<()> {
     a_deep_change_is_listed_rendered_and_staged("a.json", &old, &new, &["- true", "+ false"])
 }
 
-#[cfg(feature = "lang-toml")]
 fn deep_toml_arrays() -> String {
     deeply_nested("a = 1\ndeep = {nest}\n", "[\n", "true", "\n]")
 }
 
-#[cfg(feature = "lang-toml")]
 #[test]
 fn an_edit_deep_in_toml_arrays_is_listed_rendered_and_staged() -> Result<()> {
     let old = deep_toml_arrays();
@@ -3197,7 +3164,6 @@ fn an_edit_deep_in_toml_arrays_is_listed_rendered_and_staged() -> Result<()> {
     a_deep_change_is_listed_rendered_and_staged("a.toml", &old, &new, &["- true", "+ false"])
 }
 
-#[cfg(feature = "lang-toml")]
 #[test]
 fn an_edit_beside_deep_toml_arrays_is_listed_rendered_and_staged() -> Result<()> {
     let old = deep_toml_arrays();
@@ -3205,14 +3171,12 @@ fn an_edit_beside_deep_toml_arrays_is_listed_rendered_and_staged() -> Result<()>
     a_deep_change_is_listed_rendered_and_staged("a.toml", &old, &new, &["~ a = {+2+}[-1-]"])
 }
 
-#[cfg(feature = "lang-toml")]
 #[test]
 fn deep_toml_arrays_added_are_listed_rendered_and_staged() -> Result<()> {
     let new = deep_toml_arrays();
     a_deep_change_is_listed_rendered_and_staged("a.toml", "a = 1\n", &new, &["+ true"])
 }
 
-#[cfg(feature = "lang-toml")]
 #[test]
 fn deep_toml_arrays_deleted_are_listed_rendered_and_staged() -> Result<()> {
     let old = deep_toml_arrays();
@@ -3220,7 +3184,6 @@ fn deep_toml_arrays_deleted_are_listed_rendered_and_staged() -> Result<()> {
 }
 
 /// tree-sitter-toml nests a dotted key one node per dot.
-#[cfg(feature = "lang-toml")]
 #[test]
 fn an_edit_to_a_long_dotted_toml_key_is_listed_rendered_and_staged() -> Result<()> {
     let old = deeply_nested("a = 1\n{nest} = true\n", "k.", "k", "");
@@ -3294,19 +3257,12 @@ replayed!(
         commonjs_export_with_semicolon_added,
         commonjs_methods_edited,
         commonjs_object_added,
-        #[cfg(feature = "lang-csharp")]
         csharp_directives_added_around_field,
-        #[cfg(feature = "lang-csharp")]
         csharp_directives_deleted_around_file,
-        #[cfg(feature = "lang-csharp")]
         csharp_directives_deleted_around_method,
-        #[cfg(feature = "lang-csharp")]
         csharp_method_added_above_directive,
-        #[cfg(feature = "lang-csharp")]
         csharp_method_added_with_directives,
-        #[cfg(feature = "lang-csharp")]
         csharp_property_with_value_renamed,
-        #[cfg(feature = "lang-css")]
         css_rule_wrapped_in_one_line_media,
         declarators_edited_together,
         declare_function_added,
@@ -3333,31 +3289,18 @@ replayed!(
         function_moved_between_blocks_only,
         function_moved_into_added_class,
         function_rewritten_under_kept_comment_without_final_newline,
-        #[cfg(feature = "lang-go")]
         go_item_added_on_shared_line,
-        #[cfg(feature = "lang-go")]
         go_local_var_in_block_added,
-        #[cfg(feature = "lang-go")]
         go_one_line_body_expanded,
-        #[cfg(feature = "lang-go")]
         go_single_spec_group_grows,
-        #[cfg(feature = "lang-go")]
         go_spec_deleted_from_local_group,
-        #[cfg(feature = "lang-go")]
         go_struct_in_type_group_fields_edited,
-        #[cfg(feature = "lang-go")]
         go_struct_type_group_added,
-        #[cfg(feature = "lang-go")]
         go_trailing_comment_own_unit,
-        #[cfg(feature = "lang-go")]
         go_trailing_comment_removed,
-        #[cfg(feature = "lang-go")]
         go_type_group_unwrapped,
-        #[cfg(feature = "lang-go")]
         go_type_group_wrapped,
-        #[cfg(feature = "lang-go")]
         go_var_group_added,
-        #[cfg(feature = "lang-html")]
         html_columns_swapped,
         if_edited_beside_added_twin,
         if_edited_beside_added_twin_sharing_words,
@@ -3368,34 +3311,20 @@ replayed!(
         interface_method_pairs_object_method,
         js_comment_swaps_with_statement,
         js_module_statement_block_changed,
-        #[cfg(feature = "lang-json")]
         json_array_emptied_beside_twin,
-        #[cfg(feature = "lang-json")]
         json_blank_line_lead_after_added_property,
-        #[cfg(feature = "lang-json")]
         json_closer_slid_by_git,
-        #[cfg(feature = "lang-json")]
         json_object_became_array,
-        #[cfg(feature = "lang-json")]
         json_property_added_last,
-        #[cfg(feature = "lang-json")]
         json_property_replaced_by_new_key,
         line_joined_beside_edit,
-        #[cfg(feature = "lang-lua")]
         lua_function_in_if_added,
-        #[cfg(feature = "lang-lua")]
         lua_if_edited_beside_added_twin,
-        #[cfg(feature = "lang-lua")]
         lua_return_moved_past_comment,
-        #[cfg(feature = "lang-lua")]
         lua_statement_after_return,
-        #[cfg(feature = "lang-markdown")]
         md_blank_line_above_added_section,
-        #[cfg(feature = "lang-markdown")]
         md_blank_line_paired_below_quote,
-        #[cfg(feature = "lang-markdown")]
         md_blank_line_slid_past_item,
-        #[cfg(feature = "lang-markdown")]
         md_heading_added_above_first,
         member_moved_into_one_line_class,
         member_moved_out_of_one_line_class,
@@ -3412,36 +3341,23 @@ replayed!(
         object_methods_on_one_line_reflowed,
         object_property_moved_context,
         overloads_do_not_converge,
-        #[cfg(feature = "lang-python")]
         python_nested_def_wrapped_in_if,
         reexport_added,
         reexport_tail_taken_by_deleted_function,
         reflow_call_arguments,
         reflow_import,
         reflowed_line_split_across_units,
-        #[cfg(feature = "lang-rust")]
         rust_attribute_above_doc_comment,
-        #[cfg(feature = "lang-rust")]
         rust_brace_moved_off_condition,
-        #[cfg(feature = "lang-rust")]
         rust_comment_before_added_variant,
-        #[cfg(feature = "lang-rust")]
         rust_comment_ending_in_wide_character,
-        #[cfg(feature = "lang-rust")]
         rust_doc_comment_above_inner_attribute,
-        #[cfg(feature = "lang-rust")]
         rust_doc_commented_field_added,
-        #[cfg(feature = "lang-rust")]
         rust_field_added_after_last_without_comma,
-        #[cfg(feature = "lang-rust")]
         rust_item_in_nested_block_added,
-        #[cfg(feature = "lang-rust")]
         rust_only_field_deleted,
-        #[cfg(feature = "lang-rust")]
         rust_statement_after_tail_expression,
-        #[cfg(feature = "lang-shell")]
         shell_if_edited_beside_added_twin,
-        #[cfg(feature = "lang-shell")]
         shell_statements_sharing_a_line_added,
         statements_unwrapped_from_if_with_comments,
         statements_wrapped_in_if_and_edited,
@@ -3460,41 +3376,23 @@ replayed!(
         twin_function_renamed_beside_import,
         twin_functions_reindented,
         void_test_added,
-        #[cfg(feature = "lang-yaml")]
         yaml_anchor_only_scalar_lines,
-        #[cfg(feature = "lang-yaml")]
         yaml_blank_line_lead_after_added_key,
-        #[cfg(feature = "lang-yaml")]
         yaml_block_scalar_item_deleted,
-        #[cfg(feature = "lang-yaml")]
         yaml_comment_added_above_first_nested_key,
-        #[cfg(feature = "lang-yaml")]
         yaml_comment_edited_at_top,
-        #[cfg(feature = "lang-yaml")]
         yaml_first_key_deleted_after_document_start,
-        #[cfg(feature = "lang-yaml")]
         yaml_first_key_of_compact_item_deleted,
-        #[cfg(feature = "lang-yaml")]
         yaml_first_nested_item_deleted,
-        #[cfg(feature = "lang-yaml")]
         yaml_first_nested_key_deleted_below_anchor,
-        #[cfg(feature = "lang-yaml")]
         yaml_first_nested_key_deleted_crlf,
-        #[cfg(feature = "lang-yaml")]
         yaml_key_added_before_first_top_level_key,
-        #[cfg(feature = "lang-yaml")]
         yaml_key_added_first_in_nested_mapping,
-        #[cfg(feature = "lang-yaml")]
         yaml_keys_added_to_empty_file,
-        #[cfg(feature = "lang-yaml")]
         yaml_last_compact_key_deleted,
-        #[cfg(feature = "lang-yaml")]
         yaml_last_key_deleted_below_comment,
-        #[cfg(feature = "lang-yaml")]
         yaml_mapping_became_sequence,
-        #[cfg(feature = "lang-yaml")]
         yaml_only_key_of_item_replaced,
-        #[cfg(feature = "lang-yaml")]
         yaml_trailing_spaces_after_key,
     ],
     open: [
@@ -3505,22 +3403,17 @@ replayed!(
         else_unwrapped_above_blank_line,
         field_moved_beside_its_twin,
         if_moved_into_block_below,
-        #[cfg(feature = "lang-json")]
         json_key_inserted_on_shared_line,
         jsx_line_moved_across_units,
-        #[cfg(feature = "lang-markdown")]
         md_list_item_added_before_first,
-        #[cfg(feature = "lang-markdown")]
         md_subheading_splits_section,
         method_replaced_by_one_above_sibling,
         object_tail_row_without_unit,
         reflow_row_other_unit,
         statement_added_beside_variable_on_its_line,
-        #[cfg(feature = "lang-swift")]
         swift_struct_became_class_with_member_added,
         type_renamed_to_its_twin,
         unindented_twin_deleted,
-        #[cfg(feature = "lang-yaml")]
         yaml_item_paired_past_deleted_sibling,
     ],
 );
@@ -3529,7 +3422,7 @@ replayed!(
 /// rendering, the staging entities and every entity's patch, also when the
 /// parsed side is reused.
 fn ensure_same_as_full_diff(path: &str, old: &str, new: &str) -> Result<()> {
-    let languages = Languages::default();
+    let languages = every_language();
     let side = |text: &str| Some((path.to_owned(), text.as_bytes().to_vec()));
     let Some(parsed) = parse_contents(&languages, path, old) else {
         return Ok(());
