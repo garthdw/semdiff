@@ -19,7 +19,7 @@ use crate::pairing::{
 use crate::parsed::{Parsed, parse};
 use crate::report::{FallbackReason, FileChange, FileMode, Unstageable};
 use crate::staging::StagePlan;
-use crate::tokens::{Side, TokenDiff, diff_tokens, leaf_range, parse_tree, reparse_tree};
+use crate::tokens::{SideTokens, TokenDiff, diff_tokens, leaf_range, parse_tree, reparse_tree};
 use crate::{FastMap, FastSet};
 
 struct PairedFile {
@@ -1600,7 +1600,7 @@ impl PairedChange<'_> {
     }
 }
 
-fn side_of(parsed: Option<&Parsed>) -> Side<'_> {
+fn side_of(parsed: Option<&Parsed>) -> SideTokens<'_> {
     parsed.map_or_default(Parsed::side)
 }
 
