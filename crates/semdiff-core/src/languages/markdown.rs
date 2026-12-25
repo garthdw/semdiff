@@ -4,8 +4,10 @@ use std::sync::LazyLock;
 use tree_sitter::{Language as Grammar, Query};
 
 use super::{Body, LanguagePlugin};
-use crate::data_formats::{DataRules, Layout, entity_node, layout, leaves_of, named_children};
 use crate::extract::{Entity, Extractor, trimmed, words_hash};
+use crate::languages::data_formats::{
+    DataRules, Layout, entity_node, layout, leaves_of, named_children,
+};
 use crate::syntax::{Syntax, SyntaxNode as Node};
 use crate::tokens::Tokens;
 
@@ -15,11 +17,11 @@ struct Markdown;
 
 static GRAMMAR: LazyLock<Grammar> = LazyLock::new(|| tree_sitter_md::LANGUAGE.into());
 static HIGHLIGHTS: LazyLock<Option<Query>> = LazyLock::new(|| {
-    crate::highlight::compile_query(&GRAMMAR, tree_sitter_md::HIGHLIGHT_QUERY_BLOCK)
+    crate::languages::compile_query(&GRAMMAR, tree_sitter_md::HIGHLIGHT_QUERY_BLOCK)
 });
 static INLINE_GRAMMAR: LazyLock<Grammar> = LazyLock::new(|| tree_sitter_md::INLINE_LANGUAGE.into());
 static INLINE_HIGHLIGHTS: LazyLock<Option<Query>> = LazyLock::new(|| {
-    crate::highlight::compile_query(&INLINE_GRAMMAR, tree_sitter_md::HIGHLIGHT_QUERY_INLINE)
+    crate::languages::compile_query(&INLINE_GRAMMAR, tree_sitter_md::HIGHLIGHT_QUERY_INLINE)
 });
 
 impl LanguagePlugin for Markdown {
@@ -196,7 +198,7 @@ fn blocks(section: Node) -> Vec<(Range<usize>, u16)> {
 
 #[cfg(test)]
 mod tests {
-    use crate::data_formats::test_support::{breadcrumbs, tokens};
+    use crate::languages::data_formats::test_support::{breadcrumbs, tokens};
 
     use super::Markdown;
 

@@ -939,3 +939,14 @@ pub(crate) fn contains_line(ranges: &[RangeInclusive<usize>], line: usize) -> bo
         .get(after)
         .is_some_and(|range| *range.start() <= line)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::FileLines;
+
+    #[test]
+    fn the_line_after_a_deletion_is_the_old_line_after_it() {
+        let lines = FileLines::new("A\nB\nC\n", "A\nC\n", None, &[]);
+        assert_eq!((lines.old_of(1), lines.old_of(2)), (Some(1), Some(3)));
+    }
+}

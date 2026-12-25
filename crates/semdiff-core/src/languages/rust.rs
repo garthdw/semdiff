@@ -21,7 +21,7 @@ struct Rust;
 
 static GRAMMAR: LazyLock<Grammar> = LazyLock::new(|| tree_sitter_rust::LANGUAGE.into());
 static HIGHLIGHTS: LazyLock<Option<Query>> =
-    LazyLock::new(|| crate::highlight::compile_query(&GRAMMAR, tree_sitter_rust::HIGHLIGHTS_QUERY));
+    LazyLock::new(|| crate::languages::compile_query(&GRAMMAR, tree_sitter_rust::HIGHLIGHTS_QUERY));
 
 impl LanguagePlugin for Rust {
     fn name(&self) -> &'static str {

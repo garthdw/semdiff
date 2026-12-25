@@ -5,11 +5,11 @@ use std::sync::LazyLock;
 use tree_sitter::{Language as Grammar, Query};
 
 use super::{Body, Comments, LanguagePlugin};
-use crate::data_formats::{
+use crate::extract::{Entity, Extractor, trimmed, without_comments_below, words_hash};
+use crate::languages::data_formats::{
     DataRules, Entry, Layout, entity_node, layout, leaves_of, named_children, push_entries,
     statement, statements, unquoted,
 };
-use crate::extract::{Entity, Extractor, trimmed, without_comments_below, words_hash};
 use crate::syntax::{Syntax, SyntaxNode as Node};
 use crate::tokens::Tokens;
 
@@ -19,7 +19,7 @@ struct Toml;
 
 static GRAMMAR: LazyLock<Grammar> = LazyLock::new(|| tree_sitter_toml_ng::LANGUAGE.into());
 static HIGHLIGHTS: LazyLock<Option<Query>> = LazyLock::new(|| {
-    crate::highlight::compile_query(&GRAMMAR, tree_sitter_toml_ng::HIGHLIGHTS_QUERY)
+    crate::languages::compile_query(&GRAMMAR, tree_sitter_toml_ng::HIGHLIGHTS_QUERY)
 });
 
 impl LanguagePlugin for Toml {
@@ -294,8 +294,8 @@ fn value_entries(value: Node<'_>) -> Vec<Entry<'_>> {
 
 #[cfg(test)]
 mod tests {
-    use crate::data_formats::test_support::{breadcrumbs, entities, tokens};
     use crate::extract::ids;
+    use crate::languages::data_formats::test_support::{breadcrumbs, entities, tokens};
 
     use super::{GRAMMAR, Toml};
     use crate::languages::LanguagePlugin;

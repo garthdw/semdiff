@@ -7,12 +7,12 @@ use std::str::FromStr;
 use anyhow::{Result, bail};
 use serde::Deserialize;
 
-use crate::analysis::is_test_path;
+use crate::impact::analysis::is_test_path;
+use crate::impact::repository::Repository;
+use crate::impact::source_tree::is_excluded;
 use crate::languages::LanguagePlugin;
 use crate::model::ChangeKind;
 use crate::report::Report;
-use crate::repository::Repository;
-use crate::source_tree::is_excluded;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]

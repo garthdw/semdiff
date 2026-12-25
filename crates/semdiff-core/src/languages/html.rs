@@ -7,8 +7,8 @@ use std::sync::LazyLock;
 use tree_sitter::{Language as Grammar, Query};
 
 use super::{Body, Comments, LanguagePlugin};
-use crate::data_formats::entity_node;
 use crate::extract::{Entity, Extractor, Found, LineIndex, Name, trimmed};
+use crate::languages::data_formats::entity_node;
 use crate::syntax::{Syntax, SyntaxNode as Node};
 use crate::tokens::{self, Leaf, LeafKind, Tokens};
 
@@ -18,7 +18,7 @@ struct Html;
 
 static GRAMMAR: LazyLock<Grammar> = LazyLock::new(|| tree_sitter_html::LANGUAGE.into());
 static HIGHLIGHTS: LazyLock<Option<Query>> =
-    LazyLock::new(|| crate::highlight::compile_query(&GRAMMAR, tree_sitter_html::HIGHLIGHTS_QUERY));
+    LazyLock::new(|| crate::languages::compile_query(&GRAMMAR, tree_sitter_html::HIGHLIGHTS_QUERY));
 
 const ELEMENT_KINDS: &[&str] = &["element", "script_element", "style_element"];
 
@@ -702,8 +702,8 @@ fn with_whitespace(leaves: Vec<Leaf>, root: Node) -> Vec<Leaf> {
 
 #[cfg(test)]
 mod tests {
-    use crate::data_formats::test_support::syntax;
     use crate::extract::{Entity, scope};
+    use crate::languages::data_formats::test_support::syntax;
     use crate::languages::{LanguagePlugin, Languages, statement_kind_names};
     use crate::tokens::{self, LeafKind};
 

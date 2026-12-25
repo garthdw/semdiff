@@ -18,7 +18,7 @@ struct Shell;
 
 static GRAMMAR: LazyLock<Grammar> = LazyLock::new(|| tree_sitter_bash::LANGUAGE.into());
 static HIGHLIGHTS: LazyLock<Option<Query>> =
-    LazyLock::new(|| crate::highlight::compile_query(&GRAMMAR, tree_sitter_bash::HIGHLIGHT_QUERY));
+    LazyLock::new(|| crate::languages::compile_query(&GRAMMAR, tree_sitter_bash::HIGHLIGHT_QUERY));
 
 impl LanguagePlugin for Shell {
     fn name(&self) -> &'static str {

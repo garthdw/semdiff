@@ -2,7 +2,16 @@
 //! that no longer exists in its files (deleted) is answered by what still
 //! mentions its name.
 
+pub(crate) mod analysis;
+mod analysis_cache;
 pub(crate) mod cache;
+mod changed_files;
+mod completeness;
+pub(crate) mod file_order;
+pub mod graph;
+pub(crate) mod impact_cache;
+pub mod repository;
+pub(crate) mod source_tree;
 
 use std::collections::HashSet;
 use std::path::Path;
@@ -12,10 +21,10 @@ use anyhow::{Result, bail};
 use serde::Serialize;
 
 use crate::git::DiffSource;
+use crate::impact::repository::{Entity, Impact, Kind, PossibleCaller, Reason, Repository, Site};
 use crate::languages::{Language, TestCandidate};
 use crate::model::{ImpactSummary, SCHEMA_VERSION};
 use crate::parallel::map_in_parallel;
-use crate::repository::{Entity, Impact, Kind, PossibleCaller, Reason, Repository, Site};
 use crate::{diff, map_changes};
 
 #[derive(Debug, Serialize)]
@@ -445,8 +454,8 @@ mod tests {
     use anyhow::{Result, anyhow};
 
     use super::{ImpactFailure, gathered, report_in};
+    use crate::impact::repository::Repository;
     use crate::languages::Languages;
-    use crate::repository::Repository;
 
     #[test]
     fn a_failing_entity_is_skipped_with_its_error() -> Result<()> {

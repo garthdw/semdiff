@@ -28,7 +28,7 @@ static TYPESCRIPT_HIGHLIGHTS: LazyLock<Option<Query>> = LazyLock::new(|| {
         tree_sitter_javascript::HIGHLIGHT_QUERY,
         tree_sitter_typescript::HIGHLIGHTS_QUERY
     );
-    crate::highlight::compile_query(&TYPESCRIPT_GRAMMAR, &source)
+    crate::languages::compile_query(&TYPESCRIPT_GRAMMAR, &source)
 });
 
 static TYPESCRIPT: Script = Script {
@@ -49,7 +49,7 @@ static TSX_HIGHLIGHTS: LazyLock<Option<Query>> = LazyLock::new(|| {
         tree_sitter_javascript::JSX_HIGHLIGHT_QUERY,
         tree_sitter_typescript::HIGHLIGHTS_QUERY
     );
-    crate::highlight::compile_query(&TSX_GRAMMAR, &source)
+    crate::languages::compile_query(&TSX_GRAMMAR, &source)
 });
 
 static TSX: Script = Script {
@@ -69,7 +69,7 @@ static JAVASCRIPT_HIGHLIGHTS: LazyLock<Option<Query>> = LazyLock::new(|| {
         tree_sitter_javascript::HIGHLIGHT_QUERY,
         tree_sitter_javascript::JSX_HIGHLIGHT_QUERY
     );
-    crate::highlight::compile_query(&JAVASCRIPT_GRAMMAR, &source)
+    crate::languages::compile_query(&JAVASCRIPT_GRAMMAR, &source)
 });
 
 static JAVASCRIPT: Script = Script {

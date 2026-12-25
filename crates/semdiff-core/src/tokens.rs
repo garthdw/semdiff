@@ -9,9 +9,9 @@ use similar::{Algorithm, DiffOp, capture_diff_slices};
 use tree_sitter::{InputEdit, ParseOptions, ParseState, Parser, Point, Tree};
 
 use crate::FastMap;
-use crate::data_formats::{self, Spaces};
 use crate::extract::LineIndex;
 use crate::languages::LanguagePlugin;
+use crate::languages::data_formats::{self, Spaces};
 use crate::line_diff::line_diff;
 use crate::model::TokenRange;
 use crate::syntax::{Syntax, SyntaxNode as Node, is_comment};
@@ -1415,6 +1415,26 @@ fn diff_code_region<'k>(
     } else {
         across
     }
+}
+
+pub(crate) fn is_identifier(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'$'
+}
+
+/// Every whole-word occurrence of `name` in `source`.
+pub(crate) fn occurrences(source: &[u8], name: &str) -> Vec<usize> {
+    let needle = name.as_bytes();
+    if needle.is_empty() {
+        return Vec::new();
+    }
+    memchr::memmem::find_iter(source, needle)
+        .filter(|&at| {
+            let before = at.checked_sub(1).and_then(|index| source.get(index));
+            let after = source.get(at + needle.len());
+            before.is_none_or(|&byte| !is_identifier(byte))
+                && after.is_none_or(|&byte| !is_identifier(byte))
+        })
+        .collect()
 }
 
 /// Whether `text` holds an identifier or literal, not punctuation alone.

@@ -10,28 +10,22 @@ use std::process::Command;
 
 use xxhash_rust::xxh3::Xxh3;
 
-/// Files under `src/` that `analyse` cannot reach, so that editing them
-/// keeps the cache. Listing a file that affects extraction makes the cache
-/// give stale answers. A new file is hashed until it is listed here.
-const UNHASHED: &[&str] = &[
-    "changed_files.rs",
-    "diff.rs",
-    "file_lines.rs",
-    "file_order.rs",
-    "graph.rs",
-    "impact.rs",
-    "impact/cache.rs",
-    "images.rs",
-    "impact_cache.rs",
-    "integration.rs",
-    "pairing.rs",
-    "parsed.rs",
-    "patch.rs",
-    "render.rs",
-    "render/style.rs",
-    "report.rs",
-    "source_tree.rs",
-    "staging.rs",
+/// The files and folders under `src/` that decide what `analyse` finds.
+/// Leaving one out makes the cache give stale answers, so a module that one of
+/// these starts to use belongs here too, unless it can't change the result:
+/// `git/open.rs`, `impact/cache.rs` and `parallel.rs` can't.
+const ANALYSIS: &[&str] = &[
+    "extract.rs",
+    "impact/analysis.rs",
+    "impact/analysis_cache.rs",
+    "impact/completeness.rs",
+    "languages",
+    "languages.rs",
+    "line_diff.rs",
+    "model.rs",
+    "semdiff_core.rs",
+    "syntax.rs",
+    "tokens.rs",
 ];
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -40,13 +34,17 @@ fn main() -> Result<(), Box<dyn Error>> {
     let lock = manifest.join("../../Cargo.lock");
     println!("cargo:rerun-if-changed={}", source.display());
 
-    for name in UNHASHED {
-        if !source.join(name).is_file() {
-            return Err(format!("src/{name} is listed as unhashed but does not exist").into());
+    let mut files = Vec::new();
+    for name in ANALYSIS {
+        let path = source.join(name);
+        if path.is_dir() {
+            collect(&path, &mut files)?;
+        } else if path.is_file() {
+            files.push(path);
+        } else {
+            return Err(format!("src/{name} is part of the analysis but does not exist").into());
         }
     }
-    let mut files = Vec::new();
-    collect(&source, &mut files)?;
     files.sort();
 
     let mut hasher = Xxh3::new();
@@ -55,11 +53,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         hasher.update(bytes);
     };
     for file in files {
-        let relative = file.strip_prefix(&source)?.to_string_lossy().into_owned();
-        if UNHASHED.contains(&relative.as_str()) {
-            continue;
-        }
-        add(relative.as_bytes());
+        add(file.strip_prefix(&source)?.to_string_lossy().as_bytes());
         add(&fs::read(&file)?);
     }
     // Watched only when present: Cargo reruns a build script on every build

@@ -4,10 +4,10 @@ use std::sync::LazyLock;
 use tree_sitter::{Language as Grammar, Query};
 
 use super::{Body, Comments, LanguagePlugin, same_line};
-use crate::data_formats::{
+use crate::extract::{Entity, Extractor, trimmed, words_hash};
+use crate::languages::data_formats::{
     DataRules, Layout, entity_node, layout, leaves_of, named_children, statement,
 };
-use crate::extract::{Entity, Extractor, trimmed, words_hash};
 use crate::syntax::{Syntax, SyntaxNode as Node};
 use crate::tokens::Tokens;
 
@@ -19,7 +19,7 @@ struct FerricContent;
 
 static GRAMMAR: LazyLock<Grammar> = LazyLock::new(|| tree_sitter_ferric_content::LANGUAGE.into());
 static HIGHLIGHTS: LazyLock<Option<Query>> = LazyLock::new(|| {
-    crate::highlight::compile_query(&GRAMMAR, tree_sitter_ferric_content::HIGHLIGHTS_QUERY)
+    crate::languages::compile_query(&GRAMMAR, tree_sitter_ferric_content::HIGHLIGHTS_QUERY)
 });
 
 /// The kinds of node with a body of statements.
@@ -192,7 +192,7 @@ fn is_one_line(body: Node) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use crate::data_formats::test_support::{breadcrumbs, tokens};
+    use crate::languages::data_formats::test_support::{breadcrumbs, tokens};
 
     use super::FerricContent;
 
