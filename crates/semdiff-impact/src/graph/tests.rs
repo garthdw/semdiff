@@ -3,8 +3,8 @@
 use std::fs;
 
 use super::*;
-use crate::impact::analysis::PATHOLOGICAL_LIMIT;
-use crate::languages::every_language;
+use crate::analysis::PATHOLOGICAL_LIMIT;
+use semdiff_test_support::every_language;
 
 fn graph_of(files: &[(&str, &str)]) -> Graph {
     let sources = files

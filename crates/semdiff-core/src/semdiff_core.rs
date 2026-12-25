@@ -1,11 +1,10 @@
 mod diff;
 pub mod file_lines;
-mod git;
+pub mod git;
 pub mod images;
-mod impact;
 mod languages;
 pub mod model;
-mod parallel;
+pub mod parallel;
 mod patch;
 pub mod report;
 
@@ -16,23 +15,14 @@ use anyhow::{Context, Result, bail};
 use semdiff_lang_api::extract::{Span, StructuralHash};
 
 pub use diff::{ParsedSide, reads_contents};
-pub use git::open::open_repository;
-pub use git::{DiffSource, WorktreeReader, config_home, git_display};
-pub use impact::file_order::{FileOrder, order_by_dependency};
-pub use impact::impact_cache::{cached_summaries, warm as warm_impact_cache};
-pub use impact::{
-    Coverage, Dependency, ImpactBasis, ImpactDiffReport, ImpactEntity, ImpactFailure, ImpactItem,
-    ImpactReport, impact_diff, impact_entity,
-};
-#[doc(hidden)]
-pub use impact::{graph, repository};
+pub use git::DiffSource;
+pub use languages::attributes::attribute_files;
 pub use languages::{Languages, UnknownLanguage};
 use model::SCHEMA_VERSION;
 pub use model::{ChangeKind, EntitiesReport, FileStatus, ImpactSummary, StagingFile};
 use parallel::map_in_parallel;
-pub use parallel::worker_limit;
 pub use patch::{PatchRequest, StagedPatch};
-pub use report::{FileChange, Report};
+pub use report::{FileChange, FileOrder, Report};
 pub use semdiff_staging::{StageDirection, StagingWarning, UnitDependency};
 
 /// An entity as its language plugin reports it, for recording the extraction.
@@ -140,9 +130,21 @@ pub fn diff(
     })
 }
 
+/// The ids of the changed entities of `source`, as `diff` reports them, that
+/// other code can use: none of a language without a `LanguageGraph`, and no
+/// module entity.
+pub fn changed_entity_ids(
+    languages: &Languages,
+    directory: &Path,
+    source: &DiffSource,
+) -> Result<Vec<String>> {
+    let (ids, _) = map_changes(languages, directory, source, &[], diff::changed_entity_ids)?;
+    Ok(ids.into_iter().flatten().collect())
+}
+
 /// `work` on each changed file in parallel (with whether it is the only
 /// one), in git's order, and the unmerged paths.
-pub(crate) fn map_changes<R: Send>(
+fn map_changes<R: Send>(
     languages: &Languages,
     directory: &Path,
     source: &DiffSource,

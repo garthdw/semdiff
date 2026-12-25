@@ -1,5 +1,5 @@
 ---
-source: crates/semdiff-core/tests/graph_golden.rs
+source: crates/semdiff-impact/tests/graph_golden.rs
 ---
 {
   "grep": {

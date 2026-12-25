@@ -3,15 +3,16 @@
 use std::collections::BTreeSet;
 
 use anyhow::Result;
-use semdiff_core::repository::{ReasonCode, Repository};
-use semdiff_core::{DiffSource, ImpactReport, ImpactSummary, impact_diff, impact_entity};
+use semdiff_core::{DiffSource, ImpactSummary};
+use semdiff_impact::repository::{ReasonCode, Repository};
+use semdiff_impact::{ImpactReport, impact_diff, impact_entity};
 use semdiff_test_support::{TestRepo, every_language, git};
 
 const FORMAT_PRICE: &str = "src/cart.ts::function::formatPrice";
 const ADD_ITEM: &str = "src/cart.ts::class::Cart::addItem";
 const LEGACY_TOTAL: &str = "src/cart.ts::function::legacyTotal";
 
-fn ids<Reach>(items: &[semdiff_core::ImpactItem<Reach>]) -> BTreeSet<&str> {
+fn ids<Reach>(items: &[semdiff_impact::ImpactItem<Reach>]) -> BTreeSet<&str> {
     items.iter().map(|item| item.entity.id.as_str()).collect()
 }
 
@@ -89,7 +90,7 @@ fn deleted_entity_lists_what_still_mentions_it() -> Result<()> {
         BTreeSet::from(["src/checkout.ts::function::summary"])
     );
     assert_eq!(report.dependents[0].line, 8);
-    assert_eq!(report.basis, semdiff_core::ImpactBasis::Textual);
+    assert_eq!(report.basis, semdiff_impact::ImpactBasis::Textual);
     assert!(report.tests.is_empty());
     Ok(())
 }
@@ -538,7 +539,7 @@ fn a_changed_script_without_an_extension_has_impact_by_its_hashbang() -> Result<
 fn a_deleted_entity_nothing_mentions_has_no_dependents() -> Result<()> {
     let case = TestRepo::unstaged("go_consumers")?;
     let report = consumers(&case, "cart/cart.go::function::Unused", 1)?;
-    assert_eq!(report.basis, semdiff_core::ImpactBasis::Textual);
+    assert_eq!(report.basis, semdiff_impact::ImpactBasis::Textual);
     assert!(report.dependents.is_empty());
     Ok(())
 }

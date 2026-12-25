@@ -4,7 +4,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
-use semdiff_core::{FileOrder, Languages, config_home};
+use semdiff_core::git::config_home;
+use semdiff_core::{FileOrder, Languages};
 use semdiff_render::{ChangedLines, Collapse, Colors, Icons, SyntaxMode, Theme};
 use serde::Deserialize;
 

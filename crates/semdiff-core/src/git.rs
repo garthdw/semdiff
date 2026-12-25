@@ -1,4 +1,4 @@
-pub(crate) mod open;
+pub mod open;
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -280,7 +280,7 @@ fn has_readable_refs(repo: &Repository) -> bool {
 
 /// Whether gix can compare the working tree: it reads the HEAD of the
 /// repository and of each submodule to do so.
-pub(crate) fn has_readable_worktree(repo: &Repository) -> Result<bool> {
+pub fn has_readable_worktree(repo: &Repository) -> Result<bool> {
     Ok(has_readable_refs(repo)
         && repo
             .submodules()?
@@ -292,7 +292,7 @@ pub(crate) fn has_readable_worktree(repo: &Repository) -> Result<bool> {
 }
 
 /// git at the top of the working tree, leaving the index as it is.
-pub(crate) fn git_command(repo: &Repository) -> Result<Command> {
+pub fn git_command(repo: &Repository) -> Result<Command> {
     let mut command = Command::new("git");
     command
         .arg("--no-optional-locks")
@@ -300,7 +300,7 @@ pub(crate) fn git_command(repo: &Repository) -> Result<Command> {
     Ok(command)
 }
 
-pub(crate) fn output_of(mut command: Command) -> Result<Vec<u8>> {
+pub fn output_of(mut command: Command) -> Result<Vec<u8>> {
     let output = command
         .output()
         .context("running git, which repositories with reftables need")?;
@@ -351,7 +351,7 @@ fn tree_of(repo: &Repository, revision: &str) -> Result<ObjectId> {
 
 /// The tree of the commit that `source` ends at, `None` when it ends at the
 /// index or the working tree.
-pub(crate) fn end_tree(repo: &Repository, source: &DiffSource) -> Result<Option<ObjectId>> {
+pub fn end_tree(repo: &Repository, source: &DiffSource) -> Result<Option<ObjectId>> {
     match source {
         DiffSource::Range { to, .. } | DiffSource::MergeBase { to, .. } => {
             tree_of(repo, to).map(Some)
@@ -363,7 +363,7 @@ pub(crate) fn end_tree(repo: &Repository, source: &DiffSource) -> Result<Option<
 }
 
 /// The blob of each regular file in `tree`, by path.
-pub(crate) fn blobs_of(repo: &Repository, tree: ObjectId) -> Result<BTreeMap<String, ObjectId>> {
+pub fn blobs_of(repo: &Repository, tree: ObjectId) -> Result<BTreeMap<String, ObjectId>> {
     Ok(repo
         .find_tree(tree)?
         .traverse()
@@ -376,7 +376,7 @@ pub(crate) fn blobs_of(repo: &Repository, tree: ObjectId) -> Result<BTreeMap<Str
 }
 
 /// The commit that is checked out, `None` before the first one.
-pub(crate) fn head(repo: &Repository) -> Result<Option<ObjectId>> {
+pub fn head(repo: &Repository) -> Result<Option<ObjectId>> {
     if has_readable_refs(repo) {
         Ok(repo.head()?.id().map(gix::Id::detach))
     } else {

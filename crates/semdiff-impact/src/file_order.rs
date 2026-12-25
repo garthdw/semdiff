@@ -2,37 +2,14 @@
 
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
-use std::str::FromStr;
 
-use anyhow::{Result, bail};
-use serde::Deserialize;
+use anyhow::Result;
 
-use crate::impact::analysis::is_test_path;
-use crate::impact::repository::Repository;
-use crate::impact::source_tree::is_excluded;
-use crate::model::ChangeKind;
-use crate::report::Report;
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum FileOrder {
-    #[default]
-    Path,
-    /// `order_by_dependency`
-    Dependency,
-}
-
-impl FromStr for FileOrder {
-    type Err = anyhow::Error;
-
-    fn from_str(name: &str) -> Result<Self> {
-        match name {
-            "path" => Ok(Self::Path),
-            "dependency" => Ok(Self::Dependency),
-            _ => bail!("unknown order {name}, expected path or dependency"),
-        }
-    }
-}
+use crate::analysis::is_test_path;
+use crate::repository::Repository;
+use crate::source_tree::is_excluded;
+use semdiff_core::model::ChangeKind;
+use semdiff_core::report::Report;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Group {

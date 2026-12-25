@@ -2,16 +2,17 @@
 //! that no longer exists in its files (deleted) is answered by what still
 //! mentions its name.
 
-pub(crate) mod analysis;
+mod analysis;
 mod analysis_cache;
-pub(crate) mod cache;
+mod cache;
 mod changed_files;
 mod completeness;
-pub(crate) mod file_order;
+mod file_order;
+#[doc(hidden)]
 pub mod graph;
-pub(crate) mod impact_cache;
+mod impact_cache;
 pub mod repository;
-pub(crate) mod source_tree;
+mod source_tree;
 
 use std::collections::HashSet;
 use std::path::Path;
@@ -20,13 +21,15 @@ use std::thread;
 use anyhow::{Result, bail};
 use serde::{Serialize, Serializer};
 
-use crate::git::DiffSource;
-use crate::impact::repository::{
+pub use crate::file_order::order_by_dependency;
+pub use crate::impact_cache::{cached_summaries, warm as warm_impact_cache};
+use crate::repository::{
     Entity, Impact, Kind, PossibleCaller, Reason, ReasonCode, Repository, Site,
 };
-use crate::model::{ImpactSummary, SCHEMA_VERSION};
-use crate::parallel::map_in_parallel;
-use crate::{diff, map_changes};
+use semdiff_core::changed_entity_ids;
+use semdiff_core::git::DiffSource;
+use semdiff_core::model::{ImpactSummary, SCHEMA_VERSION};
+use semdiff_core::parallel::map_in_parallel;
 use semdiff_lang_api::{Language, TestCandidate};
 
 #[derive(Debug, Serialize)]
@@ -460,7 +463,7 @@ pub fn impact_diff(
     })
 }
 
-/// Ids of the changed entities of the diff (`diff::changed_entity_ids`), with
+/// Ids of the changed entities of the diff (`changed_entity_ids`), with
 /// the graph built meanwhile: neither needs the other, and both take a while
 /// on a big repository.
 pub(crate) fn changed_entity_ids_building(
@@ -470,17 +473,11 @@ pub(crate) fn changed_entity_ids_building(
 ) -> Result<Vec<String>> {
     thread::scope(|scope| {
         let building = scope.spawn(|| repository.build_graph());
-        let (ids, _) = map_changes(
-            repository.languages(),
-            directory,
-            source,
-            &[],
-            diff::changed_entity_ids,
-        )?;
+        let ids = changed_entity_ids(repository.languages(), directory, source)?;
         building
             .join()
             .unwrap_or_else(|panic| std::panic::resume_unwind(panic))?;
-        Ok(ids.into_iter().flatten().collect())
+        Ok(ids)
     })
 }
 
@@ -491,8 +488,8 @@ mod tests {
     use anyhow::{Result, anyhow};
 
     use super::{ImpactFailure, gathered, report_in};
-    use crate::impact::repository::Repository;
-    use crate::languages::every_language;
+    use crate::repository::Repository;
+    use semdiff_test_support::every_language;
 
     #[test]
     fn a_failing_entity_is_skipped_with_its_error() -> Result<()> {

@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::languages::Languages;
+use semdiff_core::Languages;
 use semdiff_lang_api::extract::{Entity, LineIndex};
 use semdiff_lang_api::syntax::Syntax;
 use semdiff_lang_api::tokens;

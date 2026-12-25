@@ -29,9 +29,9 @@ else
   tree=$(git write-tree)
   unset GIT_INDEX_FILE
 fi
-# The command line and the other tests don't decide what a replay finds.
+# The command line, the graph of consumers and the other tests don't decide what a replay finds.
 version=$(git ls-tree -r "$tree" -- "${sources[@]}" |
-  awk -F '\t' '$2 !~ /^crates\/semdiff\// &&
+  awk -F '\t' '$2 !~ /^crates\/semdiff(-impact)?\// &&
     ($2 !~ /^crates\/[^\/]+\/tests\// || $2 ~ /\/tests\/(support\/|staging_fuzz\.rs$)/)' |
   git hash-object --stdin)
 # Which crate has the test depends on the version.

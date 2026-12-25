@@ -11,9 +11,9 @@ use gix::ObjectId;
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use ignore::{WalkBuilder, WalkState};
 
-use crate::git::blobs_of;
-use crate::languages::Languages;
-use crate::parallel::map_in_parallel;
+use semdiff_core::Languages;
+use semdiff_core::git::blobs_of;
+use semdiff_core::parallel::map_in_parallel;
 use semdiff_lang_api::{Language, ReadFile};
 
 /// More than any `#!` line needs.
@@ -479,8 +479,8 @@ mod tests {
     use tempfile::TempDir;
 
     use super::*;
-    use crate::git::open::open_repository;
-    use crate::languages::every_language;
+    use semdiff_core::git::open::open_repository;
+    use semdiff_test_support::every_language;
 
     fn git(directory: &Path, arguments: &[&str]) -> Result<()> {
         let status = Command::new("git")

@@ -1,5 +1,5 @@
 ---
-source: crates/semdiff-core/tests/impact.rs
+source: crates/semdiff-impact/tests/impact.rs
 assertion_line: 151
 expression: report
 ---

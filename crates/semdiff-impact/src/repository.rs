@@ -15,17 +15,17 @@ use anyhow::{Result, anyhow};
 use regex::Regex;
 use regex::bytes::Regex as BytesRegex;
 
-use crate::git::open::open_repository;
-use crate::git::{DiffSource, end_tree};
-use crate::impact::completeness::{
+use crate::completeness::{
     DYNAMIC_PATTERN, DynamicPrefix, Enclosing, Mention, Target, Words, alias_hop, assess,
     decorators, dynamic_prefixes, scan_file,
 };
-pub use crate::impact::completeness::{Kind, PossibleCaller, Reason, ReasonCode, Site, Verdict};
-use crate::impact::graph::{Graph, Node};
-use crate::impact::source_tree::{CommitTree, SourceTree};
-use crate::languages::Languages;
-use crate::parallel::map_in_parallel;
+pub use crate::completeness::{Kind, PossibleCaller, Reason, ReasonCode, Site, Verdict};
+use crate::graph::{Graph, Node};
+use crate::source_tree::{CommitTree, SourceTree};
+use semdiff_core::Languages;
+use semdiff_core::git::open::open_repository;
+use semdiff_core::git::{DiffSource, end_tree};
+use semdiff_core::parallel::map_in_parallel;
 use semdiff_lang_api::tokens::{is_identifier, occurrences};
 use semdiff_lang_api::{Mentioned, ReadFile};
 
@@ -560,7 +560,7 @@ mod tests {
     use tempfile::TempDir;
 
     use super::*;
-    use crate::languages::every_language;
+    use semdiff_test_support::every_language;
 
     fn copy_tree(from: &Path, to: &Path) -> Result<()> {
         for entry in fs::read_dir(from)? {

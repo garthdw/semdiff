@@ -1,6 +1,8 @@
 //! Temporary repositories built from the fixtures in tests/fixtures/m1, and
 //! helpers for reading what semdiff renders from them.
 
+pub mod golden;
+
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};

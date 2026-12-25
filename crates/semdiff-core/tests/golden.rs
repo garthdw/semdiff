@@ -8,9 +8,9 @@ use anyhow::Result;
 use ignore::WalkBuilder;
 use semdiff_core::{EntityRecord, Languages, extract_entities};
 
-#[path = "support/golden.rs"]
-mod golden;
-use golden::{corpus_name, corpus_roots, corpus_settings, fixture_settings, fixture_trees};
+use semdiff_test_support::golden::{
+    corpus_name, corpus_roots, corpus_settings, fixture_settings, fixture_trees,
+};
 
 /// Paths relative to `root`, sorted, honouring .gitignore.
 pub fn source_files(root: &Path) -> Result<Vec<String>> {
