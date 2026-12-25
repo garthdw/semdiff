@@ -1,0 +1,885 @@
+//! The text of a file with only the selected edits applied.
+
+use std::ops::Range;
+
+use crate::model::UnitKind;
+use crate::staging::StagePlan;
+use crate::staging::side_tree::{List, ListItem, SideTree, Spans, encloses};
+use crate::{FastMap, FastSet};
+
+pub(super) type EditId = usize;
+
+pub(super) enum Part {
+    Statement {
+        old: Range<usize>,
+        new: Range<usize>,
+        /// Set when only the whitespace in front differs.
+        edit: Option<EditId>,
+    },
+    Entity {
+        old_lead: Range<usize>,
+        new_lead: Range<usize>,
+        /// The line break after the entity, which its own text leaves out.
+        old_trail: Range<usize>,
+        new_trail: Range<usize>,
+        edit: Option<EditId>,
+        /// The trail's own edit, when it is not `edit`'s.
+        trail_edit: Option<EditId>,
+        child: usize,
+    },
+    /// Items that differ between two matching ones, in an order that keeps
+    /// each side's own order.
+    Region(Vec<Piece>),
+}
+
+pub(super) enum Piece {
+    /// A changed statement, a unit of its own. A statement only added or only
+    /// removed has just one side.
+    Statement {
+        old: Option<Range<usize>>,
+        new: Option<Range<usize>>,
+        edit: EditId,
+    },
+    /// An entity that is in the text of one side only when `edit` is
+    /// selected (new side) or not (old side): added to the new side, deleted
+    /// from the old one, or on both sides but sitting elsewhere on the other
+    /// (`child`: its content is composed from its own edits wherever it is
+    /// placed).
+    Entity {
+        text: Range<usize>,
+        trail: Range<usize>,
+        child: Option<usize>,
+        edit: EditId,
+        is_new: bool,
+    },
+}
+
+impl Part {
+    /// The edits that place or change the part's items.
+    pub(super) fn edits(&self) -> Vec<EditId> {
+        match self {
+            Self::Statement { edit, .. } => edit.iter().copied().collect(),
+            Self::Entity {
+                edit, trail_edit, ..
+            } => edit.iter().chain(trail_edit).copied().collect(),
+            Self::Region(pieces) => pieces.iter().map(Piece::edit).collect(),
+        }
+    }
+}
+
+impl Piece {
+    pub(super) fn edit(&self) -> EditId {
+        match self {
+            Self::Statement { edit, .. } | Self::Entity { edit, .. } => *edit,
+        }
+    }
+}
+
+pub(super) struct Unit {
+    pub(super) kind: UnitKind,
+    pub(super) edit: EditId,
+    /// Moves the entity: no lines of its own, its header row stands for it.
+    pub(super) moves: bool,
+    pub(super) old: Vec<Range<usize>>,
+    pub(super) new: Vec<Range<usize>>,
+    pub(super) statement_kinds: Vec<u16>,
+}
+
+impl Unit {
+    pub(super) fn header(edit: EditId, old: Range<usize>, new: Range<usize>) -> Self {
+        Self {
+            kind: UnitKind::Header,
+            edit,
+            moves: false,
+            old: vec![old],
+            new: vec![new],
+            statement_kinds: Vec::new(),
+        }
+    }
+
+    pub(super) fn statements(
+        edit: EditId,
+        old: Vec<Range<usize>>,
+        new: Vec<Range<usize>>,
+        statement_kinds: Vec<u16>,
+    ) -> Self {
+        Self {
+            kind: UnitKind::Statements,
+            edit,
+            moves: false,
+            old,
+            new,
+            statement_kinds,
+        }
+    }
+}
+
+/// What a container takes from one side of the file.
+pub(super) struct Frame {
+    pub(super) span: Range<usize>,
+    pub(super) head: Range<usize>,
+    /// What of the head its header edit stages: the rest of its last line
+    /// goes with the child that shares it.
+    pub(super) edited_head: Range<usize>,
+    pub(super) tail: Range<usize>,
+    /// See `Shape::list`.
+    pub(super) list: List,
+}
+
+pub(super) struct Container {
+    pub(super) owner: String,
+    pub(super) old: Frame,
+    pub(super) new: Frame,
+    pub(super) header: Option<EditId>,
+    /// Which of the frame's head and tail the header edit puts in or out: a
+    /// relocation puts both, another edit only what it changes. The rest go
+    /// with placing the container.
+    pub(super) head_changed: bool,
+    pub(super) tail_changed: bool,
+    pub(super) parts: Vec<Part>,
+    pub(super) units: Vec<Unit>,
+    pub(super) bases: Option<Bases>,
+}
+
+impl Container {
+    /// The edits of the statements of a side that hold `span`.
+    pub(super) fn statement_edits(&self, is_new: bool, span: &Range<usize>) -> FastSet<EditId> {
+        self.statement_pieces()
+            .filter(|(old, new, _)| {
+                if is_new { new } else { old }.is_some_and(|range| encloses(range, span))
+            })
+            .map(|(_, _, edit)| edit)
+            .collect()
+    }
+
+    fn frame(&self, is_new: bool) -> &Frame {
+        if is_new { &self.new } else { &self.old }
+    }
+
+    /// Each changed statement's old and new range, with its edit.
+    pub(super) fn statement_pieces(
+        &self,
+    ) -> impl Iterator<Item = (Option<&Range<usize>>, Option<&Range<usize>>, EditId)> {
+        self.parts.iter().flat_map(|part| {
+            let pieces: Vec<_> = match part {
+                Part::Statement { old, new, edit } => edit
+                    .map(|edit| (Some(old), Some(new), edit))
+                    .into_iter()
+                    .collect(),
+                Part::Region(pieces) => pieces
+                    .iter()
+                    .filter_map(|piece| match piece {
+                        Piece::Statement { old, new, edit } => {
+                            Some((old.as_ref(), new.as_ref(), *edit))
+                        }
+                        Piece::Entity { .. } => None,
+                    })
+                    .collect(),
+                Part::Entity { .. } => Vec::new(),
+            };
+            pieces
+        })
+    }
+}
+
+/// What precedes `start` on its line, when that is only indentation.
+fn base(side: &SideTree, start: usize) -> Option<String> {
+    let text = side.text_of(&(0..start));
+    let line = text
+        .get(text.rfind('\n').map_or(0, |at| at + 1)..)
+        .unwrap_or_default();
+    line.trim().is_empty().then(|| line.to_owned())
+}
+
+/// The indentation of the line a moved entity starts on, on each side, when
+/// the move changed it: the entity's lines are compared and composed
+/// relative to it, so a move takes its new indentation with it. A member
+/// that did not follow its container there holds its own, which may be the
+/// same on both sides.
+pub(super) struct Bases {
+    pub(super) old: String,
+    pub(super) new: String,
+}
+
+impl Bases {
+    pub(super) fn of(
+        old: &SideTree,
+        new: &SideTree,
+        old_start: usize,
+        new_start: usize,
+    ) -> Option<Self> {
+        let base = |side: &SideTree, start: usize| base(side, start).unwrap_or_default();
+        let bases = Self {
+            old: base(old, old_start),
+            new: base(new, new_start),
+        };
+        (bases.old != bases.new).then_some(bases)
+    }
+
+    /// The indentation of the lines `old_start` and `new_start` start, even
+    /// when it is the same; `None` when either starts after code on its line.
+    pub(super) fn at(
+        old: &SideTree,
+        new: &SideTree,
+        old_start: usize,
+        new_start: usize,
+    ) -> Option<Self> {
+        Some(Self {
+            old: base(old, old_start)?,
+            new: base(new, new_start)?,
+        })
+    }
+
+    /// Text of one side as it reads indented from the other side's base.
+    pub(super) fn rebase(&self, text: &str, from_new: bool, at_line_start: bool) -> String {
+        let (from, to) = if from_new {
+            (&self.new, &self.old)
+        } else {
+            (&self.old, &self.new)
+        };
+        let mut out = String::with_capacity(text.len());
+        for (index, line) in text.split_inclusive('\n').enumerate() {
+            match line.strip_prefix(from.as_str()) {
+                Some(rest) if index > 0 || at_line_start => {
+                    out.push_str(to);
+                    out.push_str(rest);
+                }
+                _ => out.push_str(line),
+            }
+        }
+        out
+    }
+}
+
+/// What a range of one side says about `StagePlan::edit_at`.
+#[derive(Clone, Copy)]
+pub(super) enum Claim {
+    Edit(EditId),
+    /// A changed head outside the part its header edits: the edit at the
+    /// head's end, when there is one; otherwise the next claim decides.
+    EditAt(usize),
+}
+
+/// Every range of a side that can decide `edit_at`, in the order they are
+/// tried: by container, its head, header and parts in turn, and last the
+/// entities placed elsewhere, whose lines come from their own container,
+/// unchanged ones with no edit, but placing them moves them.
+pub(super) fn claims(containers: &[Container], is_new: bool) -> Vec<(Range<usize>, Claim)> {
+    fn pick<T>(is_new: bool, old: T, new: T) -> T {
+        if is_new { new } else { old }
+    }
+    let mut claims = Vec::new();
+    for container in containers {
+        let frame = pick(is_new, &container.old, &container.new);
+        let (head, edited) = (&frame.head, &frame.edited_head);
+        if container.head_changed {
+            // The head without its edited part.
+            let before = head.start..edited.start.min(head.end);
+            let after = edited.end.max(head.start)..head.end;
+            claims.extend([before, after].map(|range| (range, Claim::EditAt(head.end))));
+        }
+        if let Some(header) = container.header {
+            for (changed, range) in [
+                (container.head_changed, head),
+                (container.tail_changed, &frame.tail),
+            ] {
+                if changed {
+                    claims.push((range.clone(), Claim::Edit(header)));
+                }
+            }
+        }
+        for part in &container.parts {
+            match part {
+                Part::Statement {
+                    old,
+                    new,
+                    edit: Some(edit),
+                } => claims.push((pick(is_new, old, new).clone(), Claim::Edit(*edit))),
+                Part::Entity {
+                    old_lead,
+                    new_lead,
+                    old_trail,
+                    new_trail,
+                    edit: Some(edit),
+                    ..
+                } => claims.extend(
+                    [
+                        pick(is_new, old_lead, new_lead),
+                        pick(is_new, old_trail, new_trail),
+                    ]
+                    .map(|range| (range.clone(), Claim::Edit(*edit))),
+                ),
+                Part::Region(pieces) => {
+                    for piece in pieces {
+                        match piece {
+                            Piece::Statement { old, new, edit } => {
+                                if let Some(range) = pick(is_new, old, new) {
+                                    claims.push((range.clone(), Claim::Edit(*edit)));
+                                }
+                            }
+                            Piece::Entity {
+                                text,
+                                trail,
+                                edit,
+                                is_new: piece_is_new,
+                                ..
+                            } if *piece_is_new == is_new => claims.extend(
+                                [text, trail].map(|range| (range.clone(), Claim::Edit(*edit))),
+                            ),
+                            Piece::Entity { .. } => {}
+                        }
+                    }
+                }
+                Part::Statement { edit: None, .. } | Part::Entity { edit: None, .. } => {}
+            }
+        }
+    }
+    let placed = containers
+        .iter()
+        .flat_map(|container| &container.parts)
+        .filter_map(|part| match part {
+            Part::Region(pieces) => Some(pieces),
+            _ => None,
+        })
+        .flatten()
+        .filter_map(|piece| match piece {
+            Piece::Entity {
+                text,
+                trail,
+                child: Some(_),
+                edit,
+                is_new: piece_is_new,
+            } if *piece_is_new == is_new => Some((text.start..trail.end, Claim::Edit(*edit))),
+            _ => None,
+        });
+    claims.extend(placed);
+    claims.retain(|(range, _)| !range.is_empty());
+    claims
+}
+
+/// `StagePlan::edit_at` of one side.
+pub(super) fn edit_spans(claims: &[(Range<usize>, Claim)]) -> Spans<Option<EditId>> {
+    fn first_edit(claims: &[(Range<usize>, Claim)], at: usize) -> Option<EditId> {
+        claims
+            .iter()
+            .filter(|(range, _)| range.contains(&at))
+            .find_map(|&(_, claim)| match claim {
+                Claim::Edit(edit) => Some(edit),
+                Claim::EditAt(other) => first_edit(claims, other),
+            })
+    }
+    let mut redirects: FastMap<usize, Option<EditId>> = FastMap::default();
+    Spans::new(
+        claims
+            .iter()
+            .enumerate()
+            .map(|(index, (range, _))| (range.clone(), index)),
+        |covering| {
+            covering
+                .iter()
+                .find_map(|&index| match claims.get(index)?.1 {
+                    Claim::Edit(edit) => Some(edit),
+                    Claim::EditAt(other) => *redirects
+                        .entry(other)
+                        .or_insert_with(|| first_edit(claims, other)),
+                })
+        },
+    )
+}
+
+/// The joints between the entries of a list composed from both sides (see
+/// `ListItem`): an entry's own when another entry follows it, the list's
+/// (`List::joint`) for one that was last on its side, and none after the
+/// last.
+#[derive(Clone, Default)]
+pub(super) struct Joiner<'a> {
+    /// The joint of the entry being placed, until its text is.
+    joint: Option<(bool, Range<usize>)>,
+    /// The joint text the last entry placed takes if another follows (the
+    /// list's when empty), and where it goes in the output.
+    owed: Option<(&'a str, usize)>,
+}
+
+impl<'a> Joiner<'a> {
+    /// Before placing an entry of a side, whose joint is `joint` and whose
+    /// list joins entries with `list_joint`.
+    fn entry(&mut self, out: &mut String, is_new: bool, joint: &Range<usize>, list_joint: &str) {
+        if let Some((text, at)) = self.owed.take() {
+            out.insert_str(at, if text.is_empty() { list_joint } else { text });
+        }
+        self.joint = Some((is_new, joint.clone()));
+    }
+
+    /// The joint of the entry being placed, when it lies in `range` of its
+    /// side: the text is placed without it.
+    fn take_joint(&mut self, is_new: bool, range: &Range<usize>) -> Option<Range<usize>> {
+        self.joint
+            .take_if(|(joint_is_new, joint)| *joint_is_new == is_new && encloses(range, joint))
+            .map(|(_, joint)| joint)
+    }
+
+    /// The entry's joint, `text` (the list's when empty), goes at `at` if
+    /// another entry follows.
+    fn owe(&mut self, text: &'a str, at: usize) {
+        self.owed = Some((text, at));
+    }
+}
+
+/// The longest text a checkpoint copies. A joint left pending further back
+/// than this, such as after the last entry of a long list, makes checking
+/// from there compose the whole file instead.
+const MAX_CHECKPOINT_TEXT: usize = 4096;
+
+/// Where composing stood before a part: all that composing on from there
+/// reads of the text before it.
+pub(super) struct Checkpoint<'p> {
+    /// The text from where the pending joint goes, or from the last
+    /// character when none is pending, with one character more before it:
+    /// composing on reads only whether the text is empty and how it ends,
+    /// and changes it only where the joint goes.
+    pub(super) text: String,
+    /// Its pending joint's position counted in `text`.
+    pub(super) joiner: Joiner<'p>,
+}
+
+impl<'p> Checkpoint<'p> {
+    pub(super) fn of(joiner: &Joiner<'p>, out: &str) -> Option<Self> {
+        let from = joiner.owed.map_or(out.len(), |(_, at)| at);
+        let from = out
+            .get(..from)?
+            .char_indices()
+            .next_back()
+            .map_or(0, |(at, _)| at);
+        let text = out.get(from..)?;
+        (text.len() <= MAX_CHECKPOINT_TEXT).then(|| Self {
+            text: text.to_owned(),
+            joiner: Joiner {
+                joint: joiner.joint.clone(),
+                owed: joiner.owed.map(|(joint, at)| (joint, at - from)),
+            },
+        })
+    }
+
+    /// Whether two runs from one checkpoint stand where each composes the
+    /// rest alike.
+    pub(super) fn alike(
+        (a, a_out): &(Composer<'_>, String),
+        (b, b_out): &(Composer<'_>, String),
+    ) -> bool {
+        /// The pending joint, with how far back from the end it goes.
+        fn owed<'a>(composer: &Composer<'a>, out: &str) -> Option<(&'a str, usize)> {
+            composer
+                .joiner
+                .owed
+                .map(|(joint, at)| (joint, out.len() - at))
+        }
+        a.joiner.joint == b.joiner.joint
+            && owed(a, a_out) == owed(b, b_out)
+            && a_out.is_empty() == b_out.is_empty()
+            && a_out.ends_with('\n') == b_out.ends_with('\n')
+    }
+}
+
+/// A container's rebase and its checkpoint before each part.
+pub(super) struct Visit<'p> {
+    pub(super) rebase: Option<(&'p Bases, bool)>,
+    pub(super) parts: Vec<Option<Checkpoint<'p>>>,
+}
+
+/// Where composing with nothing selected stood before each part of each
+/// container it composed once.
+#[derive(Default)]
+pub(super) struct Checkpoints<'p> {
+    pub(super) visits: FastMap<usize, Visit<'p>>,
+    /// Containers composed more than once, which have no one place to start.
+    revisited: FastSet<usize>,
+}
+
+impl<'p> Checkpoints<'p> {
+    pub(super) fn visit(
+        &mut self,
+        index: usize,
+        rebase: Option<(&'p Bases, bool)>,
+        parts: Vec<Option<Checkpoint<'p>>>,
+    ) {
+        if self.revisited.contains(&index)
+            || self.visits.insert(index, Visit { rebase, parts }).is_some()
+        {
+            self.visits.remove(&index);
+            self.revisited.insert(index);
+        }
+    }
+}
+
+/// Which parts read an edit.
+#[derive(Clone, Copy)]
+pub(super) enum Sites {
+    /// Parts `first..=last` of one container, and nothing else.
+    Parts {
+        container: usize,
+        first: usize,
+        last: usize,
+    },
+    /// A container's header, or parts of more than one container.
+    Elsewhere,
+}
+
+pub(super) fn sites(containers: &[Container]) -> FastMap<EditId, Sites> {
+    let mut sites = FastMap::default();
+    for (index, container) in containers.iter().enumerate() {
+        if let Some(edit) = container.header {
+            sites.insert(edit, Sites::Elsewhere);
+        }
+        for (at, part) in container.parts.iter().enumerate() {
+            for edit in part.edits() {
+                let site = sites.entry(edit).or_insert(Sites::Parts {
+                    container: index,
+                    first: at,
+                    last: at,
+                });
+                *site = match *site {
+                    Sites::Parts {
+                        container, first, ..
+                    } if container == index => Sites::Parts {
+                        container,
+                        first,
+                        last: at,
+                    },
+                    _ => Sites::Elsewhere,
+                };
+            }
+        }
+    }
+    sites
+}
+
+/// Composes one container of a plan for a selection of edits: its head, its
+/// parts in turn, then its tail.
+pub(super) struct Composer<'p> {
+    plan: &'p StagePlan,
+    selected: &'p FastSet<EditId>,
+    pub(super) container: &'p Container,
+    /// The bases of the moved entity being composed and the side it is
+    /// placed on, whose indentation the other side's text takes.
+    pub(super) rebase: Option<(&'p Bases, bool)>,
+    /// Whether the container's header edit is selected.
+    header: bool,
+    pub(super) joiner: Joiner<'p>,
+}
+
+impl<'p> Composer<'p> {
+    pub(super) fn new(
+        plan: &'p StagePlan,
+        index: usize,
+        selected: &'p FastSet<EditId>,
+        rebase: Option<(&'p Bases, bool)>,
+    ) -> Option<Self> {
+        let container = plan.containers.get(index)?;
+        Some(Self {
+            plan,
+            selected,
+            container,
+            rebase,
+            header: container
+                .header
+                .is_some_and(|edit| selected.contains(&edit)),
+            joiner: Joiner::default(),
+        })
+    }
+
+    fn on(&self, edit: Option<EditId>) -> bool {
+        edit.is_some_and(|edit| self.selected.contains(&edit))
+    }
+
+    fn push(&self, out: &mut String, is_new: bool, text: &str) {
+        match self.rebase {
+            Some((bases, onto_new)) if is_new != onto_new => {
+                let at_line_start = out.is_empty() || out.ends_with('\n');
+                out.push_str(&bases.rebase(text, is_new, at_line_start));
+            }
+            _ => out.push_str(text),
+        }
+    }
+
+    pub(super) fn head(&self, out: &mut String) {
+        let frame = self.container.frame(self.header);
+        self.push(
+            out,
+            self.header,
+            self.plan.side(self.header).text_of(&frame.head),
+        );
+    }
+
+    pub(super) fn tail(&self, out: &mut String) {
+        let frame = self.container.frame(self.header);
+        self.push(
+            out,
+            self.header,
+            self.plan.side(self.header).text_of(&frame.tail),
+        );
+    }
+
+    /// Before an item is placed: the separator its list puts after the
+    /// entry before it, and the line break that the last item of a side may
+    /// lack (the end of a file without one, a Python block): an item that
+    /// starts a line on its side, the side's first one too, and is placed
+    /// after it brings the line break. An empty one places nothing to break
+    /// for.
+    fn begin_item(&mut self, out: &mut String, is_new: bool, item: Range<usize>) {
+        let side = self.plan.side(is_new);
+        let start = item.start;
+        let list = &self.container.frame(is_new).list;
+        if let Some(ListItem::Entry(joint)) = list.items.get(&start) {
+            self.joiner.entry(out, is_new, joint, &list.joint);
+        }
+        let starts_line = !item.is_empty()
+            && start
+                .checked_sub(1)
+                .is_none_or(|before| side.text().get(before..start) == Some("\n"));
+        if starts_line && !out.is_empty() && !out.ends_with('\n') {
+            out.push_str(side.line_break);
+        }
+    }
+
+    /// A trail whose line break closes the last line of its side's block
+    /// closes nothing when the item placed last brought its own.
+    fn push_part(&self, out: &mut String, is_new: bool, part: &Range<usize>, is_trail: bool) {
+        let side = self.plan.side(is_new);
+        let closes_line = is_trail
+            && part
+                .start
+                .checked_sub(1)
+                .is_some_and(|before| side.text().get(before..part.start) != Some("\n"));
+        let text = side.text_of(part);
+        let text = match text.strip_prefix(side.line_break) {
+            Some(rest) if closes_line && out.ends_with('\n') => rest,
+            _ => text,
+        };
+        self.push(out, is_new, text);
+    }
+
+    /// Places `range` of a side, without the joint of the entry it holds.
+    pub(super) fn place(
+        &mut self,
+        out: &mut String,
+        is_new: bool,
+        range: &Range<usize>,
+        is_trail: bool,
+    ) {
+        match self.joiner.take_joint(is_new, range) {
+            Some(joint) => {
+                self.push_part(out, is_new, &(range.start..joint.start), is_trail);
+                let separator = self.plan.side(is_new).text_of(&joint);
+                self.joiner.owe(separator, out.len());
+                self.push_part(out, is_new, &(joint.end..range.end), is_trail);
+            }
+            None => self.push_part(out, is_new, range, is_trail),
+        }
+    }
+
+    /// Composes `part`, and the containers of the entities in it.
+    pub(super) fn part(
+        &mut self,
+        out: &mut String,
+        part: &'p Part,
+        checkpoints: Option<&mut Checkpoints<'p>>,
+    ) {
+        let (plan, selected) = (self.plan, self.selected);
+        let steps = vec![Step::Part {
+            part,
+            checkpoint: false,
+        }];
+        plan.compose_steps(selected, out, Some(self), steps, checkpoints);
+    }
+
+    /// Composes `part` up to the first container in it, and pushes what is
+    /// left of it onto `steps`, which compose the container first.
+    pub(super) fn begin_part(
+        &mut self,
+        out: &mut String,
+        part: &'p Part,
+        steps: &mut Vec<Step<'p>>,
+    ) {
+        #[cfg(test)]
+        crate::work::did(crate::work::Work::ComposePart);
+        let plan = self.plan;
+        match part {
+            Part::Statement { old, new, edit } => {
+                let is_new = self.on(*edit);
+                let range = if is_new { new } else { old };
+                self.begin_item(out, is_new, range.clone());
+                self.place(out, is_new, range, false);
+            }
+            Part::Entity {
+                old_lead,
+                new_lead,
+                old_trail,
+                new_trail,
+                edit,
+                trail_edit,
+                child,
+            } => {
+                let is_new = self.on(*edit);
+                let trail_is_new = trail_edit.map_or(is_new, |edit| self.on(Some(edit)));
+                let (lead, trail) = (
+                    if is_new { new_lead } else { old_lead },
+                    if trail_is_new { new_trail } else { old_trail },
+                );
+                let item_end = if is_new { new_trail.end } else { old_trail.end };
+                self.begin_item(out, is_new, lead.start..item_end);
+                self.push(out, is_new, plan.side(is_new).text_of(lead));
+                // A member placed on the side its moved container is
+                // placed on sits at its own indentation there.
+                let rebase = self.rebase.map(|(bases, onto_new)| {
+                    let own = plan
+                        .containers
+                        .get(*child)
+                        .and_then(|child| child.bases.as_ref())
+                        .filter(|_| is_new == onto_new);
+                    (own.unwrap_or(bases), onto_new)
+                });
+                steps.push(Step::Trail {
+                    is_new: trail_is_new,
+                    range: trail,
+                });
+                steps.push(Step::Container {
+                    index: *child,
+                    rebase,
+                });
+            }
+            Part::Region(pieces) => steps.extend(pieces.iter().rev().map(Step::Piece)),
+        }
+    }
+
+    /// Composes `piece` of a region up to its container, as `begin_part`.
+    pub(super) fn begin_piece(
+        &mut self,
+        out: &mut String,
+        piece: &'p Piece,
+        steps: &mut Vec<Step<'p>>,
+    ) {
+        let plan = self.plan;
+        match piece {
+            Piece::Statement { old, new, edit } => {
+                let is_new = self.selected.contains(edit);
+                if let Some(range) = if is_new { new } else { old } {
+                    self.begin_item(out, is_new, range.clone());
+                    self.place(out, is_new, range, false);
+                }
+            }
+            Piece::Entity {
+                text,
+                trail,
+                child,
+                edit,
+                is_new,
+            } if self.selected.contains(edit) == *is_new => {
+                self.begin_item(out, *is_new, text.start..trail.end);
+                self.push(out, *is_new, plan.side(*is_new).text_of(text));
+                steps.push(Step::Trail {
+                    is_new: *is_new,
+                    range: trail,
+                });
+                if let Some(child) = child {
+                    let placed = plan
+                        .containers
+                        .get(*child)
+                        .and_then(|child| child.bases.as_ref())
+                        .map(|bases| (bases, *is_new));
+                    steps.push(Step::Container {
+                        index: *child,
+                        rebase: placed.or(self.rebase),
+                    });
+                }
+            }
+            Piece::Entity { .. } => {}
+        }
+    }
+}
+
+/// A step left to compose. Containers nest as deeply as the entities of a
+/// file, deeper than a thread's stack holds the frames of a recursive walk,
+/// so composing keeps its steps on a stack of its own.
+pub(super) enum Step<'p> {
+    /// A part of the innermost container; `checkpoint` records where
+    /// composing stood before it.
+    Part {
+        part: &'p Part,
+        checkpoint: bool,
+    },
+    Piece(&'p Piece),
+    /// The trail of an entity, after its container.
+    Trail {
+        is_new: bool,
+        range: &'p Range<usize>,
+    },
+    /// A container opened inside the innermost one.
+    Container {
+        index: usize,
+        rebase: Option<(&'p Bases, bool)>,
+    },
+    /// The tail of the innermost container, which closes it.
+    Close,
+}
+
+/// A container being composed, and the checkpoints before its parts.
+pub(super) struct Open<'p> {
+    pub(super) index: usize,
+    pub(super) composer: Composer<'p>,
+    pub(super) visit: Vec<Option<Checkpoint<'p>>>,
+}
+
+/// The composer of the innermost `open` container, or `outer` outside them.
+pub(super) fn innermost<'a, 'p>(
+    open: &'a mut [Open<'p>],
+    outer: &'a mut Option<&mut Composer<'p>>,
+) -> Option<&'a mut Composer<'p>> {
+    match open.last_mut() {
+        Some(container) => Some(&mut container.composer),
+        None => outer.as_deref_mut(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn edits_at(claims: &[(Range<usize>, Claim)], bytes: &[usize]) -> Vec<Option<EditId>> {
+        let spans = edit_spans(claims);
+        bytes.iter().map(|&at| spans.at(at)).collect()
+    }
+
+    #[test]
+    fn edit_spans_take_the_first_claim_covering_a_byte() {
+        let claims = [(0..10, Claim::Edit(1)), (5..20, Claim::Edit(2))];
+        assert_eq!(
+            edits_at(&claims, &[0, 7, 9, 10, 19, 20, 25]),
+            [Some(1), Some(1), Some(1), Some(2), Some(2), None, None]
+        );
+    }
+
+    #[test]
+    fn edit_spans_follow_a_head_to_the_edit_at_its_end() {
+        let claims = [
+            (0..10, Claim::EditAt(20)),
+            (5..15, Claim::Edit(1)),
+            (20..30, Claim::Edit(2)),
+        ];
+        assert_eq!(
+            edits_at(&claims, &[3, 7, 12, 25]),
+            [Some(2), Some(2), Some(1), Some(2)]
+        );
+    }
+
+    #[test]
+    fn edit_spans_pass_over_a_head_whose_end_has_no_edit() {
+        let claims = [(0..10, Claim::EditAt(50)), (0..10, Claim::Edit(3))];
+        assert_eq!(edits_at(&claims, &[4, 10]), [Some(3), None]);
+    }
+
+    #[test]
+    fn edit_spans_give_an_empty_claim_no_bytes() {
+        let claims = [(5..5, Claim::Edit(1)), (10..20, Claim::Edit(2))];
+        assert_eq!(edits_at(&claims, &[5, 7, 12]), [None, None, Some(2)]);
+    }
+}
