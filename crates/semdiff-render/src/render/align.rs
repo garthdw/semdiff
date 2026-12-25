@@ -10,7 +10,7 @@ use similar::DiffTag;
 use crate::render::replace::{CLOSERS, replace_rows};
 use crate::render::rows::{
     Change, Emphasis, Piece, Row, Run, SEPARATORS, changed_and_kept, context_rows, has_code,
-    one_side, pair_changed_and_kept, starts_changed, unpaired, whole_line,
+    is_hidden, one_side, pair_changed_and_kept, starts_changed, unpaired, whole_line,
 };
 use crate::render::style::ChangedLines;
 use semdiff_core::file_lines::{FileLines, RelinedEnd};
@@ -221,6 +221,21 @@ pub(super) fn diff_rows<'a>(
         let plain = align(whole, &old_plain, &new_plain);
         align(plain, &bare(&old_plain), &bare(&new_plain))
     };
+    let mut hidden_old: Vec<(usize, &str)> = operations
+        .iter()
+        .filter(|(tag, _, _)| matches!(tag, DiffTag::Delete | DiffTag::Replace))
+        .flat_map(|(_, old_range, _)| {
+            let old_run = old.slice(old_range.clone());
+            old_run
+                .lines
+                .iter()
+                .enumerate()
+                .filter_map(move |(offset, &text)| {
+                    is_hidden(emphasis, Side::Old, old_run.index + offset, text, false)
+                        .then_some((old_run.number + offset, text.trim()))
+                })
+        })
+        .collect();
     // Lines with no counterpart that neighbour each other read as one block,
     // removed before added; a paired line keeps its rows together.
     let (mut removed, mut added) = (Vec::new(), Vec::new());
@@ -229,7 +244,18 @@ pub(super) fn diff_rows<'a>(
         let new_run = new.slice(new_range.clone());
         match tag {
             DiffTag::Delete => removed.extend(unpaired(old_run, Side::Old, emphasis, false)),
-            DiffTag::Insert => added.extend(unpaired(new_run, Side::New, emphasis, false)),
+            DiffTag::Insert => added.extend(unpaired(new_run, Side::New, emphasis, false).map(
+                |mut row| {
+                    if let Row::Context { text, old, .. } = &mut row
+                        && let Some(position) = hidden_old
+                            .iter()
+                            .position(|&(_, trimmed)| trimmed == text.trim())
+                    {
+                        *old = hidden_old.remove(position).0;
+                    }
+                    row
+                },
+            )),
             DiffTag::Equal | DiffTag::Replace => {
                 rows.append(&mut removed);
                 rows.append(&mut added);
