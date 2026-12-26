@@ -74,7 +74,7 @@ def main():
             state = f'data-syntax="{syntax}" data-emphasis="{emphasis}" data-changed-lines="{order}"'
             return f"<template {state}>" + "\n".join(lines) + "</template>\n"
 
-        settings = itertools.product(["off", "added", "all"], ["true", "false"], ["removed-first", "added-first"])
+        settings = itertools.product(["off", "added", "all", "faded"], ["true", "false"], ["removed-first", "added-first"])
         with ThreadPoolExecutor(4) as pool:
             states = list(pool.map(record, settings))
     OUT.write_text("".join(states), "utf-8")

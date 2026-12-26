@@ -574,3 +574,195 @@
 <span class="sd-added-foreground">+</span>   <span class="sd-function">isEmpty</span>(): <span class="sd-type">boolean</span> {
 <span class="sd-added-foreground">+</span>     <span class="sd-keyword">return</span> <span class="sd-property">this</span>.<span class="sd-property">items</span>.<span class="sd-property">length</span> === <span class="sd-number">0</span>;
 <span class="sd-added-foreground">+</span>   }</template>
+<template data-syntax="faded" data-emphasis="true" data-changed-lines="removed-first"><span class="sd-bold">src/cart.ts</span><span class="sd-dim"> · TypeScript · 9 entities</span>
+
+  <span class="sd-moved-foreground">↕ Cart › clear</span>   <span class="sd-renamed-foreground">→ Cart › removeItem⇢deleteItem</span>   <span class="sd-dim">≡ Cart › total</span>
+
+<span class="sd-dim">── </span><span class="sd-bold">module</span><span class="sd-dim"> L1–2</span>
+<span class="sd-dim">  </span><span class="sd-keyword sd-dim">import</span><span class="sd-dim"> { </span><span class="sd-type sd-dim">Item</span><span class="sd-dim"> } </span><span class="sd-keyword sd-dim">from</span><span class="sd-dim"> </span><span class="sd-string sd-dim">"./item"</span><span class="sd-dim">;</span>
+<span class="sd-added-foreground">~</span><span class="sd-dim"> </span><span class="sd-keyword sd-dim">import</span><span class="sd-dim"> { log</span><span class="sd-added-foreground sd-bold">, warn</span><span class="sd-dim"> } </span><span class="sd-keyword sd-dim">from</span><span class="sd-dim"> </span><span class="sd-string sd-dim">"./log"</span><span class="sd-dim">;</span>
+
+<span class="sd-dim">──</span><span class="sd-dim"> L4–6</span>
+<span class="sd-added-foreground">~</span><span class="sd-dim"> </span><span class="sd-keyword sd-dim">export</span><span class="sd-dim"> </span><span class="sd-keyword sd-dim">function</span><span class="sd-dim"> </span><span class="sd-function sd-dim">formatPrice</span><span class="sd-dim">(cents: </span><span class="sd-type sd-dim">number</span><span class="sd-added-foreground sd-bold">, currency = "$"</span><span class="sd-dim">): </span><span class="sd-type sd-dim">string</span><span class="sd-dim"> {</span>
+<span class="sd-dim">~   </span><span class="sd-keyword sd-dim">return</span><span class="sd-dim"> </span><span class="sd-added-foreground sd-bold">currency</span><span class="sd-removed-foreground sd-dim sd-strike">"$"</span><span class="sd-dim"> + (cents / </span><span class="sd-number sd-dim">100</span><span class="sd-dim">).</span><span class="sd-function sd-dim">toFixed</span><span class="sd-dim">(</span><span class="sd-number sd-dim">2</span><span class="sd-dim">);</span>
+<span class="sd-dim">  }</span>
+
+<span class="sd-dim">──</span><span class="sd-dim"> L8–10 deleted</span>
+<span class="sd-removed-foreground">-</span> <span class="sd-removed-foreground sd-dim sd-strike">export function legacyTotal(items: Item[]): number {</span>
+<span class="sd-removed-foreground">-</span>   <span class="sd-removed-foreground sd-dim sd-strike">return items.reduce((sum, item) =&gt; sum + item.price, 0);</span>
+<span class="sd-removed-foreground">-</span> <span class="sd-removed-foreground sd-dim sd-strike">}</span>
+
+<span class="sd-dim">── </span><span class="sd-bold">Cart › clear</span><span class="sd-moved-foreground"> moved L35 → L11, unchanged</span>
+
+<span class="sd-dim">── </span><span class="sd-bold">Cart</span><span class="sd-dim"> L15–22</span>
+<span class="sd-added-foreground">~</span><span class="sd-dim">   </span><span class="sd-function sd-dim">addItem</span><span class="sd-dim">(item: </span><span class="sd-type sd-dim">Item</span><span class="sd-added-foreground sd-bold">, quantity = 1</span><span class="sd-dim">): </span><span class="sd-type sd-dim">void</span><span class="sd-dim"> {</span>
+<span class="sd-dim">~     </span><span class="sd-keyword sd-dim">if</span><span class="sd-dim"> (</span><span class="sd-removed-foreground sd-dim sd-strike">item.</span><span class="sd-dim">quantity &lt;= </span><span class="sd-number sd-dim">0</span><span class="sd-dim">) {</span>
+<span class="sd-removed-foreground">-</span>       <span class="sd-removed-foreground sd-dim sd-strike">throw new Error("invalid quantity");</span>
+<span class="sd-added-foreground">+</span>       <span class="sd-function">warn</span>(<span class="sd-string">"invalid quantity for "</span> + item.<span class="sd-property">name</span>);
+<span class="sd-added-foreground">+</span>       <span class="sd-keyword">return</span>;
+<span class="sd-dim">      }</span>
+<span class="sd-added-foreground">~</span><span class="sd-dim">     </span><span class="sd-property sd-dim">this</span><span class="sd-dim">.</span><span class="sd-property sd-dim">items</span><span class="sd-dim">.</span><span class="sd-function sd-dim">push</span><span class="sd-dim">(</span><span class="sd-added-foreground sd-bold">{ ...</span><span class="sd-dim">item</span><span class="sd-added-foreground sd-bold">, quantity }</span><span class="sd-dim">);</span>
+~<span class="sd-dim">     log("added "</span><span class="sd-removed-foreground sd-dim sd-strike"> + item.name</span><span class="sd-dim">);</span>
+<span class="sd-dim">    }</span>
+
+<span class="sd-dim">── </span><span class="sd-bold">Cart › removeItem → deleteItem</span><span class="sd-dim"> L24–26</span><span class="sd-renamed-foreground"> renamed, body unchanged</span>
+<span class="sd-dim">── </span><span class="sd-bold">Cart › total</span><span class="sd-dim"> L28–32 formatting only</span>
+
+<span class="sd-dim">── </span><span class="sd-bold">Cart</span><span class="sd-dim"> L34–40</span>
+<span class="sd-dim">    </span><span class="sd-function sd-dim">summary</span><span class="sd-dim">(): </span><span class="sd-type sd-dim">string</span><span class="sd-dim"> {</span>
+<span class="sd-moved-foreground sd-dim">‹     const names = this.items.map((item) =&gt; item.name);</span>
+<span class="sd-dim">      </span><span class="sd-keyword sd-dim">if</span><span class="sd-dim"> (</span><span class="sd-property sd-dim">this</span><span class="sd-dim">.</span><span class="sd-property sd-dim">items</span><span class="sd-dim">.</span><span class="sd-property sd-dim">length</span><span class="sd-dim"> === </span><span class="sd-number sd-dim">0</span><span class="sd-dim">) {</span>
+<span class="sd-dim">        </span><span class="sd-keyword sd-dim">return</span><span class="sd-dim"> </span><span class="sd-string sd-dim">"empty"</span><span class="sd-dim">;</span>
+<span class="sd-dim">      }</span>
+<span class="sd-moved-foreground">›     const names = this.items.map((item) =&gt; item.name);</span>
+<span class="sd-dim">      </span><span class="sd-keyword sd-dim">return</span><span class="sd-dim"> names.</span><span class="sd-function sd-dim">join</span><span class="sd-dim">(</span><span class="sd-string sd-dim">", "</span><span class="sd-dim">);</span>
+<span class="sd-dim">    }</span>
+
+<span class="sd-dim">── </span><span class="sd-bold">Cart</span><span class="sd-dim"> L42–44 added</span>
+<span class="sd-added-foreground">+</span>   <span class="sd-function">isEmpty</span>(): <span class="sd-type">boolean</span> {
+<span class="sd-added-foreground">+</span>     <span class="sd-keyword">return</span> <span class="sd-property">this</span>.<span class="sd-property">items</span>.<span class="sd-property">length</span> === <span class="sd-number">0</span>;
+<span class="sd-added-foreground">+</span>   }</template>
+<template data-syntax="faded" data-emphasis="true" data-changed-lines="added-first"><span class="sd-bold">src/cart.ts</span><span class="sd-dim"> · TypeScript · 9 entities</span>
+
+  <span class="sd-moved-foreground">↕ Cart › clear</span>   <span class="sd-renamed-foreground">→ Cart › removeItem⇢deleteItem</span>   <span class="sd-dim">≡ Cart › total</span>
+
+<span class="sd-dim">── </span><span class="sd-bold">module</span><span class="sd-dim"> L1–2</span>
+<span class="sd-dim">  </span><span class="sd-keyword sd-dim">import</span><span class="sd-dim"> { </span><span class="sd-type sd-dim">Item</span><span class="sd-dim"> } </span><span class="sd-keyword sd-dim">from</span><span class="sd-dim"> </span><span class="sd-string sd-dim">"./item"</span><span class="sd-dim">;</span>
+<span class="sd-added-foreground">~</span><span class="sd-dim"> </span><span class="sd-keyword sd-dim">import</span><span class="sd-dim"> { log</span><span class="sd-added-foreground sd-bold">, warn</span><span class="sd-dim"> } </span><span class="sd-keyword sd-dim">from</span><span class="sd-dim"> </span><span class="sd-string sd-dim">"./log"</span><span class="sd-dim">;</span>
+
+<span class="sd-dim">──</span><span class="sd-dim"> L4–6</span>
+<span class="sd-added-foreground">~</span><span class="sd-dim"> </span><span class="sd-keyword sd-dim">export</span><span class="sd-dim"> </span><span class="sd-keyword sd-dim">function</span><span class="sd-dim"> </span><span class="sd-function sd-dim">formatPrice</span><span class="sd-dim">(cents: </span><span class="sd-type sd-dim">number</span><span class="sd-added-foreground sd-bold">, currency = "$"</span><span class="sd-dim">): </span><span class="sd-type sd-dim">string</span><span class="sd-dim"> {</span>
+<span class="sd-dim">~   </span><span class="sd-keyword sd-dim">return</span><span class="sd-dim"> </span><span class="sd-added-foreground sd-bold">currency</span><span class="sd-removed-foreground sd-dim sd-strike">"$"</span><span class="sd-dim"> + (cents / </span><span class="sd-number sd-dim">100</span><span class="sd-dim">).</span><span class="sd-function sd-dim">toFixed</span><span class="sd-dim">(</span><span class="sd-number sd-dim">2</span><span class="sd-dim">);</span>
+<span class="sd-dim">  }</span>
+
+<span class="sd-dim">──</span><span class="sd-dim"> L8–10 deleted</span>
+<span class="sd-removed-foreground">-</span> <span class="sd-removed-foreground sd-dim sd-strike">export function legacyTotal(items: Item[]): number {</span>
+<span class="sd-removed-foreground">-</span>   <span class="sd-removed-foreground sd-dim sd-strike">return items.reduce((sum, item) =&gt; sum + item.price, 0);</span>
+<span class="sd-removed-foreground">-</span> <span class="sd-removed-foreground sd-dim sd-strike">}</span>
+
+<span class="sd-dim">── </span><span class="sd-bold">Cart › clear</span><span class="sd-moved-foreground"> moved L35 → L11, unchanged</span>
+
+<span class="sd-dim">── </span><span class="sd-bold">Cart</span><span class="sd-dim"> L15–22</span>
+<span class="sd-added-foreground">~</span><span class="sd-dim">   </span><span class="sd-function sd-dim">addItem</span><span class="sd-dim">(item: </span><span class="sd-type sd-dim">Item</span><span class="sd-added-foreground sd-bold">, quantity = 1</span><span class="sd-dim">): </span><span class="sd-type sd-dim">void</span><span class="sd-dim"> {</span>
+<span class="sd-dim">~     </span><span class="sd-keyword sd-dim">if</span><span class="sd-dim"> (</span><span class="sd-removed-foreground sd-dim sd-strike">item.</span><span class="sd-dim">quantity &lt;= </span><span class="sd-number sd-dim">0</span><span class="sd-dim">) {</span>
+<span class="sd-added-foreground">+</span>       <span class="sd-function">warn</span>(<span class="sd-string">"invalid quantity for "</span> + item.<span class="sd-property">name</span>);
+<span class="sd-added-foreground">+</span>       <span class="sd-keyword">return</span>;
+<span class="sd-removed-foreground">-</span>       <span class="sd-removed-foreground sd-dim sd-strike">throw new Error("invalid quantity");</span>
+<span class="sd-dim">      }</span>
+<span class="sd-added-foreground">~</span><span class="sd-dim">     </span><span class="sd-property sd-dim">this</span><span class="sd-dim">.</span><span class="sd-property sd-dim">items</span><span class="sd-dim">.</span><span class="sd-function sd-dim">push</span><span class="sd-dim">(</span><span class="sd-added-foreground sd-bold">{ ...</span><span class="sd-dim">item</span><span class="sd-added-foreground sd-bold">, quantity }</span><span class="sd-dim">);</span>
+~<span class="sd-dim">     log("added "</span><span class="sd-removed-foreground sd-dim sd-strike"> + item.name</span><span class="sd-dim">);</span>
+<span class="sd-dim">    }</span>
+
+<span class="sd-dim">── </span><span class="sd-bold">Cart › removeItem → deleteItem</span><span class="sd-dim"> L24–26</span><span class="sd-renamed-foreground"> renamed, body unchanged</span>
+<span class="sd-dim">── </span><span class="sd-bold">Cart › total</span><span class="sd-dim"> L28–32 formatting only</span>
+
+<span class="sd-dim">── </span><span class="sd-bold">Cart</span><span class="sd-dim"> L34–40</span>
+<span class="sd-dim">    </span><span class="sd-function sd-dim">summary</span><span class="sd-dim">(): </span><span class="sd-type sd-dim">string</span><span class="sd-dim"> {</span>
+<span class="sd-moved-foreground sd-dim">‹     const names = this.items.map((item) =&gt; item.name);</span>
+<span class="sd-dim">      </span><span class="sd-keyword sd-dim">if</span><span class="sd-dim"> (</span><span class="sd-property sd-dim">this</span><span class="sd-dim">.</span><span class="sd-property sd-dim">items</span><span class="sd-dim">.</span><span class="sd-property sd-dim">length</span><span class="sd-dim"> === </span><span class="sd-number sd-dim">0</span><span class="sd-dim">) {</span>
+<span class="sd-dim">        </span><span class="sd-keyword sd-dim">return</span><span class="sd-dim"> </span><span class="sd-string sd-dim">"empty"</span><span class="sd-dim">;</span>
+<span class="sd-dim">      }</span>
+<span class="sd-moved-foreground">›     const names = this.items.map((item) =&gt; item.name);</span>
+<span class="sd-dim">      </span><span class="sd-keyword sd-dim">return</span><span class="sd-dim"> names.</span><span class="sd-function sd-dim">join</span><span class="sd-dim">(</span><span class="sd-string sd-dim">", "</span><span class="sd-dim">);</span>
+<span class="sd-dim">    }</span>
+
+<span class="sd-dim">── </span><span class="sd-bold">Cart</span><span class="sd-dim"> L42–44 added</span>
+<span class="sd-added-foreground">+</span>   <span class="sd-function">isEmpty</span>(): <span class="sd-type">boolean</span> {
+<span class="sd-added-foreground">+</span>     <span class="sd-keyword">return</span> <span class="sd-property">this</span>.<span class="sd-property">items</span>.<span class="sd-property">length</span> === <span class="sd-number">0</span>;
+<span class="sd-added-foreground">+</span>   }</template>
+<template data-syntax="faded" data-emphasis="false" data-changed-lines="removed-first"><span class="sd-bold">src/cart.ts</span><span class="sd-dim"> · TypeScript · 9 entities</span>
+
+  <span class="sd-moved-foreground">↕ Cart › clear</span>   <span class="sd-renamed-foreground">→ Cart › removeItem⇢deleteItem</span>   <span class="sd-dim">≡ Cart › total</span>
+
+<span class="sd-dim">── </span><span class="sd-bold">module</span><span class="sd-dim"> L1–2</span>
+<span class="sd-dim">  </span><span class="sd-keyword sd-dim">import</span><span class="sd-dim"> { </span><span class="sd-type sd-dim">Item</span><span class="sd-dim"> } </span><span class="sd-keyword sd-dim">from</span><span class="sd-dim"> </span><span class="sd-string sd-dim">"./item"</span><span class="sd-dim">;</span>
+<span class="sd-added-foreground">~</span><span class="sd-dim"> </span><span class="sd-keyword sd-dim">import</span><span class="sd-dim"> { log</span><span class="sd-added-foreground sd-bold">, warn</span><span class="sd-dim"> } </span><span class="sd-keyword sd-dim">from</span><span class="sd-dim"> </span><span class="sd-string sd-dim">"./log"</span><span class="sd-dim">;</span>
+
+<span class="sd-dim">──</span><span class="sd-dim"> L4–6</span>
+<span class="sd-added-foreground">~</span><span class="sd-dim"> </span><span class="sd-keyword sd-dim">export</span><span class="sd-dim"> </span><span class="sd-keyword sd-dim">function</span><span class="sd-dim"> </span><span class="sd-function sd-dim">formatPrice</span><span class="sd-dim">(cents: </span><span class="sd-type sd-dim">number</span><span class="sd-added-foreground sd-bold">, currency = "$"</span><span class="sd-dim">): </span><span class="sd-type sd-dim">string</span><span class="sd-dim"> {</span>
+<span class="sd-dim">~   </span><span class="sd-keyword sd-dim">return</span><span class="sd-dim"> </span><span class="sd-added-foreground sd-bold">currency</span><span class="sd-removed-foreground sd-dim sd-strike">"$"</span><span class="sd-dim"> + (cents / </span><span class="sd-number sd-dim">100</span><span class="sd-dim">).</span><span class="sd-function sd-dim">toFixed</span><span class="sd-dim">(</span><span class="sd-number sd-dim">2</span><span class="sd-dim">);</span>
+<span class="sd-dim">  }</span>
+
+<span class="sd-dim">──</span><span class="sd-dim"> L8–10 deleted</span>
+<span class="sd-removed-foreground">-</span> <span class="sd-removed-foreground sd-dim sd-strike">export function legacyTotal(items: Item[]): number {</span>
+<span class="sd-removed-foreground">-</span>   <span class="sd-removed-foreground sd-dim sd-strike">return items.reduce((sum, item) =&gt; sum + item.price, 0);</span>
+<span class="sd-removed-foreground">-</span> <span class="sd-removed-foreground sd-dim sd-strike">}</span>
+
+<span class="sd-dim">── </span><span class="sd-bold">Cart › clear</span><span class="sd-moved-foreground"> moved L35 → L11, unchanged</span>
+
+<span class="sd-dim">── </span><span class="sd-bold">Cart</span><span class="sd-dim"> L15–22</span>
+<span class="sd-added-foreground">~</span><span class="sd-dim">   </span><span class="sd-function sd-dim">addItem</span><span class="sd-dim">(item: </span><span class="sd-type sd-dim">Item</span><span class="sd-added-foreground sd-bold">, quantity = 1</span><span class="sd-dim">): </span><span class="sd-type sd-dim">void</span><span class="sd-dim"> {</span>
+<span class="sd-dim">~     </span><span class="sd-keyword sd-dim">if</span><span class="sd-dim"> (</span><span class="sd-removed-foreground sd-dim sd-strike">item.</span><span class="sd-dim">quantity &lt;= </span><span class="sd-number sd-dim">0</span><span class="sd-dim">) {</span>
+<span class="sd-removed-foreground">-</span>       <span class="sd-removed-foreground sd-dim sd-strike">throw new Error("invalid quantity");</span>
+<span class="sd-added-foreground">+</span>       <span class="sd-function">warn</span>(<span class="sd-string">"invalid quantity for "</span> + item.<span class="sd-property">name</span>);
+<span class="sd-added-foreground">+</span>       <span class="sd-keyword">return</span>;
+<span class="sd-dim">      }</span>
+<span class="sd-added-foreground">~</span><span class="sd-dim">     </span><span class="sd-property sd-dim">this</span><span class="sd-dim">.</span><span class="sd-property sd-dim">items</span><span class="sd-dim">.</span><span class="sd-function sd-dim">push</span><span class="sd-dim">(</span><span class="sd-added-foreground sd-bold">{ ...</span><span class="sd-dim">item</span><span class="sd-added-foreground sd-bold">, quantity }</span><span class="sd-dim">);</span>
+~<span class="sd-dim">     log("added "</span><span class="sd-removed-foreground sd-dim sd-strike"> + item.name</span><span class="sd-dim">);</span>
+<span class="sd-dim">    }</span>
+
+<span class="sd-dim">── </span><span class="sd-bold">Cart › removeItem → deleteItem</span><span class="sd-dim"> L24–26</span><span class="sd-renamed-foreground"> renamed, body unchanged</span>
+<span class="sd-dim">── </span><span class="sd-bold">Cart › total</span><span class="sd-dim"> L28–32 formatting only</span>
+
+<span class="sd-dim">── </span><span class="sd-bold">Cart</span><span class="sd-dim"> L34–40</span>
+<span class="sd-dim">    </span><span class="sd-function sd-dim">summary</span><span class="sd-dim">(): </span><span class="sd-type sd-dim">string</span><span class="sd-dim"> {</span>
+<span class="sd-moved-foreground sd-dim">‹     const names = this.items.map((item) =&gt; item.name);</span>
+<span class="sd-dim">      </span><span class="sd-keyword sd-dim">if</span><span class="sd-dim"> (</span><span class="sd-property sd-dim">this</span><span class="sd-dim">.</span><span class="sd-property sd-dim">items</span><span class="sd-dim">.</span><span class="sd-property sd-dim">length</span><span class="sd-dim"> === </span><span class="sd-number sd-dim">0</span><span class="sd-dim">) {</span>
+<span class="sd-dim">        </span><span class="sd-keyword sd-dim">return</span><span class="sd-dim"> </span><span class="sd-string sd-dim">"empty"</span><span class="sd-dim">;</span>
+<span class="sd-dim">      }</span>
+<span class="sd-moved-foreground">›     const names = this.items.map((item) =&gt; item.name);</span>
+<span class="sd-dim">      </span><span class="sd-keyword sd-dim">return</span><span class="sd-dim"> names.</span><span class="sd-function sd-dim">join</span><span class="sd-dim">(</span><span class="sd-string sd-dim">", "</span><span class="sd-dim">);</span>
+<span class="sd-dim">    }</span>
+
+<span class="sd-dim">── </span><span class="sd-bold">Cart</span><span class="sd-dim"> L42–44 added</span>
+<span class="sd-added-foreground">+</span>   <span class="sd-function">isEmpty</span>(): <span class="sd-type">boolean</span> {
+<span class="sd-added-foreground">+</span>     <span class="sd-keyword">return</span> <span class="sd-property">this</span>.<span class="sd-property">items</span>.<span class="sd-property">length</span> === <span class="sd-number">0</span>;
+<span class="sd-added-foreground">+</span>   }</template>
+<template data-syntax="faded" data-emphasis="false" data-changed-lines="added-first"><span class="sd-bold">src/cart.ts</span><span class="sd-dim"> · TypeScript · 9 entities</span>
+
+  <span class="sd-moved-foreground">↕ Cart › clear</span>   <span class="sd-renamed-foreground">→ Cart › removeItem⇢deleteItem</span>   <span class="sd-dim">≡ Cart › total</span>
+
+<span class="sd-dim">── </span><span class="sd-bold">module</span><span class="sd-dim"> L1–2</span>
+<span class="sd-dim">  </span><span class="sd-keyword sd-dim">import</span><span class="sd-dim"> { </span><span class="sd-type sd-dim">Item</span><span class="sd-dim"> } </span><span class="sd-keyword sd-dim">from</span><span class="sd-dim"> </span><span class="sd-string sd-dim">"./item"</span><span class="sd-dim">;</span>
+<span class="sd-added-foreground">~</span><span class="sd-dim"> </span><span class="sd-keyword sd-dim">import</span><span class="sd-dim"> { log</span><span class="sd-added-foreground sd-bold">, warn</span><span class="sd-dim"> } </span><span class="sd-keyword sd-dim">from</span><span class="sd-dim"> </span><span class="sd-string sd-dim">"./log"</span><span class="sd-dim">;</span>
+
+<span class="sd-dim">──</span><span class="sd-dim"> L4–6</span>
+<span class="sd-added-foreground">~</span><span class="sd-dim"> </span><span class="sd-keyword sd-dim">export</span><span class="sd-dim"> </span><span class="sd-keyword sd-dim">function</span><span class="sd-dim"> </span><span class="sd-function sd-dim">formatPrice</span><span class="sd-dim">(cents: </span><span class="sd-type sd-dim">number</span><span class="sd-added-foreground sd-bold">, currency = "$"</span><span class="sd-dim">): </span><span class="sd-type sd-dim">string</span><span class="sd-dim"> {</span>
+<span class="sd-dim">~   </span><span class="sd-keyword sd-dim">return</span><span class="sd-dim"> </span><span class="sd-added-foreground sd-bold">currency</span><span class="sd-removed-foreground sd-dim sd-strike">"$"</span><span class="sd-dim"> + (cents / </span><span class="sd-number sd-dim">100</span><span class="sd-dim">).</span><span class="sd-function sd-dim">toFixed</span><span class="sd-dim">(</span><span class="sd-number sd-dim">2</span><span class="sd-dim">);</span>
+<span class="sd-dim">  }</span>
+
+<span class="sd-dim">──</span><span class="sd-dim"> L8–10 deleted</span>
+<span class="sd-removed-foreground">-</span> <span class="sd-removed-foreground sd-dim sd-strike">export function legacyTotal(items: Item[]): number {</span>
+<span class="sd-removed-foreground">-</span>   <span class="sd-removed-foreground sd-dim sd-strike">return items.reduce((sum, item) =&gt; sum + item.price, 0);</span>
+<span class="sd-removed-foreground">-</span> <span class="sd-removed-foreground sd-dim sd-strike">}</span>
+
+<span class="sd-dim">── </span><span class="sd-bold">Cart › clear</span><span class="sd-moved-foreground"> moved L35 → L11, unchanged</span>
+
+<span class="sd-dim">── </span><span class="sd-bold">Cart</span><span class="sd-dim"> L15–22</span>
+<span class="sd-added-foreground">~</span><span class="sd-dim">   </span><span class="sd-function sd-dim">addItem</span><span class="sd-dim">(item: </span><span class="sd-type sd-dim">Item</span><span class="sd-added-foreground sd-bold">, quantity = 1</span><span class="sd-dim">): </span><span class="sd-type sd-dim">void</span><span class="sd-dim"> {</span>
+<span class="sd-dim">~     </span><span class="sd-keyword sd-dim">if</span><span class="sd-dim"> (</span><span class="sd-removed-foreground sd-dim sd-strike">item.</span><span class="sd-dim">quantity &lt;= </span><span class="sd-number sd-dim">0</span><span class="sd-dim">) {</span>
+<span class="sd-added-foreground">+</span>       <span class="sd-function">warn</span>(<span class="sd-string">"invalid quantity for "</span> + item.<span class="sd-property">name</span>);
+<span class="sd-added-foreground">+</span>       <span class="sd-keyword">return</span>;
+<span class="sd-removed-foreground">-</span>       <span class="sd-removed-foreground sd-dim sd-strike">throw new Error("invalid quantity");</span>
+<span class="sd-dim">      }</span>
+<span class="sd-added-foreground">~</span><span class="sd-dim">     </span><span class="sd-property sd-dim">this</span><span class="sd-dim">.</span><span class="sd-property sd-dim">items</span><span class="sd-dim">.</span><span class="sd-function sd-dim">push</span><span class="sd-dim">(</span><span class="sd-added-foreground sd-bold">{ ...</span><span class="sd-dim">item</span><span class="sd-added-foreground sd-bold">, quantity }</span><span class="sd-dim">);</span>
+~<span class="sd-dim">     log("added "</span><span class="sd-removed-foreground sd-dim sd-strike"> + item.name</span><span class="sd-dim">);</span>
+<span class="sd-dim">    }</span>
+
+<span class="sd-dim">── </span><span class="sd-bold">Cart › removeItem → deleteItem</span><span class="sd-dim"> L24–26</span><span class="sd-renamed-foreground"> renamed, body unchanged</span>
+<span class="sd-dim">── </span><span class="sd-bold">Cart › total</span><span class="sd-dim"> L28–32 formatting only</span>
+
+<span class="sd-dim">── </span><span class="sd-bold">Cart</span><span class="sd-dim"> L34–40</span>
+<span class="sd-dim">    </span><span class="sd-function sd-dim">summary</span><span class="sd-dim">(): </span><span class="sd-type sd-dim">string</span><span class="sd-dim"> {</span>
+<span class="sd-moved-foreground sd-dim">‹     const names = this.items.map((item) =&gt; item.name);</span>
+<span class="sd-dim">      </span><span class="sd-keyword sd-dim">if</span><span class="sd-dim"> (</span><span class="sd-property sd-dim">this</span><span class="sd-dim">.</span><span class="sd-property sd-dim">items</span><span class="sd-dim">.</span><span class="sd-property sd-dim">length</span><span class="sd-dim"> === </span><span class="sd-number sd-dim">0</span><span class="sd-dim">) {</span>
+<span class="sd-dim">        </span><span class="sd-keyword sd-dim">return</span><span class="sd-dim"> </span><span class="sd-string sd-dim">"empty"</span><span class="sd-dim">;</span>
+<span class="sd-dim">      }</span>
+<span class="sd-moved-foreground">›     const names = this.items.map((item) =&gt; item.name);</span>
+<span class="sd-dim">      </span><span class="sd-keyword sd-dim">return</span><span class="sd-dim"> names.</span><span class="sd-function sd-dim">join</span><span class="sd-dim">(</span><span class="sd-string sd-dim">", "</span><span class="sd-dim">);</span>
+<span class="sd-dim">    }</span>
+
+<span class="sd-dim">── </span><span class="sd-bold">Cart</span><span class="sd-dim"> L42–44 added</span>
+<span class="sd-added-foreground">+</span>   <span class="sd-function">isEmpty</span>(): <span class="sd-type">boolean</span> {
+<span class="sd-added-foreground">+</span>     <span class="sd-keyword">return</span> <span class="sd-property">this</span>.<span class="sd-property">items</span>.<span class="sd-property">length</span> === <span class="sd-number">0</span>;
+<span class="sd-added-foreground">+</span>   }</template>
