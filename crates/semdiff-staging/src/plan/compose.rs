@@ -82,6 +82,8 @@ pub(super) struct Unit {
     pub(super) new: Vec<Range<usize>>,
     /// Also of a header that shares its line with the body (`fn a() { b() }`).
     pub(super) statement_kinds: Vec<u16>,
+    /// Holds both ends of a statement that moved.
+    pub(super) moved: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -100,6 +102,7 @@ impl Unit {
             old: vec![old],
             new: vec![new],
             statement_kinds: Vec::new(),
+            moved: false,
         }
     }
 
@@ -115,6 +118,7 @@ impl Unit {
             old,
             new,
             statement_kinds,
+            moved: false,
         }
     }
 

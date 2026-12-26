@@ -387,11 +387,9 @@ impl Builder<'_> {
         self.tie_joining_comments(&parts, &old.items);
         self.tie_groups(owner, &mut parts, &mut units, &old.groups, &new.groups);
         self.tie_tags(owner, &mut parts, &mut units, &old.items, &new.items);
-        // The module's rows are drawn from one range of lines per unit and
-        // side, which the two ends of a move would stretch over the entities
-        // between them. Tags that move are a new nesting, not a move:
-        // `tie_tags` keeps an element's tags and neighbours together.
-        if !is_root && self.old.language.info().tag_kinds.is_none() {
+        // Tags that move are a new nesting, not a move: `tie_tags` keeps an
+        // element's tags and neighbours together.
+        if self.old.language.info().tag_kinds.is_none() {
             self.tie_moves(owner, &mut parts, &mut units);
         }
         if let Some(header) = own_header.filter(|_| relocation.is_none()) {
@@ -753,6 +751,11 @@ impl Builder<'_> {
             })
             .collect();
         self.join_edits(parts, units, together);
+        for unit in units {
+            unit.moved |= moves
+                .iter()
+                .any(|[(_, old), (_, new)]| [*old, *new].contains(&unit.edit));
+        }
     }
 
     /// Makes each pair of edits in `together` one, in turn: the second joins

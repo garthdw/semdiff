@@ -1593,6 +1593,7 @@ impl<'a> Renderer<'a> {
                 old_lines: extend(unit.old_lines, old_text, true),
                 new_lines: extend(unit.new_lines, new_text, false),
                 statement_kinds: unit.statement_kinds.clone(),
+                moved: unit.moved,
             })
             .collect();
         // The line break the last line gained or lost is staged with the unit
@@ -1693,15 +1694,22 @@ impl<'a> Renderer<'a> {
         // whether it is whitespace no entity explains.
         let mut segments: Vec<(usize, LinePair, bool)> = units
             .iter()
-            .map(|unit| {
-                let old = unit.old_lines.map(LineRange::inclusive);
-                let new = unit.new_lines.map(LineRange::inclusive);
+            .flat_map(|unit| {
+                let whitespace =
+                    unit.kind == UnitKind::Statements && unit.statement_kinds.is_empty();
+                let (old, new) = unit.lines();
+                let places = if unit.moved {
+                    vec![(old, None), (None, new)]
+                } else {
+                    vec![(old, new)]
+                };
+                places.into_iter().map(move |lines| (lines, whitespace))
+            })
+            .map(|((old, new), whitespace)| {
                 let at = new.as_ref().map_or_else(
                     || old.as_ref().map_or(0, |old| new_of(*old.start())),
                     |new| *new.start(),
                 );
-                let whitespace =
-                    unit.kind == UnitKind::Statements && unit.statement_kinds.is_empty();
                 (at, (old, new), whitespace)
             })
             .collect();

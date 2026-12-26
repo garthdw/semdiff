@@ -112,6 +112,9 @@ pub struct ChangeUnit {
     pub new_lines: Option<LineRange>,
     /// tree-sitter node kinds of the statements, old then new.
     pub statement_kinds: Vec<String>,
+    /// The old and the new lines are the two ends of a move.
+    #[serde(skip)]
+    pub moved: bool,
 }
 
 impl ChangeUnit {

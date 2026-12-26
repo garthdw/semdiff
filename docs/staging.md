@@ -36,7 +36,7 @@ u4 ─ ~     log("added "[- + item.name-]);
   - a line of the block moved to or from somewhere outside the statement.
 - Statements that share a line are one unit, such as `cd "$dir"; make`. A comment at the end of a statement's line goes with the statement.
 - A block added around existing code, such as a new `if`, is one unit with the code inside it.
-- A statement that moved within a body is one unit with both of its ends, so staging it never leaves it twice or not at all. Statements that moved together are one unit. Statements outside every entity are the exception: each end is a unit. So are HTML tags, as a tag that moves nests the page anew.
+- A statement that moved within a body, or outside every entity, is one unit with both of its ends, so staging it never leaves it twice or not at all. Statements that moved together are one unit. HTML tags are the exception: each end is a unit, as a tag that moves nests the page anew.
 - An entity that moved and also changed has its move as a separate unit.
 
 `git diff` puts these lines in one hunk with the rest of the file, and mixes in `clear`, a method that moved:

@@ -571,7 +571,8 @@ pub(super) fn row_position(row: &Row, lines: Option<&FileLines>) -> Option<usize
 /// again. A line git changes stays as it is, and so does one a kept line
 /// sits between the copies of: a line of `kept_pairs`, (old, new) lines that
 /// staging keeps where git changes them, which the line moved past. One whose
-/// copies are in two of `units` stays too, as staging either changes it.
+/// copies are in two of `units`, or are the ends of a move in one, stays too,
+/// as staging a unit changes it.
 /// `moved_rows` marks a moved one.
 pub(super) fn unchanged_by_git<'a>(
     mut rows: Vec<Row<'a>>,
@@ -652,9 +653,13 @@ fn kept_pair<'a>(
                     matches!(row, Row::Context { old, new, .. } if kept_pairs.contains(&(*old, *new)))
                 })
             });
-        let staged_apart = units
-            .iter()
-            .any(|unit| unit_contains(unit, Some(old), None) != unit_contains(unit, None, Some(new)));
+        let staged_apart = units.iter().any(|unit| {
+            let ends = (
+                unit_contains(unit, Some(old), None),
+                unit_contains(unit, None, Some(new)),
+            );
+            ends.0 != ends.1 || unit.moved && ends.0
+        });
         (added_text == text && lines.old_of(new) == Some(old) && !moved_past && !staged_apart)
             .then_some((index, partner, old, new))
     })

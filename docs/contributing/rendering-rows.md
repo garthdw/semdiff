@@ -120,7 +120,7 @@ Lines that leave one place in an entity and appear in another are `‹` and `›
 - The run has to contain code, not only brackets.
 - A run directly after its own copy is a change of indentation, and not a move.
 - Two lines that swapped places are moves too.
-- A statement outside every entity that moved past an entity has a unit for each end, so both rows show even when git keeps its line (`import_and_call_swapped_around_const`).
+- A statement outside every entity that moved past an entity shows both rows even when git keeps its line, as staging its unit moves it (`import_and_call_swapped_around_const`).
 
 ## Unchanged lines
 
@@ -178,7 +178,7 @@ u3 ─ ~     this.items.push({+{ ...+}item{+, quantity }+});
 - A unit is one changed statement, key, item or paragraph. Neighbouring units stay separate.
 - A statement that changed only inside one of its blocks has no unit of its own. Its rows around the block are context, and each statement in the block that changed is a unit.
 - A block put around statements or taken away, such as an `if`, is one unit with the edits inside it and a new comment directly above it.
-- A statement that moved within a body is one unit: its `‹` and `›` rows, and those of the statements next to it that moved with it.
+- A statement that moved within a body, or outside every entity, is one unit: its `‹` and `›` rows, and those of the statements next to it that moved with it.
 - A move with other changes is a unit without rows. The heading stands for it.
 - Blank lines stage with the change below them. Git can show such a line below the change instead, or keep it and change the line it moved past. It still gets the unit that stages it.
 - The rows of a unit show exactly what staging it changes.
