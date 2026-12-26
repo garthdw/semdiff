@@ -248,6 +248,9 @@ impl FileLines {
         let line_owners = plan.map(|plan| {
             let owners = |text: &str, side: Side| {
                 let blanks = blank_changes.get(side);
+                let code = code_changes.get(side);
+                let other_lines: FastSet<&str> =
+                    text_lines(side.pick(new_text, old_text)).collect();
                 let mut start = 0;
                 let starts: Vec<(usize, &str)> = text
                     .split_inclusive('\n')
@@ -310,7 +313,13 @@ impl FileLines {
                         Some((owner, unit)) => {
                             owned.insert(number, (owner.to_owned(), unit));
                         }
-                        None if plan.stages_nothing_at(side, byte) => {
+                        // Or staging keeps the line as it is on both sides.
+                        None if plan.stages_nothing_at(side, byte)
+                            || code.contains(&number)
+                                && starts.get(number - 1).is_some_and(|(_, line)| {
+                                    text_lines(line).all(|line| other_lines.contains(line))
+                                }) =>
+                        {
                             stray.insert(number, twin_owner(number, text));
                         }
                         None => {}
@@ -461,6 +470,13 @@ impl FileLines {
             .is_some_and(|(holder, held)| {
                 holder != held && holder.start() <= held.start() && held.end() <= holder.end()
             })
+    }
+
+    /// Whether a changed entity is on both sides.
+    fn is_paired(&self, entity: &str) -> bool {
+        self.changed_spans
+            .iter()
+            .any(|(id, spans)| id == entity && spans.old.is_some() && spans.new.is_some())
     }
 
     fn owner(&self, side: Side, line: usize) -> Option<&str> {
@@ -816,9 +832,38 @@ impl FileLines {
             })
             .map(|(_, lines)| lines)
             .collect();
+        let holds = |side: Side, lines: &Sides<Option<RangeInclusive<usize>>>| {
+            side.pick(span.0, span.1)
+                .as_ref()
+                .zip(lines.get(side).as_ref())
+                .is_some_and(|(outer, inner)| {
+                    outer.start_line <= *inner.start() && *inner.end() <= outer.end_line
+                })
+        };
+        let changes_holder =
+            |lines: &Sides<Option<RangeInclusive<usize>>>, side: Side, line: usize| {
+                let covers = |side: Side| lines.get(side).as_ref();
+                covers(side).is_some_and(|lines| lines.contains(&line))
+                    && covers(Side::Old).is_some()
+                    && covers(Side::New).is_some()
+                    && holds(Side::Old, lines) != holds(Side::New, lines)
+            };
         let own_line = |side: Side, line: usize| {
+            // A member that leaves or joins a class that moves too names both
+            // of its ends, whichever of the two stages them.
+            if entity.moved
+                && members
+                    .iter()
+                    .any(|lines| changes_holder(lines, side, line))
+            {
+                return false;
+            }
             if let Some(owner) = self.owner(side, line) {
-                return owner == entity.id || !self.changed.contains_key(owner);
+                return owner == entity.id
+                    || !self.changed.contains_key(owner)
+                    || entity.moved
+                        && self.is_holders(side, line, &entity.id)
+                        && self.is_paired(owner);
             }
             // Code that only git moves is of an entity that stages nothing.
             let moved_by_git_only = self.stray_lines.get(side).contains_key(&line)

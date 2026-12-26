@@ -3419,6 +3419,7 @@ replayed!(
         edited_loop_beside_block_is_no_wrap,
         empty_ifs_swapped_beside_twin,
         enum_duplicated_below_edited_import,
+        field_moved_between_classes_around_consts,
         field_object_literal_method,
         field_semicolon_dropped_and_twin_added,
         field_separator_on_own_line,
@@ -3460,6 +3461,7 @@ replayed!(
         inline_type_argument_in_function,
         interface_and_import_deleted,
         interface_method_pairs_object_method,
+        interface_moved_below_added_comment,
         interface_moved_below_const_and_blank_line,
         interface_moved_past_twin,
         interface_twins_swapped_above_deleted_one,
@@ -3547,6 +3549,7 @@ replayed!(
         twin_function_renamed_beside_import,
         twin_functions_reindented,
         type_moved_above_interface_twins,
+        type_renamed_and_comment_duplicated,
         type_renamed_to_its_twin,
         unindented_twin_deleted,
         void_test_added,
@@ -3583,7 +3586,6 @@ replayed!(
         crlf_became_lf,
         else_unwrapped_above_blank_line, // #140
         field_moved_beside_its_twin,
-        field_moved_between_classes_around_consts, // #246
         function_became_class_with_namesake_method, // #249
         function_became_method, // #214
         function_became_method_and_parameter_renamed,
@@ -3597,7 +3599,6 @@ replayed!(
         if_moved_into_block_below,
         if_moved_into_emptied_class, // #220
         indented_class_swapped_and_method_deleted, // #247
-        interface_moved_below_added_comment,
         interface_twin_renamed_below_other,
         interface_twins_swapped_below_import, // #224
         json_key_inserted_on_shared_line,
@@ -3619,7 +3620,6 @@ replayed!(
         twin_if_and_parameter_added, // #236
         twin_if_deleted_and_parameter_added,
         type_moved_below_const_and_blank_line,
-        type_renamed_and_comment_duplicated, // #240
         yaml_item_paired_past_deleted_sibling,
     ],
 );
