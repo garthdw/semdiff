@@ -13,7 +13,7 @@ use crate::render::rows::{
 use semdiff_core::file_lines::FileLines;
 use semdiff_lang_api::tokens::occurrences;
 use semdiff_staging::Side;
-use semdiff_staging::token_diff::patience;
+use semdiff_staging::token_diff::{patience, shared_ends};
 
 /// The characters of `text` outside `spans`, whitespace aside, and where each
 /// is.
@@ -916,24 +916,10 @@ pub(super) fn line_end_row<'a>(
 /// The one stretch of `line` that holds `name` and without which the line is
 /// `other`, whitespace aside; `None` when `other` keeps no word of the line.
 pub(super) fn only_stretch(line: &str, other: &str, name: &str) -> Option<Range<usize>> {
-    let shared = |left: &mut dyn Iterator<Item = char>, right: &mut dyn Iterator<Item = char>| {
-        left.zip(right)
-            .take_while(|(left, right)| left == right)
-            .map(|(character, _)| character.len_utf8())
-            .sum::<usize>()
-    };
-    let mut start = shared(&mut line.chars(), &mut other.chars());
-    let mut end = line.len()
-        - shared(
-            &mut line.get(start..)?.chars().rev(),
-            &mut other.get(start..)?.chars().rev(),
-        );
-    if !other
-        .get(start..other.len() - (line.len() - end))?
-        .trim()
-        .is_empty()
-        || !other.chars().any(char::is_alphanumeric)
-    {
+    let (mut start, suffix) = shared_ends(line, other);
+    let mut end = line.len() - suffix;
+    let replaced = other.get(start..other.len() - suffix)?;
+    if !replaced.trim().is_empty() || !has_code(other) {
         return None;
     }
     // Text that repeats on both sides of the stretch leaves a choice of where

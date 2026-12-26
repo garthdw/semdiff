@@ -277,6 +277,50 @@ pub(super) enum Claim {
     EditAt(usize),
 }
 
+/// The parts of a side's range that an edit claims: one of the space around
+/// code that stays as it is, indentation included, leaves the lines of that
+/// code alone.
+fn around_kept(
+    old: &Range<usize>,
+    new: &Range<usize>,
+    side: Side,
+    texts: &Sides<&str>,
+) -> [Range<usize>; 2] {
+    // Where the first line of the code starts, with its indentation.
+    let kept = |side: Side, range: &Range<usize>| {
+        let text = texts.get(side).get(range.clone()).unwrap_or_default();
+        let (space, code) = text.split_at(text.len() - text.trim_start().len());
+        let line = space.rfind('\n').map_or(0, |at| at + 1);
+        let end = space.len() + code.trim_end().len();
+        (line, text.get(line..end).unwrap_or_default())
+    };
+    let ((old_line, old_code), (new_line, new_code)) = (kept(Side::Old, old), kept(Side::New, new));
+    let (range, line) = side.pick((old, old_line), (new, new_line));
+    if old_code == new_code {
+        let start = range.start + line;
+        [range.start..start, start + old_code.len()..range.end]
+    } else {
+        [range.clone(), range.end..range.end]
+    }
+}
+
+/// A changed head without the first lines that are the same on both sides,
+/// such as the comment above a renamed function.
+fn changed_head(container: &Container, side: Side, texts: &Sides<&str>) -> Range<usize> {
+    let head = |side: Side| {
+        let frame = side.pick(&container.old, &container.new);
+        texts.get(side).get(frame.head.clone()).unwrap_or_default()
+    };
+    let kept: usize = head(Side::Old)
+        .split_inclusive('\n')
+        .zip(head(Side::New).split_inclusive('\n'))
+        .take_while(|(old, new)| old == new)
+        .map(|(line, _)| line.len())
+        .sum();
+    let head = &side.pick(&container.old, &container.new).head;
+    head.start + kept..head.end
+}
+
 /// Every range of a side that can decide `edit_at`, in the order they are
 /// tried: by container, its head, header and parts in turn, and last the
 /// entities placed elsewhere, whose lines come from their own container,
@@ -286,62 +330,19 @@ pub(super) fn claims(
     side: Side,
     texts: &Sides<&str>,
 ) -> Vec<(Range<usize>, Claim)> {
-    // An edit of the space around code that stays as it is, indentation
-    // included, leaves the lines of that code alone.
-    let around_kept = |old: &Range<usize>, new: &Range<usize>| -> [Range<usize>; 2] {
-        // Where the first line of the code starts, with its indentation.
-        let kept = |side: Side, range: &Range<usize>| {
-            let text = texts.get(side).get(range.clone()).unwrap_or_default();
-            let (space, code) = text.split_at(text.len() - text.trim_start().len());
-            let line = space.rfind('\n').map_or(0, |at| at + 1);
-            let end = space.len() + code.trim_end().len();
-            (line, text.get(line..end).unwrap_or_default())
-        };
-        let ((old_line, old_code), (new_line, new_code)) =
-            (kept(Side::Old, old), kept(Side::New, new));
-        let (range, line) = side.pick((old, old_line), (new, new_line));
-        if old_code == new_code {
-            let start = range.start + line;
-            [range.start..start, start + old_code.len()..range.end]
-        } else {
-            [range.clone(), range.end..range.end]
-        }
-    };
-    // A changed head without the first lines that are the same on both sides,
-    // such as the comment above a renamed function.
-    let changed_head = |container: &Container| -> Range<usize> {
-        let head = |side: Side| {
-            let frame = side.pick(&container.old, &container.new);
-            texts.get(side).get(frame.head.clone()).unwrap_or_default()
-        };
-        let kept: usize = head(Side::Old)
-            .split_inclusive('\n')
-            .zip(head(Side::New).split_inclusive('\n'))
-            .take_while(|(old, new)| old == new)
-            .map(|(line, _)| line.len())
-            .sum();
-        let head = &side.pick(&container.old, &container.new).head;
-        head.start + kept..head.end
-    };
     let mut claims = Vec::new();
     for container in containers {
         let frame = side.pick(&container.old, &container.new);
-        let (head, edited) = (&changed_head(container), &frame.edited_head);
         if container.head_changed {
+            let (head, edited) = (changed_head(container, side, texts), &frame.edited_head);
             // The head without its edited part.
             let before = head.start..edited.start.min(head.end);
             let after = edited.end.max(head.start)..head.end;
             claims.extend([before, after].map(|range| (range, Claim::EditAt(head.end))));
+            claims.extend(container.header.map(|header| (head, Claim::Edit(header))));
         }
-        if let Some(header) = container.header {
-            for (changed, range) in [
-                (container.head_changed, head),
-                (container.tail_changed, &frame.tail),
-            ] {
-                if changed {
-                    claims.push((range.clone(), Claim::Edit(header)));
-                }
-            }
+        if let Some(header) = container.header.filter(|_| container.tail_changed) {
+            claims.push((frame.tail.clone(), Claim::Edit(header)));
         }
         for part in &container.parts {
             match part {
@@ -350,7 +351,9 @@ pub(super) fn claims(
                     new,
                     edit: Some(edit),
                 } => {
-                    claims.extend(around_kept(old, new).map(|range| (range, Claim::Edit(*edit))));
+                    claims.extend(
+                        around_kept(old, new, side, texts).map(|range| (range, Claim::Edit(*edit))),
+                    );
                 }
                 Part::Entity {
                     old_lead,
@@ -360,7 +363,7 @@ pub(super) fn claims(
                     edit: Some(edit),
                     ..
                 } => claims.extend(
-                    around_kept(old_lead, new_lead)
+                    around_kept(old_lead, new_lead, side, texts)
                         .into_iter()
                         .chain([side.pick(old_trail, new_trail).clone()])
                         .map(|range| (range, Claim::Edit(*edit))),

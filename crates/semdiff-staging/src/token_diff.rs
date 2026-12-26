@@ -536,6 +536,20 @@ fn align<T: Hash + Eq + Ord>(old: &Sliding<T>, new: &Sliding<T>) -> Vec<DiffOp> 
     slid
 }
 
+/// The lengths of the text that `old` and `new` start and end with alike,
+/// without overlap.
+pub fn shared_ends(old: &str, new: &str) -> (usize, usize) {
+    fn shared(old: impl Iterator<Item = char>, new: impl Iterator<Item = char>) -> usize {
+        old.zip(new)
+            .take_while(|(old, new)| old == new)
+            .map(|(character, _)| character.len_utf8())
+            .sum()
+    }
+    let start = shared(old.chars(), new.chars());
+    let [old, new] = [old, new].map(|text| text.get(start..).unwrap_or_default());
+    (start, shared(old.chars().rev(), new.chars().rev()))
+}
+
 /// Patience diff of `old` and `new`. Two runs that swap places can be told
 /// as either one moving past the other. Patience keeps a unique element in
 /// place, even when that marks the longer run (`record(a);` moving into the
