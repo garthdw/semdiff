@@ -3552,6 +3552,7 @@ replayed!(
         yaml_keys_added_to_empty_file,
         yaml_last_compact_key_deleted,
         yaml_last_key_deleted_below_comment,
+        yaml_lines_added_beside_syntax_error,
         yaml_mapping_became_sequence,
         yaml_only_key_of_item_replaced,
         yaml_trailing_spaces_after_key,

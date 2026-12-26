@@ -744,8 +744,11 @@ impl<'a> Renderer<'a> {
         let whitespace: Vec<LinePair> = if quiet {
             // Whitespace, the file's end and the module's units; another
             // line there is an unchanged entity's that git aligns with its
-            // twin.
-            let units = plan.map(|plan| plan.change_units(module));
+            // twin. A file whose text differs only next to a syntax error has
+            // neither units nor other entities: every line is the module's.
+            let units = plan
+                .map(|plan| plan.change_units(module))
+                .filter(|units| !units.is_empty() || file.entities.len() > 1);
             let (old_moved_along, new_moved_along): (FastSet<usize>, FastSet<usize>) = tags
                 .lines
                 .into_iter()
