@@ -62,7 +62,7 @@ A parse stops after 500 ms, and the file becomes a line diff. Files that take th
 
 `pairing.rs` of `semdiff-staging` decides which old entity became which new one:
 
-1. Entities with the same parent, kind and name pair first.
+1. Entities with the same parent, kind and name pair first. When several share a name, they pair in order. When none of them changed, each pairs with the one in the same block, such as `if (ready) {`.
 2. Among the rest, an old and a new entity pair as a rename when they have the same structure or share at least half their content. A renamed class pairs before its members do, so they stay with it even when something else has the same name.
 3. Some names hold a signature, such as Swift's `add(item:)`. An old and a new entity pair as a rename when they are the only unpaired ones of their parent, kind and base name (`add`).
 4. Entities whose order changed among their siblings, or whose parent changed, count as moved. semdiff marks the smallest set of moves that explains the new order.

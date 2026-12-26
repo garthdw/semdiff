@@ -7,7 +7,7 @@ use similar::{Algorithm, DiffTag, capture_diff_slices};
 
 use crate::parsed::Parsed;
 use semdiff_lang_api::Language;
-use semdiff_lang_api::extract::{Entity, scope};
+use semdiff_lang_api::extract::{Entity, line_start, scope};
 use semdiff_lang_api::{FastMap, FastSet};
 
 pub const SIMILARITY_THRESHOLD: f64 = 0.5;
@@ -182,6 +182,31 @@ fn lines_of<'a>(source: &'a str, entity: &Entity) -> &'a str {
         .and_then(|after| after.find('\n'))
         .map_or(source.len(), |at| entity.span.end_byte + at);
     source.get(start..end).unwrap_or_default().trim()
+}
+
+/// The first lines of the blocks that hold an entity within its parent, such as
+/// `if (ready) {`, innermost first.
+fn enclosing_blocks<'a>(side: &'a Parsed, entity: &Entity) -> Vec<&'a str> {
+    let source = side.syntax.source();
+    let parent_start = entity
+        .parent
+        .and_then(|parent| side.entities.get(parent))
+        .map_or(0, |parent| parent.span.start_byte);
+    let mut inner_start = line_start(source, entity.span.start_byte);
+    let node = side
+        .syntax
+        .descendant_for_byte_range(entity.span.start_byte, entity.span.end_byte);
+    std::iter::successors(node, |node| node.parent())
+        .take_while(|node| node.parent().is_some() && node.start_byte() >= parent_start)
+        .filter_map(|node| {
+            let start = line_start(source, node.start_byte());
+            if start >= inner_start {
+                return None;
+            }
+            inner_start = start;
+            source.get(start..)?.lines().next().map(str::trim)
+        })
+        .collect()
 }
 
 fn word_overlap(old: &Candidate, new: &Candidate) -> f64 {
@@ -580,9 +605,38 @@ impl NamePairing<'_, '_> {
             })
     }
 
-    /// Pairs one group of same-named entities in order (outright when it has
-    /// a twin of `in_order`), and records it as twins when a side has more
-    /// than one.
+    /// The pairs of a group whose twins are all unchanged and each the only one
+    /// of its block on both sides: their blocks took them along, whatever the
+    /// order.
+    fn moved_with_blocks(
+        &self,
+        old_group: &[usize],
+        new_group: &[usize],
+    ) -> Option<Vec<(usize, usize)>> {
+        if old_group.len() < 2 || old_group.len() != new_group.len() {
+            return None;
+        }
+        let mut new_twins: FastMap<Vec<&str>, usize> = FastMap::default();
+        for &index in new_group {
+            let blocks = enclosing_blocks(self.new, self.new_side.get(index)?.entity);
+            if new_twins.insert(blocks, index).is_some() {
+                return None;
+            }
+        }
+        old_group
+            .iter()
+            .map(|&old_index| {
+                let blocks = enclosing_blocks(self.old, self.old_side.get(old_index)?.entity);
+                let new_index = new_twins.remove(&blocks)?;
+                let weight = self.weigh(old_index, new_index);
+                (weight.identical && weight.same_lines).then_some((old_index, new_index))
+            })
+            .collect()
+    }
+
+    /// Pairs one group of same-named entities, by their blocks or in order
+    /// (outright when it has a twin of `in_order`), and records it as twins
+    /// when a side has more than one.
     fn pair_group(
         &self,
         old_group: Vec<usize>,
@@ -591,7 +645,9 @@ impl NamePairing<'_, '_> {
         old_of_new: &mut [Option<usize>],
         twins: &mut Vec<Twins>,
     ) {
-        let found = if old_group.iter().any(|twin| self.in_order.contains(twin)) {
+        let found = if let Some(found) = self.moved_with_blocks(&old_group, &new_group) {
+            found
+        } else if old_group.iter().any(|twin| self.in_order.contains(twin)) {
             old_group
                 .iter()
                 .copied()

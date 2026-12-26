@@ -1,0 +1,42 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+src/names.ts · TypeScript · 2 entities
+
+  ↕ rate
+
+── src/names.ts › module L1–6
+‹ if (sale) {
+- }
+  if (member) {
+  ⋯ 1 unchanged line
+  }
+› if (sale) {
+  ── src/names.ts › rate moved L2 → L5, unchanged
++ }
+
+src/top_level.ts · TypeScript · 1 entity
+
+  ↕ rate
+
+── src/top_level.ts › rate moved L1 → L4, unchanged
+
+src/twins.ts · TypeScript · 2 entities
+
+  ↕ rate
+
+── src/twins.ts › module L1–11
+‹ if (sale) {
+‹   discount(rate);
+- }
+  if (member) {
+    if (total > 100) {
+  ⋯ 2 unchanged lines
+      thank(member);
+    }
+  }
+› if (sale) {
+  ── src/twins.ts › rate moved L2 → L9, unchanged
+›   discount(rate);
++ }
