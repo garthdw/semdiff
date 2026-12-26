@@ -388,9 +388,13 @@ fn check_diffed(
                         unit.index == index && unit.old_lines.is_none() && unit.new_lines.is_none()
                     })
                 });
+                let staged_in_old_place = !moves
+                    && !units.is_empty()
+                    && staged.also.is_empty()
+                    && moved_to_other_depth(file, &entity.id);
                 if !aligned_elsewhere {
                     check_shown(
-                        joints,
+                        joints.or(staged_in_old_place.then_some(str::trim_start)),
                         old,
                         new,
                         shown.into_iter(),
@@ -629,6 +633,28 @@ fn comparable(
         }
     }
     (kept_removed, remaining_added)
+}
+
+/// Whether an entity moved to another parent with another indentation. A unit
+/// of it staged without the move keeps the old indentation, while its rows
+/// show the new one.
+fn moved_to_other_depth(file: &FileChange, id: &str) -> bool {
+    let indentation = |text: Option<&str>, start_line: usize| {
+        let line = text?.lines().nth(start_line.checked_sub(1)?)?;
+        Some(line.len() - line.trim_start().len())
+    };
+    file.entities.iter().any(|entity| {
+        entity.id == id
+            && entity.reparented
+            && entity
+                .old_span
+                .as_ref()
+                .zip(entity.new_span.as_ref())
+                .is_some_and(|(old, new)| {
+                    indentation(file.old_text.as_deref(), old.start_line)
+                        != indentation(file.new_text.as_deref(), new.start_line)
+                })
+    })
 }
 
 /// The lines that rows of an entity other than `id` show too, as both have
@@ -3425,6 +3451,9 @@ replayed!(
         field_separator_on_own_line,
         function_and_interface_swapped_names,
         function_appended_after_last_line_without_newline,
+        function_became_method,
+        function_became_method_below_added_one,
+        function_became_method_with_wrapped_call,
         function_body_added_beside_swapped_functions,
         function_in_if_edited,
         function_moved_below_commented_import,
@@ -3487,6 +3516,7 @@ replayed!(
         md_heading_added_above_first,
         member_moved_into_one_line_class,
         member_moved_out_of_one_line_class,
+        method_became_function,
         method_deleted_above_edited_one,
         method_indented_in_swapped_classes,
         method_moved_out_of_deleted_class,
@@ -3592,10 +3622,7 @@ replayed!(
         else_unwrapped_above_blank_line, // #140
         field_moved_beside_its_twin,
         function_became_class_with_namesake_method, // #249
-        function_became_method, // #214
         function_became_method_and_parameter_renamed,
-        function_became_method_below_added_one,
-        function_became_method_with_wrapped_call, // #250
         function_moved_below_last_and_blank_line,
         function_renamed_to_namesake_of_inner_const, // #252
         functions_reversed_and_one_filled, // #218
@@ -3608,7 +3635,6 @@ replayed!(
         jsx_line_moved_across_units,
         md_list_item_added_before_first,
         md_subheading_splits_section,
-        method_became_function, // #226
         method_between_code_on_its_lines_moved, // #254
         method_moved_to_renamed_class,
         methods_sharing_a_line_moved, // #253
