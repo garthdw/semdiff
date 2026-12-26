@@ -23,11 +23,15 @@ sources=(Cargo.toml Cargo.lock rust-toolchain.toml crates)
 # Print the directory for the results of a tree.
 directory_of() {
   local version
-  # The command line, the graph of consumers and the other tests don't decide what a replay finds.
-  version=$(git ls-tree -r "$1" -- "${sources[@]}" |
-    awk -F '\t' '$2 !~ /^crates\/semdiff(-impact)?\// &&
-      ($2 !~ /^crates\/[^\/]+\/tests\// || $2 ~ /\/tests\/(support\/|staging_fuzz\.rs$)/)' |
-    git hash-object --stdin)
+  # The command line, the graph of consumers, the other tests and semdiff's own
+  # version number don't decide what a replay finds.
+  version=$({
+    git ls-tree -r "$1" -- "${sources[@]}" |
+      awk -F '\t' '$2 !~ /^Cargo\./ && $2 !~ /^crates\/semdiff(-impact)?\// &&
+        ($2 !~ /^crates\/[^\/]+\/tests\// || $2 ~ /\/tests\/(support\/|staging_fuzz\.rs$)/)'
+    git show "$1:Cargo.toml" | awk '!/^version = /'
+    git show "$1:Cargo.lock" | awk '/^name = / { own = /"semdiff/ } !(own && /^version = /)'
+  } | git hash-object --stdin)
   echo "$cache/versions/$version"
 }
 
