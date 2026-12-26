@@ -3384,6 +3384,7 @@ replayed!(
         commonjs_arrow_param_type_literal,
         commonjs_export_with_semicolon_added,
         commonjs_methods_edited,
+        comment_beside_const_edited,
         commonjs_object_added,
         const_moved_below_new_import,
         const_replaced_by_twin_below,
@@ -3426,6 +3427,7 @@ replayed!(
         function_moved_between_blocks,
         function_moved_between_blocks_only,
         function_moved_into_added_class,
+        function_replaced_by_namesake_of_inner_const,
         function_rewritten_under_kept_comment_without_final_newline,
         function_swapped_with_if_holding_namesake,
         go_item_added_on_shared_line,
@@ -3586,7 +3588,6 @@ replayed!(
         function_moved_below_last_and_blank_line,
         function_renamed_and_inner_const_deleted, // #217
         function_renamed_to_namesake_of_inner_const, // #252
-        function_replaced_by_namesake_of_inner_const, // #243
         functions_reversed_and_one_filled, // #218
         if_duplicated_empty_and_reindented,
         if_moved_into_block_below,
