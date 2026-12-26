@@ -31,7 +31,7 @@ description: Cut a new semdiff release. Raises the version in a pull request, th
 
 If `version` in the root `Cargo.toml` on `origin/main` is already the new one, skip this.
 
-1. Branch from `origin/main`, set `version` under `[workspace.package]`, and run `cargo build` to update `Cargo.lock`. Only the two semdiff crates should change there.
+1. Branch from `origin/main`, set `version` under `[workspace.package]`, and run `cargo build` to update `Cargo.lock`. Only the workspace's own crates should change there.
 2. Run `just check`.
 3. Commit, push and open the pull request with the `pr` skill. Wait for it to merge.
 

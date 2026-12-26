@@ -3,5 +3,6 @@
 Cargo.lock linguist-generated=true
 # `-text`: a checkout with `core.autocrlf` must not change their line endings.
 tests/fixtures/** linguist-generated=true -text
-# A test compares its config file with the template in the code.
+# Tests compare these with the config template and schema in the code.
 docs/configuration.md eol=lf
+docs-site/static/schema/config.json eol=lf
