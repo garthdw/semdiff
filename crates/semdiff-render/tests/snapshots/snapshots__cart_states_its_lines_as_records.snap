@@ -1,6 +1,5 @@
 ---
 source: crates/semdiff-render/tests/snapshots.rs
-assertion_line: 1608
 expression: visible(&text)
 ---
 ␛]1717;1␇␛]1717;1;f;;;src/cart.ts␇src/cart.ts · TypeScript · 9 entities
@@ -21,7 +20,7 @@ expression: visible(&text)
 ␛]1717;1;s;;src/cart.ts::function::legacyTotal;src/cart.ts␇␛]1717;1;d;4;9;src/cart.ts␇-   return items.reduce((sum, item) => sum + item.price, 0);
 ␛]1717;1;s;;src/cart.ts::function::legacyTotal;src/cart.ts␇␛]1717;1;d;6;10;src/cart.ts␇- }
 
-␛]1717;1;s;;src/cart.ts::class::Cart::clear;src/cart.ts␇␛]1717;1;b;src/cart.ts::class::Cart::clear;Cart %E2%80%BA clear;src/cart.ts␇␛]1717;1;e;11-14;;src/cart.ts␇␛]1717;1;e;;35-38;src/cart.ts␇── Cart › clear moved L35 → L11, unchanged
+␛]1717;1;s;;src/cart.ts::class::Cart::clear;src/cart.ts␇␛]1717;1;b;src/cart.ts::class::Cart::clear;Cart %E2%80%BA clear;src/cart.ts␇␛]1717;1;e;11-14;35-38;src/cart.ts␇── Cart › clear moved L35 → L11, unchanged
 
 ␛]1717;1;s;;src/cart.ts::class::Cart::addItem;src/cart.ts␇␛]1717;1;b;src/cart.ts::class::Cart::addItem;Cart %E2%80%BA addItem;src/cart.ts␇␛]1717;1;e;15-18;15-17;src/cart.ts␇␛]1717;1;e;20-21;19-20;src/cart.ts␇── Cart L15–22
 ␛]1717;1;s;1;src/cart.ts::class::Cart::addItem;src/cart.ts␇␛]1717;1;e;15-15;15-15;src/cart.ts␇u1 ─ ~   addItem(item: Item{+, quantity = 1+}): void {
