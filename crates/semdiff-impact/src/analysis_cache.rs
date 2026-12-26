@@ -39,7 +39,7 @@ use serde::{Deserialize, Serialize};
 use xxhash_rust::xxh3::Xxh3;
 
 use crate::analysis::{Analysed, Inputs, analyse};
-use crate::cache::{cache_directory, create_cache_directory, write_atomically};
+use crate::cache::{build_id, cache_directory, create_cache_directory, write_atomically};
 use crate::completeness::Words;
 use semdiff_core::Languages;
 use semdiff_core::git::open::open_repository;
@@ -150,20 +150,11 @@ pub(crate) struct AnalysisCache {
     max_bytes: u64,
 }
 
-/// Names the source that decides what `facts` finds: this crate's, by
-/// `build.rs`, and the languages'.
-fn build_id(languages: &Languages) -> String {
-    let mut hasher = Xxh3::new();
-    for id in [env!("SEMDIFF_ANALYSIS_ID"), languages.source_id()] {
-        hasher.update(id.as_bytes());
-    }
-    format!("{:032x}", hasher.digest128())
-}
-
 impl AnalysisCache {
     /// None outside a git repository.
     pub(crate) fn open(root: &Path, languages: &Languages) -> Option<Self> {
-        Self::open_as(root, build_id(languages), day(SystemTime::now()), MAX_BYTES)
+        let build = build_id(env!("SEMDIFF_ANALYSIS_ID"), languages);
+        Self::open_as(root, build, day(SystemTime::now()), MAX_BYTES)
     }
 
     fn open_as(root: &Path, build: String, today: u32, max_bytes: u64) -> Option<Self> {
@@ -434,7 +425,12 @@ mod tests {
 
     #[test]
     fn another_source_of_the_languages_is_another_build() {
-        let of = |source_id| build_id(&Languages::new(LanguageSet::new(&[], source_id)));
+        let of = |source_id| {
+            build_id(
+                "analysis",
+                &Languages::new(LanguageSet::new(&[], source_id)),
+            )
+        };
         assert_eq!(of("one"), of("one"));
         assert_ne!(of("one"), of("two"));
     }
