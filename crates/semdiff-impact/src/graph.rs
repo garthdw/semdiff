@@ -2957,14 +2957,26 @@ impl<'a> Session<'_, 'a> {
         let state = self.resolver.files.get(file);
         let by_receiver = state.is_some_and(FileState::exports_by_receiver);
         let mut imported = false;
+        // What an imported name stands for, with the fields below it.
+        let mut values = None;
         if let Some(state) = state {
             if let Some(target) = state.imports.module(path, offset) {
                 holders.push(Holder::Module(target, by_receiver));
                 imported = true;
             } else if let Some(target) = self.imported_path(state, path, offset) {
+                if let PathTarget::Declared { scope, name, rest } = target {
+                    let declared = self.declared(scope, name).into_iter().flatten();
+                    let holders = declared
+                        .flat_map(|&entity| self.entity_holders(entity))
+                        .collect();
+                    values = Some((holders, rest));
+                }
                 holders.push(target.holder(by_receiver));
                 imported = true;
             }
+        }
+        if let Some((values, rest)) = values {
+            holders.extend(self.fields_below(values, rest));
         }
         let mut roots = Vec::new();
         self.bare(from, root, offset, &mut roots);

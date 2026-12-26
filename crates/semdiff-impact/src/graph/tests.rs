@@ -4719,6 +4719,37 @@ fn a_chain_starting_at_an_awaited_import_reaches_the_module() {
 }
 
 #[test]
+fn a_path_through_a_module_reaches_the_members_of_a_value_it_exports() {
+    let graph = graph_of(&[
+        (
+            "lib/cart.ts",
+            "export class Cart {\n  lines = new Lines()\n  add() {}\n}\nexport class Lines {\n  clear() {}\n}\n",
+        ),
+        (
+            "lib/shop.ts",
+            "import { Cart } from './cart'\nexport const cart = new Cart()\n",
+        ),
+        (
+            "lib/use.ts",
+            "import * as shop from './shop'\nfunction f() { shop.cart.add() }\nfunction g() { const s = shop; s.cart.add() }\nfunction h() { shop.cart.lines.clear() }\nfunction i() { shop.basket.add() }\n",
+        ),
+    ]);
+    assert_dependents(
+        &graph,
+        &[
+            (
+                "lib/cart.ts::class::Cart::add",
+                &["lib/use.ts::function::f", "lib/use.ts::function::g"],
+            ),
+            (
+                "lib/cart.ts::class::Lines::clear",
+                &["lib/use.ts::function::h"],
+            ),
+        ],
+    );
+}
+
+#[test]
 fn a_module_exporting_an_imported_module_offers_its_names() {
     let graph = graph_of(&[
         ("lib/impl.js", "exports.get = function () {};\n"),
