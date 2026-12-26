@@ -271,7 +271,104 @@ pub(super) fn diff_rows<'a>(
     }
     rows.append(&mut removed);
     rows.append(&mut added);
+    collapse_moved_separator(&mut rows);
     rows
+}
+
+/// Collapses a removed + added pair into a gain-only `~` row when the old
+/// line only lost trailing separator(s) that reappear at the end of the last
+/// contiguous added line below it (a field expression wrapped across lines
+/// whose separator moved to the closing line).
+fn collapse_moved_separator(rows: &mut Vec<Row>) {
+    let mut index = 0;
+    while index + 2 < rows.len() {
+        let trailing = match (rows.get(index), rows.get(index + 1)) {
+            (
+                Some(Row::Changed {
+                    change: Change::Removed,
+                    text: old_text,
+                    spans: old_spans,
+                    old: Some(old_number),
+                    new: None,
+                }),
+                Some(Row::Changed {
+                    change: Change::Added,
+                    text: new_text,
+                    spans: new_spans,
+                    old: None,
+                    new: Some(_),
+                }),
+            ) if !old_spans.is_empty() && !new_spans.is_empty() => {
+                moved_trailing_separator(old_text, old_spans, new_text, new_spans)
+                    .map(|separator| (separator, *old_number))
+            }
+            _ => None,
+        };
+        let Some((separator, old_number)) = trailing else {
+            index += 1;
+            continue;
+        };
+        let run_end = rows
+            .get(index + 2..)
+            .unwrap_or_default()
+            .iter()
+            .take_while(|row| {
+                matches!(
+                    row,
+                    Row::Changed {
+                        change: Change::Added,
+                        ..
+                    }
+                )
+            })
+            .count();
+        let last_added = rows
+            .get(index + 1 + run_end)
+            .filter(|_| run_end > 0)
+            .and_then(|row| match row {
+                Row::Changed {
+                    change: Change::Added,
+                    text,
+                    ..
+                } => Some(*text),
+                _ => None,
+            });
+        if last_added.is_some_and(|text| text.trim_end().ends_with(separator))
+            && let Some(Row::Changed { change, old, .. }) = rows.get_mut(index + 1)
+        {
+            *change = Change::Gained;
+            *old = Some(old_number);
+            rows.remove(index);
+        }
+        index += 1;
+    }
+}
+
+fn moved_trailing_separator<'a>(
+    old_text: &'a str,
+    old_spans: &[Range<usize>],
+    new_text: &str,
+    new_spans: &[Range<usize>],
+) -> Option<&'a str> {
+    let [span] = old_spans else {
+        return None;
+    };
+    if span.end != old_text.trim_end().len() {
+        return None;
+    }
+    let separator = old_text.get(span.clone())?;
+    if separator.is_empty() || !separator.trim_matches(SEPARATORS).is_empty() {
+        return None;
+    }
+    let old_kept = old_text.get(..span.start)?.trim_end();
+    let mut new_kept = String::new();
+    let mut cursor = 0;
+    for new_span in new_spans {
+        new_kept.push_str(new_text.get(cursor..new_span.start)?);
+        cursor = new_span.end;
+    }
+    new_kept.push_str(new_text.get(cursor..)?);
+    (old_kept == new_kept.trim_end()).then_some(separator)
 }
 
 /// `operations` with each run that is not equal aligned again by `old_keys`
