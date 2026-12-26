@@ -26,7 +26,7 @@ Write for someone who knows semdiff but hasn't seen the bug. Leave out what does
 - **What else it reaches**, when it does:
   - a field or name in `--json`, and whether entity ids stay the same
   - the records that poorgit reads
-  - the cache format: raise `FORMAT` in `impact_cache.rs` or `analysis_cache.rs` of `semdiff-impact` when what it stores changes
+  - the impact caches: `build.rs` of `semdiff-impact` lists the source that names them, so add a file or crate that starts to change what they store
 - **Checks:** what you ran and what you tried live. For a replay, compare with the base: "the same 82 kinds of failure as `main`". For a refactor, say how you know that the output is the same.
 - **What is still open:** what you couldn't check, and cases that this doesn't fix.
 - **In poorgit:** the screenshots, for a visible change.

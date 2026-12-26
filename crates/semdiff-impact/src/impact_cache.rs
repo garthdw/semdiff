@@ -3,9 +3,9 @@
 //! A cold cache renders without badges and starts a detached `semdiff impact
 //! --warm`; the next render finds the badges.
 //!
-//! The key is HEAD, the disabled languages, and the path, size and mtime of
-//! every file `ChangedFiles` lists (modified, staged or untracked) and of
-//! `.semrc` and `.semignore` (ignored or not): the graph is
+//! The key is the build (`build_id`), HEAD, the disabled languages, and the
+//! path, size and mtime of every file `ChangedFiles` lists (modified, staged
+//! or untracked) and of `.semrc` and `.semignore` (ignored or not): the graph is
 //! the working tree's, so any edit to a source file changes what impact says,
 //! as does turning a language off. A file git ignores that the graph read
 //! anyway (a generated config a `tsconfig.json` extends) is not in the key:
@@ -25,7 +25,7 @@ use gix::Repository;
 use serde::{Deserialize, Serialize};
 use xxhash_rust::xxh3::xxh3_64;
 
-use crate::cache::{cache_directory, create_cache_directory, write_atomically};
+use crate::cache::{build_id, cache_directory, create_cache_directory, write_atomically};
 use crate::changed_files::ChangedFiles;
 use crate::repository::Repository as ImpactRepository;
 use crate::source_tree::read_regular_file;
@@ -39,7 +39,6 @@ use semdiff_core::parallel::map_in_parallel;
 
 const KEYS_KEPT: usize = 3;
 const STALE_LOCK: Duration = Duration::from_secs(600);
-const FORMAT: u32 = 38;
 
 /// One entry per changed entity; one that failed keeps its message and only
 /// loses its own badge.
@@ -83,7 +82,8 @@ fn state_key(
     paths.sort();
     paths.dedup();
     let mut state = format!(
-        "{FORMAT}\n{}\n{}\n",
+        "{}\n{}\n{}\n",
+        build_id(env!("SEMDIFF_COUNTS_ID"), languages),
         changed.head,
         languages.disabled().collect::<Vec<_>>().join(",")
     );
@@ -288,6 +288,7 @@ fn prune(directory: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use semdiff_lang_api::LanguageSet;
     use semdiff_test_support::every_language;
 
     fn commit_all(repo: &git2::Repository) -> Result<()> {
@@ -510,6 +511,21 @@ mod tests {
             workdir,
             &ChangedFiles::of(repo, workdir)?,
         )
+    }
+
+    #[test]
+    fn the_key_covers_the_source_of_the_languages() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        git2::Repository::init(directory.path())?;
+        let (repo, workdir) = open_repository(directory.path())?;
+        let changed = ChangedFiles::of(&repo, &workdir)?;
+        let of = |source_id| {
+            let languages = Languages::new(LanguageSet::new(&[], source_id));
+            state_key(&languages, &repo, &workdir, &changed)
+        };
+        assert_eq!(of("one")?, of("one")?);
+        assert_ne!(of("one")?, of("two")?);
+        Ok(())
     }
 
     #[test]

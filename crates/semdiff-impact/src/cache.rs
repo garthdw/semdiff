@@ -7,9 +7,22 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use anyhow::Result;
 use gix::Repository;
+use xxhash_rust::xxh3::Xxh3;
+
+use semdiff_core::Languages;
 
 pub(crate) fn cache_directory(repo: &Repository) -> PathBuf {
     repo.common_dir().join("semdiff")
+}
+
+/// Names the source that decides what a cache holds: `source_id`, which
+/// `build.rs` sets for that cache, and the languages'.
+pub(crate) fn build_id(source_id: &str, languages: &Languages) -> String {
+    let mut hasher = Xxh3::new();
+    for id in [source_id, languages.source_id()] {
+        hasher.update(id.as_bytes());
+    }
+    format!("{:032x}", hasher.digest128())
 }
 
 /// Creates a cache directory inside a git dir. Not recursively: a warm-up that
