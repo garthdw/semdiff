@@ -15,6 +15,8 @@ pub struct FileLines {
     changes: Vec<(Range<usize>, Range<usize>)>,
     /// The changed lines that are blank.
     blank_changes: Sides<FastSet<usize>>,
+    /// The changed lines with a letter or digit on them.
+    code_changes: Sides<FastSet<usize>>,
     /// The entity that stages each changed line, when the file has a stage
     /// plan to say so: the one whose edit takes in the line's first
     /// non-blank byte, or its start when it is blank.
@@ -226,20 +228,23 @@ impl FileLines {
             .hunks()
             .map(|hunk| (one_based(hunk.before), one_based(hunk.after)))
             .collect();
-        let blank_changes = |side: Side| {
-            let text = side.pick(old_text, new_text);
-            let lines: Vec<&str> = text_lines(text).collect();
-            changes
-                .iter()
-                .flat_map(|(old, new)| side.pick(old, new).clone())
-                .filter(|line| {
-                    lines
-                        .get(line.wrapping_sub(1))
-                        .is_some_and(|text| text.trim().is_empty())
-                })
-                .collect()
+        let changed_lines = |holds: fn(&str) -> bool| {
+            Sides::of(|side| {
+                let lines: Vec<&str> = text_lines(side.pick(old_text, new_text)).collect();
+                changes
+                    .iter()
+                    .flat_map(|(old, new)| side.pick(old, new).clone())
+                    .filter(|line| {
+                        lines
+                            .get(line.wrapping_sub(1))
+                            .is_some_and(|text| holds(text))
+                    })
+                    .collect()
+            })
         };
-        let blank_changes: Sides<FastSet<usize>> = Sides::of(blank_changes);
+        let blank_changes: Sides<FastSet<usize>> = changed_lines(|text| text.trim().is_empty());
+        let code_changes: Sides<FastSet<usize>> =
+            changed_lines(|text| text.contains(char::is_alphanumeric));
         let line_owners = plan.map(|plan| {
             let owners = |text: &str, side: Side| {
                 let blanks = blank_changes.get(side);
@@ -363,6 +368,7 @@ impl FileLines {
         let mut lines = Self {
             carriage_returns,
             blank_changes,
+            code_changes,
             changes,
             line_owners,
             blank_line_owners,
@@ -493,11 +499,12 @@ impl FileLines {
         // stray) and who stages it.
         let owners = |numbers: &Range<usize>, side: Side, one_sided: bool| {
             let (blanks, stray) = (self.blank_changes.get(side), self.stray_lines.get(side));
+            let code = self.code_changes.get(side);
             numbers
                 .clone()
                 .map(|number| {
-                    let slides =
-                        blanks.contains(&number) || one_sided && stray.contains_key(&number);
+                    let slides = blanks.contains(&number)
+                        || one_sided && stray.contains_key(&number) && !code.contains(&number);
                     let owner = self
                         .blank_line_owner(side, number)
                         .map(|(owner, _)| owner.as_str())
@@ -768,15 +775,20 @@ impl FileLines {
             })
             .map(|(_, lines)| lines)
             .collect();
-        let own_line = |side: Side, line: usize| match self.owner(side, line) {
-            Some(owner) => owner == entity.id || !self.changed.contains_key(owner),
-            // One that git keeps, or slid out of a neighbour.
-            None => !members.iter().any(|lines| {
-                lines
-                    .get(side)
-                    .as_ref()
-                    .is_some_and(|lines| lines.contains(&line))
-            }),
+        let own_line = |side: Side, line: usize| {
+            if let Some(owner) = self.owner(side, line) {
+                return owner == entity.id || !self.changed.contains_key(owner);
+            }
+            // Code that only git moves is of an entity that stages nothing.
+            let moved_by_git_only = self.stray_lines.get(side).contains_key(&line)
+                && self.code_changes.get(side).contains(&line);
+            !moved_by_git_only
+                && !members.iter().any(|lines| {
+                    lines
+                        .get(side)
+                        .as_ref()
+                        .is_some_and(|lines| lines.contains(&line))
+                })
         };
         let own_pieces = |lines: &Range<usize>, side: Side| {
             let mut pieces: Vec<Range<usize>> = Vec::new();
