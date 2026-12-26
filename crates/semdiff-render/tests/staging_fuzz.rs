@@ -3393,6 +3393,7 @@ replayed!(
         const_replaced_by_twin_below,
         const_swapped_with_call,
         const_swapped_with_if_holding_twin,
+        const_twins_swapped_with_block,
         consts_moved_above_interface,
         consts_reversed_below_function,
         csharp_directives_added_around_field,
