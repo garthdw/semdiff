@@ -126,7 +126,7 @@ Building the graph can take longer than anyone wants to wait for a diff, so a re
 
 The caches belong to `semdiff-impact` and live in `.git/semdiff`. The worktrees of a repository share the first two:
 
-- **Counts**, in `impact_cache.rs`, keyed by the commit and the state of every changed file.
+- **Counts**, in `impact_cache.rs`, keyed by the commit, the state of every changed file, and a hash of the source that decides the counts, so another build of semdiff may count again.
 - **Analysis**, in `analysis_cache.rs`, with the entities and references of each file, keyed by its content. Each entry has a checksum, and a file whose entry is damaged is analysed again. The names of its files hold a hash of the source that decides the analysis, so another build of semdiff or of a language starts afresh. After an edit, semdiff parses only the changed files again.
 - **Changed files**, in `changed_files.rs`, with the paths `git status` lists, which the key of the counts needs. A worktree keeps its own, in its own git directory. semdiff asks git again once a tracked file, a directory, an ignore file, the paths the index tracks or `HEAD` changes. Staging and unstaging keep the list: they don't change what differs between `HEAD` and the working tree.
 
