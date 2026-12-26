@@ -90,13 +90,25 @@ struct Remembered {
 }
 
 impl Remembered {
+    fn decode(bytes: &[u8]) -> Option<Self> {
+        postcard::from_bytes(bytes).ok()
+    }
+
+    fn encode(&self) -> Result<Vec<u8>> {
+        Ok(postcard::to_stdvec(self)?)
+    }
+
+    fn write(&self, repo: &Repository) -> Result<()> {
+        write_atomically(&file(repo), &self.encode()?)
+    }
+
     /// The remembered list, unless something it was made from changed. A new
     /// index breaks it only when it tracks other paths: with the working tree
     /// and HEAD as they were, every path that differs between them is still
     /// on the list. Such an index is stamped into the file, so that later
     /// runs need not read it.
     fn read(repo: &Repository, head: &str, git_files: &[String], workdir: &Path) -> Option<Self> {
-        let mut remembered: Self = postcard::from_bytes(&fs::read(file(repo)).ok()?).ok()?;
+        let mut remembered = Self::decode(&fs::read(file(repo)).ok()?)?;
         if remembered.head != head || remembered.git_files != git_files {
             return None;
         }
@@ -130,10 +142,7 @@ impl Remembered {
             .is_some_and(|stamp| stamp.changed + CLOCK_TICK < checked)
         {
             *old = new;
-            let written = postcard::to_stdvec(&remembered)
-                .map_err(anyhow::Error::from)
-                .and_then(|bytes| write_atomically(&file(repo), &bytes));
-            if let Err(error) = written {
+            if let Err(error) = remembered.write(repo) {
                 eprintln!("semdiff: cannot remember the changed files: {error}");
             }
         }
@@ -212,14 +221,14 @@ impl ChangedFiles {
         if !settled {
             return Ok(());
         }
-        let remembered = Remembered {
+        Remembered {
             head: self.head,
             git_files: self.git_files,
             watched,
             tracked_paths: tracked_paths(&index),
             changed: self.paths,
-        };
-        write_atomically(&file(repo), &postcard::to_stdvec(&remembered)?)
+        }
+        .write(repo)
     }
 }
 
@@ -370,6 +379,8 @@ mod tests {
     use std::thread;
     use std::time::Instant;
 
+    use anyhow::Context;
+
     use super::*;
     use semdiff_core::git::open::open_repository;
 
@@ -441,6 +452,10 @@ mod tests {
             self.repo.path().join("semdiff").join(FILE)
         }
 
+        fn remembered(&self) -> Result<Remembered> {
+            Remembered::decode(&fs::read(self.remembered_file())?).context("a remembered list")
+        }
+
         /// Lists the files once the last change is old enough to remember.
         fn remember(&self) -> Result<Vec<String>> {
             thread::sleep(CLOCK_TICK * 2);
@@ -452,13 +467,9 @@ mod tests {
         /// Replaces the remembered list with one git would never list, so a
         /// test can tell whether the next run asked git again.
         fn mark_remembered_list(&self) -> Result<()> {
-            let mut remembered: Remembered =
-                postcard::from_bytes(&fs::read(self.remembered_file())?)?;
+            let mut remembered = self.remembered()?;
             remembered.changed = vec!["from the file".to_owned()];
-            Ok(fs::write(
-                self.remembered_file(),
-                postcard::to_stdvec(&remembered)?,
-            )?)
+            Ok(fs::write(self.remembered_file(), remembered.encode()?)?)
         }
 
         fn git(&self, arguments: &[&str]) -> Result<()> {
@@ -506,8 +517,8 @@ mod tests {
         tree.remember()?;
         let index = fs::canonicalize(tree.repo.path().join("index"))?;
         let index_stamp = || -> Result<Option<Option<Stamp>>> {
-            let remembered: Remembered = postcard::from_bytes(&fs::read(tree.remembered_file())?)?;
-            Ok(remembered
+            Ok(tree
+                .remembered()?
                 .watched
                 .into_iter()
                 .find(|(path, _)| Path::new(path) == index)
