@@ -12,7 +12,7 @@ description: Open, update or stack pull requests in semdiff. Covers what the des
    - a doc page that is now wrong, above all `docs/contributing/rendering.md` after a change to a rule
    - a snapshot that changed for a reason you can't name
    - names or code from a private project
-3. For a change to rendering or staging, try it in poorgit (`docs/contributing/testing.md`).
+3. For a change to rendering or staging, try it in poorgit (`docs/contributing/testing.md`). For any change to what semdiff shows or stages, run `scripts/screenshot` and inspect both PNGs before calling `gh pr create` (see **Screenshots** below). Do not skip them or defer them to **What is still open**.
 4. For a change to pairing, staging or rendering, run `scripts/replay`, which replays real history on the base and on the branch and compares the failures (same page). Set `SEMDIFF_REPLAY_LANGUAGES` for a change to one language.
 
 ## Description
@@ -28,8 +28,8 @@ Write for someone who knows semdiff but hasn't seen the bug. Leave out what does
   - the records that poorgit reads
   - the impact caches: `build.rs` of `semdiff-impact` lists the source that names them, so add a file or crate that starts to change what they store
 - **Checks:** what you ran and what you tried live. For a replay, compare with the base: "the same 82 kinds of failure as `main`". For a refactor, say how you know that the output is the same.
-- **What is still open:** what you couldn't check, and cases that this doesn't fix.
-- **In poorgit:** the screenshots, for a visible change.
+- **What is still open:** what you couldn't check, and cases that this doesn't fix (not required screenshots or `scripts/replay`).
+- **In poorgit:** the screenshots, for a visible change. Attach them with `scripts/screenshot publish` right after `gh pr create` before ending your turn.
 
 For a change made for speed, give the numbers before and after, and the repository they come from.
 
@@ -48,7 +48,7 @@ A change to what semdiff shows or stages needs a picture of poorgit from before 
    - `--keys 's Tab'` for a staging change: it stages the entity under the cursor and shows the staged pane.
    - `--config <file>` to turn on a setting that the base doesn't have.
 3. Look at both PNGs. If "before" doesn't show the problem, change the example.
-4. After you open the PR, attach them with a sentence on what the example shows:
+4. Immediately after `gh pr create` (don't stop and wait to be asked), attach them with a sentence on what the example shows:
 
    ```sh
    scripts/screenshot publish <pr> <scratch>/shots 'A method that moved within its class.'
