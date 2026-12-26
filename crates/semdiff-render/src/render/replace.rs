@@ -870,7 +870,10 @@ pub(super) fn mark_whitespace<'a>(
                 new,
                 ref hidden,
                 ..
-            } if hidden.is_empty() && marked(new) && lines.is_changed(Some(old), Some(new)) => {
+            } if hidden.is_empty()
+                && marked(new)
+                && (lines.is_changed(Some(old), None) || lines.is_changed(None, Some(new))) =>
+            {
                 let end = return_piece(old, new).into_iter().collect();
                 whitespace_row(old_text, new_text, old, new, end).unwrap_or(row)
             }
