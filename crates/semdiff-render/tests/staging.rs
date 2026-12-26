@@ -1006,6 +1006,37 @@ fn the_statements_of_a_block_that_alone_changed_are_units() -> Result<()> {
     Ok(())
 }
 
+/// The line break in front of a `}` that a reflow moved off its line has no
+/// row to show, so it is the class's and not the module's.
+#[test]
+fn a_one_line_class_expanded_while_moved_leaves_nothing_to_the_module() -> Result<()> {
+    let expanded = "export class Coupon {\n  apply() {}\n}\n";
+    let indented = "  export class Coupon {\n    apply() {}\n  }\n";
+    let cart = "export class Cart {\n}\n";
+    for coupon in [expanded, indented] {
+        let test_repo = TestRepo::new()?;
+        let file = test_repo.path().join("cart.ts");
+        fs::write(
+            &file,
+            format!("export class Coupon {{ apply() {{}} }}\n{cart}"),
+        )?;
+        test_repo.commit("before")?;
+        fs::write(&file, format!("{cart}{coupon}"))?;
+        let report = entities(test_repo.path(), false, &["cart.ts".to_owned()])?;
+        let ids: Vec<&str> = report
+            .files
+            .iter()
+            .flat_map(|file| &file.entities)
+            .map(|entity| entity.id.as_str())
+            .collect();
+        ensure!(
+            ids == ["cart.ts::class::Coupon", "cart.ts::class::Coupon::apply"],
+            "{ids:?}"
+        );
+    }
+    Ok(())
+}
+
 /// Fixtures where a comment changes owner (a doc comment left behind by a
 /// deleted function, one that a moved entity picks up): the line is the same
 /// in git's diff, so no `lines` run states it, though semdiff shows it changed

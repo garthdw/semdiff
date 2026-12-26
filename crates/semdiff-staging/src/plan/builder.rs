@@ -392,7 +392,7 @@ impl Builder<'_> {
         if self.old.language.info().tag_kinds.is_none() {
             self.tie_moves(owner, &mut parts, &mut units);
         }
-        if let Some(header) = own_header.filter(|_| relocation.is_none()) {
+        if let Some(header) = own_header {
             let lines = (self.old.frame_lines(&old), self.new.frame_lines(&new));
             self.tie_reflowed_frame(owner, header, &mut parts, &mut units, lines);
         }
@@ -849,7 +849,9 @@ impl Builder<'_> {
     /// joins that line, so the items on it stage with the header, or each
     /// would stage with the other side's line break around it. So do the
     /// items that stand between those and the head or tail on the other side
-    /// (`{\n // y\n x\n }`), which have no place on the joined line.
+    /// (`{\n // y\n x\n }`), which have no place on the joined line. When
+    /// `header` moves the entity, they are part of the move, which has no
+    /// lines of its own.
     fn tie_reflowed_frame(
         &mut self,
         owner: &str,
@@ -959,6 +961,7 @@ impl Builder<'_> {
             .filter(|&edit| edit != header);
         let mut merged = FastSet::default();
         for edit in edits {
+            self.take_orphan(edit, owner);
             if self
                 .owners
                 .get(edit)
@@ -970,6 +973,24 @@ impl Builder<'_> {
             }
         }
         self.merge_edits(parts, units, &merged, header);
+        if self.relocation == Some(header) {
+            units.retain(|unit| unit.edit != header);
+        }
+    }
+
+    /// Gives `edit` to `owner` when it is whitespace of the module entity with
+    /// no line to show it on, which staging the module could not explain.
+    fn take_orphan(&mut self, edit: EditId, owner: &str) {
+        let orphan = self
+            .nested_orphans
+            .iter()
+            .position(|unit| unit.edit == edit && unit.old.is_empty() && unit.new.is_empty());
+        if let Some(orphan) = orphan
+            && let Some(edit_owner) = self.owners.get_mut(edit)
+        {
+            self.nested_orphans.remove(orphan);
+            owner.clone_into(edit_owner);
+        }
     }
 
     /// Makes the `merged` edits one with `into`: the parts and requirements
