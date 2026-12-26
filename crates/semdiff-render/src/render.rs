@@ -155,6 +155,8 @@ struct ShownBlock<'a> {
     indentation: Option<String>,
     /// The width of its change-unit labels, 0 without a margin.
     margin: usize,
+    /// Whether the header omits the entity's name because the first row has it.
+    named_by_first_row: bool,
 }
 
 /// `diff_rows`, but with a blank line that git keeps as context. One blank
@@ -872,6 +874,7 @@ impl<'a> Renderer<'a> {
                 resume,
                 indentation,
                 margin,
+                named_by_first_row,
             }];
         }
         // The module's lines between other entities are unrelated: each
@@ -907,6 +910,7 @@ impl<'a> Renderer<'a> {
                 resume: resume.clone(),
                 indentation: None,
                 margin,
+                named_by_first_row: false,
             });
         }
         parts.reverse();
@@ -1167,6 +1171,7 @@ impl<'a> Renderer<'a> {
                     resume: (String::new(), breadcrumb),
                     indentation: None,
                     margin,
+                    named_by_first_row: false,
                 },
             );
         }
@@ -1353,16 +1358,88 @@ impl<'a> Renderer<'a> {
                 }
             }
         }
+        let top_level: Vec<usize> = (0..ordered.len())
+            .filter(|index| !claimed.contains(index))
+            .collect();
         let mut previous_collapsed = false;
-        for (index, block) in ordered.iter().enumerate() {
-            if claimed.contains(&index) {
+        let mut position = 0;
+        while let Some(&index) = top_level.get(position) {
+            let Some(block) = ordered.get(index) else {
+                position += 1;
                 continue;
-            }
+            };
             if !lines.is_empty() && (!previous_collapsed || !block.rows.is_empty()) {
                 lines.push(String::new());
             }
-            previous_collapsed = block.rows.is_empty();
-            show(index, &ordered, &nesting, &inline, &mut lines, &mut rowless);
+            let mut end = position + 1;
+            if self.groupable_added(block, &module)
+                && let Some(mut prev_span) = block.entity.new_span.as_ref()
+            {
+                while let Some(&next_index) = top_level.get(end)
+                    && let Some(next_block) = ordered.get(next_index)
+                    && self.groupable_added(next_block, &module)
+                    && let Some(next_span) = next_block.entity.new_span.as_ref()
+                    && blank_between(&new_lines, prev_span, next_span)
+                {
+                    prev_span = next_span;
+                    end += 1;
+                }
+            }
+            if end - position >= 2 {
+                let members = top_level.get(position..end).unwrap_or_default();
+                let first = ordered.get(index);
+                let last = top_level
+                    .get(end - 1)
+                    .and_then(|&last_index| ordered.get(last_index));
+                if let (Some(first), Some(last)) = (first, last)
+                    && let (Some(start_span), Some(end_span)) = (
+                        first.entity.new_span.as_ref(),
+                        last.entity.new_span.as_ref(),
+                    )
+                {
+                    let span = start_span.start_line..=end_span.end_line;
+                    let mut span_records = String::new();
+                    for &group_index in members {
+                        if let Some(member) = ordered.get(group_index) {
+                            span_records.push_str(
+                                member
+                                    .line_records
+                                    .strip_prefix(member.resume.1.as_str())
+                                    .unwrap_or_default(),
+                            );
+                        }
+                    }
+                    lines.push(format!(
+                        "{span_records}{}{}",
+                        self.breadcrumb(&file.path, ""),
+                        self.paint(DIM, &format!(" {} added", span_label(&span))),
+                    ));
+                }
+                let mut prev_end: Option<usize> = None;
+                for &group_index in members {
+                    let Some(member) = ordered.get(group_index) else {
+                        continue;
+                    };
+                    if let (Some(prev), Some(span)) = (prev_end, member.entity.new_span.as_ref())
+                        && span.start_line > prev + 1
+                    {
+                        lines.push(String::new());
+                    }
+                    for (row_index, row) in member.rows.iter().enumerate() {
+                        if row_index == 0 {
+                            lines.push(format!("{}{row}", member.resume.1));
+                        } else {
+                            lines.push(row.clone());
+                        }
+                    }
+                    prev_end = member.entity.new_span.as_ref().map(|span| span.end_line);
+                }
+                previous_collapsed = false;
+            } else {
+                previous_collapsed = block.rows.is_empty();
+                show(index, &ordered, &nesting, &inline, &mut lines, &mut rowless);
+            }
+            position = end;
         }
         if self.options.file_header && !rowless.is_empty() {
             let list = std::iter::once(String::new()).chain(self.entity_list(&rowless));
@@ -1425,6 +1502,27 @@ impl<'a> Renderer<'a> {
         }
         lines.push(current);
         lines
+    }
+
+    fn groupable_added(&self, block: &ShownBlock, module: &str) -> bool {
+        let entity = block.entity;
+        entity.id != module
+            && entity.change == ChangeKind::Added
+            && block.named_by_first_row
+            && block.members.is_empty()
+            && !block.rows.is_empty()
+            && !entity.renamed
+            && !entity.moved
+            && !entity.reparented
+            && entity.formatting_only.is_none()
+            && !entity.parse_error
+            && entity.new_span.is_some()
+            && self
+                .options
+                .impact
+                .get(&entity.id)
+                .and_then(|summary| summary.badge(false))
+                .is_none()
     }
 
     fn entity_header(
@@ -2599,6 +2697,13 @@ fn parent_breadcrumb(entity: &EntityChange) -> Vec<String> {
         .cloned()
         .chain(array.map(str::to_owned))
         .collect()
+}
+
+fn blank_between(lines: &[&str], previous: &Span, next: &Span) -> bool {
+    next.start_line > previous.end_line
+        && lines
+            .get(previous.end_line..next.start_line - 1)
+            .is_some_and(|gap| gap.iter().all(|line| line.trim().is_empty()))
 }
 
 /// The parents of changed fields (`LanguageInfo::field_kinds`) with no

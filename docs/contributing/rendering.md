@@ -40,6 +40,7 @@ The modified symbol is `*`, because `~` already marks rows.
 Each changed entity gets a block: a heading, then its changed rows with context. Blocks follow the order of the new file. A module block goes where its first change is.
 
 - A class gets no block when all its changes are inside members that have their own.
+- Consecutive top-level added entities separated only by blank lines share one heading spanning their lines (such as `── L2–8 added`), when each is named by its first row and carries no other status, nested blocks, or consumer counts (`added_above_syntax_error`, `salvaged_below_insert`). Blank lines between them stay blank.
 - A member's block sits inside its parent's block when both have rows, indented by two columns (`nested_in_statement`, `md_prose`). The parent's rows continue after it.
 - semdiff never counts the lines of a nested block as unchanged lines.
 - When every row of a block starts with the same 16 or more columns of indentation, semdiff removes that indentation. Rows keep their indentation relative to each other.
