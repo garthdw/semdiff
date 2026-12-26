@@ -3460,6 +3460,7 @@ replayed!(
         interface_moved_below_const_and_blank_line,
         interface_moved_past_twin,
         interface_twins_swapped_above_deleted_one,
+        interfaces_reversed_with_twin,
         js_comment_swaps_with_statement,
         js_module_statement_block_changed,
         json_array_emptied_beside_twin,
@@ -3482,6 +3483,7 @@ replayed!(
         method_deleted_above_edited_one,
         method_moved_out_of_deleted_class,
         method_moved_out_of_emptied_object,
+        method_moved_to_class_below,
         method_replaced_by_one_above_sibling,
         moved_call_arguments_interleave_units,
         moved_statement_reindented_beside_duplicate,
@@ -3596,7 +3598,6 @@ replayed!(
         interface_moved_below_added_comment,
         interface_twin_renamed_below_other,
         interface_twins_swapped_below_import, // #224
-        interfaces_reversed_with_twin, // #225
         json_key_inserted_on_shared_line,
         jsx_line_moved_across_units,
         md_list_item_added_before_first,
@@ -3604,7 +3605,6 @@ replayed!(
         method_became_function, // #226
         method_between_code_on_its_lines_moved, // #254
         method_indented_in_swapped_classes, // #228
-        method_moved_to_class_below, // #229
         method_moved_to_renamed_class,
         methods_sharing_a_line_moved, // #253
         object_tail_row_without_unit,

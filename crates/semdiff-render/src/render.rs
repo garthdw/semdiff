@@ -804,7 +804,15 @@ impl<'a> Renderer<'a> {
             .flatten()
             .or_else(|| {
                 moved_in_list(entity, language).then(|| {
-                    self.moved_into_rows(&tags, entity, &file.entities, new_lines, true, highlights)
+                    self.moved_into_rows(
+                        &tags,
+                        entity,
+                        &file.entities,
+                        old_lines,
+                        new_lines,
+                        true,
+                        highlights,
+                    )
                 })
             });
         let Block {
@@ -2016,11 +2024,13 @@ impl<'a> Renderer<'a> {
     /// in a list the sibling above, the member's first line and the line
     /// after it. A parent shown as a change of its own already places the member,
     /// so the header alone says the move.
+    #[allow(clippy::too_many_arguments)]
     fn moved_into_rows(
         &self,
         tags: &Tags,
         entity: &EntityChange,
         entities: &[EntityChange],
+        old_text: &[&str],
         new_text: &[&str],
         in_list: bool,
         highlights: Option<&FileSyntax>,
@@ -2028,7 +2038,8 @@ impl<'a> Renderer<'a> {
         let (Some(old_span), Some(new_span)) = (&entity.old_span, &entity.new_span) else {
             return Block::default();
         };
-        let Some(mut rows) = opener_rows(tags, entities, new_span, new_text, in_list) else {
+        let Some(mut rows) = opener_rows(tags, entities, new_span, old_text, new_text, in_list)
+        else {
             return Block::default();
         };
         rows.extend(
@@ -2200,7 +2211,7 @@ impl<'a> Renderer<'a> {
             ChangeKind::Added => {
                 // A parent git adds is a change shown elsewhere.
                 let mut before = new_span
-                    .and_then(|span| opener_rows(tags, entities, span, new_text, false))
+                    .and_then(|span| opener_rows(tags, entities, span, old_text, new_text, false))
                     .unwrap_or_default();
                 if !matches!(before.first(), Some(Row::Context { .. })) {
                     before.clear();
@@ -2228,9 +2239,9 @@ impl<'a> Renderer<'a> {
                     highlights.map(|syntax| RowHighlights::of(syntax, true)),
                 )
             }
-            ChangeKind::Moved if entity.reparented => {
-                self.moved_into_rows(tags, entity, entities, new_text, false, highlights)
-            }
+            ChangeKind::Moved if entity.reparented => self.moved_into_rows(
+                tags, entity, entities, old_text, new_text, false, highlights,
+            ),
             change if collapse.collapses(change) => Block::default(),
             ChangeKind::Modified
             | ChangeKind::Renamed
@@ -2428,10 +2439,21 @@ fn opener_rows<'a>(
     tags: &Tags,
     entities: &[EntityChange],
     span: &Span,
+    old_text: &[&str],
     new_text: &[&'a str],
     with_sibling: bool,
 ) -> Option<Vec<Row<'a>>> {
-    let old_of = |new: usize| tags.lines.and_then(|lines| lines.old_of(new));
+    // A line that git takes for another's, although nothing stages it, is as
+    // unchanged as one that git keeps.
+    let old_of = |new: usize| {
+        let lines = tags.lines?;
+        lines.old_of(new).or_else(|| {
+            let text = text_line(new_text, new).filter(|_| lines.is_stray(None, Some(new)))?;
+            (1..=old_text.len()).find(|&old| {
+                text_line(old_text, old) == Some(text) && lines.is_stray(Some(old), None)
+            })
+        })
+    };
     let indent = |text: &str| text.len() - text.trim_start().len();
     let member_indent = text_line(new_text, span.start_line).map_or(0, indent);
     let opener = (1..span.start_line).rev().find_map(|line| {

@@ -16,7 +16,7 @@ src/shapes.ts · TypeScript · 4 entities
 - }
 
 ── Square › area → Circle › area moved L2 → L2, unchanged
-+ export class Circle {
+  export class Circle {
 ›   area(side: number): number {
   ⋯ 2 unchanged lines
   }
