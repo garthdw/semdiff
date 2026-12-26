@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use anyhow::{Context, Result, ensure};
 use semdiff_impact::graph::Graph;
 use semdiff_test_support::{TestRepo, every_language, git};
+use xxhash_rust::xxh3::xxh3_64;
 
 const FORMAT_PRICE: &str = "src/cart.ts::function::formatPrice";
 
@@ -19,19 +20,25 @@ fn cache_files(case: &TestRepo) -> Result<Vec<PathBuf>> {
     Ok(files)
 }
 
-/// Renames `name` to as many `x`s in every cache file (the format is
-/// binary), to see later whether the cache or the source answered.
+/// An entry as the cache stores it: key, day, checksum of the others, facts.
+type Entry = (u128, u32, u64, Vec<u8>);
+
+/// Renames `name` to as many `x`s in every cache file, with a checksum that
+/// fits, to see later whether the cache or the source answered.
 fn tamper(case: &TestRepo, name: &str) -> Result<()> {
     let mut found = false;
     for path in cache_files(case)? {
-        let mut bytes = fs::read(&path)?;
-        for start in 0..bytes.len().saturating_sub(name.len()) {
-            if bytes.get(start..start + name.len()) == Some(name.as_bytes()) {
-                bytes[start..start + name.len()].fill(b'x');
-                found = true;
+        let mut entries: Vec<Entry> = postcard::from_bytes(&fs::read(&path)?)?;
+        for (key, used, checksum, facts) in &mut entries {
+            for start in 0..facts.len().saturating_sub(name.len()) {
+                if facts.get(start..start + name.len()) == Some(name.as_bytes()) {
+                    facts[start..start + name.len()].fill(b'x');
+                    found = true;
+                }
             }
+            *checksum = xxh3_64(&[&key.to_le_bytes()[..], &used.to_le_bytes(), facts].concat());
         }
-        fs::write(path, bytes)?;
+        fs::write(path, postcard::to_stdvec(&entries)?)?;
     }
     ensure!(found, "{name} in cache");
     Ok(())

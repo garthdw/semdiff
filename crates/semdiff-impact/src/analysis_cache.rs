@@ -23,6 +23,7 @@
 //! per-worktree file). Past `MAX_BYTES` the least recently written files
 //! go, other builds' before this one's. Any problem with a file only means
 //! its entries are missing: the cache must never fail or change an answer.
+//! An entry has a checksum, as most damaged ones still decode.
 //! The format is not self-describing: the stored types must not use serde
 //! attributes that need that (`untagged`, `flatten`, `skip_serializing_if`).
 
@@ -47,7 +48,7 @@ use semdiff_core::parallel::map_in_parallel;
 /// Bump when the shape of what is stored changes: it names the files. A
 /// change in what `analyse` returns for the same input is covered by the
 /// build in the file names.
-const FORMAT: u32 = 19;
+const FORMAT: u32 = 20;
 
 /// How long an entry no build used is kept, in days.
 const RETAIN_DAYS: u32 = 14;
@@ -88,8 +89,32 @@ fn facts(path: &str, source: &str, test_dirs: &[String], languages: &Languages) 
 struct Entry<'bytes> {
     key: u128,
     used: u32,
+    checksum: u64,
     #[serde(serialize_with = "byte_string")]
     facts: &'bytes [u8],
+}
+
+impl<'bytes> Entry<'bytes> {
+    fn new(key: u128, used: u32, facts: &'bytes [u8]) -> Self {
+        Self {
+            key,
+            used,
+            checksum: Self::checksum_of(key, used, facts),
+            facts,
+        }
+    }
+
+    fn checksum_of(key: u128, used: u32, facts: &[u8]) -> u64 {
+        let mut hasher = Xxh3::new();
+        hasher.update(&key.to_le_bytes());
+        hasher.update(&used.to_le_bytes());
+        hasher.update(facts);
+        hasher.digest()
+    }
+
+    fn is_undamaged(&self) -> bool {
+        self.checksum == Self::checksum_of(self.key, self.used, self.facts)
+    }
 }
 
 /// serde writes a `[u8]` as a sequence, a call per byte. postcard writes a
@@ -98,7 +123,8 @@ fn byte_string<S: serde::Serializer>(bytes: &[u8], serializer: S) -> Result<S::O
     serializer.serialize_bytes(bytes)
 }
 
-/// The entries of a store file; none when it is missing or corrupt.
+/// The entries of a store file, damaged ones included; none when it is
+/// missing or can't be split into them.
 fn entries(bytes: &[u8]) -> Vec<Entry<'_>> {
     postcard::from_bytes(bytes).unwrap_or_default()
 }
@@ -186,7 +212,7 @@ impl AnalysisCache {
         let bytes = read(file);
         let mut kept: BTreeMap<u128, Entry> = entries(&bytes)
             .into_iter()
-            .filter(|entry| !self.expired(entry.used))
+            .filter(|entry| !self.expired(entry.used) && entry.is_undamaged())
             .map(|entry| (entry.key, entry))
             .collect();
         kept.extend(fresh.iter().map(|entry| (entry.key, *entry)));
@@ -344,10 +370,13 @@ fn analyse_all(
         .collect();
     let jobs: Vec<_> = items.iter().zip(&keys).collect();
     let results = map_in_parallel(&jobs, |((path, source), key)| {
-        let reused = stored.get(*key).and_then(|entry| {
-            let facts = postcard::from_bytes(entry.facts).ok()?;
-            Some((facts, entry))
-        });
+        let reused = stored
+            .get(*key)
+            .filter(|entry| entry.is_undamaged())
+            .and_then(|entry| {
+                let facts = postcard::from_bytes(entry.facts).ok()?;
+                Some((facts, entry))
+            });
         if let Some((facts, entry)) = reused {
             // A hit is written again only to say it was used today.
             let stale = entry.used < cache.today;
@@ -364,11 +393,10 @@ fn analyse_all(
     let mut fresh: BTreeMap<u8, Vec<Entry>> = BTreeMap::new();
     for (key, blob) in keys.iter().zip(&blobs) {
         if let Some(blob) = blob {
-            fresh.entry(shard_of(*key)).or_default().push(Entry {
-                key: *key,
-                used: cache.today,
-                facts: blob,
-            });
+            fresh
+                .entry(shard_of(*key))
+                .or_default()
+                .push(Entry::new(*key, cache.today, blob));
         }
     }
     if !fresh.is_empty() {
@@ -448,12 +476,7 @@ mod tests {
     /// Stores `blob` as the facts of `path` with `text`, last used on `used`.
     fn put(cache: &AnalysisCache, path: &str, text: &str, used: u32, blob: &[u8]) -> Result<()> {
         let key = key_of(path, text);
-        let entry = Entry {
-            key,
-            used,
-            facts: blob,
-        };
-        cache.rewrite(&cache.file(shard_of(key)), &[entry])
+        cache.rewrite(&cache.file(shard_of(key)), &[Entry::new(key, used, blob)])
     }
 
     /// Every entry in the store, by key: its day and blob.
@@ -750,6 +773,30 @@ mod tests {
     }
 
     #[test]
+    fn a_changed_byte_anywhere_in_the_store_changes_no_answer() -> Result<()> {
+        let directory = tempfile::TempDir::new()?;
+        let cache = cache_in(&directory);
+        let sources = sources(&[("a.txt", "f = 1\n")]);
+        let encoded = |found: Vec<Facts>| postcard::to_stdvec(&found);
+        let whole = encoded(analyse_by_extension(&cache, &sources))?;
+        let file = cache.file(shard_of(key_of("a.txt", "f = 1\n")));
+        let bytes = fs::read(&file)?;
+        for at in 0..bytes.len() {
+            for flipped in [0x01, 0x80] {
+                let mut damaged = bytes.clone();
+                if let Some(byte) = damaged.get_mut(at) {
+                    *byte ^= flipped;
+                }
+                fs::write(&file, damaged)?;
+                let found = encoded(analyse_by_extension(&cache, &sources))?;
+                assert_eq!(found, whole, "byte {at} of {}", bytes.len());
+                assert_eq!(fs::read(&file)?, bytes, "byte {at} stays damaged");
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
     fn a_truncated_file_is_analysed_again_and_rewritten_whole() -> Result<()> {
         let directory = tempfile::TempDir::new()?;
         let cache = cache_in(&directory);
@@ -827,12 +874,9 @@ mod tests {
 
     #[test]
     fn a_blob_is_stored_as_a_sequence_of_bytes_would_be() -> Result<()> {
-        let entry = Entry {
-            key: 1,
-            used: 2,
-            facts: &[3, 4, 0xff],
-        };
-        let as_sequence = postcard::to_stdvec(&(1_u128, 2_u32, vec![3_u8, 4, 0xff]))?;
+        let entry = Entry::new(1, 2, &[3, 4, 0xff]);
+        let as_sequence =
+            postcard::to_stdvec(&(1_u128, 2_u32, entry.checksum, vec![3_u8, 4, 0xff]))?;
         assert_eq!(postcard::to_stdvec(&entry)?, as_sequence);
         Ok(())
     }
