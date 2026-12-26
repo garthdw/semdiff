@@ -941,7 +941,7 @@ fn a_changed_statement_pairs_with_its_new_self() -> Result<()> {
         })
         .collect();
     ensure!(lines.contains(&(Some((4, 23)), Some((1, 20)))), "{lines:?}");
-    ensure!(module.units.len() == 5, "{lines:?}");
+    ensure!(module.units.len() == 3, "{lines:?}");
     Ok(())
 }
 
@@ -978,6 +978,17 @@ fn statements_that_moved_together_are_one_unit() -> Result<()> {
         units == [(vec![6, 7], vec![2, 3]), (vec![4], vec![6])],
         "{units:?}"
     );
+    Ok(())
+}
+
+#[test]
+fn top_level_statements_that_moved_together_are_one_unit() -> Result<()> {
+    let units = unit_lines(
+        "top_level_statements_move",
+        "shop.ts",
+        "shop.ts::module::imports",
+    )?;
+    ensure!(units == [(vec![3, 4], vec![7, 8])], "{units:?}");
     Ok(())
 }
 
@@ -1578,6 +1589,7 @@ per_fixture! {
     rust_edits_beside_lines: 4, 4;
     rust_interwoven_statements: 1, 1;
     rust_statements_move: 3, 1;
+    top_level_statements_move: 2, 1;
     rust_block_statements: 3, 1;
     rust_macros: 4, 2;
     rust_syntax_errors: 0, 0;

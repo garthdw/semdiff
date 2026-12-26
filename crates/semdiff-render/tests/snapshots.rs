@@ -163,6 +163,7 @@ snapshot_case!(nested_in_statement);
 snapshot_case!(comment_owner);
 snapshot_case!(lead_rides);
 snapshot_case!(statement_moves);
+snapshot_case!(top_level_statements_move);
 snapshot_case!(field_semicolon);
 snapshot_case!(multiline_string);
 snapshot_case!(whitespace_only);
@@ -1551,7 +1552,7 @@ fn an_array_reflowed_onto_lines_is_formatting_only() -> Result<()> {
 }
 
 #[test]
-fn a_move_staged_as_two_units_shows_both_ends() -> Result<()> {
+fn a_move_past_an_entity_shows_both_ends_as_one_unit() -> Result<()> {
     let text = visible(&render(&range_report("import_after_doc")?, &osc1717()));
     let row = |records: &str| {
         text.lines()
@@ -1562,7 +1563,7 @@ fn a_move_staged_as_two_units_shows_both_ends() -> Result<()> {
         "{text}"
     );
     assert!(
-        row("s;3;src/d.ts::module::imports;src/d.ts␇␛]1717;1;a;9;;"),
+        row("s;1;src/d.ts::module::imports;src/d.ts␇␛]1717;1;a;9;;"),
         "{text}"
     );
     Ok(())
@@ -1728,7 +1729,7 @@ fn every_module_unit_has_a_row() -> Result<()> {
         .iter()
         .find(|entity| entity.id == "src/c.ts::module::imports")
         .map_or(0, |module| module.units.len());
-    assert!(units >= 2, "{units} units");
+    assert!(units > 0, "no units");
     for unit in 1..=units {
         assert!(
             text.contains(&format!("s;{unit};src/c.ts::module::imports;")),

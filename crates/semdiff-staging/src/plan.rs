@@ -817,6 +817,7 @@ impl StagePlan {
                         old_lines: self.old.lines(&unit.old).filter(|_| !unit.moves()),
                         new_lines: self.new.lines(&unit.new).filter(|_| !unit.moves()),
                         statement_kinds: self.statement_kind_names(&unit.statement_kinds),
+                        moved: unit.moved,
                     })
                     .collect()
             })
