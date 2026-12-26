@@ -779,4 +779,74 @@ mod tests {
             "expected emphasis backgrounds to be unused when emphasis is off:\n{rendered}"
         );
     }
+
+    #[test]
+    fn syntax_faded_fades_removals_and_drops_backgrounds_regardless_of_emphasis() {
+        let old = "fn calc() -> usize {\n    old_val\n}\n";
+        let new = "fn calc() -> usize {\n    new_val\n}\n";
+        for emphasis in [false, true] {
+            let rendered = render_contents(
+                &every_language(),
+                Some(("src/calc.rs".to_owned(), old.as_bytes().to_vec())),
+                Some(("src/calc.rs".to_owned(), new.as_bytes().to_vec())),
+                &RenderOptions {
+                    color: true,
+                    theme: Theme::Dark,
+                    emphasis,
+                    syntax: SyntaxMode::Faded,
+                    ..RenderOptions::default()
+                },
+            );
+            let removed_line = rendered
+                .lines()
+                .find(|line| line.contains("old_val"))
+                .expect("removed line");
+            let added_line = rendered
+                .lines()
+                .find(|line| line.contains("new_val"))
+                .expect("added line");
+            assert!(
+                removed_line.contains("\x1b[2;38;2;255;153;153;9mold_val\x1b[0m"),
+                "expected faded red strikethrough on removed line (emphasis={emphasis}): {removed_line:?}"
+            );
+            assert!(
+                added_line.contains("\x1b[38;2;152;224;152m+\x1b[39m ")
+                    && !added_line.contains("48;2;"),
+                "expected green + without background on added line (emphasis={emphasis}): {added_line:?}"
+            );
+            assert!(
+                !rendered.contains("48;2;"),
+                "expected no line or token backgrounds in faded mode (emphasis={emphasis}):\n{rendered}"
+            );
+
+            let replaced = render_contents(
+                &every_language(),
+                Some((
+                    "src/calc.rs".to_owned(),
+                    b"fn calc() -> usize {\n    let value = old_fn();\n    value\n}\n".to_vec(),
+                )),
+                Some((
+                    "src/calc.rs".to_owned(),
+                    b"fn calc() -> usize {\n    let value = new_fn();\n    value\n}\n".to_vec(),
+                )),
+                &RenderOptions {
+                    color: true,
+                    theme: Theme::Dark,
+                    emphasis,
+                    syntax: SyntaxMode::Faded,
+                    ..RenderOptions::default()
+                },
+            );
+            assert!(
+                replaced.contains("\x1b[2;39m~ ")
+                    && replaced.contains("\x1b[22;1;38;2;152;224;152mnew_fn\x1b[22;2;39m")
+                    && replaced.contains("\x1b[2;38;2;255;153;153;9mold_fn\x1b[2;39;29m"),
+                "expected dimmed syntax with bold green and faded red+strike on inline replacements (emphasis={emphasis}):\n{replaced}"
+            );
+            assert!(
+                !replaced.contains("48;2;"),
+                "expected no backgrounds on inline replacements in faded mode (emphasis={emphasis}):\n{replaced}"
+            );
+        }
+    }
 }

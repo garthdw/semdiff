@@ -60,6 +60,16 @@ pub enum SyntaxMode {
     /// Everything in `Added`, plus changed lines on subtle red/green
     /// backgrounds.
     All,
+    /// Everything in `Added`, plus faded red strikethrough removals, green `+`
+    /// over syntax highlighting for additions, and dimmed syntax around
+    /// changed inline spans (no backgrounds).
+    Faded,
+}
+
+impl SyntaxMode {
+    pub(super) fn tints_changes(self) -> bool {
+        matches!(self, Self::All | Self::Faded)
+    }
 }
 
 impl FromStr for SyntaxMode {
@@ -70,7 +80,8 @@ impl FromStr for SyntaxMode {
             "off" => Ok(Self::Off),
             "added" => Ok(Self::Added),
             "all" => Ok(Self::All),
-            _ => bail!("unknown syntax {name}, expected off, added or all"),
+            "faded" => Ok(Self::Faded),
+            _ => bail!("unknown syntax {name}, expected off, added, all or faded"),
         }
     }
 }

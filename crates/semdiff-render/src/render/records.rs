@@ -8,7 +8,7 @@ use osc1717e::{Breadcrumb, Entity, Line, LineKind, Record};
 use crate::render::Renderer;
 use crate::render::paint::RowHighlights;
 use crate::render::rows::{Change, Row};
-use crate::render::style::{DEFAULT_FOREGROUND, DIM, SyntaxMode};
+use crate::render::style::{DEFAULT_FOREGROUND, DIM};
 use semdiff_core::file_lines::{FileLines, contains_line, one_sided};
 use semdiff_core::model::{EntityChange, chain};
 use semdiff_core::report::FileChange;
@@ -287,7 +287,7 @@ impl Renderer<'_> {
         moved: bool,
         highlights: Option<RowHighlights<'_>>,
     ) -> String {
-        let tints_changes = self.options.syntax == SyntaxMode::All;
+        let tints_changes = self.options.syntax.tints_changes();
         let rendered = match (highlights, row) {
             (
                 Some(RowHighlights {

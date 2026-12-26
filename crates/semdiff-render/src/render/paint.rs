@@ -5,7 +5,7 @@ use std::ops::Range;
 use crate::render::highlight::{FileHighlights, Highlight, highlight_file};
 use crate::render::replace::{added_first, has_markers};
 use crate::render::rows::{Change, Piece, Row};
-use crate::render::style::{DEFAULT_FOREGROUND, DIM, LOST_FOREGROUND, SyntaxMode};
+use crate::render::style::{BOLD, DEFAULT_FOREGROUND, DIM, LOST_FOREGROUND, SyntaxMode};
 use crate::render::{Renderer, start_after_operator_gap};
 use semdiff_core::model::FileStatus;
 use semdiff_lang_api::Language;
@@ -264,7 +264,11 @@ impl Renderer<'_> {
 
     /// Renders a changed line (`-`, `+`, or `~` gain/loss) with red/green
     /// backgrounds (`SyntaxMode::All`), applying syntax foregrounds on added
-    /// lines and monochrome text on removed lines.
+    /// lines and monochrome text on removed lines. With `SyntaxMode::Faded`,
+    /// added lines show only the green `+` over syntax highlighting, removed
+    /// lines are faded red with strikethrough and no background, and `~`
+    /// gain/loss lines dim unchanged syntax around bright green / faded red+strike
+    /// changed spans.
     pub(super) fn highlighted_changed(
         &self,
         change: Change,
@@ -272,6 +276,36 @@ impl Renderer<'_> {
         spans: &[Range<usize>],
         highlights: Option<(&FileHighlights, usize)>,
     ) -> String {
+        if self.options.syntax == SyntaxMode::Faded {
+            match change {
+                Change::Added => {
+                    let marker_fg = &self.palette.added.foreground;
+                    let prefix = format!("\x1b[{marker_fg}m+\x1b[{DEFAULT_FOREGROUND}m ");
+                    return match highlights {
+                        Some((file, line_number)) => {
+                            self.highlighted_line(&prefix, text, line_number, file, false)
+                        }
+                        None => format!("{prefix}{text}\x1b[0m"),
+                    };
+                }
+                Change::Removed => {
+                    let marker_fg = &self.palette.removed.foreground;
+                    let content_start = text
+                        .find(|character: char| !character.is_whitespace())
+                        .unwrap_or(text.len());
+                    if content_start == text.len() {
+                        return format!("\x1b[{marker_fg}m-\x1b[0m");
+                    }
+                    let (indent, rest) = text.split_at(content_start);
+                    return format!(
+                        "\x1b[{marker_fg}m-\x1b[{DEFAULT_FOREGROUND}m {indent}\x1b[{DIM};{marker_fg};9m{rest}\x1b[0m"
+                    );
+                }
+                Change::Gained | Change::Lost => {
+                    return self.dim_inline_changed(change, text, spans, highlights);
+                }
+            }
+        }
         let marker = change.marker();
         let (marker_fg, line_bg, token_bg) = match change {
             Change::Removed => (
@@ -410,8 +444,167 @@ impl Renderer<'_> {
         line
     }
 
+    /// Renders an inline `~` gain/loss line for `SyntaxMode::Faded`: dimmed
+    /// syntax on unchanged text, bright green or faded red+strikethrough on
+    /// changed spans (with no background except pure whitespace spans).
+    fn dim_inline_changed(
+        &self,
+        change: Change,
+        text: &str,
+        spans: &[Range<usize>],
+        highlights: Option<(&FileHighlights, usize)>,
+    ) -> String {
+        let marker = change.marker();
+        let (marker_fg, tint) = match change {
+            Change::Gained => (&*self.palette.added.foreground, &self.palette.added),
+            Change::Lost => (LOST_FOREGROUND, &self.palette.removed),
+            Change::Added | Change::Removed => unreachable!(),
+        };
+        let mut line = format!("\x1b[{marker_fg}m{marker}\x1b[{DIM};{DEFAULT_FOREGROUND}m ");
+        if text.is_empty() {
+            line.push_str("\x1b[0m");
+            return line;
+        }
+        let (removed, syntax_spans) = highlights
+            .and_then(|(file, line_number)| file.line(line_number))
+            .map_or((0, &[][..]), |(original_len, spans)| {
+                (original_len.saturating_sub(text.len()), spans)
+            });
+
+        let mut cursor = 0;
+        let mut active_fg: Option<Highlight> = None;
+        for span in spans {
+            let start = span.start.max(cursor).min(text.len());
+            let end = span.end.min(text.len());
+            if start >= end {
+                continue;
+            }
+            let start = start_after_operator_gap(text, cursor, start);
+            if cursor < start {
+                self.push_syntax_slice(
+                    &mut line,
+                    &mut active_fg,
+                    text.get(cursor..start).unwrap_or_default(),
+                    removed + cursor,
+                    syntax_spans,
+                    true,
+                );
+            }
+            if let Some(previous) = active_fg.take() {
+                let reset = if previous == Highlight::Strong {
+                    "22;2"
+                } else {
+                    previous.reset_sgr()
+                };
+                line.push_str(&format!("\x1b[{reset}m"));
+            }
+            let span_text = text.get(start..end).unwrap_or_default();
+            if span_text.trim().is_empty() {
+                if change == Change::Lost {
+                    line.push_str(&format!("\x1b[{};9m{span_text}\x1b[49;29m", tint.emphasis));
+                } else {
+                    line.push_str(&format!("\x1b[{}m{span_text}\x1b[49m", tint.emphasis));
+                }
+            } else if change == Change::Lost {
+                line.push_str(&format!(
+                    "\x1b[{DIM};{};9m{span_text}\x1b[{DIM};{DEFAULT_FOREGROUND};29m",
+                    tint.foreground
+                ));
+            } else {
+                line.push_str(&format!(
+                    "\x1b[22;{BOLD};{}m{span_text}\x1b[22;{DIM};{DEFAULT_FOREGROUND}m",
+                    tint.foreground
+                ));
+            }
+            cursor = end;
+        }
+        if cursor < text.len() {
+            self.push_syntax_slice(
+                &mut line,
+                &mut active_fg,
+                text.get(cursor..).unwrap_or_default(),
+                removed + cursor,
+                syntax_spans,
+                true,
+            );
+        }
+        line.push_str("\x1b[0m");
+        line
+    }
+
+    fn push_syntax_slice(
+        &self,
+        line: &mut String,
+        active_fg: &mut Option<Highlight>,
+        slice: &str,
+        slice_start: usize,
+        syntax_spans: &[(Range<usize>, Highlight)],
+        dim: bool,
+    ) {
+        let reset = |previous: Highlight| {
+            if dim && previous == Highlight::Strong {
+                "22;2"
+            } else {
+                previous.reset_sgr()
+            }
+        };
+        let slice_end = slice_start + slice.len();
+        let mut cursor = slice_start;
+        for (span, style) in syntax_spans {
+            if span.end <= slice_start {
+                continue;
+            }
+            if span.start >= slice_end {
+                break;
+            }
+            let start = span.start.max(cursor);
+            let end = span.end.min(slice_end);
+            if start >= end {
+                continue;
+            }
+            if cursor < start {
+                if let Some(previous) = active_fg.take() {
+                    line.push_str(&format!("\x1b[{}m", reset(previous)));
+                }
+                line.push_str(
+                    slice
+                        .get(cursor - slice_start..start - slice_start)
+                        .unwrap_or_default(),
+                );
+            }
+            if *active_fg != Some(*style) {
+                match *active_fg {
+                    Some(previous) if previous.is_attribute() || style.is_attribute() => {
+                        line.push_str(&format!(
+                            "\x1b[{};{}m",
+                            reset(previous),
+                            style.sgr(self.options.theme)
+                        ));
+                    }
+                    _ => line.push_str(&format!("\x1b[{}m", style.sgr(self.options.theme))),
+                }
+                *active_fg = Some(*style);
+            }
+            line.push_str(
+                slice
+                    .get(start - slice_start..end - slice_start)
+                    .unwrap_or_default(),
+            );
+            cursor = end;
+        }
+        if cursor < slice_end {
+            if let Some(previous) = active_fg.take() {
+                line.push_str(&format!("\x1b[{}m", reset(previous)));
+            }
+            line.push_str(slice.get(cursor - slice_start..).unwrap_or_default());
+        }
+    }
+
     /// Renders an inline-replaced (`~`) line with syntax foregrounds for new-side
-    /// text and subtle red/green backgrounds for removed and added pieces.
+    /// text and subtle red/green backgrounds for removed and added pieces. With
+    /// `SyntaxMode::Faded`, unchanged syntax is dimmed and changed pieces take
+    /// bright green or faded red+strikethrough foregrounds with no background
+    /// (except pure whitespace spans, which foregrounds cannot show).
     pub(super) fn highlighted_replaced(
         &self,
         before: &str,
@@ -433,92 +626,107 @@ impl Renderer<'_> {
                 (original_len.saturating_sub(new_len), spans)
             });
 
-        let mut line = format!("\x1b[{DEFAULT_FOREGROUND}m~ ");
+        let dim = self.options.syntax == SyntaxMode::Faded;
+        let span_bg = !dim;
+        let mut line = if dim {
+            format!("\x1b[{DIM};{DEFAULT_FOREGROUND}m~ ")
+        } else {
+            format!("\x1b[{DEFAULT_FOREGROUND}m~ ")
+        };
         let mut active_fg: Option<Highlight> = None;
-        let theme = self.options.theme;
-
-        let push_highlighted =
-            |line: &mut String, active_fg: &mut Option<Highlight>, slice: &str, offset: usize| {
-                let slice_start = removed + offset;
-                let slice_end = slice_start + slice.len();
-                let mut cursor = slice_start;
-                for (span, style) in syntax_spans {
-                    if span.end <= slice_start {
-                        continue;
-                    }
-                    if span.start >= slice_end {
-                        break;
-                    }
-                    let start = span.start.max(cursor);
-                    let end = span.end.min(slice_end);
-                    if start >= end {
-                        continue;
-                    }
-                    if cursor < start {
-                        if let Some(previous) = active_fg.take() {
-                            line.push_str(&format!("\x1b[{}m", previous.reset_sgr()));
-                        }
-                        line.push_str(
-                            slice
-                                .get(cursor - slice_start..start - slice_start)
-                                .unwrap_or_default(),
-                        );
-                    }
-                    if *active_fg != Some(*style) {
-                        match *active_fg {
-                            Some(previous) if previous.is_attribute() || style.is_attribute() => {
-                                line.push_str(&format!(
-                                    "\x1b[{};{}m",
-                                    previous.reset_sgr(),
-                                    style.sgr(theme)
-                                ));
-                            }
-                            _ => line.push_str(&format!("\x1b[{}m", style.sgr(theme))),
-                        }
-                        *active_fg = Some(*style);
-                    }
-                    line.push_str(
-                        slice
-                            .get(start - slice_start..end - slice_start)
-                            .unwrap_or_default(),
-                    );
-                    cursor = end;
-                }
-                if cursor < slice_end {
-                    if let Some(previous) = active_fg.take() {
-                        line.push_str(&format!("\x1b[{}m", previous.reset_sgr()));
-                    }
-                    line.push_str(slice.get(cursor - slice_start..).unwrap_or_default());
-                }
-            };
 
         let mut new_offset = 0;
-        push_highlighted(&mut line, &mut active_fg, before, new_offset);
+        self.push_syntax_slice(
+            &mut line,
+            &mut active_fg,
+            before,
+            removed + new_offset,
+            syntax_spans,
+            dim,
+        );
         new_offset += before.len();
 
         let added_bg = &*self.palette.syntax_bg.added_token;
+        let added_fg = &*self.palette.added.foreground;
         let removed_bg = &*self.palette.syntax_bg.removed_token;
         let removed_fg = &*self.palette.removed.foreground;
 
         for piece in added_first(pieces) {
             match piece {
                 Piece::Unchanged(text) => {
-                    push_highlighted(&mut line, &mut active_fg, text, new_offset);
+                    self.push_syntax_slice(
+                        &mut line,
+                        &mut active_fg,
+                        text,
+                        removed + new_offset,
+                        syntax_spans,
+                        dim,
+                    );
                     new_offset += text.len();
                 }
                 Piece::Added(text) => {
-                    line.push_str(&format!("\x1b[{added_bg}m"));
-                    push_highlighted(&mut line, &mut active_fg, text, new_offset);
-                    line.push_str("\x1b[49m");
+                    if span_bg {
+                        line.push_str(&format!("\x1b[{added_bg}m"));
+                        self.push_syntax_slice(
+                            &mut line,
+                            &mut active_fg,
+                            text,
+                            removed + new_offset,
+                            syntax_spans,
+                            false,
+                        );
+                        line.push_str("\x1b[49m");
+                    } else if text.trim().is_empty() {
+                        if let Some(previous) = active_fg.take() {
+                            let reset = if previous == Highlight::Strong {
+                                "22;2"
+                            } else {
+                                previous.reset_sgr()
+                            };
+                            line.push_str(&format!("\x1b[{reset}m"));
+                        }
+                        line.push_str(&format!(
+                            "\x1b[{}m{text}\x1b[49m",
+                            self.palette.added.emphasis
+                        ));
+                    } else {
+                        if let Some(previous) = active_fg.take() {
+                            let reset = if previous == Highlight::Strong {
+                                "22;2"
+                            } else {
+                                previous.reset_sgr()
+                            };
+                            line.push_str(&format!("\x1b[{reset}m"));
+                        }
+                        line.push_str(&format!(
+                            "\x1b[22;{BOLD};{added_fg}m{text}\x1b[22;{DIM};{DEFAULT_FOREGROUND}m"
+                        ));
+                    }
                     new_offset += text.len();
                 }
                 Piece::Removed(text) => {
                     if let Some(previous) = active_fg.take() {
-                        line.push_str(&format!("\x1b[{}m", previous.reset_sgr()));
+                        let reset = if dim && previous == Highlight::Strong {
+                            "22;2"
+                        } else {
+                            previous.reset_sgr()
+                        };
+                        line.push_str(&format!("\x1b[{reset}m"));
                     }
-                    line.push_str(&format!(
-                        "\x1b[{removed_bg};{removed_fg};9m{text}\x1b[49;{DEFAULT_FOREGROUND};29m"
-                    ));
+                    if span_bg {
+                        line.push_str(&format!(
+                            "\x1b[{removed_bg};{removed_fg};9m{text}\x1b[49;{DEFAULT_FOREGROUND};29m"
+                        ));
+                    } else if text.trim().is_empty() {
+                        line.push_str(&format!(
+                            "\x1b[{};9m{text}\x1b[49;29m",
+                            self.palette.removed.emphasis
+                        ));
+                    } else {
+                        line.push_str(&format!(
+                            "\x1b[{DIM};{removed_fg};9m{text}\x1b[{DIM};{DEFAULT_FOREGROUND};29m"
+                        ));
+                    }
                 }
             }
         }
@@ -538,6 +746,6 @@ impl Renderer<'_> {
         let new = (status != FileStatus::Deleted && !new_text.is_empty())
             .then(|| language.and_then(|language| highlight_file(language, new_text)))
             .flatten();
-        (new.is_some() || self.options.syntax == SyntaxMode::All).then_some(FileSyntax { new })
+        (new.is_some() || self.options.syntax.tints_changes()).then_some(FileSyntax { new })
     }
 }

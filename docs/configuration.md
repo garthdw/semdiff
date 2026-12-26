@@ -36,7 +36,7 @@ These settings go at the top of the file, before any `[table]`:
 | `context` | `3` | `--context` | Unchanged lines to keep around each change. |
 | `icons` | `"plain"` | `--icons` | Symbols in a file's list of entities. `"nerd"` needs a [Nerd Font](https://www.nerdfonts.com). |
 | `emphasis` | `true` | `--emphasis`, `--no-emphasis` | Gives changed words a coloured background. With `false`, only their text has a colour, and an edited line joins the `-` and `+` lines around it. |
-| `syntax` | `"added"` | `--syntax`, `--no-syntax` | `"off"`, `"added"` (new files, added entities and context lines), or `"all"` (also changed lines with red/green backgrounds). |
+| `syntax` | `"added"` | `--syntax`, `--no-syntax` | `"off"`, `"added"` (new files, added entities and context lines), `"all"` (also changed lines with red/green backgrounds), or `"faded"` (no backgrounds, faded red strikethrough removals, dimmed unchanged syntax on `~` lines). |
 | `changed_lines` | `"removed-first"` | `--changed-lines` | `"added-first"` puts `+` lines above the `-` lines that they replace. |
 | `order` | `"path"` | `--order` | `"dependency"` puts the files that the other changes use first. See [The order of files](reading-a-diff.md#the-order-of-files). |
 
@@ -149,7 +149,7 @@ This is the file that `semdiff config init` writes:
 # emphasis = true         # false: changed tokens take their line's colour, not a background
 # order = "path"          # path | dependency (as --order): dependency puts files that the other changes use first; not for a diff on stdin
 # changed_lines = "removed-first"   # removed-first | added-first (as --changed-lines): which side of a change comes first
-# syntax = "added"        # off | added | all (as --syntax): added highlights new files, added entities and context; all also highlights changed lines with red/green backgrounds
+# syntax = "added"        # off | added | all | faded (as --syntax): added highlights new files, added entities and context; all also highlights changed lines with red/green backgrounds; faded drops backgrounds and fades removed lines
 
 [languages]               # turn off a compiled-in language: it is diffed as plain lines
 # python = false          # typescript, tsx, javascript, flow, rust, go, python, lua, json, yaml, markdown, ferric-content, toml, css, html, swift, shell, csharp

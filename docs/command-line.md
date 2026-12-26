@@ -36,7 +36,7 @@ semdiff exits with 0 when it succeeds, whether or not there are changes. It exit
 | `--color <when>` | `auto` | Colours the output `always`, `never` or only in a terminal (`auto`). |
 | `--theme <theme>` | `dark` | Uses colours for a `dark` or `light` background. |
 | `--emphasis`, `--no-emphasis` | on | Gives changed words a background, or only colours their text. |
-| `--syntax <mode>`, `--no-syntax` | `added` | Syntax-highlights `added` (new files, added entities and context), `all` (also changed lines with red/green backgrounds) or `off`. |
+| `--syntax <mode>`, `--no-syntax` | `added` | Syntax-highlights `added` (new files, added entities and context), `all` (also changed lines with red/green backgrounds), `faded` (no backgrounds, faded red strikethrough removals, dimmed unchanged syntax on `~` lines) or `off`. |
 | `--changed-lines <order>` | `removed-first` | Puts removed lines above the lines that replace them, or below them with `added-first`. |
 | `--icons <set>` | `plain` | Uses `plain` symbols, or `nerd` for Nerd Font icons. |
 | `--images <mode>` | `auto` | Draws images with `kitty` graphics, as coloured `blocks` or `never`. |

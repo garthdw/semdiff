@@ -38,7 +38,7 @@ impl Config {
 # emphasis = true         # false: changed tokens take their line's colour, not a background
 # order = "path"          # path | dependency (as --order): dependency puts files that the other changes use first; not for a diff on stdin
 # changed_lines = "removed-first"   # removed-first | added-first (as --changed-lines): which side of a change comes first
-# syntax = "added"        # off | added | all (as --syntax): added highlights new files, added entities and context; all also highlights changed lines with red/green backgrounds
+# syntax = "added"        # off | added | all | faded (as --syntax): added highlights new files, added entities and context; all also highlights changed lines with red/green backgrounds; faded drops backgrounds and fades removed lines
 
 [languages]               # turn off a compiled-in language: it is diffed as plain lines
 # python = false          # typescript, tsx, javascript, flow, rust, go, python, lua, json, yaml, markdown, ferric-content, toml, css, html, swift, shell, csharp

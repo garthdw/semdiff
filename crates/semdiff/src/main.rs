@@ -99,7 +99,7 @@ struct Args {
     #[arg(long, overrides_with = "emphasis")]
     no_emphasis: bool,
 
-    /// Syntax highlighting: off, added (new files, added entities, context) or all (also changed lines with red/green backgrounds) [default: added]
+    /// Syntax highlighting: off, added (new files, added entities, context), all (also changed lines with red/green backgrounds) or faded (no backgrounds, faded removals) [default: added]
     #[arg(long, overrides_with = "no_syntax")]
     syntax: Option<SyntaxMode>,
 
