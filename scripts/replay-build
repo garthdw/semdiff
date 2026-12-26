@@ -7,7 +7,8 @@
 # Without REF, the version is the files as they are now, committed or not.
 # The directory is named after a hash of the files that decide what a replay
 # finds, in ~/.cache/semdiff/replay-results/versions, so a version builds once
-# and every worktree shares it. A version unused for two weeks goes.
+# and every worktree shares it. A version unused for two weeks goes,
+# except the latest release.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -16,7 +17,6 @@ cache=$HOME/.cache/semdiff/replay-results
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 mkdir -p "$cache/versions"
-find "$cache/versions" -mindepth 1 -maxdepth 1 -mtime +14 -exec rm -rf {} +
 
 sources=(Cargo.toml Cargo.lock rust-toolchain.toml crates)
 
@@ -34,6 +34,14 @@ directory_of() {
   } | git hash-object --stdin)
   echo "$cache/versions/$version"
 }
+
+# The next release compares with the latest one, however long ago that was.
+release=$(git for-each-ref --count=1 --sort=-version:refname --format='%(refname)' 'refs/tags/v*')
+if [[ -n "$release" ]]; then
+  kept=$(directory_of "$release")
+  [[ ! -d "$kept" ]] || touch "$kept"
+fi
+find "$cache/versions" -mindepth 1 -maxdepth 1 -mtime +14 -exec rm -rf {} +
 
 if (($#)); then
   tree=$1

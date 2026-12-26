@@ -12,7 +12,7 @@
 # Results are kept in ~/.cache/semdiff/replay-results for each version of the
 # code and each replayed file, so worktrees share the runs of main, and a
 # second run only replays what is new. Two runs that need the same version take
-# turns. A version unused for two weeks goes.
+# turns. A version unused for two weeks goes, except the latest release.
 #
 # Exits with 1 when this checkout has failures that the base doesn't.
 set -euo pipefail
