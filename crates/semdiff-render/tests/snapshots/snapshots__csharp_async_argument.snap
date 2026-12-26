@@ -1,0 +1,72 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Cart.cs",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "csharp",
+      "entities": [
+        {
+          "id": "Cart.cs::namespace::Shop::Cart::Save(string,bool)",
+          "oldId": "Cart.cs::namespace::Shop::Cart::Save(bool)",
+          "kind": "method",
+          "change": "modified",
+          "renamed": true,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "Cart.cs",
+            "Shop",
+            "Cart",
+            "Save(string, bool)"
+          ],
+          "oldBreadcrumb": [
+            "Cart.cs",
+            "Shop",
+            "Cart",
+            "Save(bool)"
+          ],
+          "oldSpan": {
+            "startLine": 7,
+            "endLine": 10,
+            "startByte": 86,
+            "endByte": 162
+          },
+          "newSpan": {
+            "startLine": 7,
+            "endLine": 10,
+            "startByte": 86,
+            "endByte": 183
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 103,
+                "endByte": 116,
+                "startLine": 7,
+                "startColumn": 21,
+                "endLine": 7,
+                "endColumn": 34
+              },
+              {
+                "startByte": 156,
+                "endByte": 162,
+                "startLine": 9,
+                "startColumn": 21,
+                "endLine": 9,
+                "endColumn": 27
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

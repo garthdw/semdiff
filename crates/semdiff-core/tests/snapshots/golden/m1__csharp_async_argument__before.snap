@@ -1,0 +1,67 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "Cart.cs": [
+    {
+      "id": "Cart.cs::namespace::Shop",
+      "kind": "namespace",
+      "name": "Shop",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 13,
+      "startByte": 0,
+      "endByte": 226,
+      "structuralHash": "e906856c5607d51f"
+    },
+    {
+      "id": "Cart.cs::namespace::Shop::Cart",
+      "kind": "class",
+      "name": "Cart",
+      "parent": "Cart.cs::namespace::Shop",
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 13,
+      "startByte": 17,
+      "endByte": 226,
+      "structuralHash": "016656cc89b8122c"
+    },
+    {
+      "id": "Cart.cs::namespace::Shop::Cart::items",
+      "kind": "field",
+      "name": "items",
+      "parent": "Cart.cs::namespace::Shop::Cart",
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 5,
+      "startByte": 41,
+      "endByte": 80,
+      "structuralHash": "1139e51f11e614c7"
+    },
+    {
+      "id": "Cart.cs::namespace::Shop::Cart::Save(bool)",
+      "kind": "method",
+      "name": "Save(bool)",
+      "parent": "Cart.cs::namespace::Shop::Cart",
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 10,
+      "startByte": 86,
+      "endByte": 162,
+      "structuralHash": "1d7069888620bbdb"
+    },
+    {
+      "id": "Cart.cs::namespace::Shop::Cart::Total()",
+      "kind": "method",
+      "name": "Total()",
+      "parent": "Cart.cs::namespace::Shop::Cart",
+      "receiver": null,
+      "startLine": 12,
+      "endLine": 12,
+      "startByte": 168,
+      "endByte": 224,
+      "structuralHash": "a9403e3a9561f352"
+    }
+  ]
+}
