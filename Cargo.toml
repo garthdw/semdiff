@@ -143,6 +143,7 @@ codegen-units = 1
 lto = "fat"
 panic = "abort"
 strip = "symbols"
+trim-paths = "object"
 
 # Optimised with symbols and quick to link, for samply and the long tests.
 [profile.profiling]
@@ -151,3 +152,5 @@ codegen-units = 16
 debug = true
 lto = false
 strip = "none"
+# samply finds the source by the paths in the binary.
+trim-paths = "none"
