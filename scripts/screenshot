@@ -89,7 +89,7 @@ build_ref() {
     cargo build -q --manifest-path "$tree/Cargo.toml" -p semdiff
   cp "$root/target/screenshot-$side-build/debug/semdiff" "$work/$side/semdiff"
 }
-mkdir -p "$work/before" "$work/after"
+mkdir -p "$work/before" "$work/after" "$work/xdg-config"
 build_ref "$base" before
 if [[ -n "$head" ]]; then
   build_ref "$head" after
@@ -118,8 +118,8 @@ for side in before after; do
     printf 'gui:\n  showCommandLog: false\n  showRandomTip: false\n'
   } >"$work/$side/config.yml"
   session="semdiff-screenshot-$$-$side"
-  environment=()
-  if [[ $side == after && -n "$config" ]]; then environment=(-e "SEMDIFF_CONFIG=$config"); fi
+  environment=(-e "XDG_CONFIG_HOME=$work/xdg-config")
+  if [[ $side == after && -n "$config" ]]; then environment+=(-e "SEMDIFF_CONFIG=$config"); fi
   tmux new-session -d -s "$session" -x 150 -y 30 ${environment[@]+"${environment[@]}"} \
     "cd '$repo' && '$poorgit' --use-config-dir '$work/$side'"
   sleep 3
