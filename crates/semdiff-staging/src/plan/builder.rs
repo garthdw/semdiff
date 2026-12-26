@@ -961,6 +961,7 @@ impl Builder<'_> {
             .filter(|&edit| edit != header);
         let mut merged = FastSet::default();
         for edit in edits {
+            self.take_orphan(edit, owner);
             if self
                 .owners
                 .get(edit)
@@ -974,6 +975,21 @@ impl Builder<'_> {
         self.merge_edits(parts, units, &merged, header);
         if self.relocation == Some(header) {
             units.retain(|unit| unit.edit != header);
+        }
+    }
+
+    /// Gives `edit` to `owner` when it is whitespace of the module entity with
+    /// no line to show it on, which staging the module could not explain.
+    fn take_orphan(&mut self, edit: EditId, owner: &str) {
+        let orphan = self
+            .nested_orphans
+            .iter()
+            .position(|unit| unit.edit == edit && unit.old.is_empty() && unit.new.is_empty());
+        if let Some(orphan) = orphan
+            && let Some(edit_owner) = self.owners.get_mut(edit)
+        {
+            self.nested_orphans.remove(orphan);
+            owner.clone_into(edit_owner);
         }
     }
 
