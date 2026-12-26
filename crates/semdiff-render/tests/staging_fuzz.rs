@@ -3612,39 +3612,72 @@ replayed!(
         yaml_trailing_spaces_after_key,
     ],
     open: [
+        arrow_moved_out_of_function_and_renamed, // #299
+        blank_line_added_above_swapped_statements, // #306
         body_wrapped_in_if, // #197
         bom_added,
+        call_duplicated_above_const,
         class_members_reversed, // #199
+        class_moved_above_const_and_if_added,
+        classes_swapped_and_method_deleted_and_filled,
         classes_swapped_below_blank_line, // #201
+        commented_class_moved_above_const, // #205
         commented_class_swapped_with_const,
         commented_interface_moved_below_class, // #205
+        const_added_to_function_swapped_with_namesake,
+        const_deleted_from_function_swapped_with_namesake,
+        const_deleted_from_nested_if_and_twin_if_moved,
+        const_duplicated_and_condition_edited,
         const_indented_and_twin_deleted, // #207
         const_moved_between_added_functions, // #208
+        const_moved_into_if_beside_twin, // #305
+        const_reindented_and_twin_added, // #299
+        const_swapped_with_if_holding_two_twins,
         const_twin_function_renamed_above,
         crlf_became_lf,
+        edited_const_in_if_swapped_with_twin, // #299
+        edited_const_swapped_with_if_twin, // #305
+        empty_if_added_above_twin_holding_const,
         field_moved_beside_its_twin,
         function_became_class_with_namesake_method, // #249
         function_became_method_and_parameter_renamed,
         function_moved_below_last_and_blank_line,
+        function_reindented_and_const_added_in_if, // #299
         function_renamed_to_namesake_of_inner_const, // #252
         functions_reversed_and_one_filled, // #218
+        if_deleted_above_emptied_if, // #307
+        if_deleted_below_swapped_statements, // #306
         if_duplicated_empty_and_reindented,
+        if_edited_and_reindented, // #300
         if_moved_into_block_below,
         if_moved_into_emptied_class, // #220
+        if_moved_into_sibling_if, // #304
+        if_moved_to_added_function,
+        if_twin_deleted_and_parameter_added,
+        ifs_swapped_above_twin_in_function, // #304
+        import_swapped_with_empty_interface, // #301
         indented_class_swapped_and_method_deleted, // #247
+        interface_moved_above_const_and_import,
+        interface_renamed_and_twin_moved, // #308
         interface_twin_renamed_below_other,
+        interface_twins_swapped_around_function, // #303
         interface_twins_swapped_below_import, // #224
         jsx_line_moved_across_units,
+        last_call_deleted_from_constructor,
         md_list_item_added_before_first,
         md_subheading_splits_section,
         method_between_code_on_its_lines_moved, // #254
         method_moved_to_renamed_class,
         methods_sharing_a_line_moved, // #253
+        nested_if_deleted_in_renamed_class, // #304
         object_tail_row_without_unit,
+        one_line_class_moved_and_method_renamed, // #302
+        one_line_class_reindented_and_method_deleted, // #299
         reflow_row_other_unit,
         reindented_if_unchanged_twin, // #1
         statement_added_beside_variable_on_its_line,
         swift_struct_became_class_with_member_added,
+        test_duplicated_with_added_blank, // #309
         test_renamed_and_twin_statement_added,
         twin_if_added_and_first_filled,
         twin_if_and_parameter_added, // #236
