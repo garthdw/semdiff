@@ -2527,7 +2527,7 @@ fn a_rename_beside_a_new_namesake_is_the_rename() -> Result<()> {
         text.contains("── lawnTemplates → buildLawnTemplates L6–14 renamed, body unchanged"),
         "{text}"
     );
-    assert!(text.contains("── L18 added"), "{text}");
+    assert!(text.contains("── L16–18 added"), "{text}");
     Ok(())
 }
 

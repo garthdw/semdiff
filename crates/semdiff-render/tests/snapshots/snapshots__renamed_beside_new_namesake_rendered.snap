@@ -9,9 +9,7 @@ src/lawn.test.ts · TypeScript · 3 entities
 
 ── lawnTemplates → buildLawnTemplates L6–14 renamed, body unchanged
 
-── L16–17 added
+── L16–18 added
 + // Build is slow and plans only read the templates, so share one build per file.
 + let cached: ReturnType<typeof buildLawnTemplates> | undefined;
-
-── L18 added
 + const lawnTemplates = () => (cached ??= buildLawnTemplates());

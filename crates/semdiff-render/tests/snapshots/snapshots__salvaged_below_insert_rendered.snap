@@ -4,13 +4,12 @@ expression: "render(& report, & plain())"
 ---
 cart.ts · TypeScript · 3 entities
 
-── L1–4 added
+── L1–8 added
 + export interface Item {
 +   name: string;
 +   price: number;
 + }
 
-── L6–8 added
 + export function count(items: Item[]): number {
 +   return items.length;
 + }
