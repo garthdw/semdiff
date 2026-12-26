@@ -39,7 +39,7 @@ use semdiff_core::parallel::map_in_parallel;
 
 const KEYS_KEPT: usize = 3;
 const STALE_LOCK: Duration = Duration::from_secs(600);
-const FORMAT: u32 = 36;
+const FORMAT: u32 = 37;
 
 /// One entry per changed entity; one that failed keeps its message and only
 /// loses its own badge.

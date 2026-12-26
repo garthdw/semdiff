@@ -4693,6 +4693,32 @@ fn a_chain_starting_at_an_inline_require_reaches_the_module() {
 }
 
 #[test]
+fn a_chain_starting_at_an_awaited_import_reaches_the_module() {
+    let graph = graph_of(&[
+        (
+            "lib/m.ts",
+            "export function get() {}\nexport class Cart {\n  add() {}\n}\n",
+        ),
+        ("lib/other.ts", "export function get() {}\n"),
+        (
+            "lib/use.ts",
+            "async function u() { return (await import('./m')).get() }\nasync function v() { new (await import('./m')).Cart() }\nfunction w() { import('./m').get() }\nasync function x() { (await import('./missing')).get() }\nasync function y() { const get = (await import('./m')).get; get() }\n",
+        ),
+    ]);
+    assert_dependents(
+        &graph,
+        &[
+            (
+                "lib/m.ts::function::get",
+                &["lib/use.ts::function::u", "lib/use.ts::function::y"],
+            ),
+            ("lib/m.ts::class::Cart", &["lib/use.ts::function::v"]),
+            ("lib/other.ts::function::get", &[]),
+        ],
+    );
+}
+
+#[test]
 fn a_module_exporting_an_imported_module_offers_its_names() {
     let graph = graph_of(&[
         ("lib/impl.js", "exports.get = function () {};\n"),

@@ -933,7 +933,8 @@ pub struct ChainSyntax {
     pub constructions: &'static [&'static str],
     /// Methods whose result is the receiver (`unwrap`).
     pub passing: &'static [&'static str],
-    /// The spelling of the module a call loads (`require("m")`).
+    /// The spelling of the module that a node loads (`require("m")`,
+    /// `await import("m")`).
     pub loads: Option<for<'s> fn(SyntaxNode<'s>) -> Option<&'s str>>,
 }
 
@@ -969,6 +970,9 @@ pub fn chain(node: SyntaxNode<'_>, syntax: &ChainSyntax) -> Option<Chain> {
             node = node.named_child(0)?;
             continue;
         }
+        if let Some(module) = syntax.loads.and_then(|loads| loads(node)) {
+            break Start::Module(module.to_owned());
+        }
         if syntax.awaits.contains(&kind) {
             steps.push(Step::Awaited);
             node = node.named_child(0)?;
@@ -988,9 +992,6 @@ pub fn chain(node: SyntaxNode<'_>, syntax: &ChainSyntax) -> Option<Chain> {
         }
         if !syntax.calls.contains(&kind) {
             return None;
-        }
-        if let Some(module) = syntax.loads.and_then(|loads| loads(node)) {
-            break Start::Module(module.to_owned());
         }
         let function = node.child_by_field_name("function")?;
         let function_kind = function.kind();
