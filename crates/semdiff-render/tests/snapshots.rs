@@ -4238,3 +4238,37 @@ fn f(x: u32) -> u32 {
     assert!(deleted.contains("d;4;7;lib.rs␇   └ -     }"), "{deleted}");
     assert!(deleted.contains("a;4;;lib.rs␇   └ +     }"), "{deleted}");
 }
+
+#[test]
+fn a_field_wrapped_across_lines_with_its_comma_is_a_tilde_row() {
+    let text = rendered_edit(
+        "a.rs",
+        "fn build(pull_request: PullRequest) -> Summary {\n    Summary {\n        checks: pull_request.checks,\n        has_conflicts: pull_request.has_conflicts,\n    }\n}\n",
+        "fn build(pull_request: PullRequest) -> Summary {\n    Summary {\n        checks: pull_request.checks.map(|checks| match checks {\n            pull_request::Checks::Success => Checks::Success,\n            pull_request::Checks::Pending => Checks::Pending,\n        }),\n        has_conflicts: pull_request.has_conflicts,\n    }\n}\n",
+    );
+    assert!(
+        text.contains("~         checks: pull_request.checks{+.map(|checks| match checks {+}\n"),
+        "{text}"
+    );
+    assert!(
+        !text.contains("-         checks: pull_request.checks"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_field_edited_with_its_comma_removed_stays_removed_and_added() {
+    let text = rendered_edit(
+        "a.rs",
+        "fn build(pull_request: PullRequest) -> Summary {\n    Summary {\n        checks: pull_request.checks,\n    }\n}\n",
+        "fn build(pull_request: PullRequest) -> Summary {\n    Summary {\n        checks: pull_request.checks.map(|checks| match checks {\n            pull_request::Checks::Success => Checks::Success,\n        })\n    }\n}\n",
+    );
+    assert!(
+        text.contains("-         checks: pull_request.checks"),
+        "{text}"
+    );
+    assert!(
+        text.contains("+         checks: pull_request.checks"),
+        "{text}"
+    );
+}
