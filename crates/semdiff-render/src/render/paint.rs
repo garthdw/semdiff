@@ -5,7 +5,7 @@ use std::ops::Range;
 use crate::render::highlight::{FileHighlights, Highlight, highlight_file};
 use crate::render::replace::{added_first, has_markers};
 use crate::render::rows::{Change, Piece, Row};
-use crate::render::style::{DEFAULT_FOREGROUND, DIM, LOST_FOREGROUND, SyntaxMode};
+use crate::render::style::{BOLD, DEFAULT_FOREGROUND, DIM, LOST_FOREGROUND, SyntaxMode};
 use crate::render::{Renderer, start_after_operator_gap};
 use semdiff_core::model::FileStatus;
 use semdiff_lang_api::Language;
@@ -512,7 +512,7 @@ impl Renderer<'_> {
                 ));
             } else {
                 line.push_str(&format!(
-                    "\x1b[22;{}m{span_text}\x1b[{DIM};{DEFAULT_FOREGROUND}m",
+                    "\x1b[22;{BOLD};{}m{span_text}\x1b[22;{DIM};{DEFAULT_FOREGROUND}m",
                     tint.foreground
                 ));
             }
@@ -699,7 +699,7 @@ impl Renderer<'_> {
                             line.push_str(&format!("\x1b[{reset}m"));
                         }
                         line.push_str(&format!(
-                            "\x1b[22;{added_fg}m{text}\x1b[{DIM};{DEFAULT_FOREGROUND}m"
+                            "\x1b[22;{BOLD};{added_fg}m{text}\x1b[22;{DIM};{DEFAULT_FOREGROUND}m"
                         ));
                     }
                     new_offset += text.len();

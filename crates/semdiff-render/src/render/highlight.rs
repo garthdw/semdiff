@@ -839,9 +839,9 @@ mod tests {
             );
             assert!(
                 replaced.contains("\x1b[2;39m~ ")
-                    && replaced.contains("\x1b[22;38;2;152;224;152mnew_fn\x1b[2;39m")
+                    && replaced.contains("\x1b[22;1;38;2;152;224;152mnew_fn\x1b[22;2;39m")
                     && replaced.contains("\x1b[2;38;2;255;153;153;9mold_fn\x1b[2;39;29m"),
-                "expected dimmed syntax with bright green and faded red+strike on inline replacements (emphasis={emphasis}):\n{replaced}"
+                "expected dimmed syntax with bold green and faded red+strike on inline replacements (emphasis={emphasis}):\n{replaced}"
             );
             assert!(
                 !replaced.contains("48;2;"),
