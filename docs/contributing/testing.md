@@ -118,7 +118,7 @@ scripts/replay <repo> <repo>     # or only these
 scripts/replay --base <branch>   # compare with the parent of a stacked branch
 ```
 
-The script keeps the results in `~/.cache/semdiff/replay-results`. All worktrees share one replay of `main`, and a stopped replay picks up where it was. The failures of your branch go to `target/replay/branch`.
+The script keeps the results in `~/.cache/semdiff/replay-results`. All worktrees share one replay of `main`, and a stopped replay picks up where it was. A replay deletes the results that nothing has used for two weeks, but keeps those of the latest release for the next one to compare with. The failures of your branch go to `target/replay/branch`.
 
 To replay only your checkout, without the cache:
 
