@@ -296,7 +296,17 @@ impl FileLines {
                         let &(start, _) = starts.get(number - 1)?;
                         plan.indentation_owner_at(side, start)
                     };
-                    match plan.owner_and_unit_at(side, byte).or_else(indentation) {
+                    let owner = plan.owner_and_unit_at(side, byte);
+                    // A line that moves with its class is a member's change
+                    // when the member's indentation changed too.
+                    let reindented = indentation().filter(|(member, _)| {
+                        owner.is_none_or(|(owner, _)| {
+                            member
+                                .strip_prefix(owner)
+                                .is_some_and(|rest| rest.starts_with("::"))
+                        })
+                    });
+                    match reindented.or(owner) {
                         Some((owner, unit)) => {
                             owned.insert(number, (owner.to_owned(), unit));
                         }
@@ -657,6 +667,23 @@ impl FileLines {
                 lines(&entity.old_span).or_else(|| self.owned_lines(Side::Old, entity)),
                 lines(&entity.new_span).or_else(|| self.owned_lines(Side::New, entity)),
             );
+        }
+        // Code laid out anew changes on both sides. Where git changes only
+        // one, it takes the other for a copy elsewhere.
+        let has_code = |side: Side| {
+            let code = self.code_changes.get(side);
+            runs.iter()
+                .flat_map(|(old, new)| side.pick(old, new).clone())
+                .any(|line| code.contains(&line))
+        };
+        if entity.change == ChangeKind::FormattingOnly
+            && has_code(Side::Old) != has_code(Side::New)
+            && let (Some(old), Some(new)) = (&entity.old_span, &entity.new_span)
+        {
+            runs = vec![(
+                old.start_line..old.end_line + 1,
+                new.start_line..new.end_line + 1,
+            )];
         }
         if let Some(blank) = self
             .slid_owners

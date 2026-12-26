@@ -3371,6 +3371,8 @@ replayed!(
         class_moved_below_import_and_function,
         class_moved_up_and_import_deleted,
         class_reindented_method_deleted,
+        classes_swapped_and_indented_field_added,
+        classes_swapped_and_one_body_indented,
         comment_and_blank_deleted_with_const,
         comment_deleted_above_blank_line_and_function,
         comment_deleted_above_deleted_method,
@@ -3378,6 +3380,7 @@ replayed!(
         comment_gets_added_neighbour_below,
         commented_class_deleted_above_comment,
         commented_const_deleted_above_twin_comment,
+        commented_enum_duplicated_and_indented,
         commented_function_deleted_above_comment,
         commented_type_deleted_above_twin_comment,
         comments_apart_deleted_with_function,
@@ -3481,6 +3484,7 @@ replayed!(
         member_moved_into_one_line_class,
         member_moved_out_of_one_line_class,
         method_deleted_above_edited_one,
+        method_indented_in_swapped_classes,
         method_moved_out_of_deleted_class,
         method_moved_out_of_emptied_object,
         method_moved_to_class_below,
@@ -3529,6 +3533,7 @@ replayed!(
         template_const_moved_below_function,
         test_call_in_if_added,
         test_duplicated_above_import,
+        test_duplicated_with_blank_lines,
         test_inserted_inside_test,
         test_with_semicolon_added,
         top_level_if_indented,
@@ -3569,11 +3574,8 @@ replayed!(
         body_wrapped_in_if, // #197
         bom_added,
         class_members_reversed, // #199
-        classes_swapped_and_indented_field_added,
-        classes_swapped_and_one_body_indented, // #239
         classes_swapped_below_blank_line, // #201
         commented_class_swapped_with_const,
-        commented_enum_duplicated_and_indented,
         commented_interface_moved_below_class, // #205
         const_indented_and_twin_deleted, // #207
         const_moved_between_added_functions, // #208
@@ -3604,7 +3606,6 @@ replayed!(
         md_subheading_splits_section,
         method_became_function, // #226
         method_between_code_on_its_lines_moved, // #254
-        method_indented_in_swapped_classes, // #228
         method_moved_to_renamed_class,
         methods_sharing_a_line_moved, // #253
         object_tail_row_without_unit,
@@ -3613,7 +3614,6 @@ replayed!(
         reindented_if_unchanged_twin, // #1
         statement_added_beside_variable_on_its_line,
         swift_struct_became_class_with_member_added,
-        test_duplicated_with_blank_lines,
         test_renamed_and_twin_statement_added,
         twin_if_added_and_first_filled,
         twin_if_and_parameter_added, // #236
