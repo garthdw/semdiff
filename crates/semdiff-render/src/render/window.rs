@@ -469,7 +469,7 @@ pub(super) fn encloses(outer: &Span, inner: &Span) -> bool {
 pub(super) fn changed_inside(
     entity: &EntityChange,
     entities: &[EntityChange],
-    contains: impl Fn(Side, &Span) -> bool,
+    contains: impl Fn(Side, &EntityChange, &Span) -> bool,
 ) -> Vec<Inside> {
     let mut rows = Vec::new();
     for side in [Side::Old, Side::New] {
@@ -482,7 +482,7 @@ pub(super) fn changed_inside(
                     Side::Old if other.new_span.is_none() => other.old_span.as_ref()?,
                     Side::Old => return None,
                 };
-                contains(side, span).then_some((span, other))
+                contains(side, other, span).then_some((span, other))
             })
             .collect();
         let mut outermost: Vec<&(&Span, &EntityChange)> = inside

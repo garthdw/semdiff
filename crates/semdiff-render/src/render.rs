@@ -796,6 +796,7 @@ impl<'a> Renderer<'a> {
                     &tags,
                     entity,
                     &file.entities,
+                    plan?,
                     old_lines,
                     new_lines,
                     highlights,
@@ -1667,6 +1668,7 @@ impl<'a> Renderer<'a> {
         tags: &Tags,
         entity: &EntityChange,
         entities: &[EntityChange],
+        plan: &StagePlan,
         old_text: &[&str],
         new_text: &[&str],
         highlights: Option<&FileSyntax>,
@@ -1914,24 +1916,27 @@ impl<'a> Renderer<'a> {
                 number: start,
             }
         }
-        // A declaration inside one of the module's statements (indented, and
-        // starting in a unit after its first line or right after its last,
-        // where it is staged apart from the statement) is named where that
-        // statement shows; the module's top-level entities are blocks of
-        // their own.
-        let children = changed_inside(entity, entities, |side, span| {
+        // A declaration on lines of its own inside one of the module's
+        // statements is named where that statement shows, also right after its
+        // last line, where it is staged apart from it. So is one that a
+        // unit's lines are around (a new wrapper). The module's top-level
+        // entities are blocks of their own, also when they are indented.
+        let children = changed_inside(entity, entities, |side, member, span| {
             let (text, unit_lines): (_, fn(&ChangeUnit) -> Option<LineRange>) = match side {
                 Side::New => (new_text, |unit| unit.new_lines),
                 Side::Old => (old_text, |unit| unit.old_lines),
             };
-            let indented = span
-                .start_line
-                .checked_sub(1)
-                .and_then(|index| text.get(index))
+            let indented = text_line(text, span.start_line)
                 .is_some_and(|line| line.starts_with(char::is_whitespace));
+            let in_statement = plan.is_inside_statement(&member.id);
             indented
                 && units.iter().filter_map(unit_lines).any(|unit| {
-                    (unit.start_line + 1..=unit.end_line + 1).contains(&span.start_line)
+                    unit.start_line < span.start_line
+                        && if in_statement {
+                            span.start_line <= unit.end_line + 1
+                        } else {
+                            span.end_line < unit.end_line
+                        }
                 })
         });
         let mut rows = Vec::new();
@@ -2327,7 +2332,7 @@ impl<'a> Renderer<'a> {
                     index: 0,
                     number: new_first,
                 };
-                let changed_inside = changed_inside(entity, entities, |side, span| {
+                let changed_inside = changed_inside(entity, entities, |side, _, span| {
                     side.pick(old_span, new_span)
                         .is_some_and(|outer| encloses(outer, span))
                 });
