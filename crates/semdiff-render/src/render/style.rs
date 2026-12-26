@@ -4,11 +4,12 @@ use std::borrow::Cow;
 use std::str::FromStr;
 
 use anyhow::bail;
+use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::Deserialize;
 
 use semdiff_core::model::ChangeKind;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum Theme {
     Dark,
@@ -28,7 +29,7 @@ impl FromStr for Theme {
 }
 
 /// The glyphs of the file header's change symbols.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum Icons {
     #[default]
@@ -50,7 +51,7 @@ impl FromStr for Icons {
 }
 
 /// Which lines get syntax highlighting when colour is on.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum SyntaxMode {
     Off,
@@ -87,7 +88,7 @@ impl FromStr for SyntaxMode {
 }
 
 /// Which side of a change comes first where both are whole lines.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum ChangedLines {
     #[default]
@@ -130,6 +131,20 @@ impl TryFrom<String> for Rgb {
     }
 }
 
+impl JsonSchema for Rgb {
+    fn schema_name() -> Cow<'static, str> {
+        Cow::Borrowed("Rgb")
+    }
+
+    fn json_schema(_: &mut SchemaGenerator) -> Schema {
+        json_schema!({
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "description": "A colour written `#rrggbb`."
+        })
+    }
+}
+
 impl Rgb {
     pub(crate) fn sgr(self, selector: u8) -> String {
         format!("{selector}8;2;{};{};{}", self.0, self.1, self.2)
@@ -146,7 +161,7 @@ fn overridden(default: Cow<'static, str>, color: Option<Rgb>, selector: u8) -> C
 /// the emphasis is the background of changed tokens. Moved lines and the
 /// change words of a moved or renamed entity's header take the moved and
 /// renamed foregrounds.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Colors {
     pub removed_foreground: Option<Rgb>,
@@ -163,7 +178,7 @@ pub struct Colors {
 /// entity whose body did not change as just its header (one not collapsed
 /// shows its body like a modified entity), a deleted one as its first line
 /// and a line count.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Collapse {
     pub renamed: bool,

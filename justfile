@@ -38,6 +38,10 @@ docs-serve:
 docs-images:
     scripts/docs-images
 
+# Write config.toml's schema, which the docs site publishes, from the config types
+docs-schema:
+    UPDATE_DOCS=1 cargo test -p semdiff documents_the_config_schema
+
 # Test the scripts
 test-scripts:
     uv run scripts/ansi2svg_test.py

@@ -1,0 +1,278 @@
+{
+  "$defs": {
+    "ChangedLines": {
+      "description": "Which side of a change comes first where both are whole lines.",
+      "enum": [
+        "removed-first",
+        "added-first"
+      ],
+      "type": "string"
+    },
+    "Collapse": {
+      "additionalProperties": false,
+      "description": "Which kinds of entity are shown as one line instead of their body: an\nentity whose body did not change as just its header (one not collapsed\nshows its body like a modified entity), a deleted one as its first line\nand a line count.",
+      "properties": {
+        "deleted": {
+          "default": false,
+          "type": "boolean"
+        },
+        "formatting": {
+          "default": true,
+          "type": "boolean"
+        },
+        "moved": {
+          "default": true,
+          "type": "boolean"
+        },
+        "renamed": {
+          "default": true,
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "Colors": {
+      "additionalProperties": false,
+      "description": "Replacements for the theme's colours: the foreground tints a whole line,\nthe emphasis is the background of changed tokens. Moved lines and the\nchange words of a moved or renamed entity's header take the moved and\nrenamed foregrounds.",
+      "properties": {
+        "added_background": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Rgb"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "added_emphasis": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Rgb"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "added_foreground": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Rgb"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "moved_foreground": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Rgb"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "removed_background": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Rgb"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "removed_emphasis": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Rgb"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "removed_foreground": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Rgb"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "renamed_foreground": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Rgb"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "FileOrder": {
+      "description": "The order of a report's files.",
+      "oneOf": [
+        {
+          "enum": [
+            "path"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "dependency",
+          "description": "What the other files use first: `order_by_dependency` of `semdiff-impact`.",
+          "type": "string"
+        }
+      ]
+    },
+    "Icons": {
+      "description": "The glyphs of the file header's change symbols.",
+      "oneOf": [
+        {
+          "enum": [
+            "plain"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "nerd",
+          "description": "Octicons from a Nerd Font.",
+          "type": "string"
+        }
+      ]
+    },
+    "Rgb": {
+      "description": "A colour written `#rrggbb`.",
+      "pattern": "^#[0-9a-fA-F]{6}$",
+      "type": "string"
+    },
+    "SyntaxMode": {
+      "description": "Which lines get syntax highlighting when colour is on.",
+      "oneOf": [
+        {
+          "enum": [
+            "off"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "added",
+          "description": "Entire new files, entire added entities and dimmed context lines.",
+          "type": "string"
+        },
+        {
+          "const": "all",
+          "description": "Everything in `Added`, plus changed lines on subtle red/green\nbackgrounds.",
+          "type": "string"
+        },
+        {
+          "const": "faded",
+          "description": "Everything in `Added`, plus faded red strikethrough removals, green `+`\nover syntax highlighting for additions, and dimmed syntax around\nchanged inline spans (no backgrounds).",
+          "type": "string"
+        }
+      ]
+    },
+    "Theme": {
+      "enum": [
+        "dark",
+        "light"
+      ],
+      "type": "string"
+    }
+  },
+  "$id": "https://docs.dewet.dev/semdiff/schema/config.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Configuration settings for semdiff's config.toml.",
+  "properties": {
+    "changed_lines": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ChangedLines"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "collapse": {
+      "$ref": "#/$defs/Collapse"
+    },
+    "colors": {
+      "$ref": "#/$defs/Colors"
+    },
+    "context": {
+      "format": "uint",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "emphasis": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "icons": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Icons"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "languages": {
+      "additionalProperties": {
+        "type": "boolean"
+      },
+      "default": {},
+      "description": "`python = false` turns a compiled-in language off, `true` keeps it on.",
+      "type": "object"
+    },
+    "order": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FileOrder"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "syntax": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SyntaxMode"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "theme": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Theme"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "title": "semdiff's config.toml",
+  "type": "object"
+}

@@ -4,12 +4,13 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
+use schemars::JsonSchema;
 use semdiff_core::git::config_home;
 use semdiff_core::{FileOrder, Languages};
 use semdiff_render::{ChangedLines, Collapse, Colors, Icons, SyntaxMode, Theme};
 use serde::Deserialize;
 
-#[derive(Debug, Default, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Default, Deserialize, PartialEq, Eq, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
     pub theme: Option<Theme>,
@@ -585,6 +586,56 @@ mod tests {
             .err()
             .map_or_default(|error| error.to_string());
         assert!(message.contains("languages.klingon"), "{message}");
+        Ok(())
+    }
+
+    /// Writes `docs-site/static/schema/config.json` when run with `UPDATE_DOCS=1`,
+    /// otherwise checks it matches the schema generated from `Config`.
+    #[test]
+    fn documents_the_config_schema() -> anyhow::Result<()> {
+        use schemars::Schema;
+        use schemars::generate::SchemaSettings;
+        use schemars::transform::RecursiveTransform;
+
+        let mut schema = SchemaSettings::draft2020_12()
+            .with_transform(RecursiveTransform(|schema: &mut Schema| {
+                if schema.get("properties").is_some() {
+                    schema.insert("additionalProperties".into(), false.into());
+                }
+            }))
+            .into_generator()
+            .into_root_schema_for::<Config>();
+        schema.insert(
+            "$id".into(),
+            "https://docs.dewet.dev/semdiff/schema/config.json".into(),
+        );
+        schema.insert("title".into(), "semdiff's config.toml".into());
+        schema.insert(
+            "description".into(),
+            "Configuration settings for semdiff's config.toml.".into(),
+        );
+        let generated = serde_json::to_string_pretty(&schema.to_value())? + "\n";
+        let path = std::path::Path::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../docs-site/static/schema/config.json"
+        ));
+        if std::env::var_os("UPDATE_DOCS").is_some() {
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            std::fs::write(path, &generated)?;
+            return Ok(());
+        }
+        let existing = std::fs::read_to_string(path).with_context(|| {
+            format!(
+                "missing {}; run `just docs-schema` to generate it",
+                path.display()
+            )
+        })?;
+        assert_eq!(
+            existing, generated,
+            "config schema is out of date; run `just docs-schema`"
+        );
         Ok(())
     }
 }

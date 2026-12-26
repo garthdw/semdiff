@@ -20,6 +20,7 @@ gix.workspace = true
 image.workspace = true
 osc1717e.workspace = true
 resvg.workspace = true
+schemars.workspace = true
 semdiff-core.workspace = true
 semdiff-lang-api.workspace = true
 semdiff-staging.workspace = true
