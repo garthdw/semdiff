@@ -20,6 +20,17 @@ find "$cache/versions" -mindepth 1 -maxdepth 1 -mtime +14 -exec rm -rf {} +
 
 sources=(Cargo.toml Cargo.lock rust-toolchain.toml crates)
 
+# Print the directory for the results of a tree.
+directory_of() {
+  local version
+  # The command line, the graph of consumers and the other tests don't decide what a replay finds.
+  version=$(git ls-tree -r "$1" -- "${sources[@]}" |
+    awk -F '\t' '$2 !~ /^crates\/semdiff(-impact)?\// &&
+      ($2 !~ /^crates\/[^\/]+\/tests\// || $2 ~ /\/tests\/(support\/|staging_fuzz\.rs$)/)' |
+    git hash-object --stdin)
+  echo "$cache/versions/$version"
+}
+
 if (($#)); then
   tree=$1
 else
@@ -29,15 +40,10 @@ else
   tree=$(git write-tree)
   unset GIT_INDEX_FILE
 fi
-# The command line, the graph of consumers and the other tests don't decide what a replay finds.
-version=$(git ls-tree -r "$tree" -- "${sources[@]}" |
-  awk -F '\t' '$2 !~ /^crates\/semdiff(-impact)?\// &&
-    ($2 !~ /^crates\/[^\/]+\/tests\// || $2 ~ /\/tests\/(support\/|staging_fuzz\.rs$)/)' |
-  git hash-object --stdin)
 # Which crate has the test depends on the version.
 package=$(git ls-tree -r --name-only "$tree" -- crates |
   sed -n 's,^crates/\([^/]*\)/tests/staging_fuzz\.rs$,\1,p')
-directory=$cache/versions/$version
+directory=$(directory_of "$tree")
 mkdir -p "$directory"
 touch "$directory"
 
