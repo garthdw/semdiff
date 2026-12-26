@@ -29,8 +29,12 @@ use crate::source_tree::relative_path;
 use semdiff_core::git::{self, config_home};
 use semdiff_core::parallel::map_in_parallel;
 
-/// Named by its format: bump it when the shape of `Remembered` changes.
-const FILE: &str = "changed-files-2.bin";
+const FILE: &str = "changed-files.bin";
+
+/// The file starts with the source that made the list, as another build may
+/// list other files or store them in another shape. It is not in the name:
+/// only the latest list is of use, so another build's is written over.
+const BUILD: &str = env!("SEMDIFF_COUNTS_ID");
 
 /// Longer than a tick of the clock that file systems stamp files with. Two
 /// changes within a tick leave the same stamp, so a list made this soon after
@@ -91,11 +95,11 @@ struct Remembered {
 
 impl Remembered {
     fn decode(bytes: &[u8]) -> Option<Self> {
-        postcard::from_bytes(bytes).ok()
+        postcard::from_bytes(bytes.strip_prefix(BUILD.as_bytes())?).ok()
     }
 
     fn encode(&self) -> Result<Vec<u8>> {
-        Ok(postcard::to_stdvec(self)?)
+        Ok(postcard::to_extend(self, BUILD.as_bytes().to_vec())?)
     }
 
     fn write(&self, repo: &Repository) -> Result<()> {
@@ -738,6 +742,20 @@ mod tests {
             fs::write(tree.remembered_file(), bytes)?;
             assert_eq!(tree.changed()?, ["new.txt"]);
         }
+        Ok(())
+    }
+
+    #[test]
+    fn a_list_of_another_build_is_listed_again_and_written_over() -> Result<()> {
+        let tree = Tree::new()?;
+        tree.write("new.txt", "")?;
+        tree.remember()?;
+        tree.mark_remembered_list()?;
+        let mut bytes = fs::read(tree.remembered_file())?;
+        bytes.get_mut(..BUILD.len()).context("a build")?.fill(b'x');
+        fs::write(tree.remembered_file(), bytes)?;
+        assert_eq!(tree.remember()?, ["new.txt"]);
+        assert_eq!(tree.remembered()?.changed, ["new.txt"]);
         Ok(())
     }
 

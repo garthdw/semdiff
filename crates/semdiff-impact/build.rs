@@ -2,7 +2,8 @@
 //! change what `analysis::analyse` finds in a file: the analysis cache names
 //! its files by it and by `Languages::source_id`, so a rebuild that changes
 //! neither keeps the cache warm. `SEMDIFF_COUNTS_ID` is the same for the
-//! counts that `impact_cache` keeps, which more of the source can change.
+//! counts that `impact_cache` keeps, which more of the source can change, and
+//! for the list of `changed_files`.
 
 use std::error::Error;
 use std::path::PathBuf;
