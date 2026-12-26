@@ -1712,6 +1712,7 @@ per_fixture! {
     renamed_class_beside_namesakes: 8, 5;
     list_beside_added_list: 1, 1;
     stray_doc_comment_opener: 2, 2;
+    eof_line_beside_moves: 9, 5;
     ferric_fields: 12, 7;
     ferric_moves: 1, 1;
     ferric_list_moves: 2, 1;

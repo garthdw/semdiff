@@ -1,0 +1,86 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/call.ts": [
+    {
+      "id": "src/call.ts::variable::cart",
+      "kind": "variable",
+      "name": "cart",
+      "parent": null,
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 2,
+      "startByte": 13,
+      "endByte": 36,
+      "structuralHash": "b39eccdf3f6beb07"
+    }
+  ],
+  "src/deleted.ts": [],
+  "src/function.ts": [
+    {
+      "id": "src/function.ts::function::clear",
+      "kind": "function",
+      "name": "clear",
+      "parent": null,
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 5,
+      "startByte": 40,
+      "endByte": 67,
+      "structuralHash": "300fdda1906522d0"
+    }
+  ],
+  "src/import.ts": [
+    {
+      "id": "src/import.ts::variable::cart",
+      "kind": "variable",
+      "name": "cart",
+      "parent": null,
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 2,
+      "startByte": 33,
+      "endByte": 56,
+      "structuralHash": "b39eccdf3f6beb07"
+    }
+  ],
+  "src/interface.ts": [
+    {
+      "id": "src/interface.ts::interface::Order",
+      "kind": "interface",
+      "name": "Order",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 2,
+      "startByte": 0,
+      "endByte": 19,
+      "structuralHash": "e9fc54898b5e23d4"
+    },
+    {
+      "id": "src/interface.ts::interface::Item#1",
+      "kind": "interface",
+      "name": "Item",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 4,
+      "startByte": 20,
+      "endByte": 38,
+      "structuralHash": "e9fc54898b5e23d4"
+    },
+    {
+      "id": "src/interface.ts::interface::Item#2",
+      "kind": "interface",
+      "name": "Item",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 6,
+      "startByte": 39,
+      "endByte": 57,
+      "structuralHash": "e9fc54898b5e23d4"
+    }
+  ]
+}

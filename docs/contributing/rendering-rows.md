@@ -79,7 +79,7 @@ With `changed_lines = "added-first"`, the `+` rows of each run come before its `
 - When only the number at the end of a word changed, semdiff marks only its digits: `es202{+2+}[-0-]`.
 - Neighbouring changes and the whitespace between them merge into one mark: `{+, currency = "$"+}`.
 - A mark that continues on the next line starts after that line's indentation.
-- When the file gained or lost its last line break, `⏎` marks it: `~ three{+⏎+}`.
+- When the file gained or lost its last line break, `⏎` marks it: `~ three{+⏎+}`. A line that also moved shows only as a move (`eof_line_beside_moves`).
 
 ## Rows without marks
 
