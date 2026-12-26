@@ -19,8 +19,8 @@
 //!
 //! An entry stays for `RETAIN_DAYS` after the last day a build used it (so
 //! switching branches back and forth stays warm), and so does any other file
-//! in the store after its last write (another format's, an earlier semdiff's
-//! per-worktree file). Past `MAX_BYTES` the least recently written files
+//! after its last write (an earlier semdiff's per-worktree file, a leftover
+//! temporary one). Past `MAX_BYTES` the least recently written files
 //! go, other builds' before this one's. Any problem with a file only means
 //! its entries are missing: the cache must never fail or change an answer.
 //! An entry has a checksum, as most damaged ones still decode.
@@ -44,11 +44,6 @@ use crate::completeness::Words;
 use semdiff_core::Languages;
 use semdiff_core::git::open::open_repository;
 use semdiff_core::parallel::map_in_parallel;
-
-/// Bump when the shape of what is stored changes: it names the files. A
-/// change in what `analyse` returns for the same input is covered by the
-/// build in the file names.
-const FORMAT: u32 = 20;
 
 /// How long an entry no build used is kept, in days.
 const RETAIN_DAYS: u32 = 14;
@@ -199,7 +194,7 @@ impl AnalysisCache {
 
     fn file(&self, shard: u8) -> PathBuf {
         self.directory
-            .join(format!("{FORMAT}-{}-{shard:02x}.bin", self.build))
+            .join(format!("{}-{shard:02x}.bin", self.build))
     }
 
     fn expired(&self, written_or_used: u32) -> bool {
@@ -226,8 +221,8 @@ impl AnalysisCache {
     /// Removes every file of the store, and every per-worktree file of an
     /// earlier semdiff, that nothing wrote for `RETAIN_DAYS`: a rewrite keeps
     /// no expired entry, so such a store file holds only expired ones. Of
-    /// this format's files, keeps only this build's and those of the other
-    /// build written last, so that switching between two builds (an
+    /// the rest of the store, keeps only this build's files and those of the
+    /// other build written last, so that switching between two builds (an
     /// installed one and a development one) keeps both warm. Then, while
     /// those are over `max_bytes`, removes the other build's files, least
     /// recently written first, then this build's the same way: a whole file
@@ -250,7 +245,6 @@ impl AnalysisCache {
             Err(error) if error.kind() == ErrorKind::NotFound => {}
             Err(error) => eprintln!("semdiff: cannot list {}: {error}", self.directory.display()),
         }
-        let format = format!("{FORMAT}-");
         let mut files = Vec::new();
         for candidate in candidates {
             let path = candidate.path();
@@ -266,8 +260,7 @@ impl AnalysisCache {
                 && let Some((build, _shard)) = candidate
                     .file_name()
                     .to_string_lossy()
-                    .strip_prefix(&format)
-                    .and_then(|name| name.strip_suffix(".bin"))
+                    .strip_suffix(".bin")
                     .and_then(|name| name.rsplit_once('-'))
             {
                 files.push(StoreFile {
@@ -659,23 +652,17 @@ mod tests {
     }
 
     #[test]
-    fn files_of_other_versions_stay_until_nothing_wrote_them_for_the_retention() -> Result<()> {
+    fn files_of_no_build_stay_until_nothing_wrote_them_for_the_retention() -> Result<()> {
         let directory = tempfile::TempDir::new()?;
         let cache = cache_in(&directory);
         analyse_by_extension(&cache, &sources(&[("a.txt", "f = 1\n")]));
         let [earlier, _] = &cache.earlier_directories;
         let kept = [
             (earlier.join("analysis-0123.bin"), 2),
-            (
-                cache.directory.join(format!("{}-other.bin", FORMAT + 1)),
-                RETAIN_DAYS,
-            ),
+            (cache.directory.join("build-00.bin.98.tmp"), RETAIN_DAYS),
         ];
         let removed = [
-            (
-                cache.directory.join(format!("{}-other.bin", FORMAT - 1)),
-                RETAIN_DAYS + 1,
-            ),
+            (cache.directory.join("build-00.bin.99.tmp"), RETAIN_DAYS + 1),
             (earlier.join("analysis-4567.bin.99.tmp"), RETAIN_DAYS + 1),
         ];
         for (file, days_ago) in kept.iter().chain(&removed) {
