@@ -856,7 +856,15 @@ impl<'a> Renderer<'a> {
                     let name = language.map_or(name.as_str(), |language| language.written_name(name));
                     first_rows_name(own_rows, comment_lines, name)
                 });
-        let (records, line_records) = self.entity_records(&tags, entity, body.is_empty());
+        let (records, line_records) = self.entity_records(
+            &tags,
+            entity,
+            body.is_empty(),
+            file.entities.iter().filter(|member| {
+                member.id != entity.id
+                    && plan.is_some_and(|plan| plan.is_inside_statement(&member.id))
+            }),
+        );
         let resume = (
             self.stage_record(&tags, None),
             self.breadcrumb_record(&tags, entity),

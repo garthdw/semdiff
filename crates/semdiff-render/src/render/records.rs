@@ -13,6 +13,7 @@ use semdiff_core::file_lines::{FileLines, contains_line, one_sided};
 use semdiff_core::model::{EntityChange, chain};
 use semdiff_core::report::FileChange;
 use semdiff_lang_api::FastSet;
+use semdiff_lang_api::extract::Span;
 use semdiff_staging::{ChangeUnit, LinePair, LineRange, Side, UnitKind};
 
 /// Gives each blank changed row that git keeps and no unit has yet the
@@ -198,24 +199,44 @@ impl Renderer<'_> {
     }
 
     /// The header's records, and the line records an inline first row keeps.
-    pub(super) fn entity_records(
+    /// `members`: the declarations inside its statements, with rows of their own.
+    pub(super) fn entity_records<'e>(
         &self,
         tags: &Tags,
         entity: &EntityChange,
         collapsed: bool,
+        members: impl Iterator<Item = &'e EntityChange> + Clone,
     ) -> (String, String) {
         // A unit with no lines (a move), or the only unit of an entity shown
         // without rows, is staged from the header row; the units of a
         // collapsed entity with several are staged together, as the entity.
         let units = tags.entity.map_or(&[][..], |entity| entity.units);
-        let header_unit = match units {
-            [unit] if collapsed => Some(unit),
+        let unshown: Vec<&ChangeUnit> = units
+            .iter()
+            .filter(|unit| {
+                let first = |span: &Option<Span>| span.as_ref().map(|span| span.start_line);
+                !members.clone().any(|member| {
+                    unit_contains(unit, first(&member.old_span), first(&member.new_span))
+                })
+            })
+            .collect();
+        let header_unit = match unshown.as_slice() {
+            [unit] if collapsed => Some(*unit),
             _ if collapsed => None,
             _ => units.iter().find(|unit| {
                 unit.kind == UnitKind::Header
                     && unit.old_lines.is_none()
                     && unit.new_lines.is_none()
             }),
+        };
+        let tags = &Tags {
+            entity: tags.entity.map(|tag| EntityTag {
+                units: header_unit
+                    .filter(|_| collapsed)
+                    .map_or(tag.units, std::slice::from_ref),
+                ..tag
+            }),
+            ..*tags
         };
         let line_records = self.line_records(tags, entity);
         let header = self.stage_record(tags, header_unit.map(|unit| unit.index)) + &line_records;

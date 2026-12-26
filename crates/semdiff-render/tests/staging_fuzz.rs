@@ -3431,6 +3431,7 @@ replayed!(
         function_moved_between_blocks,
         function_moved_between_blocks_only,
         function_moved_into_added_class,
+        function_renamed_and_inner_const_deleted,
         function_replaced_by_namesake_of_inner_const,
         function_rewritten_under_kept_comment_without_final_newline,
         function_swapped_with_if_holding_namesake,
@@ -3592,7 +3593,6 @@ replayed!(
         function_became_method_below_added_one,
         function_became_method_with_wrapped_call, // #250
         function_moved_below_last_and_blank_line,
-        function_renamed_and_inner_const_deleted, // #217
         function_renamed_to_namesake_of_inner_const, // #252
         functions_reversed_and_one_filled, // #218
         if_duplicated_empty_and_reindented,
