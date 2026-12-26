@@ -381,6 +381,7 @@ snapshot_case!(csharp_formatting);
 snapshot_case!(csharp_directives);
 snapshot_case!(csharp_test);
 snapshot_case!(csharp_syntax_errors);
+snapshot_case!(csharp_async_argument);
 snapshot_case!(tsx_attrs);
 snapshot_case!(flow_cart);
 snapshot_case!(tsx_wrap);

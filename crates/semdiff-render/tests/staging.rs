@@ -1678,6 +1678,7 @@ per_fixture! {
     csharp_directives: 8, 3;
     csharp_test: 8, 3;
     csharp_syntax_errors: 0, 0;
+    csharp_async_argument: 3, 1;
     tsx_attrs: 1, 1;
     flow_cart: 3, 3;
     tsx_wrap: 1, 1;

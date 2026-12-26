@@ -1,0 +1,11 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+Cart.cs · C# · 1 entity
+
+── Shop › Cart › Save(bool) → Save(string, bool) L7–10 renamed
+~     public Task Save({+string owner,+} bool async)
+      {
+~         return Store({+owner,+} items, async);
+      }
