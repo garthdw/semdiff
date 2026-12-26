@@ -6,7 +6,7 @@
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::ops::Range;
+use std::ops::{Range, RangeInclusive};
 
 use serde::{Deserialize, Serialize};
 use tree_sitter::Point;
@@ -23,6 +23,18 @@ pub struct Span {
     pub start_byte: usize,
     /// Exclusive.
     pub end_byte: usize,
+}
+
+impl Span {
+    pub fn lines(&self) -> RangeInclusive<usize> {
+        self.start_line..=self.end_line
+    }
+}
+
+/// Whether `id` is of an entity inside the one of id `outer`.
+pub fn is_id_inside(id: &str, outer: &str) -> bool {
+    id.strip_prefix(outer)
+        .is_some_and(|rest| rest.starts_with("::"))
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

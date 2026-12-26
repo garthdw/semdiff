@@ -1,9 +1,10 @@
 //! The lines that git changes in a file, and the entity that stages each.
 
+use std::cell::LazyCell;
 use std::ops::{Range, RangeInclusive};
 
 use crate::model::{ChangeKind, EntityChange, chain};
-use semdiff_lang_api::extract::Span;
+use semdiff_lang_api::extract::{Span, is_id_inside};
 use semdiff_lang_api::{FastMap, FastSet};
 use semdiff_staging::StagePlan;
 use semdiff_staging::line_diff::line_diff;
@@ -28,12 +29,9 @@ pub struct FileLines {
     /// The added, deleted or moved entity that takes along each blank line
     /// that git keeps: a row can show one as changed all the same.
     kept_blank_owners: Sides<FastMap<usize, String>>,
-    /// The breadcrumbs of the file's changed entities by id: an edit of any
-    /// other entity (a member reindented with its class) has no rows of its
-    /// own.
-    changed: FastMap<String, String>,
-    /// The old and new lines of each changed entity, by its id.
-    changed_spans: Vec<(String, Sides<Option<RangeInclusive<usize>>>)>,
+    /// The file's changed entities by id: an edit of any other entity (a
+    /// member reindented with its class) has no rows of its own.
+    changed: FastMap<String, ChangedEntity>,
     /// The changed lines that no edit takes in and whose entity
     /// has nothing to stage: git's alignment slid them out of a neighbour.
     /// Each with the entity that stages an identical line next to it, when
@@ -51,6 +49,29 @@ pub struct FileLines {
     /// The changed entities that a syntax error keeps from being staged: no
     /// row stages them.
     refused: FastSet<String>,
+}
+
+struct ChangedEntity {
+    breadcrumb: String,
+    lines: EntityLines,
+}
+
+type EntityLines = Sides<Option<RangeInclusive<usize>>>;
+
+fn entity_lines(entity: &EntityChange) -> EntityLines {
+    Sides {
+        old: entity.old_span.as_ref().map(Span::lines),
+        new: entity.new_span.as_ref().map(Span::lines),
+    }
+}
+
+/// Whether `inner` lies within `outer` on a side that both are on.
+fn holds(side: Side, outer: &EntityLines, inner: &EntityLines) -> bool {
+    outer
+        .get(side)
+        .as_ref()
+        .zip(inner.get(side).as_ref())
+        .is_some_and(|(outer, inner)| outer.start() <= inner.start() && inner.end() <= outer.end())
 }
 
 /// A line that is the same text on both sides but gained (or lost) the line
@@ -249,8 +270,9 @@ impl FileLines {
             let owners = |text: &str, side: Side| {
                 let blanks = blank_changes.get(side);
                 let code = code_changes.get(side);
-                let other_lines: FastSet<&str> =
-                    text_lines(side.pick(new_text, old_text)).collect();
+                let other_lines = LazyCell::new(|| {
+                    text_lines(side.pick(new_text, old_text)).collect::<FastSet<&str>>()
+                });
                 let mut start = 0;
                 let starts: Vec<(usize, &str)> = text
                     .split_inclusive('\n')
@@ -259,9 +281,9 @@ impl FileLines {
                         (start - line.len(), line)
                     })
                     .collect();
+                let line_at = |number: usize| starts.get(number.checked_sub(1)?).copied();
                 let at = |number: usize| {
-                    let &(start, line) =
-                        number.checked_sub(1).and_then(|index| starts.get(index))?;
+                    let (start, line) = line_at(number)?;
                     let indent = if blanks.contains(&number) {
                         0
                     } else {
@@ -292,34 +314,27 @@ impl FileLines {
                     .iter()
                     .flat_map(|(old, new)| side.pick(old, new).clone())
                 {
-                    let Some((byte, text)) = at(number) else {
+                    let Some(((byte, text), (start, line))) = at(number).zip(line_at(number))
+                    else {
                         continue;
-                    };
-                    let indentation = || {
-                        let &(start, _) = starts.get(number - 1)?;
-                        plan.indentation_owner_at(side, start)
                     };
                     let owner = plan.owner_and_unit_at(side, byte);
                     // A line that moves with its class is a member's change
                     // when the member's indentation changed too.
-                    let reindented = indentation().filter(|(member, _)| {
-                        owner.is_none_or(|(owner, _)| {
-                            member
-                                .strip_prefix(owner)
-                                .is_some_and(|rest| rest.starts_with("::"))
-                        })
-                    });
+                    let reindented =
+                        plan.indentation_owner_at(side, start)
+                            .filter(|(member, _)| {
+                                owner.is_none_or(|(owner, _)| is_id_inside(member, owner))
+                            });
+                    let kept_on_both_sides = || {
+                        code.contains(&number)
+                            && text_lines(line).all(|line| other_lines.contains(line))
+                    };
                     match reindented.or(owner) {
                         Some((owner, unit)) => {
                             owned.insert(number, (owner.to_owned(), unit));
                         }
-                        // Or staging keeps the line as it is on both sides.
-                        None if plan.stages_nothing_at(side, byte)
-                            || code.contains(&number)
-                                && starts.get(number - 1).is_some_and(|(_, line)| {
-                                    text_lines(line).all(|line| other_lines.contains(line))
-                                }) =>
-                        {
+                        None if plan.stages_nothing_at(side, byte) || kept_on_both_sides() => {
                             stray.insert(number, twin_owner(number, text));
                         }
                         None => {}
@@ -394,21 +409,12 @@ impl FileLines {
             kept_blank_owners,
             changed: entities
                 .iter()
-                .map(|entity| (entity.id.clone(), chain(entity, " → ")))
-                .collect(),
-            changed_spans: entities
-                .iter()
                 .map(|entity| {
-                    let lines = |span: &Option<Span>| {
-                        span.as_ref().map(|span| span.start_line..=span.end_line)
+                    let changed = ChangedEntity {
+                        breadcrumb: chain(entity, " → "),
+                        lines: entity_lines(entity),
                     };
-                    (
-                        entity.id.clone(),
-                        Sides {
-                            old: lines(&entity.old_span),
-                            new: lines(&entity.new_span),
-                        },
-                    )
+                    (entity.id.clone(), changed)
                 })
                 .collect(),
             stray_lines,
@@ -460,23 +466,21 @@ impl FileLines {
 
     /// Whether the line is staged by an entity that holds `entity` on a side.
     pub fn is_holders(&self, side: Side, line: usize, entity: &str) -> bool {
-        let span = |id: &str| {
-            let (_, spans) = self.changed_spans.iter().find(|(other, _)| other == id)?;
-            spans.get(side).as_ref()
-        };
+        let lines = |id: &str| Some(&self.changed.get(id)?.lines);
         self.owner(side, line)
-            .and_then(span)
-            .zip(span(entity))
+            .filter(|&owner| owner != entity)
+            .and_then(lines)
+            .zip(lines(entity))
             .is_some_and(|(holder, held)| {
-                holder != held && holder.start() <= held.start() && held.end() <= holder.end()
+                holder.get(side) != held.get(side) && holds(side, holder, held)
             })
     }
 
     /// Whether a changed entity is on both sides.
     fn is_paired(&self, entity: &str) -> bool {
-        self.changed_spans
-            .iter()
-            .any(|(id, spans)| id == entity && spans.old.is_some() && spans.new.is_some())
+        self.changed
+            .get(entity)
+            .is_some_and(|changed| changed.lines.old.is_some() && changed.lines.new.is_some())
     }
 
     fn owner(&self, side: Side, line: usize) -> Option<&str> {
@@ -521,8 +525,7 @@ impl FileLines {
         } else {
             self.kept_blank_owners.get(side).get(&line)?
         };
-        let breadcrumb = self.changed.get(owner)?;
-        Some((owner, breadcrumb))
+        Some((owner, &self.changed.get(owner)?.breadcrumb))
     }
 
     /// The blank changed lines, and the stray lines of a change that only
@@ -649,6 +652,16 @@ impl FileLines {
             };
             return self.without_members(runs, entity);
         }
+        let both_ends = entity
+            .old_span
+            .as_ref()
+            .zip(entity.new_span.as_ref())
+            .map(|(old, new)| {
+                (
+                    old.start_line..old.end_line + 1,
+                    new.start_line..new.end_line + 1,
+                )
+            });
         let mut runs: Vec<(Range<usize>, Range<usize>)> = Vec::new();
         if !units.is_empty() && !entity.moved {
             for (old, new) in units
@@ -666,22 +679,15 @@ impl FileLines {
                 }
             }
             runs = self.without_members(runs, entity);
-        } else if let (true, Some(old), Some(new)) =
-            (entity.moved, &entity.old_span, &entity.new_span)
-        {
+        } else if let (true, Some(ends)) = (entity.moved, &both_ends) {
             // git can pair a line at one end of the move with a neighbour's,
             // and so change it at the other end only.
-            let ends = (
-                old.start_line..old.end_line + 1,
-                new.start_line..new.end_line + 1,
-            );
-            runs = self.without_members(vec![ends], entity);
+            runs = self.without_members(vec![ends.clone()], entity);
         } else {
-            let lines =
-                |span: &Option<Span>| span.as_ref().map(|span| span.start_line..=span.end_line);
+            let Sides { old, new } = entity_lines(entity);
             runs = self.runs_in(
-                lines(&entity.old_span).or_else(|| self.owned_lines(Side::Old, entity)),
-                lines(&entity.new_span).or_else(|| self.owned_lines(Side::New, entity)),
+                old.or_else(|| self.owned_lines(Side::Old, entity)),
+                new.or_else(|| self.owned_lines(Side::New, entity)),
             );
         }
         // Code laid out anew changes on both sides. Where git changes only
@@ -694,19 +700,16 @@ impl FileLines {
         };
         if entity.change == ChangeKind::FormattingOnly
             && has_code(Side::Old) != has_code(Side::New)
-            && let (Some(old), Some(new)) = (&entity.old_span, &entity.new_span)
+            && let Some(ends) = both_ends
         {
-            runs = vec![(
-                old.start_line..old.end_line + 1,
-                new.start_line..new.end_line + 1,
-            )];
+            runs = vec![ends];
         }
         if let Some(blank) = self
             .slid_owners
             .as_ref()
             .and_then(|owners| owners.get(&entity.id))
         {
-            // (this side, other side) of a run or change.
+            // (this side, other side) of a run.
             let sides = |(old, new): &(Range<usize>, Range<usize>), side: Side| {
                 let (own, other) = side.pick((old, new), (new, old));
                 (own.clone(), other.clone())
@@ -718,11 +721,7 @@ impl FileLines {
                     }
                     // A line next to a run's joins it; else it pairs with a
                     // run of its change that has no lines on its side.
-                    let change = self
-                        .changes
-                        .iter()
-                        .map(|change| sides(change, side))
-                        .find(|(own, _)| own.contains(&line));
+                    let changed_with = self.changed_with(side, line);
                     let joined = runs
                         .iter()
                         .position(|run| {
@@ -732,10 +731,7 @@ impl FileLines {
                         .or_else(|| {
                             runs.iter().position(|run| {
                                 let (own, other) = sides(run, side);
-                                own.is_empty()
-                                    && change.as_ref().is_some_and(|(_, change_other)| {
-                                        change_other.contains(&other.start)
-                                    })
+                                own.is_empty() && changed_with.contains(&other.start)
                             })
                         });
                     let index = joined.unwrap_or_else(|| {
@@ -812,50 +808,40 @@ impl FileLines {
         runs: Vec<(Range<usize>, Range<usize>)>,
         entity: &EntityChange,
     ) -> Vec<(Range<usize>, Range<usize>)> {
-        let span = (&entity.old_span, &entity.new_span);
-        let members: Vec<&Sides<Option<RangeInclusive<usize>>>> = self
-            .changed_spans
+        let own = entity_lines(entity);
+        let members: Vec<&EntityLines> = self
+            .changed
             .iter()
-            .filter(|(id, lines)| {
-                *id != entity.id
-                    && Side::BOTH.into_iter().any(|side| {
-                        side.pick(span.0, span.1)
-                            .as_ref()
-                            .zip(lines.get(side).as_ref())
-                            .is_some_and(|(outer, inner)| {
-                                outer.start_line <= *inner.start()
-                                    && *inner.end() <= outer.end_line
-                                    && outer.end_line - outer.start_line
-                                        > inner.end() - inner.start()
-                            })
-                    })
+            .filter(|(id, _)| **id != entity.id)
+            .map(|(_, changed)| &changed.lines)
+            .filter(|lines| {
+                Side::BOTH
+                    .into_iter()
+                    .any(|side| own.get(side) != lines.get(side) && holds(side, &own, lines))
             })
-            .map(|(_, lines)| lines)
             .collect();
-        let holds = |side: Side, lines: &Sides<Option<RangeInclusive<usize>>>| {
-            side.pick(span.0, span.1)
-                .as_ref()
-                .zip(lines.get(side).as_ref())
-                .is_some_and(|(outer, inner)| {
-                    outer.start_line <= *inner.start() && *inner.end() <= outer.end_line
-                })
+        // A member that leaves or joins a class that moves too names both of
+        // its ends, whichever of the two stages them.
+        let changing_holder: Vec<&EntityLines> = members
+            .iter()
+            .copied()
+            .filter(|lines| {
+                entity.moved
+                    && lines.old.is_some()
+                    && lines.new.is_some()
+                    && holds(Side::Old, &own, lines) != holds(Side::New, &own, lines)
+            })
+            .collect();
+        let on_any = |members: &[&EntityLines], side: Side, line: usize| {
+            members.iter().any(|lines| {
+                lines
+                    .get(side)
+                    .as_ref()
+                    .is_some_and(|lines| lines.contains(&line))
+            })
         };
-        let changes_holder =
-            |lines: &Sides<Option<RangeInclusive<usize>>>, side: Side, line: usize| {
-                let covers = |side: Side| lines.get(side).as_ref();
-                covers(side).is_some_and(|lines| lines.contains(&line))
-                    && covers(Side::Old).is_some()
-                    && covers(Side::New).is_some()
-                    && holds(Side::Old, lines) != holds(Side::New, lines)
-            };
         let own_line = |side: Side, line: usize| {
-            // A member that leaves or joins a class that moves too names both
-            // of its ends, whichever of the two stages them.
-            if entity.moved
-                && members
-                    .iter()
-                    .any(|lines| changes_holder(lines, side, line))
-            {
+            if on_any(&changing_holder, side, line) {
                 return false;
             }
             if let Some(owner) = self.owner(side, line) {
@@ -868,13 +854,7 @@ impl FileLines {
             // Code that only git moves is of an entity that stages nothing.
             let moved_by_git_only = self.stray_lines.get(side).contains_key(&line)
                 && self.code_changes.get(side).contains(&line);
-            !moved_by_git_only
-                && !members.iter().any(|lines| {
-                    lines
-                        .get(side)
-                        .as_ref()
-                        .is_some_and(|lines| lines.contains(&line))
-                })
+            !moved_by_git_only && !on_any(&members, side, line)
         };
         let own_pieces = |lines: &Range<usize>, side: Side| {
             let mut pieces: Vec<Range<usize>> = Vec::new();
@@ -946,7 +926,7 @@ impl FileLines {
                     .iter()
                     .filter(|entity| entity.id != module)
                     .filter_map(span)
-                    .any(|span| (span.start_line..=span.end_line).contains(line))
+                    .any(|span| span.lines().contains(line))
             }) {
                 match kept.last_mut() {
                     Some(last) if *last.end() + 1 == line => *last = *last.start()..=line,
@@ -1004,10 +984,7 @@ impl FileLines {
     pub fn changed_with(&self, side: Side, line: usize) -> Range<usize> {
         self.changes
             .iter()
-            .map(|(old, new)| match side {
-                Side::Old => (old, new),
-                Side::New => (new, old),
-            })
+            .map(|(old, new)| side.pick((old, new), (new, old)))
             .find(|(own, _)| own.contains(&line))
             .map_or(0..0, |(_, other)| other.clone())
     }

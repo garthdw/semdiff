@@ -216,7 +216,7 @@ pub(crate) fn diff_file_against(
 fn recovery_stretched(entities: &[EntityChange], kept: &[(usize, usize)]) -> bool {
     let new_of: FastMap<usize, usize> = kept.iter().copied().collect();
     let old_of: FastMap<usize, usize> = kept.iter().map(|&(old, new)| (new, old)).collect();
-    let lines = |span: Option<&Span>| span.map(|span| span.start_line..=span.end_line);
+    let lines = |span: Option<&Span>| span.map(Span::lines);
     let strays = |lines: &RangeInclusive<usize>,
                   other: &RangeInclusive<usize>,
                   counterpart: &FastMap<usize, usize>| {
@@ -864,8 +864,7 @@ fn detach_regrouped_comments(old: &mut Parsed, new: &mut Parsed, pairs: &[Pair])
                 let is_kept_outside = |line| {
                     map.get(&line).is_some_and(|other_line| {
                         counterpart.is_none_or(|other_entity| {
-                            !(other_entity.span.start_line..=other_entity.span.end_line)
-                                .contains(other_line)
+                            !other_entity.span.lines().contains(other_line)
                         })
                     })
                 };
@@ -1014,11 +1013,7 @@ fn changed_entities<'a>(
             if is_added(index) && !entity.parent.is_some_and(is_added) {
                 let salvaged =
                     old.and_then(|old| salvaged_region(old, new, entity, ChangeKind::Added, &kept));
-                claimed_old.extend(
-                    salvaged
-                        .as_ref()
-                        .map(|span| span.start_line..=span.end_line),
-                );
+                claimed_old.extend(salvaged.as_ref().map(Span::lines));
                 keyed.push((
                     entity.span.start_byte,
                     Changed::Lone(LoneChange {
@@ -1052,11 +1047,7 @@ fn changed_entities<'a>(
             } else {
                 let salvaged = new
                     .and_then(|new| salvaged_region(old, new, entity, ChangeKind::Deleted, &kept));
-                claimed_new.extend(
-                    salvaged
-                        .as_ref()
-                        .map(|span| span.start_line..=span.end_line),
-                );
+                claimed_new.extend(salvaged.as_ref().map(Span::lines));
                 keyed.push((
                     anchor,
                     Changed::Lone(LoneChange {
