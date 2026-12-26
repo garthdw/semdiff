@@ -1692,7 +1692,7 @@ const CHAIN: ChainSyntax = ChainSyntax {
     elements: &["subscript_expression"],
     constructions: &["new_expression"],
     passing: &[],
-    loads: Some(required_module),
+    loads: Some(module_value),
 };
 
 /// What a function without a declared return type returns: its `return`s, or
@@ -2048,18 +2048,27 @@ fn clause_imports(clause: Node, module: &str, found: &mut References) {
     }
 }
 
-/// The module `require("m")` or `await import("m")` loads.
+/// The module `require("m")` or `await import("m")` loads, or that the
+/// promise of `import("m")` settles to.
 fn loaded_module(value: Node<'_>) -> Option<&str> {
-    let call = if value.kind() == "await_expression" {
-        value.named_child(0)?
+    imported_module(value).or_else(|| module_value(value))
+}
+
+/// The module that `require("m")` or `await import("m")` is, for a member of
+/// it: one of `import("m")` alone is the promise's.
+fn module_value(value: Node<'_>) -> Option<&str> {
+    if value.kind() == "await_expression" {
+        imported_module(value.named_child(0)?)
     } else {
-        value
-    };
-    if call.child_by_field_name("function")?.kind() == "import" {
-        module_argument(call)
-    } else {
-        required_module(call)
+        required_module(value)
     }
+}
+
+/// The module the promise of `import("m")` settles to.
+fn imported_module(call: Node<'_>) -> Option<&str> {
+    (call.child_by_field_name("function")?.kind() == "import")
+        .then(|| module_argument(call))
+        .flatten()
 }
 
 /// The module `require("m")` loads. Decided by spelling: a file that
@@ -2082,17 +2091,19 @@ fn module_argument(call: Node<'_>) -> Option<&str> {
 }
 
 /// The module `require("m")` loads, or the module and member of
-/// `require("m").a`.
+/// `require("m").a` or `(await import("m")).a`.
 fn loaded_member(value: Node<'_>) -> Option<(&str, Option<&str>)> {
     if let Some(module) = loaded_module(value) {
         return Some((module, None));
     }
-    // A member of `import("m")` is one of the promise's.
-    let object = value
+    let mut object = value
         .child_by_field_name("object")
         .filter(|_| value.kind() == "member_expression")?;
+    while object.kind() == "parenthesized_expression" {
+        object = object.named_child(0)?;
+    }
     let property = value.child_by_field_name("property")?;
-    Some((required_module(object)?, Some(property.text())))
+    Some((module_value(object)?, Some(property.text())))
 }
 
 /// The name a declarator binds to a loaded module or member, with the module
