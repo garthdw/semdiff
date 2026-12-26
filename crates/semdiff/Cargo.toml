@@ -15,6 +15,7 @@ path = "src/main.rs"
 anyhow.workspace = true
 clap.workspace = true
 osc1717e.workspace = true
+schemars.workspace = true
 semdiff-core.workspace = true
 semdiff-impact.workspace = true
 semdiff-languages.workspace = true
