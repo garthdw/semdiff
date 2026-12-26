@@ -73,7 +73,7 @@ cc = "1"
 ignore = "0.4"
 insta = { version = "1", features = ["json"] }
 memchr = "2"
-osc1717e = { git = "https://github.com/garthdw/osc1717e", tag = "v0.2.0" }
+osc1717e = { git = "https://github.com/garthdw/osc1717e", tag = "v0.2.1" }
 postcard = { version = "1.2.0", features = ["use-std"] }
 proptest = { version = "1", default-features = false, features = ["std"] }
 regex = "1"
