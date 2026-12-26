@@ -3419,6 +3419,7 @@ replayed!(
         edited_loop_beside_block_is_no_wrap,
         empty_ifs_swapped_beside_twin,
         enum_duplicated_below_edited_import,
+        enum_reindented_below_added_twin,
         field_moved_between_classes_around_consts,
         field_object_literal_method,
         field_semicolon_dropped_and_twin_added,
