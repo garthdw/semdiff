@@ -11,6 +11,7 @@ use crate::render::rows::{
     unpaired,
 };
 use semdiff_core::file_lines::FileLines;
+use semdiff_lang_api::tokens::occurrences;
 use semdiff_staging::Side;
 use semdiff_staging::token_diff::patience;
 
@@ -909,6 +910,42 @@ pub(super) fn line_end_row<'a>(
     })
 }
 
+/// The one stretch of `line` that holds `name` and without which the line is
+/// `other`, whitespace aside; `None` when `other` keeps no word of the line.
+pub(super) fn only_stretch(line: &str, other: &str, name: &str) -> Option<Range<usize>> {
+    let shared = |left: &mut dyn Iterator<Item = char>, right: &mut dyn Iterator<Item = char>| {
+        left.zip(right)
+            .take_while(|(left, right)| left == right)
+            .map(|(character, _)| character.len_utf8())
+            .sum::<usize>()
+    };
+    let mut start = shared(&mut line.chars(), &mut other.chars());
+    let mut end = line.len()
+        - shared(
+            &mut line.get(start..)?.chars().rev(),
+            &mut other.get(start..)?.chars().rev(),
+        );
+    if !other
+        .get(start..other.len() - (line.len() - end))?
+        .trim()
+        .is_empty()
+        || !other.chars().any(char::is_alphanumeric)
+    {
+        return None;
+    }
+    // Text that repeats on both sides of the stretch leaves a choice of where
+    // it starts: after a space where it can.
+    while let Some(last) = line.get(..start)?.chars().next_back()
+        && !last.is_whitespace()
+        && line.get(start..end)?.ends_with(last)
+    {
+        start -= last.len_utf8();
+        end -= last.len_utf8();
+    }
+    let stretch = start..end;
+    (!occurrences(line.get(stretch.clone())?.as_bytes(), name).is_empty()).then_some(stretch)
+}
+
 /// The `~` row of a line whose only change is its indentation or what `end`
 /// marks after its text (its carriage return or line break); `None` for
 /// another change or none.
@@ -1134,6 +1171,28 @@ mod tests {
         );
         let kept = "f(a, b )";
         assert_eq!(with_dangling_space("f(a, b c)", one(7..8), kept), one(7..8));
+    }
+
+    #[test]
+    fn a_member_is_the_one_stretch_its_line_lost() {
+        let stretch = |line: &'static str, other, name| {
+            only_stretch(line, other, name).and_then(|range| line.get(range))
+        };
+        assert_eq!(
+            stretch("{ rate() {} run() {} }", "{ run() {} }", "rate"),
+            Some("rate() {} ")
+        );
+        assert_eq!(
+            stretch(r#""a": 1, "c": 5, "b": 2"#, r#""a": 1, "b": 2"#, "c"),
+            Some(r#""c": 5, "#)
+        );
+        assert_eq!(
+            stretch("class A { b() {} }", "class A {  }", "b"),
+            Some("b() {}")
+        );
+        assert_eq!(stretch("class A { b() {} }", "class C {  }", "b"), None);
+        assert_eq!(stretch("let ab = 1;", "let b = 1;", "ab"), None);
+        assert_eq!(stretch("a() {}", "}", "a"), None);
     }
 
     #[test]

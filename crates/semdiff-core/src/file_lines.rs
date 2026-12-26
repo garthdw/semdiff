@@ -1000,6 +1000,18 @@ impl FileLines {
             || new.is_some_and(|line| self.stray_lines.new.contains_key(&line))
     }
 
+    /// The lines of the other side in the change that holds a line of `side`.
+    pub fn changed_with(&self, side: Side, line: usize) -> Range<usize> {
+        self.changes
+            .iter()
+            .map(|(old, new)| match side {
+                Side::Old => (old, new),
+                Side::New => (new, old),
+            })
+            .find(|(own, _)| own.contains(&line))
+            .map_or(0..0, |(_, other)| other.clone())
+    }
+
     /// The old line of an unchanged new line; `None` for a changed one.
     pub fn old_of(&self, new: usize) -> Option<usize> {
         let mut shift: isize = 0;

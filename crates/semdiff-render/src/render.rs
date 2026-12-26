@@ -25,9 +25,9 @@ use crate::render::align::{
 use crate::render::images::{Drawing, ImageMode, Picture};
 use crate::render::paint::{FileSyntax, RowHighlights};
 use crate::render::records::{EntityTag, Tags, kept_blank, starts_with_entity, unit_contains};
-use crate::render::replace::{line_end_row, mark_whitespace};
+use crate::render::replace::{line_end_row, mark_whitespace, only_stretch};
 use crate::render::rows::{
-    Change, Emphasis, Row, Run, carriage_return, dedent_deep_rows, deep_length, has_code,
+    Change, Emphasis, Piece, Row, Run, carriage_return, dedent_deep_rows, deep_length, has_code,
     range_lines, shared_prefix_length, span_lines, text_line, whole_line,
 };
 use crate::render::style::{
@@ -2130,6 +2130,64 @@ impl<'a> Renderer<'a> {
         }
     }
 
+    /// The row of a line that stays when the entity on it is added or deleted:
+    /// the braces of a class around its method.
+    fn kept_line_row<'text>(
+        tags: &Tags,
+        entity: &EntityChange,
+        entities: &[EntityChange],
+        old_text: &[&'text str],
+        new_text: &[&'text str],
+    ) -> Option<Row<'text>> {
+        let side = match entity.change {
+            ChangeKind::Deleted => Side::Old,
+            ChangeKind::Added => Side::New,
+            _ => return None,
+        };
+        let only_line = |entity: &EntityChange| {
+            side.pick(entity.old_span.as_ref(), entity.new_span.as_ref())
+                .filter(|span| span.start_line == span.end_line)
+                .map(|span| span.start_line)
+        };
+        let line = only_line(entity)?;
+        if entities
+            .iter()
+            .any(|other| other.id != entity.id && only_line(other) == Some(line))
+        {
+            return None;
+        }
+        let name = entity.breadcrumb.last()?;
+        let (text, other_text) = match side {
+            Side::Old => (text_line(old_text, line)?, new_text),
+            Side::New => (text_line(new_text, line)?, old_text),
+        };
+        let lines = tags.lines?;
+        let is_other_change =
+            |owner: &str| owner != entity.id && entities.iter().any(|other| other.id == owner);
+        lines.changed_with(side, line).find_map(|other| {
+            let stretch = only_stretch(text, text_line(other_text, other)?, name)?;
+            let changed = text.get(stretch.clone())?;
+            let (old, new, piece) = match side {
+                Side::Old => (line, other, Piece::Removed(changed)),
+                Side::New => (other, line, Piece::Added(changed)),
+            };
+            let kept = match side {
+                Side::Old => lines.row_owner(None, Some(new)),
+                Side::New => lines.row_owner(Some(old), None),
+            };
+            if kept.is_some_and(|(owner, _)| is_other_change(owner)) {
+                return None;
+            }
+            Some(Row::Replaced {
+                before: text.get(..stretch.start)?,
+                pieces: vec![piece, Piece::Unchanged(text.get(stretch.end..)?)],
+                old,
+                new,
+                hidden: Vec::new(),
+            })
+        })
+    }
+
     /// `is_field`: the entity's kind is one of `LanguageInfo::field_kinds`.
     #[allow(clippy::too_many_arguments)]
     fn body(
@@ -2162,6 +2220,10 @@ impl<'a> Renderer<'a> {
                 })
             })
         };
+        if let Some(row) = Self::kept_line_row(tags, entity, entities, old_text, new_text) {
+            let highlights = highlights.map(|syntax| RowHighlights::of(syntax, false));
+            return self.rows(tags, vec![row], true, highlights);
+        }
         match entity.change {
             ChangeKind::Deleted if !collapse.deleted => {
                 let lines = whole_span(old_span, Side::Old);

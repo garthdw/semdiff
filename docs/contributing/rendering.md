@@ -153,7 +153,13 @@ A line with code of the entity itself is always shown, also when a member shares
   ⋯ rate, moved to Order
 ```
 
-When both changed, each has a block with that line, and only its own change marked in it (`one_line_class_and_member_edited`). A member added or deleted whole shows all of the line, so the entity doesn't repeat it. With a syntax error semdiff can't tell their changes apart, so only the member's block shows the line (`py_missing_colon`).
+When both changed, each has a block with that line, and only its own change marked in it (`one_line_class_and_member_edited`). A member added or deleted whole shows all of the line, so the entity doesn't repeat it. When the rest of the line stays, only the member is marked (`one_line_method_deleted`):
+
+```semdiff
+~ export class Tax { [-rate(): number { return 0.2; }-] }
+```
+
+With a syntax error semdiff can't tell their changes apart, so only the member's block shows the line (`py_missing_colon`).
 
 ## Files without entity blocks
 
