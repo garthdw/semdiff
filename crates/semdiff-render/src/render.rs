@@ -2613,6 +2613,72 @@ impl<'a> Renderer<'a> {
         let covered = |old: Option<usize>, new: Option<usize>| {
             units.iter().any(|unit| unit_contains(unit, old, new))
         };
+        let is_unstaged =
+            |line: usize, span: &Span, nested: &[RangeInclusive<usize>], old: bool| {
+                let (old_line, new_line) = if old {
+                    (Some(line), None)
+                } else {
+                    (None, Some(line))
+                };
+                span.lines().contains(&line)
+                    && !contains_line(nested, line)
+                    && lines.is_changed(old_line, new_line)
+                    && !covered(old_line, new_line)
+            };
+        let old_unstaged: Vec<usize> = old_span
+            .lines()
+            .filter(|&line| {
+                is_unstaged(line, old_span, &entity.old_nested_lines, true)
+                    && old_text
+                        .get(line.saturating_sub(1))
+                        .is_some_and(|text| has_word(text))
+            })
+            .collect();
+        let mut kept_pairs: Vec<(usize, usize)> = Vec::new();
+        let mut from = 0;
+        for new in new_span.lines().filter(|&line| {
+            is_unstaged(line, new_span, &entity.nested_lines, false)
+                && new_text
+                    .get(line.saturating_sub(1))
+                    .is_some_and(|text| has_word(text))
+        }) {
+            let text = new_text.get(new.saturating_sub(1));
+            if let Some(offset) = old_unstaged.get(from..).and_then(|rest| {
+                rest.iter()
+                    .position(|&old| old_text.get(old.saturating_sub(1)) == text)
+            }) && let Some(&old) = old_unstaged.get(from + offset)
+            {
+                kept_pairs.push((old, new));
+                from += offset + 1;
+            }
+        }
+        // Extend each kept unstaged line through matching non-blank delimiter
+        // lines right below it (such as the `}` closing a swapped `if {}`).
+        let mut extended_kept = Vec::new();
+        for &(kept_old, kept_new) in &kept_pairs {
+            let (mut old, mut new) = (kept_old + 1, kept_new + 1);
+            while is_unstaged(old, old_span, &entity.old_nested_lines, true)
+                && is_unstaged(new, new_span, &entity.nested_lines, false)
+                && let (Some(&old_line), Some(&new_line)) = (
+                    old_text.get(old.saturating_sub(1)),
+                    new_text.get(new.saturating_sub(1)),
+                )
+                && !old_line.trim().is_empty()
+                && old_line == new_line
+            {
+                if !kept_pairs.contains(&(old, new)) {
+                    extended_kept.push((old, new));
+                }
+                old += 1;
+                new += 1;
+            }
+        }
+        kept_pairs.extend(extended_kept);
+        let in_kept = |old: Option<usize>, new: Option<usize>| {
+            kept_pairs
+                .iter()
+                .any(|&(kept_old, kept_new)| old == Some(kept_old) || new == Some(kept_new))
+        };
         let has_uncovered = |span: &Span, nested: &[RangeInclusive<usize>], old: bool| {
             span.lines().any(|line| {
                 let (old_line, new_line) = if old {
@@ -2620,14 +2686,12 @@ impl<'a> Renderer<'a> {
                 } else {
                     (None, Some(line))
                 };
-                !contains_line(nested, line)
-                    && lines.is_changed(old_line, new_line)
-                    && !covered(old_line, new_line)
+                is_unstaged(line, span, nested, old) && !in_kept(old_line, new_line)
             })
         };
-        // Only take the segment-driven path when units cover every line git
-        // changed inside the entity; otherwise fall back so no changed line
-        // (or git-paired brace/blank) is dropped.
+        // Only take the segment-driven path when units and kept unstaged
+        // lines (plus their matching trailing delimiters) cover every line
+        // git changed inside the entity.
         if has_uncovered(old_span, &entity.old_nested_lines, true)
             || has_uncovered(new_span, &entity.nested_lines, false)
         {
@@ -2706,6 +2770,12 @@ impl<'a> Renderer<'a> {
                 let old = lines
                     .old_of(line)
                     .filter(|&old| !covered(Some(old), None))
+                    .or_else(|| {
+                        kept_pairs
+                            .iter()
+                            .find(|&&(_, kept)| kept == line)
+                            .map(|&(old, _)| old)
+                    })
                     .or_else(|| contains_line(&entity.nested_lines, line).then_some(line))?;
                 Some(Row::context(
                     new_text.get(line.checked_sub(1)?).copied()?,
@@ -2728,7 +2798,10 @@ impl<'a> Renderer<'a> {
         }
         rows.extend(context(next, new_span.end_line + 1));
         let relined_end = lines.relined_end;
-        let rows = mark_relined_end(unchanged_by_git(rows, lines, &[], units), relined_end);
+        let rows = mark_relined_end(
+            unchanged_by_git(rows, lines, &kept_pairs, units),
+            relined_end,
+        );
         let rows = window(
             rows,
             self.options.context,
