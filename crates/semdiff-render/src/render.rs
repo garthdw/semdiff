@@ -2736,6 +2736,8 @@ impl<'a> Renderer<'a> {
                 .flatten()
                 .collect()
         });
+        let kept_old: FastSet<usize> = kept_pairs.iter().map(|&(old, _)| old).collect();
+        let kept_new: FastSet<usize> = kept_pairs.iter().map(|&(_, new)| new).collect();
         let old_unstaged: Vec<usize> = old_span
             .lines()
             .filter(|&line| {
@@ -2752,14 +2754,13 @@ impl<'a> Renderer<'a> {
                     .get(line.saturating_sub(1))
                     .is_some_and(|text| has_word(text))
         }) {
-            if kept_pairs.iter().any(|&(_, kept_new)| kept_new == new) {
+            if kept_new.contains(&new) {
                 continue;
             }
             let text = new_text.get(new.saturating_sub(1));
             if let Some(offset) = old_unstaged.get(from..).and_then(|rest| {
                 rest.iter().position(|&old| {
-                    !kept_pairs.iter().any(|&(kept_old, _)| kept_old == old)
-                        && old_text.get(old.saturating_sub(1)) == text
+                    !kept_old.contains(&old) && old_text.get(old.saturating_sub(1)) == text
                 })
             }) && let Some(&old) = old_unstaged.get(from + offset)
             {
