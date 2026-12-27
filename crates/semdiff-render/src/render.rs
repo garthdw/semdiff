@@ -1978,18 +1978,19 @@ impl<'a> Renderer<'a> {
                 Side::New => (new_text, |unit| unit.new_lines),
                 Side::Old => (old_text, |unit| unit.old_lines),
             };
-            let indented = text_line(text, span.start_line)
-                .is_some_and(|line| line.starts_with(char::is_whitespace));
             let in_statement = plan.is_inside_statement(&member.id);
-            indented
-                && units.iter().filter_map(unit_lines).any(|unit| {
-                    unit.start_line < span.start_line
-                        && if in_statement {
-                            span.start_line <= unit.end_line + 1
-                        } else {
-                            span.end_line < unit.end_line
-                        }
-                })
+            let indented = || {
+                text_line(text, span.start_line)
+                    .is_some_and(|line| line.starts_with(char::is_whitespace))
+            };
+            units.iter().filter_map(unit_lines).any(|unit| {
+                unit.start_line < span.start_line
+                    && if in_statement {
+                        span.start_line <= unit.end_line + 1
+                    } else {
+                        span.end_line < unit.end_line && indented()
+                    }
+            })
         });
         let mut rows = Vec::new();
         // New lines of the segments in which only whitespace changed.
