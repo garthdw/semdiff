@@ -888,7 +888,7 @@ impl<'a> Renderer<'a> {
                 &whitespace,
                 old_lines,
                 new_lines,
-                is_field_kind(entity, language),
+                language,
                 highlights,
             )
         });
@@ -2195,6 +2195,7 @@ impl<'a> Renderer<'a> {
         entities: &[EntityChange],
         old_text: &[&'text str],
         new_text: &[&'text str],
+        language: Option<Language>,
     ) -> Option<Row<'text>> {
         let side = match entity.change {
             ChangeKind::Deleted => Side::Old,
@@ -2208,6 +2209,7 @@ impl<'a> Renderer<'a> {
         };
         let line = only_line(entity)?;
         let name = entity.breadcrumb.last()?;
+        let name = language.map_or(name.as_str(), |language| language.written_name(name));
         let (text, other_text) = match side {
             Side::Old => (text_line(old_text, line)?, new_text),
             Side::New => (text_line(new_text, line)?, old_text),
@@ -2249,7 +2251,6 @@ impl<'a> Renderer<'a> {
         alone.then_some(row)
     }
 
-    /// `is_field`: the entity's kind is one of `LanguageInfo::field_kinds`.
     #[allow(clippy::too_many_arguments)]
     fn body(
         &self,
@@ -2259,11 +2260,12 @@ impl<'a> Renderer<'a> {
         whitespace: &[LinePair],
         old_text: &[&str],
         new_text: &[&str],
-        is_field: bool,
+        language: Option<Language>,
         highlights: Option<&FileSyntax>,
     ) -> Block {
         // A renamed field is a row of its parent's block: its key's change
         // shows there.
+        let is_field = is_field_kind(entity, language);
         let collapse = Collapse {
             renamed: self.options.collapse.renamed && !is_field,
             ..self.options.collapse
@@ -2281,7 +2283,8 @@ impl<'a> Renderer<'a> {
                 })
             })
         };
-        if let Some(row) = Self::kept_line_row(tags, entity, entities, old_text, new_text) {
+        if let Some(row) = Self::kept_line_row(tags, entity, entities, old_text, new_text, language)
+        {
             let highlights = highlights.map(|syntax| RowHighlights::of(syntax, false));
             return self.rows(tags, vec![row], true, highlights);
         }
@@ -3095,5 +3098,20 @@ mod tests {
         let counts: Vec<usize> = spans.iter().map(Vec::len).collect();
         assert_eq!(counts, [1, 2, 1]);
         assert_eq!(spans.concat(), [5..10, 2..9, 11..11, 0..0]);
+    }
+
+    #[test]
+    fn kept_line_row_uses_the_languages_written_name() {
+        let old = r#"<div><section id="cart"></section><p>ok</p></div>
+"#;
+        let new = "<div><p>ok</p></div>\n";
+        let languages = semdiff_core::Languages::new(semdiff_languages::ALL);
+        let side = |text: &str| Some(("index.html".to_owned(), text.as_bytes().to_vec()));
+        let output =
+            crate::render_contents(&languages, side(old), side(new), &RenderOptions::default());
+        assert!(
+            output.contains(r#"~ <div[-><section id="cart"></section-]><p>ok</p></div>"#),
+            "expected inline removal of section#cart, got:\n{output}"
+        );
     }
 }
