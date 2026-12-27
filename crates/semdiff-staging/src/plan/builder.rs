@@ -1375,7 +1375,7 @@ impl Builder<'_> {
         (old, new): (&[Item], &[Item]),
         (old_keys, new_keys): (&[Key], &[Key]),
     ) -> Option<(Range<usize>, Range<usize>)> {
-        let likes = like_statements(old_keys, new_keys);
+        let likes = like_statements(old_keys, new_keys, (&[], &[]));
         let lines = |tree: &SideTree, item: &Item| -> Option<Vec<String>> {
             matches!(item.kind, ItemKind::Statement(_)).then(|| {
                 tree.text_of(&item.core)
@@ -1553,7 +1553,17 @@ impl Builder<'_> {
         units: &mut Vec<Unit>,
         is_root: bool,
     ) -> Result<()> {
-        let mut likes = like_statements(old_keys, new_keys).into_iter().peekable();
+        let old_headers: Vec<_> = region_old
+            .iter()
+            .map(|item| self.old.block_header(item))
+            .collect();
+        let new_headers: Vec<_> = region_new
+            .iter()
+            .map(|item| self.new.block_header(item))
+            .collect();
+        let mut likes = like_statements(old_keys, new_keys, (&old_headers, &new_headers))
+            .into_iter()
+            .peekable();
         let (mut old_next, mut new_next) = (0, 0);
         loop {
             let (old_end, new_end) = likes
@@ -2011,7 +2021,7 @@ fn line_alignment<'a>(
             new_keys.get(new_from..new_end),
         ) {
             all_matches.extend(
-                like_statements(old_gap, new_gap)
+                like_statements(old_gap, new_gap, (&[], &[]))
                     .into_iter()
                     .filter(|&(old, new)| old_gap.get(old) == new_gap.get(new))
                     .map(|(old, new)| (old + old_from, new + new_from)),
@@ -2177,7 +2187,13 @@ fn like_lines(old: &Key, new: &Key) -> Option<f64> {
 /// that opens the same way, which outranks the one that took the lines. A
 /// `try {` that keeps nothing else is another block, which may wrap the
 /// statements around it.
-fn like_statements<'t>(old_keys: &[Key<'t>], new_keys: &[Key<'t>]) -> Vec<(usize, usize)> {
+type BlockHeaders<'t> = [Option<(u16, Vec<&'t str>)>];
+
+fn like_statements<'t>(
+    old_keys: &[Key<'t>],
+    new_keys: &[Key<'t>],
+    (old_headers, new_headers): (&BlockHeaders<'t>, &BlockHeaders<'t>),
+) -> Vec<(usize, usize)> {
     let ((old_lines, old_items), (new_lines, new_items)) =
         (item_lines(old_keys), item_lines(new_keys));
     // Per pair: (lines shared, of which past the opening and with a word).
@@ -2236,8 +2252,20 @@ fn like_statements<'t>(old_keys: &[Key<'t>], new_keys: &[Key<'t>]) -> Vec<(usize
         else {
             return None;
         };
+        let (old_header, new_header) = (
+            old_headers.get(old).and_then(Option::as_ref),
+            new_headers.get(new).and_then(Option::as_ref),
+        );
+        let same_header = match (old_header, new_header) {
+            (Some(old_header), Some(new_header)) => old_header == new_header,
+            _ => old_opening.is_some() && old_opening == new_opening,
+        };
+        let non_bare_header = match old_header {
+            Some((_, leaves)) => leaves.iter().filter(|leaf| has_word(leaf)).count() > 1,
+            None => old_opening.is_some_and(|opening| words(opening).count() > 1),
+        };
         let (shared, inner) = shared.get(&(old, new)).copied().unwrap_or_default();
-        if old_opening.is_some() && old_opening == new_opening {
+        if same_header {
             if inner > 0 {
                 return Some((2 * opening_bonus + shared) as f64);
             }
@@ -2268,10 +2296,7 @@ fn like_statements<'t>(old_keys: &[Key<'t>], new_keys: &[Key<'t>]) -> Vec<(usize
             // and closing line; a bare keyword like `try {` may be a wrapper.
             let one_empty = old_inner.get(old).is_some_and(Vec::is_empty)
                 || new_inner.get(new).is_some_and(Vec::is_empty);
-            if one_empty
-                && shared >= 2
-                && old_opening.is_some_and(|opening| words(opening).count() > 1)
-            {
+            if one_empty && shared >= 2 && non_bare_header {
                 return Some(opening_bonus as f64);
             }
         }

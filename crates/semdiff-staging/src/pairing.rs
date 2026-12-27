@@ -218,7 +218,7 @@ fn enclosing_blocks<'a>(side: &'a Parsed, entity: &Entity) -> Vec<(u16, Vec<&'a 
 
 /// Non-comment leaf texts of `node`'s direct children starting before
 /// `stop_before`.
-fn header_leaves<'a>(node: SyntaxNode<'a>, stop_before: usize) -> Vec<&'a str> {
+pub(crate) fn header_leaves<'a>(node: SyntaxNode<'a>, stop_before: usize) -> Vec<&'a str> {
     let mut leaves = Vec::new();
     let mut pending: Vec<SyntaxNode<'a>> = node
         .children()

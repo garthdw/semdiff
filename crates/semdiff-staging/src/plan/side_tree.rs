@@ -283,6 +283,29 @@ impl SideTree {
         }
     }
 
+    /// The kind and non-comment leaf tokens of a block statement's header
+    /// before its body, such as `(if_statement, ["if", "(", "ready", ")"])`.
+    pub(super) fn block_header(&self, item: &Item) -> Option<(u16, Vec<&str>)> {
+        if !matches!(item.kind, ItemKind::Statement(_)) {
+            return None;
+        }
+        let parsed = self.parsed.as_ref()?;
+        let node = parsed
+            .syntax
+            .descendant_for_byte_range(item.core.start, item.core.end)?;
+        if !self.language.is_block_statement(node.kind()) {
+            return None;
+        }
+        let block_kinds = self.language.info().statement_block_kinds;
+        let body = self.language.own_body(node).or_else(|| {
+            node.children().find(|child| {
+                block_kinds.contains(&child.kind()) || self.language.is_delimited(*child)
+            })
+        })?;
+        let header = crate::pairing::header_leaves(node, body.start_byte());
+        (!header.is_empty()).then_some((node.kind_id(), header))
+    }
+
     /// The blocks of statements (`LanguageInfo::statement_block_kinds`) in
     /// `item` whose braces hold `changed`, innermost first.
     pub(super) fn blocks_holding(
