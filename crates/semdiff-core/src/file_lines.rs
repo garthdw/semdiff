@@ -7,7 +7,7 @@ use crate::model::{ChangeKind, EntityChange, chain};
 use semdiff_lang_api::extract::{Span, is_id_inside};
 use semdiff_lang_api::{FastMap, FastSet};
 use semdiff_staging::StagePlan;
-use semdiff_staging::line_diff::line_diff;
+use semdiff_staging::line_diff::LineChanges;
 use semdiff_staging::{LineContent, LinePair, Side, Sides};
 
 /// Both sides of a file and the runs of lines that git's own line diff
@@ -249,12 +249,10 @@ impl FileLines {
         plan: Option<&StagePlan>,
         entities: &[EntityChange],
     ) -> Self {
-        let one_based = |lines: Range<u32>| lines.start as usize + 1..lines.end as usize + 1;
-        let changes: Vec<_> = line_diff(old_text, new_text)
-            .1
-            .hunks()
-            .map(|hunk| (one_based(hunk.before), one_based(hunk.after)))
-            .collect();
+        let changes = match plan {
+            Some(plan) => plan.line_changes().changes().to_vec(),
+            None => LineChanges::between(old_text, new_text).into_changes(),
+        };
         let line_starts = Sides::of(|side| {
             let mut offset = 0;
             side.pick(old_text, new_text)

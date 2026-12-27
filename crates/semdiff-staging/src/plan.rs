@@ -9,11 +9,11 @@ use std::cell::OnceCell;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::ops::{Range, RangeInclusive};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
 use anyhow::{Context, Result, bail};
 
-use crate::line_diff::reparse_tree;
+use crate::line_diff::{LineChanges, reparse_tree};
 use crate::model::{ChangeUnit, LinePair, Side, Sides, StageDirection, UnitKind};
 use crate::pairing::Pair;
 use crate::parsed::Parsed;
@@ -74,6 +74,8 @@ pub struct StagePlan {
     /// The text of each syntax error of the sides, with the most times a side
     /// has it.
     side_errors: FastMap<String, usize>,
+    /// git's line diff of the two sides, shared with `FileLines`.
+    line_changes: OnceLock<LineChanges>,
     /// `leaves_error`'s answer for each selection, sorted: warnings and
     /// staging compose the same selections again.
     checked: Mutex<FastMap<Vec<EditId>, bool>>,
@@ -203,7 +205,7 @@ impl StagePlan {
             bases: None,
             relocation: None,
             requires: Vec::new(),
-            git_lines: OnceCell::new(),
+            line_changes: OnceCell::new(),
         };
         let mut embedded = Vec::new();
         let mut containers = vec![builder.container(
@@ -549,6 +551,10 @@ impl StagePlan {
         });
         let owners = builder.owners;
         let requires = builder.requires;
+        let line_changes = builder
+            .line_changes
+            .into_inner()
+            .map_or_else(OnceLock::new, OnceLock::from);
         let mut side_errors: FastMap<String, usize> = FastMap::default();
         for tree in [&mut old, &mut new] {
             if let Some(parsed) = &mut tree.parsed {
@@ -581,6 +587,7 @@ impl StagePlan {
             carriers,
             refused,
             side_errors,
+            line_changes,
             checked: Mutex::default(),
         };
         let nothing = FastSet::default();
@@ -607,6 +614,11 @@ impl StagePlan {
             bail!("semdiff's alignment does not reproduce the file, refusing to stage by entity");
         }
         Ok(plan)
+    }
+
+    pub fn line_changes(&self) -> &LineChanges {
+        self.line_changes
+            .get_or_init(|| LineChanges::between(self.old.text(), self.new.text()))
     }
 
     fn tree(&self, side: Side) -> &SideTree {
