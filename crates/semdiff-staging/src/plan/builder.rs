@@ -1579,6 +1579,14 @@ impl Builder<'_> {
                     Some((old, new)) => (region_old.get(old), region_new.get(new)),
                     None => break,
                 },
+                (Some(old), Some(_))
+                    if mismatched_block_headers(
+                        old_headers.get(old_next).and_then(Option::as_ref),
+                        new_headers.get(new_next).and_then(Option::as_ref),
+                    ) =>
+                {
+                    (Some(old), None)
+                }
                 items => items,
             };
             match (old_item, new_item) {
@@ -2188,6 +2196,36 @@ fn like_lines(old: &Key, new: &Key) -> Option<f64> {
 /// `try {` that keeps nothing else is another block, which may wrap the
 /// statements around it.
 type BlockHeaders<'t> = [Option<(u16, Vec<&'t str>)>];
+
+/// Whether two block statements of the same kind have disjoint non-bare
+/// headers (such as `if (sale)` vs `if (member)` — sharing no condition words
+/// after the leading keyword), so positional pairing should not merge them
+/// into a single replacement.
+fn mismatched_block_headers(
+    old: Option<&(u16, Vec<&str>)>,
+    new: Option<&(u16, Vec<&str>)>,
+) -> bool {
+    fn words_of<'a>(leaves: &[&'a str]) -> Vec<&'a str> {
+        leaves
+            .iter()
+            .copied()
+            .filter(|leaf| has_word(leaf))
+            .collect()
+    }
+    old.zip(new).is_some_and(|(old, new)| {
+        if old.0 != new.0 {
+            return false;
+        }
+        let (old_words, new_words) = (words_of(&old.1), words_of(&new.1));
+        if old_words.len() <= 1 || new_words.len() <= 1 {
+            return false;
+        }
+        shared_words(
+            old_words.get(1..).unwrap_or_default(),
+            new_words.get(1..).unwrap_or_default(),
+        ) == 0
+    })
+}
 
 fn like_statements<'t>(
     old_keys: &[Key<'t>],
