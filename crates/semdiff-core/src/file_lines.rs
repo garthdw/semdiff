@@ -551,6 +551,11 @@ impl FileLines {
         }
     }
 
+    fn has_content(&self, side: Side, line: usize) -> bool {
+        self.code_changes.get(side).contains(&line)
+            || self.comment_changes.get(side).contains(&line)
+    }
+
     fn is_stray_line(&self, side: Side, line: usize) -> bool {
         matches!(
             self.provenance_at(side, line),
@@ -605,16 +610,13 @@ impl FileLines {
         // stray) and who stages it.
         let owners = |numbers: &Range<usize>, side: Side, one_sided: bool| {
             let blanks = self.blank_changes.get(side);
-            let code = self.code_changes.get(side);
-            let comments = self.comment_changes.get(side);
             numbers
                 .clone()
                 .map(|number| {
                     let slides = blanks.contains(&number)
                         || one_sided
                             && self.is_stray_line(side, number)
-                            && !code.contains(&number)
-                            && !comments.contains(&number);
+                            && !self.has_content(side, number);
                     let owner = self
                         .blank_line_owner(side, number)
                         .map(|(owner, _)| owner.as_str())
@@ -916,9 +918,7 @@ impl FileLines {
             }
             // Content (code or comments) that only git moves is of an entity
             // that stages nothing.
-            let moved_by_git_only = self.is_stray_line(side, line)
-                && (self.code_changes.get(side).contains(&line)
-                    || self.comment_changes.get(side).contains(&line));
+            let moved_by_git_only = self.is_stray_line(side, line) && self.has_content(side, line);
             !moved_by_git_only && !on_any(&members, side, line)
         };
         let own_pieces = |lines: &Range<usize>, side: Side| {
@@ -1120,5 +1120,68 @@ mod tests {
     fn the_line_after_a_deletion_is_the_old_line_after_it() {
         let lines = FileLines::new("A\nB\nC\n", "A\nC\n", None, &[]);
         assert_eq!((lines.old_of(1), lines.old_of(2)), (Some(1), Some(3)));
+    }
+
+    #[test]
+    fn line_content_classifies_code_comments_delimiters_and_deferred() {
+        let old = "\
+export function keep() {
+  return 1;
+}
+export function edit() {
+  // old note
+  const x = 1;
+}
+";
+        let new = "\
+export function keep() {
+  return 1;
+}
+export function edit() {
+  /**
+   * new note
+   */
+  const x = 2;
+  const f = () =>
+    x;
+}
+";
+        let side = |text: &str| Some(("a.ts".to_owned(), text.as_bytes().to_vec()));
+        let file = crate::diff_contents(&crate::languages::every_language(), side(old), side(new));
+        let plan = file.plan().expect("plan");
+        let line_range = |text: &str, needle: &str| {
+            let start = text.find(needle).expect("needle");
+            start..start + needle.len()
+        };
+        use semdiff_staging::{LineContent, Side};
+        assert_eq!(
+            plan.line_content(Side::Old, line_range(old, "return 1;")),
+            None
+        );
+        assert_eq!(
+            plan.line_content(Side::Old, line_range(old, "// old note")),
+            Some(LineContent::Comment)
+        );
+        assert_eq!(
+            plan.line_content(Side::Old, line_range(old, "const x = 1;")),
+            Some(LineContent::Code)
+        );
+        assert_eq!(
+            plan.line_content(Side::New, line_range(new, "/**")),
+            Some(LineContent::Comment)
+        );
+        assert_eq!(
+            plan.line_content(Side::New, line_range(new, "*/")),
+            Some(LineContent::Comment)
+        );
+        assert_eq!(
+            plan.line_content(Side::New, line_range(new, "() =>")),
+            Some(LineContent::Code)
+        );
+        let closing = old.rfind('}').expect("closing brace");
+        assert_eq!(
+            plan.line_content(Side::Old, closing..closing + 1),
+            Some(LineContent::DelimiterOnly)
+        );
     }
 }

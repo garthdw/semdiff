@@ -139,7 +139,7 @@ impl fmt::Debug for StagePlan {
 }
 
 /// What kind of tokens a line holds, from already-collected leaves.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum LineContent {
     /// At least one non-comment, non-delimiter token.
     Code,
