@@ -641,21 +641,10 @@ impl StagePlan {
             self.tree(side).text_of(range).trim().is_empty()
         };
         let edit_info = |edit: EditId| -> (Option<&'a str>, Option<usize>, bool) {
-            let owner = self.owners.get(edit).map(String::as_str);
-            let unit_entry = owner
-                .and_then(|owner| self.container_of.get(owner))
-                .and_then(|&index| self.containers.get(index))
-                .and_then(|owner_container| {
-                    owner_container
-                        .units
-                        .iter()
-                        .enumerate()
-                        .find(|(_, unit)| unit.edit == edit && !unit.moves())
-                });
-            match unit_entry {
-                Some((index, unit)) => (owner, Some(index + 1), unit.moved),
-                None => (owner, None, false),
-            }
+            self.edit_info(edit)
+                .map_or((None, None, false), |(owner, unit, moved)| {
+                    (Some(owner), unit, moved)
+                })
         };
         let classify_edit = |old: Option<&Range<usize>>, new: Option<&Range<usize>>| {
             let all_blank = old.is_none_or(|range| is_blank(Side::Old, range))
@@ -663,13 +652,15 @@ impl StagePlan {
             if all_blank {
                 return SegmentKind::Blank;
             }
-            let all_delim = [
+            let mut sides = [
                 old.map(|range| self.line_content(Side::Old, range.clone())),
                 new.map(|range| self.line_content(Side::New, range.clone())),
             ]
             .into_iter()
             .flatten()
-            .all(|content| content == Some(LineContent::DelimiterOnly));
+            .peekable();
+            let all_delim = sides.peek().is_some()
+                && sides.all(|content| content == Some(LineContent::DelimiterOnly));
             if all_delim {
                 SegmentKind::Delimiter
             } else {
@@ -1294,8 +1285,12 @@ impl StagePlan {
     }
 
     fn owner_and_unit_of(&self, edit: EditId) -> Option<(&str, Option<usize>)> {
+        self.edit_info(edit).map(|(owner, unit, _)| (owner, unit))
+    }
+
+    fn edit_info(&self, edit: EditId) -> Option<(&str, Option<usize>, bool)> {
         let owner = self.owners.get(edit)?;
-        let unit = self
+        let unit_entry = self
             .container_of
             .get(owner)
             .and_then(|&index| self.containers.get(index))
@@ -1303,10 +1298,14 @@ impl StagePlan {
                 container
                     .units
                     .iter()
-                    .position(|unit| unit.edit == edit && !unit.moves())
-            })
-            .map(|index| index + 1);
-        Some((owner, unit))
+                    .enumerate()
+                    .find(|(_, unit)| unit.edit == edit && !unit.moves())
+            });
+        let (unit, moved) = match unit_entry {
+            Some((index, unit)) => (Some(index + 1), unit.moved),
+            None => (None, false),
+        };
+        Some((owner, unit, moved))
     }
 
     /// The lines (old, new) of each statement that staging keeps while the
