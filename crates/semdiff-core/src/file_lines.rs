@@ -8,7 +8,7 @@ use semdiff_lang_api::extract::{Span, is_id_inside};
 use semdiff_lang_api::{FastMap, FastSet};
 use semdiff_staging::StagePlan;
 use semdiff_staging::line_diff::line_diff;
-use semdiff_staging::{LinePair, Side, Sides};
+use semdiff_staging::{LineContent, LinePair, Side, Sides};
 
 /// Both sides of a file and the runs of lines that git's own line diff
 /// changes, as 1-based half-open ranges (old, new).
@@ -16,8 +16,10 @@ pub struct FileLines {
     changes: Vec<(Range<usize>, Range<usize>)>,
     /// The changed lines that are blank.
     blank_changes: Sides<FastSet<usize>>,
-    /// The changed lines with a letter or digit on them.
+    /// The changed lines with a non-comment code token on them.
     code_changes: Sides<FastSet<usize>>,
+    /// The changed lines holding comment tokens and no code.
+    comment_changes: Sides<FastSet<usize>>,
     /// What staging says about each changed line, when the file has a stage
     /// plan: either staged by an entity (and optional change unit), or
     /// changed only in git's alignment.
@@ -253,39 +255,80 @@ impl FileLines {
             .hunks()
             .map(|hunk| (one_based(hunk.before), one_based(hunk.after)))
             .collect();
-        let changed_lines = |holds: fn(&str) -> bool| {
-            Sides::of(|side| {
-                let lines: Vec<&str> = text_lines(side.pick(old_text, new_text)).collect();
-                changes
-                    .iter()
-                    .flat_map(|(old, new)| side.pick(old, new).clone())
-                    .filter(|line| {
-                        lines
-                            .get(line.wrapping_sub(1))
-                            .is_some_and(|text| holds(text))
-                    })
-                    .collect()
-            })
+        let line_starts = Sides::of(|side| {
+            let mut offset = 0;
+            side.pick(old_text, new_text)
+                .split_inclusive('\n')
+                .map(|line| {
+                    let start = offset;
+                    offset += line.len();
+                    (start, offset, line)
+                })
+                .collect::<Vec<(usize, usize, &str)>>()
+        });
+        let changed_lines = |side: Side| {
+            changes
+                .iter()
+                .flat_map(move |(old, new)| side.pick(old, new).clone())
         };
-        let blank_changes: Sides<FastSet<usize>> = changed_lines(|text| text.trim().is_empty());
-        let code_changes: Sides<FastSet<usize>> =
-            changed_lines(|text| text.contains(char::is_alphanumeric));
+        let blank_changes: Sides<FastSet<usize>> = Sides::of(|side| {
+            let lines = line_starts.get(side);
+            changed_lines(side)
+                .filter(|line| {
+                    lines
+                        .get(line.wrapping_sub(1))
+                        .is_some_and(|&(_, _, text)| text.trim().is_empty())
+                })
+                .collect()
+        });
+        let classify_content = |side: Side| {
+            let lines = line_starts.get(side);
+            let mut code = FastSet::default();
+            let mut comments = FastSet::default();
+            for line in changed_lines(side) {
+                let Some(&(start, end, text)) = lines.get(line.wrapping_sub(1)) else {
+                    continue;
+                };
+                match plan.and_then(|plan| plan.line_content(side, start..end)) {
+                    Some(LineContent::Code) => {
+                        code.insert(line);
+                    }
+                    Some(LineContent::Comment) => {
+                        comments.insert(line);
+                    }
+                    Some(LineContent::DelimiterOnly) => {}
+                    None if text.contains(char::is_alphanumeric) => {
+                        code.insert(line);
+                    }
+                    None => {}
+                }
+            }
+            (code, comments)
+        };
+        let (old_code, old_comments) = classify_content(Side::Old);
+        let (new_code, new_comments) = classify_content(Side::New);
+        let code_changes = Sides {
+            old: old_code,
+            new: new_code,
+        };
+        let comment_changes = Sides {
+            old: old_comments,
+            new: new_comments,
+        };
         let provenance = plan.map(|plan| {
-            let classify = |text: &str, side: Side| {
+            let classify = |side: Side| {
                 let blanks = blank_changes.get(side);
                 let code = code_changes.get(side);
+                let comments = comment_changes.get(side);
                 let other_lines = LazyCell::new(|| {
                     text_lines(side.pick(new_text, old_text)).collect::<FastSet<&str>>()
                 });
-                let mut start = 0;
-                let starts: Vec<(usize, &str)> = text
-                    .split_inclusive('\n')
-                    .map(|line| {
-                        start += line.len();
-                        (start - line.len(), line)
-                    })
-                    .collect();
-                let line_at = |number: usize| starts.get(number.checked_sub(1)?).copied();
+                let starts = line_starts.get(side);
+                let line_at = |number: usize| {
+                    starts
+                        .get(number.checked_sub(1)?)
+                        .map(|&(start, _, line)| (start, line))
+                };
                 let at = |number: usize| {
                     let (start, line) = line_at(number)?;
                     let indent = if blanks.contains(&number) {
@@ -315,7 +358,7 @@ impl FileLines {
                 let mut map = LineProvenanceMap::default();
                 for number in changes
                     .iter()
-                    .flat_map(|(old, new)| side.pick(old, new).clone())
+                    .flat_map(move |(old, new)| side.pick(old, new).clone())
                 {
                     let Some(((byte, text), (start, line))) = at(number).zip(line_at(number))
                     else {
@@ -330,7 +373,7 @@ impl FileLines {
                                 owner.is_none_or(|(owner, _)| is_id_inside(member, owner))
                             });
                     let kept_on_both_sides = || {
-                        code.contains(&number)
+                        (code.contains(&number) || comments.contains(&number))
                             && text_lines(line).all(|line| other_lines.contains(line))
                     };
                     match reindented.or(owner) {
@@ -357,8 +400,8 @@ impl FileLines {
                 map
             };
             Sides {
-                old: classify(old_text, Side::Old),
-                new: classify(new_text, Side::New),
+                old: classify(Side::Old),
+                new: classify(Side::New),
             }
         });
         let blank_line_owners = plan.map_or_default(|plan| {
@@ -405,6 +448,7 @@ impl FileLines {
             carriage_returns,
             blank_changes,
             code_changes,
+            comment_changes,
             changes,
             provenance,
             blank_line_owners,
@@ -562,11 +606,15 @@ impl FileLines {
         let owners = |numbers: &Range<usize>, side: Side, one_sided: bool| {
             let blanks = self.blank_changes.get(side);
             let code = self.code_changes.get(side);
+            let comments = self.comment_changes.get(side);
             numbers
                 .clone()
                 .map(|number| {
                     let slides = blanks.contains(&number)
-                        || one_sided && self.is_stray_line(side, number) && !code.contains(&number);
+                        || one_sided
+                            && self.is_stray_line(side, number)
+                            && !code.contains(&number)
+                            && !comments.contains(&number);
                     let owner = self
                         .blank_line_owner(side, number)
                         .map(|(owner, _)| owner.as_str())
@@ -713,7 +761,7 @@ impl FileLines {
         let has_code = |side: Side| {
             let code = self.code_changes.get(side);
             runs.iter()
-                .flat_map(|(old, new)| side.pick(old, new).clone())
+                .flat_map(move |(old, new)| side.pick(old, new).clone())
                 .any(|line| code.contains(&line))
         };
         if entity.change == ChangeKind::FormattingOnly
@@ -866,9 +914,11 @@ impl FileLines {
                         && self.is_holders(side, line, &entity.id)
                         && self.is_paired(owner);
             }
-            // Code that only git moves is of an entity that stages nothing.
-            let moved_by_git_only =
-                self.is_stray_line(side, line) && self.code_changes.get(side).contains(&line);
+            // Content (code or comments) that only git moves is of an entity
+            // that stages nothing.
+            let moved_by_git_only = self.is_stray_line(side, line)
+                && (self.code_changes.get(side).contains(&line)
+                    || self.comment_changes.get(side).contains(&line));
             !moved_by_git_only && !on_any(&members, side, line)
         };
         let own_pieces = |lines: &Range<usize>, side: Side| {
