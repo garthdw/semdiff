@@ -126,6 +126,38 @@ impl ChangeUnit {
     }
 }
 
+/// One aligned stretch of an entity's (or module's) container, in rendering
+/// order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Segment<'a> {
+    pub kind: SegmentKind<'a>,
+    /// 1-based inclusive lines on the old side, if present.
+    pub old_lines: Option<LineRange>,
+    /// 1-based inclusive lines on the new side, if present.
+    pub new_lines: Option<LineRange>,
+    /// The entity that owns/stages this segment.
+    pub owner: Option<&'a str>,
+    /// 1-based change unit within `owner`, when staged as a unit.
+    pub unit: Option<usize>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SegmentKind<'a> {
+    Edited,
+    /// Each end of a move is its own entry, already in rendering order.
+    Moved {
+        side: Side,
+    },
+    Kept,
+    Blank,
+    Delimiter,
+    /// Child entity slot inside this container, replacing `nested_lines` /
+    /// `changed_inside` lookup.
+    Child {
+        entity: &'a str,
+    },
+}
+
 /// A hazard of staging something. docs/json.md lists the fields.
 #[derive(Debug, Clone, Serialize)]
 #[serde(

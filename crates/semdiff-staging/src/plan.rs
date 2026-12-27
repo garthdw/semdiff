@@ -14,13 +14,15 @@ use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use anyhow::{Context, Result, bail};
 
 use crate::line_diff::{LineChanges, reparse_tree};
-use crate::model::{ChangeUnit, LinePair, Side, Sides, StageDirection, UnitKind};
+use crate::model::{
+    ChangeUnit, LinePair, LineRange, Segment, SegmentKind, Side, Sides, StageDirection, UnitKind,
+};
 use crate::pairing::Pair;
 use crate::parsed::Parsed;
 use crate::plan::builder::Builder;
 use crate::plan::compose::{
-    Bases, Checkpoint, Checkpoints, Composer, Container, EditId, Open, Sites, Step, Unit,
-    UnitPlace, claims, edit_spans, innermost, sites,
+    Bases, Checkpoint, Checkpoints, Composer, Container, EditId, Open, Part, Piece, Sites, Step,
+    Unit, UnitPlace, claims, edit_spans, innermost, sites,
 };
 use crate::plan::side_tree::{Shape, SideTree, Spans, shapes};
 use semdiff_lang_api::Language;
@@ -621,6 +623,265 @@ impl StagePlan {
             .get_or_init(|| LineChanges::between(self.old.text(), self.new.text()))
     }
 
+    /// The aligned segments of `entity`'s container, in rendering order.
+    pub fn segments<'a>(&'a self, entity: &str) -> Vec<Segment<'a>> {
+        let Some(container) = self
+            .container_of
+            .get(entity)
+            .and_then(|&index| self.containers.get(index))
+        else {
+            return Vec::new();
+        };
+        let line_range = |side: Side, range: &Range<usize>| -> Option<LineRange> {
+            (!range.is_empty())
+                .then(|| self.tree(side).lines(std::slice::from_ref(range)))
+                .flatten()
+        };
+        let is_blank = |side: Side, range: &Range<usize>| -> bool {
+            self.tree(side).text_of(range).trim().is_empty()
+        };
+        let edit_info = |edit: EditId| -> (Option<&'a str>, Option<usize>, bool) {
+            let owner = self.owners.get(edit).map(String::as_str);
+            let unit_entry = owner
+                .and_then(|owner| self.container_of.get(owner))
+                .and_then(|&index| self.containers.get(index))
+                .and_then(|owner_container| {
+                    owner_container
+                        .units
+                        .iter()
+                        .enumerate()
+                        .find(|(_, unit)| unit.edit == edit && !unit.moves())
+                });
+            match unit_entry {
+                Some((index, unit)) => (owner, Some(index + 1), unit.moved),
+                None => (owner, None, false),
+            }
+        };
+        let classify_edit = |old: Option<&Range<usize>>, new: Option<&Range<usize>>| {
+            let all_blank = old.is_none_or(|range| is_blank(Side::Old, range))
+                && new.is_none_or(|range| is_blank(Side::New, range));
+            if all_blank {
+                return SegmentKind::Blank;
+            }
+            let all_delim = [
+                old.map(|range| self.line_content(Side::Old, range.clone())),
+                new.map(|range| self.line_content(Side::New, range.clone())),
+            ]
+            .into_iter()
+            .flatten()
+            .all(|content| content == Some(LineContent::DelimiterOnly));
+            if all_delim {
+                SegmentKind::Delimiter
+            } else {
+                SegmentKind::Edited
+            }
+        };
+        let push_frame_edge =
+            |out: &mut Vec<Segment<'a>>, old: &Range<usize>, new: &Range<usize>, changed: bool| {
+                let old_lines = line_range(Side::Old, old);
+                let new_lines = line_range(Side::New, new);
+                if old_lines.is_none() && new_lines.is_none() {
+                    return;
+                }
+                if changed && let Some(edit) = container.header {
+                    let (owner, unit, _) = edit_info(edit);
+                    let kind = classify_edit(
+                        (!old.is_empty()).then_some(old),
+                        (!new.is_empty()).then_some(new),
+                    );
+                    out.push(Segment {
+                        kind,
+                        old_lines,
+                        new_lines,
+                        owner,
+                        unit,
+                    });
+                } else {
+                    out.push(Segment {
+                        kind: SegmentKind::Kept,
+                        old_lines,
+                        new_lines,
+                        owner: None,
+                        unit: None,
+                    });
+                }
+            };
+
+        let push_statement = |out: &mut Vec<Segment<'a>>,
+                              old: Option<&Range<usize>>,
+                              new: Option<&Range<usize>>,
+                              edit: Option<EditId>| {
+            let old_lines = old.and_then(|range| line_range(Side::Old, range));
+            let new_lines = new.and_then(|range| line_range(Side::New, range));
+            if old_lines.is_none() && new_lines.is_none() {
+                return;
+            }
+            let Some(edit) = edit else {
+                out.push(Segment {
+                    kind: SegmentKind::Kept,
+                    old_lines,
+                    new_lines,
+                    owner: None,
+                    unit: None,
+                });
+                return;
+            };
+            let (owner, unit, moved) = edit_info(edit);
+            if moved {
+                if old_lines.is_some() {
+                    out.push(Segment {
+                        kind: SegmentKind::Moved { side: Side::Old },
+                        old_lines,
+                        new_lines: None,
+                        owner,
+                        unit,
+                    });
+                }
+                if new_lines.is_some() {
+                    out.push(Segment {
+                        kind: SegmentKind::Moved { side: Side::New },
+                        old_lines: None,
+                        new_lines,
+                        owner,
+                        unit,
+                    });
+                }
+            } else {
+                out.push(Segment {
+                    kind: classify_edit(old, new),
+                    old_lines,
+                    new_lines,
+                    owner,
+                    unit,
+                });
+            }
+        };
+
+        let mut segments = Vec::new();
+        if container.parts.is_empty() {
+            push_frame_edge(
+                &mut segments,
+                &container.old.span,
+                &container.new.span,
+                container.head_changed,
+            );
+            return segments;
+        }
+        push_frame_edge(
+            &mut segments,
+            &container.old.head,
+            &container.new.head,
+            container.head_changed,
+        );
+        for part in &container.parts {
+            match part {
+                Part::Statement { old, new, edit } => {
+                    push_statement(&mut segments, Some(old), Some(new), *edit);
+                }
+                Part::Entity {
+                    old_lead,
+                    new_lead,
+                    old_trail,
+                    new_trail,
+                    edit,
+                    trail_edit,
+                    child,
+                } => {
+                    if let Some(edit) = edit {
+                        let old_lines = line_range(Side::Old, old_lead);
+                        let new_lines = line_range(Side::New, new_lead);
+                        if old_lines.is_some() || new_lines.is_some() {
+                            let (owner, unit, _) = edit_info(*edit);
+                            segments.push(Segment {
+                                kind: SegmentKind::Blank,
+                                old_lines,
+                                new_lines,
+                                owner,
+                                unit,
+                            });
+                        }
+                    }
+                    if let Some(child_container) = self.containers.get(*child) {
+                        let child_id = child_container.owner.as_str();
+                        segments.push(Segment {
+                            kind: SegmentKind::Child { entity: child_id },
+                            old_lines: line_range(Side::Old, &child_container.old.span),
+                            new_lines: line_range(Side::New, &child_container.new.span),
+                            owner: Some(child_id),
+                            unit: None,
+                        });
+                    }
+                    if let Some(edit) = trail_edit {
+                        let old_lines = line_range(Side::Old, old_trail);
+                        let new_lines = line_range(Side::New, new_trail);
+                        if old_lines.is_some() || new_lines.is_some() {
+                            let (owner, unit, _) = edit_info(*edit);
+                            let kind = classify_edit(
+                                (!old_trail.is_empty()).then_some(old_trail),
+                                (!new_trail.is_empty()).then_some(new_trail),
+                            );
+                            segments.push(Segment {
+                                kind,
+                                old_lines,
+                                new_lines,
+                                owner,
+                                unit,
+                            });
+                        }
+                    }
+                }
+                Part::Region(pieces) => {
+                    for piece in pieces {
+                        match piece {
+                            Piece::Statement { old, new, edit } => {
+                                push_statement(
+                                    &mut segments,
+                                    old.as_ref(),
+                                    new.as_ref(),
+                                    Some(*edit),
+                                );
+                            }
+                            Piece::Entity {
+                                text,
+                                trail,
+                                child,
+                                edit,
+                                side,
+                            } => {
+                                let entity_id = child
+                                    .and_then(|index| self.containers.get(index))
+                                    .map(|child_container| child_container.owner.as_str())
+                                    .or_else(|| self.owners.get(*edit).map(String::as_str));
+                                let span = text.start..trail.end;
+                                let lines = line_range(*side, &span);
+                                if let (Some(entity_id), Some(_)) = (entity_id, lines) {
+                                    let (old_lines, new_lines) = match side {
+                                        Side::Old => (lines, None),
+                                        Side::New => (None, lines),
+                                    };
+                                    segments.push(Segment {
+                                        kind: SegmentKind::Child { entity: entity_id },
+                                        old_lines,
+                                        new_lines,
+                                        owner: Some(entity_id),
+                                        unit: None,
+                                    });
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        push_frame_edge(
+            &mut segments,
+            &container.old.tail,
+            &container.new.tail,
+            container.tail_changed,
+        );
+        segments
+    }
+
     fn tree(&self, side: Side) -> &SideTree {
         side.pick(&self.old, &self.new)
     }
@@ -1160,5 +1421,162 @@ impl StagePlan {
             || error_counts(text, &errors)
                 .into_iter()
                 .any(|(error, count)| self.side_errors.get(error).is_none_or(|&most| count > most))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::*;
+    use crate::pairing::pair_file;
+    use crate::parsed::parse;
+
+    fn plan_for(path: &str, old: &str, new: &str) -> (String, StagePlan) {
+        let language = semdiff_languages::ALL.by_extension(path).expect("language");
+        let parse_side = |source: &str| {
+            let tree = parse_tree(language, source).expect("tree");
+            parse(path.to_owned(), Arc::from(source), language, tree).expect("parsed")
+        };
+        let old_parsed = parse_side(old);
+        let new_parsed = parse_side(new);
+        let pairs = pair_file(&old_parsed, &new_parsed, false);
+        let module = format!("{path}::module");
+        let plan = StagePlan::new(
+            language,
+            module.clone(),
+            Some(old_parsed),
+            Some(new_parsed),
+            &pairs,
+            FastMap::default(),
+        )
+        .expect("stage plan");
+        (module, plan)
+    }
+
+    #[test]
+    fn segments_emit_kept_edited_and_child_entries_in_order() {
+        let old = "\
+export function work() {
+  const a = 1;
+  const b = 2;
+  return a + b;
+}
+";
+        let new = "\
+export function work() {
+  const a = 1;
+  const b = 3;
+  return a + b;
+}
+";
+        let (module, plan) = plan_for("a.ts", old, new);
+        let module_segments = plan.segments(&module);
+        assert_eq!(module_segments.len(), 1);
+        assert!(matches!(
+            module_segments[0].kind,
+            SegmentKind::Child { entity } if entity.ends_with("work")
+        ));
+
+        let SegmentKind::Child { entity: work_id } = module_segments[0].kind else {
+            unreachable!();
+        };
+        let segments = plan.segments(work_id);
+        let kinds: Vec<_> = segments.iter().map(|segment| segment.kind).collect();
+        assert_eq!(
+            kinds,
+            vec![
+                SegmentKind::Kept,
+                SegmentKind::Kept,
+                SegmentKind::Edited,
+                SegmentKind::Kept,
+                SegmentKind::Kept,
+            ]
+        );
+        let edited = &segments[2];
+        assert_eq!(edited.owner, Some(work_id));
+        assert_eq!(edited.unit, Some(1));
+        assert_eq!(
+            edited.old_lines,
+            Some(LineRange {
+                start_line: 3,
+                end_line: 3
+            })
+        );
+        assert_eq!(
+            edited.new_lines,
+            Some(LineRange {
+                start_line: 3,
+                end_line: 3
+            })
+        );
+        assert!(plan.segments("missing").is_empty());
+    }
+
+    #[test]
+    fn segments_emit_moved_ends_separately() {
+        let old = "\
+export function work() {
+  const a = 1;
+  const b = 2;
+  const c = 3;
+  return a + b + c;
+}
+";
+        let new = "\
+export function work() {
+  const b = 2;
+  const c = 3;
+  const a = 1;
+  return a + b + c;
+}
+";
+        let (module, plan) = plan_for("a.ts", old, new);
+        let SegmentKind::Child { entity: work_id } = plan.segments(&module)[0].kind else {
+            panic!("expected work child segment");
+        };
+        let segments = plan.segments(work_id);
+        let moved: Vec<_> = segments
+            .iter()
+            .filter(|segment| matches!(segment.kind, SegmentKind::Moved { .. }))
+            .collect();
+        assert_eq!(moved.len(), 2);
+        assert_eq!(moved[0].kind, SegmentKind::Moved { side: Side::Old });
+        assert_eq!(moved[0].old_lines.map(|range| range.start_line), Some(2));
+        assert_eq!(moved[0].new_lines, None);
+        assert_eq!(moved[1].kind, SegmentKind::Moved { side: Side::New });
+        assert_eq!(moved[1].old_lines, None);
+        assert_eq!(moved[1].new_lines.map(|range| range.start_line), Some(4));
+        assert_eq!(moved[0].unit, moved[1].unit);
+        assert!(moved[0].unit.is_some());
+    }
+
+    #[test]
+    fn segments_classify_blank_changes() {
+        let old = "\
+export function first() {
+  return 1;
+}
+export function second() {
+  return 2;
+}
+";
+        let new = "\
+export function first() {
+  return 1;
+}
+
+export function second() {
+  return 2;
+}
+";
+        let (module, plan) = plan_for("a.ts", old, new);
+        let segments = plan.segments(&module);
+        assert!(
+            segments
+                .iter()
+                .any(|segment| segment.kind == SegmentKind::Blank),
+            "expected a Blank segment, got {segments:?}"
+        );
     }
 }
