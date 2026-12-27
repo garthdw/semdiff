@@ -189,9 +189,9 @@ impl Emphasis<'_> {
         self.is_tokens() && !line.trim().is_empty() && self.spans(side, index).is_empty()
     }
 
-    /// A line with an identifier or literal on it, none of it changed.
+    /// A line with a word or number on it, none of it changed.
     pub(super) fn unchanged_code(&self, side: Side, index: usize, line: &str) -> bool {
-        self.untouched(side, index, line) && has_code(line)
+        self.untouched(side, index, line) && has_word(line)
     }
 
     /// An unchanged line that also sits, unchanged, on the other side.
@@ -396,8 +396,9 @@ pub(super) fn one_side(row: &Row) -> Option<Side> {
 /// What a closer may gain or lose and still be the same line of a move.
 pub(super) const SEPARATORS: [char; 2] = [',', ';'];
 
-/// Whether a line has an identifier or literal on it, not brackets alone.
-pub(super) fn has_code(line: &str) -> bool {
+/// Whether a line has a word or number on it, not brackets or punctuation
+/// alone.
+pub(super) fn has_word(line: &str) -> bool {
     line.chars().any(char::is_alphanumeric)
 }
 

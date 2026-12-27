@@ -27,7 +27,7 @@ use crate::render::paint::{FileSyntax, RowHighlights};
 use crate::render::records::{EntityTag, Tags, kept_blank, starts_with_entity, unit_contains};
 use crate::render::replace::{line_end_row, mark_whitespace, only_stretch, word_spans};
 use crate::render::rows::{
-    Change, Emphasis, Piece, Row, Run, carriage_return, dedent_deep_rows, deep_length, has_code,
+    Change, Emphasis, Piece, Row, Run, carriage_return, dedent_deep_rows, deep_length, has_word,
     range_lines, shared_prefix_length, span_lines, text_line, whole_line,
 };
 use crate::render::style::{
@@ -1835,7 +1835,7 @@ impl<'a> Renderer<'a> {
                             && lines.is_changed(old_line, new_line)
                             && !covered(old_line, new_line)
                             && beside_unit
-                            && text.get(line - 1).is_some_and(|text| has_code(text))
+                            && text.get(line - 1).is_some_and(|text| has_word(text))
                     })
                     .collect::<Vec<usize>>()
             })
@@ -2634,7 +2634,7 @@ fn opener_rows<'a>(
         .find(|&line| {
             with_sibling
                 && text_line(new_text, line)
-                    .is_some_and(|text| indent(text) == member_indent && has_code(text))
+                    .is_some_and(|text| indent(text) == member_indent && has_word(text))
         });
     let mut rows = Vec::new();
     // At the top level nothing opens the list.

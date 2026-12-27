@@ -7,7 +7,7 @@ use similar::DiffTag;
 
 use crate::render::rows::{
     Change, Emphasis, Piece, Row, Run, SEPARATORS, carriage_return, changed_and_kept, context_rows,
-    has_code, is_hidden, pair_changed_and_kept, shared_prefix_length, slices, starts_changed,
+    has_word, is_hidden, pair_changed_and_kept, shared_prefix_length, slices, starts_changed,
     unpaired,
 };
 use semdiff_core::file_lines::FileLines;
@@ -26,7 +26,7 @@ fn kept_characters(text: &str, spans: &[Range<usize>]) -> impl Iterator<Item = (
 /// Whether `words` are in `text`, not as part of longer words; brackets and
 /// separators alone have to be all of it.
 fn holds_words(text: &str, words: &str) -> bool {
-    if !has_code(words) {
+    if !has_word(words) {
         return text.trim() == words;
     }
     let in_word = |character: Option<char>| {
@@ -412,7 +412,7 @@ pub(super) fn replace_rows<'a>(
             emphasis
                 .spans(Side::Old, old.index + offset)
                 .iter()
-                .any(|span| line.get(span.clone()).is_some_and(has_code))
+                .any(|span| line.get(span.clone()).is_some_and(has_word))
         });
         let edited = new.lines.iter().enumerate().any(|(offset, line)| {
             let spans = emphasis.spans(Side::New, new.index + offset);
@@ -919,7 +919,7 @@ pub(super) fn only_stretch(line: &str, other: &str, name: &str) -> Option<Range<
     let (mut start, suffix) = shared_ends(line, other);
     let mut end = line.len() - suffix;
     let replaced = other.get(start..other.len() - suffix)?;
-    if !replaced.trim().is_empty() || !has_code(other) {
+    if !replaced.trim().is_empty() || !has_word(other) {
         return None;
     }
     // Text that repeats on both sides of the stretch leaves a choice of where

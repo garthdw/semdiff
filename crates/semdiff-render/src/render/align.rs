@@ -10,7 +10,7 @@ use similar::DiffTag;
 use crate::render::records::unit_contains;
 use crate::render::replace::{CLOSERS, replace_rows};
 use crate::render::rows::{
-    Change, Emphasis, Piece, Row, Run, SEPARATORS, changed_and_kept, context_rows, has_code,
+    Change, Emphasis, Piece, Row, Run, SEPARATORS, changed_and_kept, context_rows, has_word,
     is_hidden, one_side, pair_changed_and_kept, starts_changed, unpaired, whole_line,
 };
 use crate::render::style::ChangedLines;
@@ -413,7 +413,7 @@ pub(super) fn moved_rows(rows: &[Row]) -> Vec<bool> {
     // it is a closer: it has only punctuation to change.
     let changed_whole = |row: &Row| match row {
         Row::Changed { spans, text, .. } => {
-            line_key(text, spans).1 || spans.is_empty() || !has_code(text)
+            line_key(text, spans).1 || spans.is_empty() || !has_word(text)
         }
         _ => false,
     };
@@ -421,7 +421,7 @@ pub(super) fn moved_rows(rows: &[Row]) -> Vec<bool> {
         .iter()
         .map(|row| match row {
             // A lone separator is still not a blank line.
-            Row::Changed { text, .. } if !has_code(text) => {
+            Row::Changed { text, .. } if !has_word(text) => {
                 let trimmed = text.trim();
                 Some(trimmed.trim_end_matches(SEPARATORS))
                     .filter(|closer| !closer.is_empty())
@@ -461,10 +461,10 @@ pub(super) fn moved_rows(rows: &[Row]) -> Vec<bool> {
                 .zip(other_lines)
                 .take_while(|(line, other_line)| line == other_line)
                 .count();
-            let any_code = |lines: &[&str]| lines.iter().any(|line| has_code(line));
-            (any_code(lines.get(..count).unwrap_or_default())
-                && !any_code(lines.get(count..).unwrap_or_default())
-                && !any_code(other_lines.get(count..).unwrap_or_default()))
+            let any_word = |lines: &[&str]| lines.iter().any(|line| has_word(line));
+            (any_word(lines.get(..count).unwrap_or_default())
+                && !any_word(lines.get(count..).unwrap_or_default())
+                && !any_word(other_lines.get(count..).unwrap_or_default()))
             .then_some(count)
         };
         // An equal run right beside it: the same lines reindented.
@@ -503,7 +503,7 @@ pub(super) fn moved_rows(rows: &[Row]) -> Vec<bool> {
             let (Some(&text), Some(false)) = (texts.get(index), moved.get(index).copied()) else {
                 continue;
             };
-            if !has_code(text) {
+            if !has_word(text) {
                 continue;
             }
             let (removed, added) = leftovers.entry(text).or_default();
@@ -1046,7 +1046,7 @@ pub(super) fn moved_lines<'a>(
     let count = |lines: &[&'a str], spans: &[Vec<Range<usize>>]| {
         let mut counts: FastMap<&'a str, (usize, usize)> = FastMap::default();
         for (index, line) in lines.iter().enumerate() {
-            if has_code(line) {
+            if has_word(line) {
                 let (untouched, all) = counts.entry(line.trim()).or_default();
                 *all += 1;
                 if spans.get(index).is_none_or(Vec::is_empty) {
