@@ -46,9 +46,9 @@ src/config.rs · Rust · 4 entities
                       rows.extend(replace_rows(old_run, new_run, emphasis));
                   }
               }
-          }
++         }
+      }
 -     group_changes(rows)
-+     }
 +     rows.append(&mut removed);
 +     rows.append(&mut added);
 +     rows

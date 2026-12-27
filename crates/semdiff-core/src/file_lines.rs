@@ -156,67 +156,15 @@ pub fn text_lines(text: &str) -> impl Iterator<Item = &str> {
 
 type LineOwners = FastMap<usize, (String, Option<usize>)>;
 
-/// The blank lines between statements that `changes` has on a side, with what
-/// stages each. A statement is staged with the blank lines above it, but git
-/// slides an added or removed block as far down as it goes, so that the blank
-/// line above it counts as unchanged and the one below it as changed. Their
-/// order stays, so git's blank lines pair up with the ones staging changes.
-/// One that git keeps, since it moved past a line that git changes instead,
-/// has a changed row all the same.
-fn blank_line_owners(
-    plan: &StagePlan,
-    text: &str,
-    changes: &[(Range<usize>, Range<usize>)],
-    side: Side,
-) -> LineOwners {
-    let lines: Vec<&str> = text_lines(text).collect();
-    let is_blank = |line: usize| {
-        line.checked_sub(1)
-            .and_then(|index| lines.get(index))
-            .is_some_and(|text| text.trim().is_empty())
-    };
-    let blank_lines = plan.blank_lines(side);
-    let mut owners: LineOwners = blank_lines
+/// The blank lines above changed statements that `plan` stages, excluding
+/// entities refused due to syntax errors.
+fn blank_line_owners(plan: &StagePlan, side: Side) -> LineOwners {
+    plan.blank_lines(side)
         .staged
-        .iter()
-        .filter(|(line, (owner, _))| {
-            !changes
-                .iter()
-                .any(|(old, new)| side.pick(old, new).contains(line))
-                // A refused entity is staged by git's lines, which leave
-                // this one out.
-                && plan.refusal(owner).is_none()
-        })
-        .map(|&(line, (owner, unit))| (line, (owner.to_owned(), unit)))
-        .collect();
-    for (old, new) in changes {
-        let changed = side.pick(old, new);
-        let shown: Vec<usize> = changed
-            .clone()
-            .filter(|&line| {
-                is_blank(line) && !blank_lines.inside.iter().any(|range| range.contains(&line))
-            })
-            .collect();
-        let mut start = changed.start;
-        while is_blank(start - 1) {
-            start -= 1;
-        }
-        let staged: Vec<_> = blank_lines
-            .staged
-            .iter()
-            .filter(|(line, _)| (start..changed.end).contains(line))
-            .collect();
-        // Otherwise git pairs the lines of the change in another way.
-        if shown.len() == staged.len() {
-            owners.extend(
-                shown
-                    .into_iter()
-                    .zip(staged)
-                    .map(|(line, (_, (owner, unit)))| (line, ((*owner).to_owned(), *unit))),
-            );
-        }
-    }
-    owners
+        .into_iter()
+        .filter(|(_, (owner, _))| plan.refusal(owner).is_none())
+        .map(|(line, (owner, unit))| (line, (owner.to_owned(), unit)))
+        .collect()
 }
 
 /// The side and line of a row that shows one side only.
@@ -402,9 +350,8 @@ impl FileLines {
                 new: classify(Side::New),
             }
         });
-        let blank_line_owners = plan.map_or_default(|plan| {
-            Sides::of(|side| blank_line_owners(plan, side.pick(old_text, new_text), &changes, side))
-        });
+        let blank_line_owners =
+            plan.map_or_default(|plan| Sides::of(|side| blank_line_owners(plan, side)));
         let kept_blank_owners = plan.map_or_default(|plan| {
             // Placing or removing an entity takes along the blank lines above
             // it. Changing one in place does not.
@@ -581,16 +528,28 @@ impl FileLines {
     /// breadcrumb.
     pub fn blank_row_owner(&self, old: Option<usize>, new: Option<usize>) -> Option<(&str, &str)> {
         let (side, line) = one_sided(old, new)?;
-        let owner = if self.blank_changes.get(side).contains(&line) {
-            let (owner, _) = self
-                .slid_owners
-                .as_ref()?
-                .iter()
-                .find(|(_, lines)| lines.get(side).binary_search(&line).is_ok())?;
-            owner
-        } else {
-            self.kept_blank_owners.get(side).get(&line)?
-        };
+        let owner = self
+            .blank_line_owner(side, line)
+            .map(|(owner, _)| owner.as_str())
+            .or_else(|| {
+                if self.blank_changes.get(side).contains(&line) {
+                    self.slid_owners
+                        .as_ref()?
+                        .iter()
+                        .find_map(|(owner, lines)| {
+                            lines
+                                .get(side)
+                                .binary_search(&line)
+                                .is_ok()
+                                .then_some(owner.as_str())
+                        })
+                } else {
+                    self.kept_blank_owners
+                        .get(side)
+                        .get(&line)
+                        .map(String::as_str)
+                }
+            })?;
         Some((owner, &self.changed.get(owner)?.breadcrumb))
     }
 

@@ -19,7 +19,8 @@ text.html · HTML · 6 entities
 ── L9–13
   <div id="joined">
     <p>
-~     <b>Tea</b>[- -]<i>green</i>
+-     <b>Tea</b>
+~    [- -]<i>green</i>
     </p>
   </div>
 

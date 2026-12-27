@@ -12,4 +12,4 @@ discount.go · Go · 2 entities
   var codes = map[string]int{
 ~ 	"spring": 10{+,+}
 + 	"summer": 15,
-  }
++ }

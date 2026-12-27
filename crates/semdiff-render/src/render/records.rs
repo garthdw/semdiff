@@ -401,6 +401,11 @@ impl Renderer<'_> {
         let lines = tags.lines?;
         let (owner, unit) = lines
             .row_owner(old, new)
+            .or_else(|| {
+                let (side, line) = one_sided(old, new)?;
+                let (owner, unit) = lines.blank_line_owner(side, line)?;
+                Some((owner.as_str(), *unit))
+            })
             .filter(|(owner, _)| !lines.refuses(owner))?;
         let unit = unit.filter(|_| entity.inside_statement);
         (owner != entity.id).then(|| self.stage_record_of(owner, unit, tags.path))

@@ -9,11 +9,14 @@ actions.html · HTML · 6 entities
 ── div#save L1–3 reordered
 ── div#cancel L5–13 reordered
 
-── div#delete L15–24
-  ⋯ 2 unchanged lines
+── L15–24
+  <div id="delete">
+    <button
+‹     type="button"
+‹     class="danger"
       name="delete"
-      class="danger"
-      type="button"
+›     class="danger"
+›     type="button"
 +     aria-label="Delete item"
     >
       Delete

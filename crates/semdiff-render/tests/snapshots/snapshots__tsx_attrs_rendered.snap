@@ -1,6 +1,5 @@
 ---
 source: crates/semdiff-render/tests/snapshots.rs
-assertion_line: 408
 expression: "render(& report, & plain())"
 ---
 src/Actions.tsx · TSX · 6 entities
@@ -10,11 +9,15 @@ src/Actions.tsx · TSX · 6 entities
 ── Save L4–6 reordered
 ── Cancel L8–18 reordered
 
-── Delete L20–31
-  ⋯ 3 unchanged lines
+── L20–31
+  export function Delete({ onDelete }: Props) {
+    return (
+      <Button
+‹       onClick={onDelete}
+‹       variant="danger"
         size="small"
-        variant="danger"
-        onClick={onDelete}
+›       variant="danger"
+›       onClick={onDelete}
 +       aria-label="Delete item"
       >
         Delete

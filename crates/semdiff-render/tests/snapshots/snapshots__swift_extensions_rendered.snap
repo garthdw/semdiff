@@ -10,7 +10,7 @@ Sources/Shop/Cart+Extensions.swift · Swift · 3 entities
         var description: String {
   ~         "Cart(\(items.count) items{+, \(formattedTotal())+})"
         }
-  
++ 
   ── Cart › formattedTotal() → Cart: CustomStringConvertible, Sendable › formattedTotal() moved L6 → L12, unchanged
   ›     func formattedTotal() -> String {
     ⋯ 2 unchanged lines
