@@ -204,11 +204,11 @@ fn enclosing_blocks<'a>(side: &'a Parsed, entity: &Entity) -> Vec<(u16, Vec<&'a 
         if parent.parent().is_none() || parent.start_byte() < parent_start {
             break;
         }
-        // Skip sibling-preceded blocks where the parent is the container
+        // Skip sibling-preceded blocks where the parent is a braced block
         // holding `current` as one of several statements, unless `parent`
         // opens a header before its body.
         let header = header_leaves(parent, current.start_byte());
-        if !header.is_empty() && !matches!(header.as_slice(), ["{"]) {
+        if !header.is_empty() && header.first() != Some(&"{") {
             blocks.push((parent.kind_id(), header));
         }
         node = Some(parent);
@@ -216,7 +216,8 @@ fn enclosing_blocks<'a>(side: &'a Parsed, entity: &Entity) -> Vec<(u16, Vec<&'a 
     blocks
 }
 
-/// Non-comment leaf texts of `node` that end at or before `stop_before`.
+/// Non-comment leaf texts of `node`'s direct children starting before
+/// `stop_before`.
 fn header_leaves<'a>(node: SyntaxNode<'a>, stop_before: usize) -> Vec<&'a str> {
     let mut leaves = Vec::new();
     let mut pending: Vec<SyntaxNode<'a>> = node
