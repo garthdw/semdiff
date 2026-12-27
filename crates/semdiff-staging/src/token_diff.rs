@@ -536,6 +536,12 @@ fn align<T: Hash + Eq + Ord>(old: &Sliding<T>, new: &Sliding<T>) -> Vec<DiffOp> 
     slid
 }
 
+/// Whether `text` has a letter or digit on it, not brackets or punctuation
+/// alone.
+pub fn has_word(text: &str) -> bool {
+    text.chars().any(char::is_alphanumeric)
+}
+
 /// The lengths of the text that `old` and `new` start and end with alike,
 /// without overlap.
 pub fn shared_ends(old: &str, new: &str) -> (usize, usize) {

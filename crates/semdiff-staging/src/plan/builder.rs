@@ -14,7 +14,7 @@ use crate::plan::compose::{Bases, Container, EditId, Frame, Part, Piece, Unit};
 use crate::plan::side_tree::{
     FrameLines, Item, ItemKind, List, Shape, SideTree, encloses, indentation,
 };
-use crate::token_diff::{like_pairs, shared_ends};
+use crate::token_diff::{has_word, like_pairs, shared_ends};
 use semdiff_lang_api::extract::indent_before;
 use semdiff_lang_api::{FastMap, FastSet};
 
@@ -2136,11 +2136,6 @@ fn item_lines<'a>(keys: &[Key<'a>]) -> (Vec<Key<'a>>, Vec<(usize, usize)>) {
 fn words(text: &str) -> impl Iterator<Item = &str> {
     text.split(|character: char| !character.is_alphanumeric())
         .filter(|word| !word.is_empty())
-}
-
-/// Whether a line says something, unlike a lone `{` or `)`.
-fn has_word(text: &str) -> bool {
-    words(text).next().is_some()
 }
 
 /// How many words two lists have in common, each word counted as often as
