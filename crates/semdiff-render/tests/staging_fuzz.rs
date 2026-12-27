@@ -3371,6 +3371,8 @@ replayed!(
         class_moved_below_import_and_function,
         class_moved_up_and_import_deleted,
         class_reindented_method_deleted,
+        classes_swapped_and_indented_field_added,
+        classes_swapped_and_one_body_indented,
         comment_and_blank_deleted_with_const,
         comment_deleted_above_blank_line_and_function,
         comment_deleted_above_deleted_method,
@@ -3378,6 +3380,7 @@ replayed!(
         comment_gets_added_neighbour_below,
         commented_class_deleted_above_comment,
         commented_const_deleted_above_twin_comment,
+        commented_enum_duplicated_and_indented,
         commented_function_deleted_above_comment,
         commented_type_deleted_above_twin_comment,
         comments_apart_deleted_with_function,
@@ -3390,6 +3393,7 @@ replayed!(
         const_replaced_by_twin_below,
         const_swapped_with_call,
         const_swapped_with_if_holding_twin,
+        const_twins_swapped_with_block,
         consts_moved_above_interface,
         consts_reversed_below_function,
         csharp_directives_added_around_field,
@@ -3417,6 +3421,7 @@ replayed!(
         empty_ifs_swapped_beside_twin,
         enum_duplicated_below_edited_import,
         enum_reindented_below_added_twin,
+        field_moved_between_classes_around_consts,
         field_object_literal_method,
         field_semicolon_dropped_and_twin_added,
         field_separator_on_own_line,
@@ -3458,6 +3463,7 @@ replayed!(
         inline_type_argument_in_function,
         interface_and_import_deleted,
         interface_method_pairs_object_method,
+        interface_moved_below_added_comment,
         interface_moved_below_const_and_blank_line,
         interface_moved_past_twin,
         interface_twins_swapped_above_deleted_one,
@@ -3482,6 +3488,7 @@ replayed!(
         member_moved_into_one_line_class,
         member_moved_out_of_one_line_class,
         method_deleted_above_edited_one,
+        method_indented_in_swapped_classes,
         method_moved_out_of_deleted_class,
         method_moved_out_of_emptied_object,
         method_moved_to_class_below,
@@ -3530,6 +3537,7 @@ replayed!(
         template_const_moved_below_function,
         test_call_in_if_added,
         test_duplicated_above_import,
+        test_duplicated_with_blank_lines,
         test_inserted_inside_test,
         test_with_semicolon_added,
         top_level_if_indented,
@@ -3543,6 +3551,7 @@ replayed!(
         twin_function_renamed_beside_import,
         twin_functions_reindented,
         type_moved_above_interface_twins,
+        type_renamed_and_comment_duplicated,
         type_renamed_to_its_twin,
         unindented_twin_deleted,
         void_test_added,
@@ -3570,11 +3579,8 @@ replayed!(
         body_wrapped_in_if, // #197
         bom_added,
         class_members_reversed, // #199
-        classes_swapped_and_indented_field_added,
-        classes_swapped_and_one_body_indented, // #239
         classes_swapped_below_blank_line, // #201
         commented_class_swapped_with_const,
-        commented_enum_duplicated_and_indented,
         commented_interface_moved_below_class, // #205
         const_indented_and_twin_deleted, // #207
         const_moved_between_added_functions, // #208
@@ -3582,7 +3588,6 @@ replayed!(
         crlf_became_lf,
         else_unwrapped_above_blank_line, // #140
         field_moved_beside_its_twin,
-        field_moved_between_classes_around_consts, // #246
         function_became_class_with_namesake_method, // #249
         function_became_method, // #214
         function_became_method_and_parameter_renamed,
@@ -3596,7 +3601,6 @@ replayed!(
         if_moved_into_block_below,
         if_moved_into_emptied_class, // #220
         indented_class_swapped_and_method_deleted, // #247
-        interface_moved_below_added_comment,
         interface_twin_renamed_below_other,
         interface_twins_swapped_below_import, // #224
         json_key_inserted_on_shared_line,
@@ -3605,7 +3609,6 @@ replayed!(
         md_subheading_splits_section,
         method_became_function, // #226
         method_between_code_on_its_lines_moved, // #254
-        method_indented_in_swapped_classes, // #228
         method_moved_to_renamed_class,
         methods_sharing_a_line_moved, // #253
         object_tail_row_without_unit,
@@ -3614,13 +3617,11 @@ replayed!(
         reindented_if_unchanged_twin, // #1
         statement_added_beside_variable_on_its_line,
         swift_struct_became_class_with_member_added,
-        test_duplicated_with_blank_lines,
         test_renamed_and_twin_statement_added,
         twin_if_added_and_first_filled,
         twin_if_and_parameter_added, // #236
         twin_if_deleted_and_parameter_added,
         type_moved_below_const_and_blank_line,
-        type_renamed_and_comment_duplicated, // #240
         yaml_item_paired_past_deleted_sibling,
     ],
 );

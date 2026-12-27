@@ -307,10 +307,26 @@ pub(super) fn claims(
             [range.clone(), range.end..range.end]
         }
     };
+    // A changed head without the first lines that are the same on both sides,
+    // such as the comment above a renamed function.
+    let changed_head = |container: &Container| -> Range<usize> {
+        let head = |side: Side| {
+            let frame = side.pick(&container.old, &container.new);
+            texts.get(side).get(frame.head.clone()).unwrap_or_default()
+        };
+        let kept: usize = head(Side::Old)
+            .split_inclusive('\n')
+            .zip(head(Side::New).split_inclusive('\n'))
+            .take_while(|(old, new)| old == new)
+            .map(|(line, _)| line.len())
+            .sum();
+        let head = &side.pick(&container.old, &container.new).head;
+        head.start + kept..head.end
+    };
     let mut claims = Vec::new();
     for container in containers {
         let frame = side.pick(&container.old, &container.new);
-        let (head, edited) = (&frame.head, &frame.edited_head);
+        let (head, edited) = (&changed_head(container), &frame.edited_head);
         if container.head_changed {
             // The head without its edited part.
             let before = head.start..edited.start.min(head.end);
