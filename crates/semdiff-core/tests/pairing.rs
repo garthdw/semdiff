@@ -420,3 +420,34 @@ fn a_rename_beside_a_wrapper_stays_in_its_twin_parent() {
         "{changes:?}"
     );
 }
+
+#[test]
+fn swapped_blocks_pair_twins_even_when_block_headers_reformat() {
+    let old = "\
+if (sale) {
+  const rate = 0.2;
+}
+if (member) {
+  const rate = 0.1;
+}
+";
+    let new = "\
+if (member) { // loyalty
+  const rate = 0.1;
+}
+if (
+  sale
+) {
+  const rate = 0.2;
+}
+";
+    let changes = changes(old, new);
+    // Each `rate` pairs with the one in the same block (so neither is
+    // modified or formatting-only); only the moved block's `rate` moves.
+    assert!(
+        changes
+            .iter()
+            .all(|(change, id)| !id.contains("rate") || *change == ChangeKind::Moved),
+        "expected unchanged twins to stay paired with their blocks, got: {changes:?}"
+    );
+}

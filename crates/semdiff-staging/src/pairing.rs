@@ -7,7 +7,8 @@ use similar::{Algorithm, DiffTag, capture_diff_slices};
 
 use crate::parsed::Parsed;
 use semdiff_lang_api::Language;
-use semdiff_lang_api::extract::{Entity, line_start, scope};
+use semdiff_lang_api::extract::{Entity, scope};
+use semdiff_lang_api::syntax::{SyntaxNode, is_comment};
 use semdiff_lang_api::{FastMap, FastSet};
 
 pub const SIMILARITY_THRESHOLD: f64 = 0.5;
@@ -184,29 +185,61 @@ fn lines_of<'a>(source: &'a str, entity: &Entity) -> &'a str {
     source.get(start..end).unwrap_or_default().trim()
 }
 
-/// The first lines of the blocks that hold an entity within its parent, such as
-/// `if (ready) {`, innermost first.
-fn enclosing_blocks<'a>(side: &'a Parsed, entity: &Entity) -> Vec<&'a str> {
-    let source = side.syntax.source();
+/// The kind and non-comment leaf tokens of the header of each block that holds
+/// an entity within its parent, such as `(if_statement, ["if", "(", "ready",
+/// ")"])`, innermost first. Layout and comments do not affect the key.
+fn enclosing_blocks<'a>(side: &'a Parsed, entity: &Entity) -> Vec<(u16, Vec<&'a str>)> {
     let parent_start = entity
         .parent
         .and_then(|parent| side.entities.get(parent))
         .map_or(0, |parent| parent.span.start_byte);
-    let mut inner_start = line_start(source, entity.span.start_byte);
-    let node = side
+    let mut node = side
         .syntax
         .descendant_for_byte_range(entity.span.start_byte, entity.span.end_byte);
-    std::iter::successors(node, |node| node.parent())
-        .take_while(|node| node.parent().is_some() && node.start_byte() >= parent_start)
-        .filter_map(|node| {
-            let start = line_start(source, node.start_byte());
-            if start >= inner_start {
-                return None;
+    let mut blocks = Vec::new();
+    while let Some(current) = node {
+        let Some(parent) = current.parent() else {
+            break;
+        };
+        if parent.parent().is_none() || parent.start_byte() < parent_start {
+            break;
+        }
+        // Skip sibling-preceded blocks where the parent is the container
+        // holding `current` as one of several statements, unless `parent`
+        // opens a header before its body.
+        let header = header_leaves(parent, current.start_byte());
+        if !header.is_empty() && !matches!(header.as_slice(), ["{"]) {
+            blocks.push((parent.kind_id(), header));
+        }
+        node = Some(parent);
+    }
+    blocks
+}
+
+/// Non-comment leaf texts of `node` that end at or before `stop_before`.
+fn header_leaves<'a>(node: SyntaxNode<'a>, stop_before: usize) -> Vec<&'a str> {
+    let mut leaves = Vec::new();
+    let mut pending: Vec<SyntaxNode<'a>> = node
+        .children()
+        .take_while(|child| child.start_byte() < stop_before)
+        .collect();
+    pending.reverse();
+    while let Some(current) = pending.pop() {
+        if is_comment(current.kind()) {
+            continue;
+        }
+        if current.has_children() {
+            let before = pending.len();
+            pending.extend(current.children());
+            pending[before..].reverse();
+        } else {
+            let text = current.text().trim();
+            if !text.is_empty() {
+                leaves.push(text);
             }
-            inner_start = start;
-            source.get(start..)?.lines().next().map(str::trim)
-        })
-        .collect()
+        }
+    }
+    leaves
 }
 
 fn word_overlap(old: &Candidate, new: &Candidate) -> f64 {
@@ -616,7 +649,7 @@ impl NamePairing<'_, '_> {
         if old_group.len() < 2 || old_group.len() != new_group.len() {
             return None;
         }
-        let mut new_twins: FastMap<Vec<&str>, usize> = FastMap::default();
+        let mut new_twins: FastMap<Vec<(u16, Vec<&str>)>, usize> = FastMap::default();
         for &index in new_group {
             let blocks = enclosing_blocks(self.new, self.new_side.get(index)?.entity);
             if new_twins.insert(blocks, index).is_some() {
