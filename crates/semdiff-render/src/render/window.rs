@@ -502,7 +502,7 @@ pub(super) fn changed_inside(
                     *group = *group.start()..=span.end_line;
                     members.push(other);
                 }
-                _ => groups.push((span.start_line..=span.end_line, vec![other], word)),
+                _ => groups.push((span.lines(), vec![other], word)),
             }
         }
         rows.extend(groups.into_iter().map(|(lines, members, word)| {

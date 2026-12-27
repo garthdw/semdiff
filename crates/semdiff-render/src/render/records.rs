@@ -13,7 +13,7 @@ use semdiff_core::file_lines::{FileLines, contains_line, one_sided};
 use semdiff_core::model::{EntityChange, chain};
 use semdiff_core::report::FileChange;
 use semdiff_lang_api::FastSet;
-use semdiff_lang_api::extract::Span;
+use semdiff_lang_api::extract::{Span, is_id_inside};
 use semdiff_staging::{ChangeUnit, LinePair, LineRange, Side, UnitKind};
 
 /// Gives each blank changed row that git keeps and no unit has yet the
@@ -211,23 +211,20 @@ impl Renderer<'_> {
         // without rows, is staged from the header row; the units of a
         // collapsed entity with several are staged together, as the entity.
         let units = tags.entity.map_or(&[][..], |entity| entity.units);
-        let unshown: Vec<&ChangeUnit> = units
-            .iter()
-            .filter(|unit| {
+        let header_unit = if collapsed {
+            let mut unshown = units.iter().filter(|unit| {
                 let first = |span: &Option<Span>| span.as_ref().map(|span| span.start_line);
                 !members.clone().any(|member| {
                     unit_contains(unit, first(&member.old_span), first(&member.new_span))
                 })
-            })
-            .collect();
-        let header_unit = match unshown.as_slice() {
-            [unit] if collapsed => Some(*unit),
-            _ if collapsed => None,
-            _ => units.iter().find(|unit| {
+            });
+            unshown.next().filter(|_| unshown.next().is_none())
+        } else {
+            units.iter().find(|unit| {
                 unit.kind == UnitKind::Header
                     && unit.old_lines.is_none()
                     && unit.new_lines.is_none()
-            }),
+            })
         };
         let tags = &Tags {
             entity: tags.entity.map(|tag| EntityTag {
@@ -467,8 +464,7 @@ impl Renderer<'_> {
                 let childs = tags.lines.zip(tags.entity).is_some_and(|(lines, entity)| {
                     lines
                         .row_owner(Some(old), Some(new))
-                        .and_then(|(owner, _)| owner.strip_prefix(entity.id))
-                        .is_some_and(|rest| rest.starts_with("::"))
+                        .is_some_and(|(owner, _)| is_id_inside(owner, entity.id))
                 });
                 let outside_units = tags
                     .entity
@@ -528,12 +524,7 @@ impl Renderer<'_> {
                     })
             })
         };
-        let (change, old, new) = match (change, own(Side::Old, old), own(Side::New, new)) {
-            (Change::Gained | Change::Lost, None, Some(new)) => (Change::Added, None, Some(new)),
-            (Change::Gained | Change::Lost, Some(old), None) => (Change::Removed, Some(old), None),
-            (_, None, None) if old.or(new).is_some() => return String::new(),
-            (change, old, new) => (change, old, new),
-        };
+        let (old, new) = (own(Side::Old, old), own(Side::New, new));
         // A row that semdiff's own line diff makes a change but git's does not
         // (the line-diff fallback of a broken entity) has no identity to state;
         // a whole-added/deleted entity or a change unit states every one of its lines.
@@ -544,11 +535,11 @@ impl Renderer<'_> {
             return String::new();
         }
         match (change, old, new) {
-            (Change::Removed, Some(old), _) | (Change::Lost, Some(old), None) => {
+            (Change::Removed, Some(old), _) | (Change::Gained | Change::Lost, Some(old), None) => {
                 let position = tags.lines.map_or(old, |lines| lines.new_position(old));
                 self.diff_line(LineKind::Deleted, Some(position), Some(old), path)
             }
-            (Change::Added, _, Some(new)) | (Change::Gained, None, Some(new)) => {
+            (Change::Added, _, Some(new)) | (Change::Gained | Change::Lost, None, Some(new)) => {
                 self.diff_line(LineKind::Added, Some(new), None, path)
             }
             (Change::Gained | Change::Lost, Some(old), Some(new)) => {

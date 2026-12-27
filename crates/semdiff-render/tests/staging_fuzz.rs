@@ -34,6 +34,7 @@ use semdiff_core::{
     StagingWarning, diff_contents, diff_contents_reusing, parse_contents, patch_contents,
     staging_contents,
 };
+use semdiff_lang_api::extract::LineIndex;
 use semdiff_render::{RenderOptions, render};
 use semdiff_staging::{Side, Sides, pairing};
 use semdiff_test_support::{
@@ -2303,13 +2304,9 @@ fn check_records<'a>(
     };
     // git can move an entity past the one that semdiff moves, or change the
     // other copy of a repeated line. Staging leaves such a line alone.
+    let line_indexes = Sides::of(|side| LineIndex::new(side.pick(old, new)));
     let staged_by_none = |side: Side, number: usize, text: &str| {
-        let start: usize = side
-            .pick(old, new)
-            .split_inclusive('\n')
-            .take(number - 1)
-            .map(str::len)
-            .sum();
+        let start = line_indexes.get(side).start_of(number);
         let at = start + text.len() - text.trim_start().len();
         file.plan()
             .is_ok_and(|plan| plan.owner_at(side, at).is_none())

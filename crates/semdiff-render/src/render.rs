@@ -43,7 +43,7 @@ use semdiff_core::model::{
     module_id,
 };
 use semdiff_core::report::{FallbackReason, FileChange, FileMode, Report};
-use semdiff_lang_api::extract::Span;
+use semdiff_lang_api::extract::{Span, is_id_inside};
 use semdiff_lang_api::tokens::occurrences;
 use semdiff_lang_api::{Comments, Language};
 use semdiff_lang_api::{FastMap, FastSet};
@@ -1268,13 +1268,9 @@ impl<'a> Renderer<'a> {
                 return vec![index];
             }
             let inside_of = |index: usize, outer: &str| {
-                ordered.get(index).is_some_and(|block| {
-                    block
-                        .entity
-                        .id
-                        .strip_prefix(outer)
-                        .is_some_and(|rest| rest.starts_with("::"))
-                })
+                ordered
+                    .get(index)
+                    .is_some_and(|block| is_id_inside(&block.entity.id, outer))
             };
             let inside: Vec<usize> = (0..ordered.len())
                 .filter(|&index| inside_of(index, id))
@@ -1660,7 +1656,7 @@ impl<'a> Renderer<'a> {
             .cloned()
             .or_else(|| {
                 let span = entity.new_span.as_ref().or(entity.old_span.as_ref())?;
-                Some(span.start_line..=span.end_line)
+                Some(span.lines())
             })
             .filter(|_| moved.is_none())
             .map(|lines| (format!(" {}", span_label(&lines)), DIM));
@@ -1828,7 +1824,7 @@ impl<'a> Renderer<'a> {
             };
             let text = if old { old_text } else { new_text };
             span.map_or_else(Vec::new, |span| {
-                (span.start_line..=span.end_line)
+                span.lines()
                     .filter(|&line| {
                         let (old_line, new_line) = side(line);
                         let beside_unit = [line - 1, line + 1].into_iter().any(|beside| {
@@ -1905,8 +1901,7 @@ impl<'a> Renderer<'a> {
             };
             if holds(Side::Old, end.old)
                 && holds(Side::New, end.new)
-                && !covered(Some(end.old), None)
-                && !covered(None, Some(end.new))
+                && !covered(Some(end.old), Some(end.new))
                 && !kept_pairs.contains(&(end.old, end.new))
             {
                 let lines = (Some(end.old..=end.old), Some(end.new..=end.new));
@@ -1925,7 +1920,7 @@ impl<'a> Renderer<'a> {
             entity
                 .new_span
                 .as_ref()
-                .is_some_and(|span| (span.start_line..=span.end_line).contains(&line))
+                .is_some_and(|span| span.lines().contains(&line))
         };
         let context = |from: usize, to: usize| {
             (from..to).filter_map(|line| {
@@ -2212,12 +2207,6 @@ impl<'a> Renderer<'a> {
                 .map(|span| span.start_line)
         };
         let line = only_line(entity)?;
-        if entities
-            .iter()
-            .any(|other| other.id != entity.id && only_line(other) == Some(line))
-        {
-            return None;
-        }
         let name = entity.breadcrumb.last()?;
         let (text, other_text) = match side {
             Side::Old => (text_line(old_text, line)?, new_text),
@@ -2226,16 +2215,22 @@ impl<'a> Renderer<'a> {
         let lines = tags.lines?;
         let is_other_change =
             |owner: &str| owner != entity.id && entities.iter().any(|other| other.id == owner);
-        lines.changed_with(side, line).find_map(|other| {
+        let row = lines.changed_with(side, line).find_map(|other| {
             let stretch = only_stretch(text, text_line(other_text, other)?, name)?;
             let changed = text.get(stretch.clone())?;
-            let (old, new, piece) = match side {
-                Side::Old => (line, other, Piece::Removed(changed)),
-                Side::New => (other, line, Piece::Added(changed)),
-            };
-            let kept = match side {
-                Side::Old => lines.row_owner(None, Some(new)),
-                Side::New => lines.row_owner(Some(old), None),
+            let (old, new, piece, kept) = match side {
+                Side::Old => (
+                    line,
+                    other,
+                    Piece::Removed(changed),
+                    lines.row_owner(None, Some(other)),
+                ),
+                Side::New => (
+                    other,
+                    line,
+                    Piece::Added(changed),
+                    lines.row_owner(Some(other), None),
+                ),
             };
             if kept.is_some_and(|(owner, _)| is_other_change(owner)) {
                 return None;
@@ -2247,7 +2242,11 @@ impl<'a> Renderer<'a> {
                 new,
                 hidden: Vec::new(),
             })
-        })
+        })?;
+        let alone = !entities
+            .iter()
+            .any(|other| other.id != entity.id && only_line(other) == Some(line));
+        alone.then_some(row)
     }
 
     /// `is_field`: the entity's kind is one of `LanguageInfo::field_kinds`.
@@ -2277,7 +2276,7 @@ impl<'a> Renderer<'a> {
         // stages next to it.
         let whole_span = |span: Option<&Span>, side: Side| {
             span.map(|span| {
-                tags.lines.map_or(span.start_line..=span.end_line, |lines| {
+                tags.lines.map_or(span.lines(), |lines| {
                     lines.whole_lines(&entity.id, span, side)
                 })
             })
@@ -2620,7 +2619,7 @@ fn opener_rows<'a>(
                 && other
                     .new_span
                     .as_ref()
-                    .is_some_and(|span| (span.start_line..=span.end_line).contains(&line))
+                    .is_some_and(|span| span.lines().contains(&line))
         })
     };
     if opener.is_some_and(|(line, _)| old_of(line).is_none() && added_whole(line)) {
@@ -2753,15 +2752,9 @@ fn mark_hidden_parents(
                     .is_some_and(|outer| encloses(outer, span))
         })
     };
+    let last_index = |lines: &[&str]| lines.len().saturating_sub(1);
     let first = shared(span.start_line).then_some((0, 0));
-    let last = shared(span.end_line)
-        .then(|| {
-            old_lines
-                .len()
-                .checked_sub(1)
-                .zip(new_lines.len().checked_sub(1))
-        })
-        .flatten();
+    let last = shared(span.end_line).then(|| (last_index(old_lines), last_index(new_lines)));
     for (old, new) in first.into_iter().chain(last) {
         if let (Some(old_line), Some(new_line), Some(old_marks), Some(new_marks)) = (
             old_lines.get(old),
@@ -2947,13 +2940,9 @@ fn field_groups(
         let Some(parent) = parent_id(entity).filter(|_| parent_breadcrumb(entity).len() > 1) else {
             continue;
         };
-        let changed_around = entities.iter().any(|other| {
-            other.id != module
-                && entity
-                    .id
-                    .strip_prefix(other.id.as_str())
-                    .is_some_and(|rest| rest.starts_with("::"))
-        });
+        let changed_around = entities
+            .iter()
+            .any(|other| other.id != module && is_id_inside(&entity.id, &other.id));
         if changed_around {
             continue;
         }

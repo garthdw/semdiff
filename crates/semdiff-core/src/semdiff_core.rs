@@ -12,7 +12,7 @@ use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 
 use anyhow::{Context, Result, bail};
-use semdiff_lang_api::extract::{Span, StructuralHash};
+use semdiff_lang_api::extract::{Span, StructuralHash, is_id_inside};
 
 pub use diff::{ParsedSide, reads_contents};
 pub use git::DiffSource;
@@ -278,12 +278,7 @@ fn changed_file_in(
         [&input.old_path, &input.new_path]
             .into_iter()
             .flatten()
-            .any(|path| {
-                request
-                    .entity
-                    .strip_prefix(path.as_str())
-                    .is_some_and(|rest| rest.starts_with("::"))
-            })
+            .any(|path| is_id_inside(&request.entity, path))
     })
     .with_context(|| format!("no changed entity {}", request.entity))?;
     Ok(diff::diff_file(input, true))

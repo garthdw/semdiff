@@ -14,7 +14,7 @@ use crate::plan::compose::{Bases, Container, EditId, Frame, Part, Piece, Unit};
 use crate::plan::side_tree::{
     FrameLines, Item, ItemKind, List, Shape, SideTree, encloses, indentation,
 };
-use crate::token_diff::like_pairs;
+use crate::token_diff::{like_pairs, shared_ends};
 use semdiff_lang_api::extract::indent_before;
 use semdiff_lang_api::{FastMap, FastSet};
 
@@ -1665,25 +1665,7 @@ impl Builder<'_> {
             return Ok(None);
         }
         let (old_text, new_text) = (old_side.text_of(&old.slot), new_side.text_of(&new.slot));
-        let mut prefix = old_text
-            .bytes()
-            .zip(new_text.bytes())
-            .take_while(|(one, other)| one == other)
-            .count();
-        while !old_text.is_char_boundary(prefix) {
-            prefix -= 1;
-        }
-        let room = old_text.len().min(new_text.len()) - prefix;
-        let mut suffix = old_text
-            .bytes()
-            .rev()
-            .zip(new_text.bytes().rev())
-            .take(room)
-            .take_while(|(one, other)| one == other)
-            .count();
-        while !old_text.is_char_boundary(old_text.len() - suffix) {
-            suffix -= 1;
-        }
+        let (prefix, suffix) = shared_ends(old_text, new_text);
         let changed = |item: &Item| item.slot.start + prefix..item.slot.end - suffix;
         let new_blocks = new_side.blocks_holding(new, &changed(new));
         // The innermost block that holds the change on both sides, at the

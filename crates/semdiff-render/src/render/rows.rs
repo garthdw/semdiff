@@ -460,10 +460,7 @@ pub(super) fn slices<'a>(line: &'a str, ranges: &[Range<usize>]) -> Vec<&'a str>
 }
 
 pub(super) fn span_lines<'a, 'b>(lines: &'b [&'a str], span: Option<&Span>) -> &'b [&'a str] {
-    range_lines(
-        lines,
-        span.map(|span| span.start_line..=span.end_line).as_ref(),
-    )
+    range_lines(lines, span.map(Span::lines).as_ref())
 }
 
 /// The text of the 1-based `range` of `lines`.
