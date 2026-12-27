@@ -135,6 +135,7 @@ snapshot_case!(import_after_doc);
 snapshot_case!(wrap_two_statements);
 snapshot_case!(wrap_around_twin);
 snapshot_case!(class_indented_below_import);
+snapshot_case!(edits_beside_syntax_error);
 snapshot_case!(eof_line_beside_moves);
 snapshot_case!(swapped_blocks);
 snapshot_case!(eof_line_join);

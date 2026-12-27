@@ -1,0 +1,119 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/first_line.ts": [
+    {
+      "id": "src/first_line.ts::class::Tax",
+      "kind": "class",
+      "name": "Tax",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 3,
+      "startByte": 0,
+      "endByte": 63,
+      "structuralHash": "06fec70ffb63b5e2"
+    },
+    {
+      "id": "src/first_line.ts::class::Tax::rate",
+      "kind": "method",
+      "name": "rate",
+      "parent": "src/first_line.ts::class::Tax",
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 3,
+      "startByte": 29,
+      "endByte": 55,
+      "structuralHash": "8c9fd5fde1a97b1f"
+    },
+    {
+      "id": "src/first_line.ts::class::Tax::x",
+      "kind": "field",
+      "name": "x",
+      "parent": "src/first_line.ts::class::Tax",
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 3,
+      "startByte": 56,
+      "endByte": 57,
+      "structuralHash": "2d06800538d394c2"
+    }
+  ],
+  "src/one_line.ts": [
+    {
+      "id": "src/one_line.ts::class::Tax",
+      "kind": "class",
+      "name": "Tax",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 1,
+      "startByte": 0,
+      "endByte": 57,
+      "structuralHash": "06fec70ffb63b5e2"
+    },
+    {
+      "id": "src/one_line.ts::class::Tax::rate",
+      "kind": "method",
+      "name": "rate",
+      "parent": "src/one_line.ts::class::Tax",
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 1,
+      "startByte": 29,
+      "endByte": 49,
+      "structuralHash": "8c9fd5fde1a97b1f"
+    },
+    {
+      "id": "src/one_line.ts::class::Tax::x",
+      "kind": "field",
+      "name": "x",
+      "parent": "src/one_line.ts::class::Tax",
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 1,
+      "startByte": 50,
+      "endByte": 51,
+      "structuralHash": "2d06800538d394c2"
+    }
+  ],
+  "src/own_line.ts": [
+    {
+      "id": "src/own_line.ts::class::Tax",
+      "kind": "class",
+      "name": "Tax",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 4,
+      "startByte": 0,
+      "endByte": 71,
+      "structuralHash": "7ddb8697e0586c5f"
+    },
+    {
+      "id": "src/own_line.ts::class::Tax::rate",
+      "kind": "method",
+      "name": "rate",
+      "parent": "src/own_line.ts::class::Tax",
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 2,
+      "startByte": 31,
+      "endByte": 61,
+      "structuralHash": "1671c336b92f4240"
+    },
+    {
+      "id": "src/own_line.ts::class::Tax::x",
+      "kind": "field",
+      "name": "x",
+      "parent": "src/own_line.ts::class::Tax",
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 3,
+      "startByte": 64,
+      "endByte": 65,
+      "structuralHash": "2d06800538d394c2"
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+src/first_line.ts · TypeScript · 2 entities
+
+── src/first_line.ts › Tax L1–3
+~ export class Tax extends {+B+}[-A-] { rate() {
+~     return {+2+}[-1-];
+    } x = ; }
+
+src/one_line.ts · TypeScript · 2 entities
+
+── src/one_line.ts › Tax L1
+~ export class Tax extends {+B+}[-A-] { rate() { return {+2+}[-1-]; } x = ; }
+
+src/own_line.ts · TypeScript · 2 entities
+
+── src/own_line.ts L1–4 syntax error, line diff
+~ export class Tax extends {+B+}[-A-] {
+  ── src/own_line.ts › Tax L2
+  ~   rate() { return this.a.{+c+}[-b-](1); }
+    x = ;
+  }

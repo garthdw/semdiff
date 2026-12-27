@@ -1096,7 +1096,7 @@ fn interleaved<'a>(
 }
 
 /// Changed byte ranges of a pair of lines, by word.
-fn word_spans(old: &str, new: &str) -> (Vec<Range<usize>>, Vec<Range<usize>>) {
+pub(super) fn word_spans(old: &str, new: &str) -> (Vec<Range<usize>>, Vec<Range<usize>>) {
     let (old_words, new_words) = (words(old), words(new));
     let (mut old_spans, mut new_spans) = (Vec::new(), Vec::new());
     for operation in patience(&slices(old, &old_words), &slices(new, &new_words)) {

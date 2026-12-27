@@ -1713,6 +1713,7 @@ per_fixture! {
     list_beside_added_list: 1, 1;
     stray_doc_comment_opener: 2, 2;
     class_indented_below_import: 1, 3;
+    edits_beside_syntax_error: 0, 0;
     eof_line_beside_moves: 9, 5;
     swapped_blocks: 3, 3;
     ferric_fields: 12, 7;

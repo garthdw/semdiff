@@ -159,7 +159,7 @@ When both changed, each has a block with that line, and only its own change mark
 ~ export class Tax { [-rate(): number { return 0.2; }-] }
 ```
 
-With a syntax error semdiff can't tell their changes apart, so only the member's block shows the line (`py_missing_colon`).
+With a syntax error semdiff can't tell their changes apart, so only the member's block shows the line (`py_missing_colon`). It marks every change on the line, the entity's too (`edits_beside_syntax_error`).
 
 ## Files without entity blocks
 

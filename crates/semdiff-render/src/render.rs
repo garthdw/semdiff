@@ -25,7 +25,7 @@ use crate::render::align::{
 use crate::render::images::{Drawing, ImageMode, Picture};
 use crate::render::paint::{FileSyntax, RowHighlights};
 use crate::render::records::{EntityTag, Tags, kept_blank, starts_with_entity, unit_contains};
-use crate::render::replace::{line_end_row, mark_whitespace, only_stretch};
+use crate::render::replace::{line_end_row, mark_whitespace, only_stretch, word_spans};
 use crate::render::rows::{
     Change, Emphasis, Piece, Row, Run, carriage_return, dedent_deep_rows, deep_length, has_code,
     range_lines, shared_prefix_length, span_lines, text_line, whole_line,
@@ -2341,8 +2341,14 @@ impl<'a> Renderer<'a> {
                     (diff_rows(old, new, &Emphasis::Words), FastSet::default())
                 } else {
                     let tokens = &entity.changed_tokens;
-                    let old_spans = line_spans(&tokens.old, old_span, old_lines);
-                    let new_spans = line_spans(&tokens.new, new_span, new_lines);
+                    let mut old_spans = line_spans(&tokens.old, old_span, old_lines);
+                    let mut new_spans = line_spans(&tokens.new, new_span, new_lines);
+                    mark_hidden_parents(
+                        entity,
+                        entities,
+                        (old_lines, new_lines),
+                        (&mut old_spans, &mut new_spans),
+                    );
                     let moved = moved_lines(old_lines, &old_spans, new_lines, &new_spans);
                     // A move that staging splits across units shows both ends,
                     // so each unit has its rows. Only a line that occurs once
@@ -2653,6 +2659,52 @@ fn start_after_operator_gap(text: &str, cursor: usize, start: usize) -> usize {
         cursor + trimmed.len()
     } else {
         start
+    }
+}
+
+/// The marked bytes of each line.
+type LineSpans = [Vec<Range<usize>>];
+
+/// Marks every changed word on the first and last line of an entity where a
+/// parent has code too, if the parent has a syntax error: it is a line diff
+/// then, which leaves such a line to the entity.
+fn mark_hidden_parents(
+    entity: &EntityChange,
+    entities: &[EntityChange],
+    (old_lines, new_lines): (&[&str], &[&str]),
+    (old_spans, new_spans): (&mut LineSpans, &mut LineSpans),
+) {
+    let Some(span) = &entity.new_span else {
+        return;
+    };
+    let shared = |line: usize| {
+        entities.iter().any(|parent| {
+            parent.parse_error
+                && !contains_line(&parent.nested_lines, line)
+                && parent
+                    .new_span
+                    .as_ref()
+                    .is_some_and(|outer| encloses(outer, span))
+        })
+    };
+    let first = shared(span.start_line).then_some((0, 0));
+    let last = shared(span.end_line)
+        .then(|| {
+            old_lines
+                .len()
+                .checked_sub(1)
+                .zip(new_lines.len().checked_sub(1))
+        })
+        .flatten();
+    for (old, new) in first.into_iter().chain(last) {
+        if let (Some(old_line), Some(new_line), Some(old_marks), Some(new_marks)) = (
+            old_lines.get(old),
+            new_lines.get(new),
+            old_spans.get_mut(old),
+            new_spans.get_mut(new),
+        ) {
+            (*old_marks, *new_marks) = word_spans(old_line, new_line);
+        }
     }
 }
 
