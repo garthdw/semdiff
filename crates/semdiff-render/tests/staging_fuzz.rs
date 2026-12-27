@@ -3474,6 +3474,7 @@ replayed!(
         json_array_emptied_beside_twin,
         json_blank_line_lead_after_added_property,
         json_closer_slid_by_git,
+        json_key_inserted_on_shared_line,
         json_object_became_array,
         json_property_added_last,
         json_property_replaced_by_new_key,
@@ -3511,6 +3512,9 @@ replayed!(
         one_line_class_moved_and_indented,
         one_line_class_moved_and_members_edited,
         one_line_function_moved_into_class,
+        go_var_deleted_beside_added_function,
+        name_added_to_shared_export_line,
+        one_line_method_deleted,
         overloads_do_not_converge,
         python_nested_def_wrapped_in_if,
         reexport_added,
@@ -3603,7 +3607,6 @@ replayed!(
         indented_class_swapped_and_method_deleted, // #247
         interface_twin_renamed_below_other,
         interface_twins_swapped_below_import, // #224
-        json_key_inserted_on_shared_line,
         jsx_line_moved_across_units,
         md_list_item_added_before_first,
         md_subheading_splits_section,
@@ -3612,7 +3615,6 @@ replayed!(
         method_moved_to_renamed_class,
         methods_sharing_a_line_moved, // #253
         object_tail_row_without_unit,
-        one_line_method_deleted, // #232
         reflow_row_other_unit,
         reindented_if_unchanged_twin, // #1
         statement_added_beside_variable_on_its_line,
