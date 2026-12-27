@@ -497,6 +497,22 @@ impl Renderer<'_> {
                 change, old, new, ..
             } => (change, old, new),
         };
+        // The old line of an entity that left one deleted around it goes with
+        // that one.
+        let own = |side: Side, line: Option<usize>| {
+            line.filter(|&line| {
+                tags.whole
+                    || tags.lines.zip(tags.entity).is_none_or(|(lines, entity)| {
+                        entity.inside_statement || !lines.is_holders(side, line, entity.id)
+                    })
+            })
+        };
+        let (change, old, new) = match (change, own(Side::Old, old), own(Side::New, new)) {
+            (Change::Gained | Change::Lost, None, Some(new)) => (Change::Added, None, Some(new)),
+            (Change::Gained | Change::Lost, Some(old), None) => (Change::Removed, Some(old), None),
+            (_, None, None) if old.or(new).is_some() => return String::new(),
+            (change, old, new) => (change, old, new),
+        };
         // A row that semdiff's own line diff makes a change but git's does not
         // (the line-diff fallback of a broken entity) has no identity to state;
         // a whole-added/deleted entity or a change unit states every one of its lines.

@@ -4119,7 +4119,7 @@ fn a_moved_member_shows_its_parent_beside_module_changes() {
         "class Square {\n  area() {\n    return 1;\n  }\n  p() {}\n}\n\nclass Circle {\n  label() {}\n}\n",
         "import a from \"a\";\nclass Circle {\n  area() {\n    return 1;\n  }\n}\n\nclass Square {\n  p() {}\n  label() {}\n}\nlet z = 1;\n",
     );
-    assert!(text.contains("+ class Circle {\n›   area() {\n"), "{text}");
+    assert!(text.contains("  class Circle {\n›   area() {\n"), "{text}");
 }
 
 #[test]

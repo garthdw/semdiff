@@ -3384,6 +3384,7 @@ replayed!(
         commonjs_arrow_param_type_literal,
         commonjs_export_with_semicolon_added,
         commonjs_methods_edited,
+        comment_beside_const_edited,
         commonjs_object_added,
         const_moved_below_new_import,
         const_replaced_by_twin_below,
@@ -3427,6 +3428,7 @@ replayed!(
         function_moved_between_blocks,
         function_moved_between_blocks_only,
         function_moved_into_added_class,
+        function_replaced_by_namesake_of_inner_const,
         function_rewritten_under_kept_comment_without_final_newline,
         function_swapped_with_if_holding_namesake,
         go_item_added_on_shared_line,
@@ -3459,6 +3461,7 @@ replayed!(
         interface_moved_below_const_and_blank_line,
         interface_moved_past_twin,
         interface_twins_swapped_above_deleted_one,
+        interfaces_reversed_with_twin,
         js_comment_swaps_with_statement,
         js_module_statement_block_changed,
         json_array_emptied_beside_twin,
@@ -3481,6 +3484,7 @@ replayed!(
         method_deleted_above_edited_one,
         method_moved_out_of_deleted_class,
         method_moved_out_of_emptied_object,
+        method_moved_to_class_below,
         method_replaced_by_one_above_sibling,
         moved_call_arguments_interleave_units,
         moved_statement_reindented_beside_duplicate,
@@ -3587,7 +3591,6 @@ replayed!(
         function_moved_below_last_and_blank_line,
         function_renamed_and_inner_const_deleted, // #217
         function_renamed_to_namesake_of_inner_const, // #252
-        function_replaced_by_namesake_of_inner_const, // #243
         functions_reversed_and_one_filled, // #218
         if_duplicated_empty_and_reindented,
         if_moved_into_block_below,
@@ -3596,7 +3599,6 @@ replayed!(
         interface_moved_below_added_comment,
         interface_twin_renamed_below_other,
         interface_twins_swapped_below_import, // #224
-        interfaces_reversed_with_twin, // #225
         json_key_inserted_on_shared_line,
         jsx_line_moved_across_units,
         md_list_item_added_before_first,
@@ -3604,7 +3606,6 @@ replayed!(
         method_became_function, // #226
         method_between_code_on_its_lines_moved, // #254
         method_indented_in_swapped_classes, // #228
-        method_moved_to_class_below, // #229
         method_moved_to_renamed_class,
         methods_sharing_a_line_moved, // #253
         object_tail_row_without_unit,

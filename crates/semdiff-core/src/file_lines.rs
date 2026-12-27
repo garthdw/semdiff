@@ -439,6 +439,20 @@ impl FileLines {
             .or_else(|| old.and_then(|line| self.owner_and_unit(Side::Old, line)))
     }
 
+    /// Whether the line is staged by an entity that holds `entity` on a side.
+    pub fn is_holders(&self, side: Side, line: usize, entity: &str) -> bool {
+        let span = |id: &str| {
+            let (_, spans) = self.changed_spans.iter().find(|(other, _)| other == id)?;
+            spans.get(side).as_ref()
+        };
+        self.owner(side, line)
+            .and_then(span)
+            .zip(span(entity))
+            .is_some_and(|(holder, held)| {
+                holder != held && holder.start() <= held.start() && held.end() <= holder.end()
+            })
+    }
+
     fn owner(&self, side: Side, line: usize) -> Option<&str> {
         self.owner_and_unit(side, line).map(|(owner, _)| owner)
     }

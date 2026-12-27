@@ -130,7 +130,7 @@ A heading isn't enough to show where such an entity went, so its block shows the
   }
 ```
 
-- The rows are the parent's first line, the entity's first line marked `›`, and the line after it.
+- The rows are the parent's first line, the entity's first line marked `›`, and the line after it. The parent's line is context, even where git's diff adds it because the parent changed places with another entity (`lone_class_member_moved`).
 - When the parent is new, its own block already shows the place, so the heading stands alone.
 - An entry that moved within a list whose order matters also shows the entry above it. In CSS the order of all rules matters, so a rule that moved at the top level shows the rule above it too (`css_rule_order`). Neither shows when lines between the two changed, because the `⋯` row would call them unchanged.
 - An entity added to a parent that was already there shows its place in the same way (`go_consts`).
