@@ -1,0 +1,13 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+src/tax.ts · TypeScript · 3 entities
+
+  ≡ Tax   ≡ Tax › rate
+
+── module L1
+~ import {+b+}[-a-] from '{+b+}[-a-]';
+
+── Tax L2–4 formatting only
+── Tax › rate L3 formatting only
