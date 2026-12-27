@@ -113,34 +113,10 @@ pub(super) struct Builder<'s> {
     pub(super) line_changes: OnceCell<LineChanges>,
 }
 
-/// How far a `Builder` had got, to undo what it built since.
-struct BuiltSoFar {
-    owners: usize,
-    units: usize,
-    nested_orphans: usize,
-    requires: usize,
-}
-
 impl Builder<'_> {
     fn edit(&mut self, owner: &str) -> EditId {
         self.owners.push(owner.to_owned());
         self.owners.len() - 1
-    }
-
-    fn built_so_far(&self, units: &[Unit]) -> BuiltSoFar {
-        BuiltSoFar {
-            owners: self.owners.len(),
-            units: units.len(),
-            nested_orphans: self.nested_orphans.len(),
-            requires: self.requires.len(),
-        }
-    }
-
-    fn roll_back(&mut self, checkpoint: BuiltSoFar, units: &mut Vec<Unit>) {
-        self.owners.truncate(checkpoint.owners);
-        units.truncate(checkpoint.units);
-        self.nested_orphans.truncate(checkpoint.nested_orphans);
-        self.requires.truncate(checkpoint.requires);
     }
 
     fn line_changes(&self) -> &LineChanges {
@@ -167,61 +143,6 @@ impl Builder<'_> {
             }
             (old_lines, new_lines) => old_lines.is_none() && new_lines.is_none(),
         }
-    }
-
-    /// Whether the renderer draws `parts`, the statements of an opened
-    /// block, as staging aligned them: git pairs every statement they leave
-    /// unchanged with its twin, and no line they change was changed by git
-    /// elsewhere on the other side as well, outside the statement `old` and
-    /// `new` (the renderer pairs such lines as a move).
-    fn rows_follow(&self, parts: &[Part], old: &Range<usize>, new: &Range<usize>) -> bool {
-        let pieces: Vec<&Piece> = region_pieces_of(parts).collect();
-        let unchanged_pair = |old: &Range<usize>, new: &Range<usize>| {
-            !self.same(old, new) || self.git_pairs(old, new)
-        };
-        let paired = parts.iter().all(|part| match part {
-            Part::Statement { old, new, .. } => unchanged_pair(old, new),
-            _ => true,
-        }) && pieces.iter().all(|piece| match piece {
-            Piece::Statement {
-                old: Some(old),
-                new: Some(new),
-                ..
-            } => unchanged_pair(old, new),
-            _ => true,
-        });
-        let changed = |side: Side| -> FastSet<&str> {
-            let tree = self.tree(side);
-            pieces
-                .iter()
-                .filter_map(|piece| match piece {
-                    Piece::Statement { old, new, .. } => side.pick(old, new).as_ref(),
-                    Piece::Entity { .. } => None,
-                })
-                .flat_map(|range| tree.text_of(range).lines())
-                .map(str::trim)
-                .filter(|line| line.chars().any(char::is_alphanumeric))
-                .collect()
-        };
-        let line_changes = self.line_changes();
-        // The lines of a side outside `inside` that git changed.
-        let changed_outside = |side: Side, inside: Range<usize>| {
-            let tree = self.tree(side);
-            let mut start = 0;
-            tree.text()
-                .split_inclusive('\n')
-                .enumerate()
-                .filter_map(move |(index, line)| {
-                    let at = start;
-                    start += line.len();
-                    let changed = line_changes.is_changed(side, index + 1);
-                    (changed && !inside.contains(&at)).then(|| line.trim())
-                })
-        };
-        let (old_changed, new_changed) = (changed(Side::Old), changed(Side::New));
-        paired
-            && !changed_outside(Side::New, new.clone()).any(|line| old_changed.contains(line))
-            && !changed_outside(Side::Old, old.clone()).any(|line| new_changed.contains(line))
     }
 
     fn same(&self, old: &Range<usize>, new: &Range<usize>) -> bool {
@@ -1698,7 +1619,6 @@ impl Builder<'_> {
         {
             return Ok(None);
         }
-        let checkpoint = self.built_so_far(units);
         let mut inner = self.align(
             owner,
             &old_shape.items,
@@ -1708,10 +1628,6 @@ impl Builder<'_> {
             None,
         )?;
         self.tie_block_ends(&mut inner, units, &old_shape.items, &new_shape.items);
-        if !self.rows_follow(&inner, &old.slot, &new.slot) {
-            self.roll_back(checkpoint, units);
-            return Ok(None);
-        }
         let mut parts = vec![Part::Statement {
             old: old_shape.head,
             new: new_shape.head,

@@ -3482,6 +3482,8 @@ replayed!(
         if_edited_beside_added_twin_sharing_words,
         if_holding_twin_moved_below_const,
         if_moved_below_type_and_import,
+        if_moved_into_sibling_if,
+        if_twin_deleted_and_parameter_added,
         import_and_call_swapped_around_const,
         import_and_const_added_around_unterminated_line,
         import_deleted_and_const_moved_below,
@@ -3505,6 +3507,8 @@ replayed!(
         json_object_became_array,
         json_property_added_last,
         json_property_replaced_by_new_key,
+        jsx_line_moved_across_units,
+        last_call_deleted_from_constructor,
         line_joined_beside_edit,
         lua_function_in_if_added,
         lua_if_edited_beside_added_twin,
@@ -3527,6 +3531,7 @@ replayed!(
         moved_statement_reindented_beside_duplicate,
         multiline_string_edit,
         namespace_added,
+        nested_if_deleted_in_renamed_class,
         object_literal_arrow_property,
         object_literal_members_reordered,
         object_literal_method,
@@ -3549,6 +3554,7 @@ replayed!(
         reexport_tail_taken_by_deleted_function,
         reflow_call_arguments,
         reflow_import,
+        reflow_row_other_unit,
         reflowed_line_split_across_units,
         rust_attribute_above_doc_comment,
         rust_brace_moved_off_condition,
@@ -3572,6 +3578,7 @@ replayed!(
         test_duplicated_above_import,
         test_duplicated_with_blank_lines,
         test_inserted_inside_test,
+        test_renamed_and_twin_statement_added,
         test_with_semicolon_added,
         top_level_if_indented,
         top_level_ifs_swapped,
@@ -3583,6 +3590,9 @@ replayed!(
         ts_statements_share_a_line,
         twin_function_renamed_beside_import,
         twin_functions_reindented,
+        twin_if_added_and_first_filled,
+        twin_if_and_parameter_added,
+        twin_if_deleted_and_parameter_added,
         type_moved_above_interface_twins,
         type_renamed_and_comment_duplicated,
         type_renamed_to_its_twin,
@@ -3647,9 +3657,7 @@ replayed!(
         if_edited_and_reindented, // #300
         if_moved_into_block_below,
         if_moved_into_emptied_class, // #220
-        if_moved_into_sibling_if, // #304
         if_moved_to_added_function,
-        if_twin_deleted_and_parameter_added,
         import_swapped_with_empty_interface, // #301
         indented_class_swapped_and_method_deleted, // #247
         interface_moved_above_const_and_import,
@@ -3657,26 +3665,18 @@ replayed!(
         interface_twin_renamed_below_other,
         interface_twins_swapped_around_function, // #303
         interface_twins_swapped_below_import, // #224
-        jsx_line_moved_across_units,
-        last_call_deleted_from_constructor,
         md_list_item_added_before_first,
         md_subheading_splits_section,
         method_between_code_on_its_lines_moved, // #254
         method_moved_to_renamed_class,
         methods_sharing_a_line_moved, // #253
-        nested_if_deleted_in_renamed_class, // #304
         object_tail_row_without_unit,
         one_line_class_moved_and_method_renamed, // #302
         one_line_class_reindented_and_method_deleted, // #299
-        reflow_row_other_unit,
         reindented_if_unchanged_twin, // #1
         statement_added_beside_variable_on_its_line,
         swift_struct_became_class_with_member_added,
         test_duplicated_with_added_blank, // #309
-        test_renamed_and_twin_statement_added,
-        twin_if_added_and_first_filled,
-        twin_if_and_parameter_added, // #236
-        twin_if_deleted_and_parameter_added,
         type_moved_below_const_and_blank_line,
         yaml_item_paired_past_deleted_sibling,
     ],
