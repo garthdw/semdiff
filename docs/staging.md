@@ -61,6 +61,8 @@ u4 ─ ~     log("added "[- + item.name-]);
    }
 ```
 
+When an entity moves to another indentation, such as a function that becomes a method, its first unit is the move. A later unit staged before the move gets the indentation of the old place, so the staged code stays valid. The rows show it as it is after the move.
+
 ## Entities staged as a whole
 
 An entity that is new or deleted has no units, so it stages as a whole. The same applies to one that only moved, changed its name or changed its formatting.
