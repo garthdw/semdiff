@@ -778,19 +778,23 @@ impl StagePlan {
                     trail_edit,
                     child,
                 } => {
-                    if let Some(edit) = edit {
-                        let old_lines = line_range(Side::Old, old_lead);
-                        let new_lines = line_range(Side::New, new_lead);
-                        if old_lines.is_some() || new_lines.is_some() {
-                            let (owner, unit, _) = edit_info(*edit);
-                            segments.push(Segment {
-                                kind: SegmentKind::Blank,
-                                old_lines,
-                                new_lines,
-                                owner,
-                                unit,
-                            });
-                        }
+                    let old_lines = line_range(Side::Old, old_lead);
+                    let new_lines = line_range(Side::New, new_lead);
+                    if old_lines.is_some() || new_lines.is_some() {
+                        let (kind, owner, unit) = match edit {
+                            Some(edit) => {
+                                let (owner, unit, _) = edit_info(*edit);
+                                (SegmentKind::Blank, owner, unit)
+                            }
+                            None => (SegmentKind::Kept, None, None),
+                        };
+                        segments.push(Segment {
+                            kind,
+                            old_lines,
+                            new_lines,
+                            owner,
+                            unit,
+                        });
                     }
                     if let Some(child_container) = self.containers.get(*child) {
                         let child_id = child_container.owner.as_str();
@@ -802,23 +806,27 @@ impl StagePlan {
                             unit: None,
                         });
                     }
-                    if let Some(edit) = trail_edit {
-                        let old_lines = line_range(Side::Old, old_trail);
-                        let new_lines = line_range(Side::New, new_trail);
-                        if old_lines.is_some() || new_lines.is_some() {
-                            let (owner, unit, _) = edit_info(*edit);
-                            let kind = classify_edit(
-                                (!old_trail.is_empty()).then_some(old_trail),
-                                (!new_trail.is_empty()).then_some(new_trail),
-                            );
-                            segments.push(Segment {
-                                kind,
-                                old_lines,
-                                new_lines,
-                                owner,
-                                unit,
-                            });
-                        }
+                    let old_lines = line_range(Side::Old, old_trail);
+                    let new_lines = line_range(Side::New, new_trail);
+                    if old_lines.is_some() || new_lines.is_some() {
+                        let (kind, owner, unit) = match trail_edit {
+                            Some(edit) => {
+                                let (owner, unit, _) = edit_info(*edit);
+                                let kind = classify_edit(
+                                    (!old_trail.is_empty()).then_some(old_trail),
+                                    (!new_trail.is_empty()).then_some(new_trail),
+                                );
+                                (kind, owner, unit)
+                            }
+                            None => (SegmentKind::Kept, None, None),
+                        };
+                        segments.push(Segment {
+                            kind,
+                            old_lines,
+                            new_lines,
+                            owner,
+                            unit,
+                        });
                     }
                 }
                 Part::Region(pieces) => {
@@ -1471,11 +1479,12 @@ export function work() {
 ";
         let (module, plan) = plan_for("a.ts", old, new);
         let module_segments = plan.segments(&module);
-        assert_eq!(module_segments.len(), 1);
+        assert_eq!(module_segments.len(), 2);
         assert!(matches!(
             module_segments[0].kind,
             SegmentKind::Child { entity } if entity.ends_with("work")
         ));
+        assert_eq!(module_segments[1].kind, SegmentKind::Kept);
 
         let SegmentKind::Child { entity: work_id } = module_segments[0].kind else {
             unreachable!();
@@ -1577,5 +1586,42 @@ export function second() {
                 .any(|segment| segment.kind == SegmentKind::Blank),
             "expected a Blank segment, got {segments:?}"
         );
+    }
+
+    #[test]
+    fn segments_emit_kept_lead_around_child() {
+        let old = "\
+export class Repo {
+  field = 1;
+
+  find(id: string) {
+    return id;
+  }
+}
+";
+        let new = "\
+export class Repo {
+  field = 2;
+
+  find(id: string) {
+    return id;
+  }
+}
+";
+        let (module, plan) = plan_for("a.ts", old, new);
+        let SegmentKind::Child { entity: repo_id } = plan.segments(&module)[0].kind else {
+            panic!("expected Repo child segment");
+        };
+        let segments = plan.segments(repo_id);
+        let kept_blank = segments.iter().any(|segment| {
+            segment.kind == SegmentKind::Kept
+                && segment
+                    .old_lines
+                    .is_some_and(|range| range.start_line <= 3 && 3 <= range.end_line)
+                && segment
+                    .new_lines
+                    .is_some_and(|range| range.start_line <= 3 && 3 <= range.end_line)
+        });
+        assert!(kept_blank, "expected kept blank line 3, got {segments:?}");
     }
 }
