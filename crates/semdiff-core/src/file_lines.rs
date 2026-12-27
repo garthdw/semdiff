@@ -319,6 +319,7 @@ impl FileLines {
             let classify = |side: Side| {
                 let blanks = blank_changes.get(side);
                 let code = code_changes.get(side);
+                let comments = comment_changes.get(side);
                 let other_lines = LazyCell::new(|| {
                     text_lines(side.pick(new_text, old_text)).collect::<FastSet<&str>>()
                 });
@@ -372,7 +373,7 @@ impl FileLines {
                                 owner.is_none_or(|(owner, _)| is_id_inside(member, owner))
                             });
                     let kept_on_both_sides = || {
-                        code.contains(&number)
+                        (code.contains(&number) || comments.contains(&number))
                             && text_lines(line).all(|line| other_lines.contains(line))
                     };
                     match reindented.or(owner) {
@@ -913,9 +914,11 @@ impl FileLines {
                         && self.is_holders(side, line, &entity.id)
                         && self.is_paired(owner);
             }
-            // Code that only git moves is of an entity that stages nothing.
-            let moved_by_git_only =
-                self.is_stray_line(side, line) && self.code_changes.get(side).contains(&line);
+            // Content (code or comments) that only git moves is of an entity
+            // that stages nothing.
+            let moved_by_git_only = self.is_stray_line(side, line)
+                && (self.code_changes.get(side).contains(&line)
+                    || self.comment_changes.get(side).contains(&line));
             !moved_by_git_only && !on_any(&members, side, line)
         };
         let own_pieces = |lines: &Range<usize>, side: Side| {
