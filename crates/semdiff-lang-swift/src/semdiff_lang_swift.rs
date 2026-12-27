@@ -102,6 +102,19 @@ impl LanguagePlugin for Swift {
     fn body_statements(&self, body: Node) -> Vec<(Range<usize>, u16)> {
         statements_through(body, "statements")
     }
+
+    fn is_block_statement(&self, kind: &str) -> bool {
+        matches!(
+            kind,
+            "block"
+                | "if_statement"
+                | "for_statement"
+                | "while_statement"
+                | "repeat_while_statement"
+                | "do_statement"
+                | "guard_statement"
+        )
+    }
 }
 
 impl LanguageGraph for Swift {

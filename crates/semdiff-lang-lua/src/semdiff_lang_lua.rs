@@ -87,6 +87,18 @@ impl LanguagePlugin for Lua {
         kind == "return_statement"
     }
 
+    fn is_block_statement(&self, kind: &str) -> bool {
+        matches!(
+            kind,
+            "block"
+                | "do_statement"
+                | "if_statement"
+                | "for_statement"
+                | "while_statement"
+                | "repeat_statement"
+        )
+    }
+
     fn is_delimited(&self, body: Node) -> bool {
         body.kind() == "block"
     }

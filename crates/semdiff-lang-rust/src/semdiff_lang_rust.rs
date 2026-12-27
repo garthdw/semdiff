@@ -96,6 +96,21 @@ impl LanguagePlugin for Rust {
                 "identifier" | "self" | "block" | "unsafe_block" | "async_block" | "const_block"
             )
     }
+
+    fn is_block_statement(&self, kind: &str) -> bool {
+        matches!(
+            kind,
+            "block"
+                | "unsafe_block"
+                | "async_block"
+                | "const_block"
+                | "if_expression"
+                | "for_expression"
+                | "while_expression"
+                | "loop_expression"
+                | "match_expression"
+        )
+    }
 }
 
 impl LanguageGraph for Rust {
