@@ -3111,7 +3111,7 @@ mod tests {
         let output =
             crate::render_contents(&languages, side(old), side(new), &RenderOptions::default());
         assert!(
-            output.contains(r#"~ <div[-><section id="cart"></section-]><p>ok</p></div>"#),
+            output.contains(r#"~ <div>[-<section id="cart"></section>-]<p>ok</p></div>"#),
             "expected inline removal of section#cart, got:\n{output}"
         );
     }

@@ -923,9 +923,10 @@ pub(super) fn only_stretch(line: &str, other: &str, name: &str) -> Option<Range<
         return None;
     }
     // Text that repeats on both sides of the stretch leaves a choice of where
-    // it starts: after a space where it can.
+    // it starts: after a space or closing delimiter where it can.
     while let Some(last) = line.get(..start)?.chars().next_back()
         && !last.is_whitespace()
+        && !">})]".contains(last)
         && line.get(start..end)?.ends_with(last)
     {
         start -= last.len_utf8();
