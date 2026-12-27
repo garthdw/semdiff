@@ -285,7 +285,7 @@ impl SideTree {
 
     /// The kind and non-comment leaf tokens of a block statement's header
     /// before its body, such as `(if_statement, ["if", "(", "ready", ")"])`.
-    pub(super) fn block_header(&self, item: &Item) -> Option<(u16, Vec<&str>)> {
+    pub(super) fn block_header(&self, item: &Item) -> Option<crate::pairing::BlockHeader<'_>> {
         if !matches!(item.kind, ItemKind::Statement(_)) {
             return None;
         }

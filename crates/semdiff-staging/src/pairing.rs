@@ -185,10 +185,14 @@ fn lines_of<'a>(source: &'a str, entity: &Entity) -> &'a str {
     source.get(start..end).unwrap_or_default().trim()
 }
 
+/// The syntax kind id and non-comment leaf tokens of a block's header before
+/// its body, such as `(if_statement, ["if", "(", "ready", ")"])`.
+pub(crate) type BlockHeader<'a> = (u16, Vec<&'a str>);
+
 /// The kind and non-comment leaf tokens of the header of each block that holds
 /// an entity within its parent, such as `(if_statement, ["if", "(", "ready",
 /// ")"])`, innermost first. Layout and comments do not affect the key.
-fn enclosing_blocks<'a>(side: &'a Parsed, entity: &Entity) -> Vec<(u16, Vec<&'a str>)> {
+fn enclosing_blocks<'a>(side: &'a Parsed, entity: &Entity) -> Vec<BlockHeader<'a>> {
     let parent_start = entity
         .parent
         .and_then(|parent| side.entities.get(parent))

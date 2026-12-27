@@ -10,6 +10,7 @@ use similar::{Algorithm, DiffTag, capture_diff_slices};
 
 use crate::line_diff::line_diff;
 use crate::model::{Side, Sides};
+use crate::pairing::BlockHeader;
 use crate::plan::compose::{Bases, Container, EditId, Frame, Part, Piece, Unit};
 use crate::plan::side_tree::{
     FrameLines, Item, ItemKind, List, Shape, SideTree, encloses, indentation,
@@ -2188,23 +2189,13 @@ fn like_lines(old: &Key, new: &Key) -> Option<f64> {
     (shared > 0).then(|| shared as f64 / (most + 1) as f64)
 }
 
-/// Which statements of a region are the same statement changed, in order: the
-/// ones that keep more than half of their lines, or their opening line and
-/// another line that says something. A statement whose inner lines went to
-/// another (an argument extracted into a variable) is still the statement
-/// that opens the same way, which outranks the one that took the lines. A
-/// `try {` that keeps nothing else is another block, which may wrap the
-/// statements around it.
-type BlockHeaders<'t> = [Option<(u16, Vec<&'t str>)>];
+type BlockHeaders<'t> = [Option<BlockHeader<'t>>];
 
 /// Whether two block statements of the same kind have disjoint non-bare
 /// headers (such as `if (sale)` vs `if (member)` — sharing no condition words
 /// after the leading keyword), so positional pairing should not merge them
 /// into a single replacement.
-fn mismatched_block_headers(
-    old: Option<&(u16, Vec<&str>)>,
-    new: Option<&(u16, Vec<&str>)>,
-) -> bool {
+fn mismatched_block_headers(old: Option<&BlockHeader<'_>>, new: Option<&BlockHeader<'_>>) -> bool {
     fn words_of<'a>(leaves: &[&'a str]) -> Vec<&'a str> {
         leaves
             .iter()
@@ -2227,6 +2218,13 @@ fn mismatched_block_headers(
     })
 }
 
+/// Which statements of a region are the same statement changed, in order: the
+/// ones that keep more than half of their lines, or their opening line and
+/// another line that says something. A statement whose inner lines went to
+/// another (an argument extracted into a variable) is still the statement
+/// that opens the same way, which outranks the one that took the lines. A
+/// `try {` that keeps nothing else is another block, which may wrap the
+/// statements around it.
 fn like_statements<'t>(
     old_keys: &[Key<'t>],
     new_keys: &[Key<'t>],
@@ -2296,7 +2294,8 @@ fn like_statements<'t>(
         );
         let same_header = match (old_header, new_header) {
             (Some(old_header), Some(new_header)) => old_header == new_header,
-            _ => old_opening.is_some() && old_opening == new_opening,
+            (None, None) => old_opening.is_some() && old_opening == new_opening,
+            _ => false,
         };
         let non_bare_header = match old_header {
             Some((_, leaves)) => leaves.iter().filter(|leaf| has_word(leaf)).count() > 1,
