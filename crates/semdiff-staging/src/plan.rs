@@ -25,7 +25,7 @@ use crate::plan::compose::{
 use crate::plan::side_tree::{Shape, SideTree, Spans, shapes};
 use semdiff_lang_api::Language;
 use semdiff_lang_api::syntax::Syntax;
-use semdiff_lang_api::tokens::parse_tree;
+use semdiff_lang_api::tokens::{LeafKind, parse_tree};
 use semdiff_lang_api::{FastMap, FastSet};
 
 /// How the blank lines of one side of a file are staged.
@@ -918,6 +918,45 @@ impl StagePlan {
             .iter()
             .enumerate()
             .any(|(edit, owner)| *owner == module.owner && !self.carriers.contains(&edit))
+    }
+
+    /// Whether the bytes in `line` hold a non-comment token that is more than
+    /// brackets or separators alone. Returns `None` when the line overlaps a
+    /// deferred (unchanged) entity or there is no parsed side.
+    pub fn has_code_in(&self, side: Side, line: Range<usize>) -> Option<bool> {
+        let parsed = self.tree(side).parsed.as_ref()?;
+        let deferred_at = parsed
+            .deferred
+            .partition_point(|deferred| deferred.bytes.end <= line.start);
+        if parsed
+            .deferred
+            .get(deferred_at)
+            .is_some_and(|deferred| deferred.bytes.start < line.end)
+        {
+            return None;
+        }
+        let source = parsed.syntax.source();
+        let first = parsed
+            .leaves
+            .partition_point(|leaf| leaf.bytes.end <= line.start);
+        let has_code = parsed
+            .leaves
+            .get(first..)
+            .unwrap_or_default()
+            .iter()
+            .take_while(|leaf| leaf.bytes.start < line.end)
+            .any(|leaf| {
+                !leaf.is_comment
+                    && !matches!(
+                        leaf.kind,
+                        LeafKind::Space | LeafKind::LineBreak | LeafKind::Separator
+                    )
+                    && source.get(leaf.bytes.clone()).is_some_and(|text| {
+                        text.chars()
+                            .any(|ch| !ch.is_whitespace() && !"{}()[],;".contains(ch))
+                    })
+            });
+        Some(has_code)
     }
 
     /// Whether the entity whose text holds the byte at `at` of a side (the

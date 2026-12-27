@@ -620,6 +620,7 @@ fn with_whitespace(leaves: Vec<Leaf>, root: Node) -> Vec<Leaf> {
             end: tree_sitter::Point::new(start.row, start.column + bytes.len()),
             bytes,
             is_name: false,
+            is_comment: false,
             weak: kind != LeafKind::LineBreak,
             indent: 0,
             member,

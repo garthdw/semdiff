@@ -253,23 +253,49 @@ impl FileLines {
             .hunks()
             .map(|hunk| (one_based(hunk.before), one_based(hunk.after)))
             .collect();
-        let changed_lines = |holds: fn(&str) -> bool| {
-            Sides::of(|side| {
-                let lines: Vec<&str> = text_lines(side.pick(old_text, new_text)).collect();
-                changes
-                    .iter()
-                    .flat_map(|(old, new)| side.pick(old, new).clone())
-                    .filter(|line| {
-                        lines
-                            .get(line.wrapping_sub(1))
-                            .is_some_and(|text| holds(text))
-                    })
-                    .collect()
-            })
-        };
-        let blank_changes: Sides<FastSet<usize>> = changed_lines(|text| text.trim().is_empty());
-        let code_changes: Sides<FastSet<usize>> =
-            changed_lines(|text| text.contains(char::is_alphanumeric));
+        let blank_changes: Sides<FastSet<usize>> = Sides::of(|side| {
+            let lines: Vec<&str> = text_lines(side.pick(old_text, new_text)).collect();
+            changes
+                .iter()
+                .flat_map(|(old, new)| side.pick(old, new).clone())
+                .filter(|line| {
+                    lines
+                        .get(line.wrapping_sub(1))
+                        .is_some_and(|text| text.trim().is_empty())
+                })
+                .collect()
+        });
+        let code_changes: Sides<FastSet<usize>> = Sides::of(|side| {
+            let text = side.pick(old_text, new_text);
+            let mut offset = 0;
+            let lines: Vec<(usize, usize, &str)> = text
+                .split_inclusive('\n')
+                .map(|line| {
+                    let start = offset;
+                    offset += line.len();
+                    (
+                        start,
+                        offset,
+                        line.strip_suffix('\n')
+                            .unwrap_or(line)
+                            .strip_suffix('\r')
+                            .unwrap_or(line.strip_suffix('\n').unwrap_or(line)),
+                    )
+                })
+                .collect();
+            changes
+                .iter()
+                .flat_map(|(old, new)| side.pick(old, new).clone())
+                .filter(|line| {
+                    lines
+                        .get(line.wrapping_sub(1))
+                        .is_some_and(|&(start, end, line_text)| {
+                            plan.and_then(|plan| plan.has_code_in(side, start..end))
+                                .unwrap_or_else(|| line_text.contains(char::is_alphanumeric))
+                        })
+                })
+                .collect()
+        });
         let provenance = plan.map(|plan| {
             let classify = |text: &str, side: Side| {
                 let blanks = blank_changes.get(side);
