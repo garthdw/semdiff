@@ -47,6 +47,9 @@ pub struct StagePlan {
     pub owners: Vec<String>,
     /// The entities that own an edit, as rendering asks for every entity.
     owning: FastSet<String>,
+    /// The id of each old entity that has another ordinal, name or parent on
+    /// the new side: the one `owners` has.
+    new_ids: FastMap<usize, String>,
     /// Index 0 is the file, `1 + n` the `n`th pair of entities.
     containers: Vec<Container>,
     container_of: FastMap<String, usize>,
@@ -522,6 +525,15 @@ impl StagePlan {
         if let Some(root) = containers.first_mut() {
             root.units.append(&mut builder.nested_orphans);
         }
+        let new_ids = old
+            .entities()
+            .iter()
+            .enumerate()
+            .filter_map(|(index, entity)| {
+                let id = staging_id(&builder, Side::Old, index)?;
+                (id != entity.id).then_some((index, id))
+            })
+            .collect();
         let owners = builder.owners;
         let owning = owners.iter().cloned().collect();
         let requires = builder.requires;
@@ -542,6 +554,7 @@ impl StagePlan {
             edit_spans,
             owners,
             owning,
+            new_ids,
             containers,
             container_of,
             requires,
@@ -907,13 +920,14 @@ impl StagePlan {
     /// stage.
     pub fn stages_nothing_at(&self, side: Side, at: usize) -> bool {
         let tree = self.tree(side);
-        let innermost = tree
-            .innermost
-            .at(at)
-            .and_then(|index| tree.entities().get(index))
-            .map(|entity| entity.id.as_str());
+        let innermost = tree.innermost.at(at).and_then(|index| {
+            let new_id = (side == Side::Old)
+                .then(|| self.new_ids.get(&index))
+                .flatten();
+            new_id.or_else(|| Some(&tree.entities().get(index)?.id))
+        });
         innermost
-            .or_else(|| self.containers.first().map(|root| root.owner.as_str()))
+            .or_else(|| self.containers.first().map(|root| &root.owner))
             .is_none_or(|entity| !self.owns_edits(entity))
     }
 

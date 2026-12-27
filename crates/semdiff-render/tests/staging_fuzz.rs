@@ -2131,7 +2131,7 @@ fn without_sequence_marker(line: &str) -> &str {
 /// Every rendered row says which lines it shows: the text of a `c`/`d`/`a`
 /// row is that line's, its change records are change lines of git's diff (or
 /// lines of a whole-added/deleted entity), and every change line of git's diff
-/// is on some row (or a span).
+/// is on some row (or a span), but for the lines that no entity stages.
 fn check_records<'a>(
     path: &str,
     old: &'a str,
@@ -2275,13 +2275,28 @@ fn check_records<'a>(
             })
         })
     };
-    let explained = |lines: &[&'a str],
+    // git can move an entity past the one that semdiff moves, or change the
+    // other copy of a repeated line. Staging leaves such a line alone.
+    let staged_by_none = |side: Side, number: usize, text: &str| {
+        let start: usize = side
+            .pick(old, new)
+            .split_inclusive('\n')
+            .take(number - 1)
+            .map(str::len)
+            .sum();
+        let at = start + text.len() - text.trim_start().len();
+        file.plan()
+            .is_ok_and(|plan| plan.owner_at(side, at).is_none())
+    };
+    let explained = |side: Side,
                      number: &usize,
                      other: &BTreeSet<&str>,
                      whole: &BTreeSet<usize>,
                      changed: &BTreeSet<usize>| {
+        let lines: &[&'a str] = side.pick(&old_lines, &new_lines);
         line(lines, number).is_some_and(|text| {
             closes_alone(text)
+                || staged_by_none(side, *number, text)
                 || comma_moved(text, other)
                 || whole
                     .difference(changed)
@@ -2306,11 +2321,11 @@ fn check_records<'a>(
     };
     let (blank_old, code_old): (Vec<usize>, Vec<usize>) = removed
         .difference(&covered_old)
-        .filter(|number| !explained(&old_lines, number, &uncovered_new, &whole_deleted, &removed))
+        .filter(|number| !explained(Side::Old, number, &uncovered_new, &whole_deleted, &removed))
         .partition(|number| blank(&old_lines, number));
     let (blank_new, code_new): (Vec<usize>, Vec<usize>) = added
         .difference(&covered_new)
-        .filter(|number| !explained(&new_lines, number, &uncovered_old, &whole_added, &added))
+        .filter(|number| !explained(Side::New, number, &uncovered_old, &whole_added, &added))
         .partition(|number| blank(&new_lines, number));
     let blank_old: Vec<usize> = blank_old
         .into_iter()
@@ -3352,6 +3367,9 @@ replayed!(
         class_deleted_and_methods_around_code_moved,
         class_deleted_and_methods_swapped,
         class_moved_and_member_reindented,
+        class_moved_below_added_comment,
+        class_moved_below_import_and_function,
+        class_moved_up_and_import_deleted,
         class_reindented_method_deleted,
         comment_and_blank_deleted_with_const,
         comment_deleted_above_blank_line_and_function,
@@ -3367,6 +3385,9 @@ replayed!(
         commonjs_export_with_semicolon_added,
         commonjs_methods_edited,
         commonjs_object_added,
+        const_moved_below_new_import,
+        consts_moved_above_interface,
+        consts_reversed_below_function,
         csharp_directives_added_around_field,
         csharp_directives_deleted_around_file,
         csharp_directives_deleted_around_method,
@@ -3390,12 +3411,16 @@ replayed!(
         duplicate_line_added,
         edited_loop_beside_block_is_no_wrap,
         empty_ifs_swapped_beside_twin,
+        enum_duplicated_below_edited_import,
+        enum_reindented_below_added_twin,
         field_object_literal_method,
         field_semicolon_dropped_and_twin_added,
         field_separator_on_own_line,
+        function_and_interface_swapped_names,
         function_appended_after_last_line_without_newline,
         function_body_added_beside_swapped_functions,
         function_in_if_edited,
+        function_moved_below_commented_import,
         function_moved_between_blocks,
         function_moved_between_blocks_only,
         function_moved_into_added_class,
@@ -3417,11 +3442,14 @@ replayed!(
         if_edited_beside_added_twin,
         if_edited_beside_added_twin_sharing_words,
         import_and_call_swapped_around_const,
+        import_deleted_and_const_moved_below,
         import_joined_onto_one_line,
         import_replaces_function_without_final_newline,
         inline_if_to_block,
         inline_type_argument_in_function,
         interface_method_pairs_object_method,
+        interface_moved_below_const_and_blank_line,
+        interface_moved_past_twin,
         interface_twins_swapped_above_deleted_one,
         js_comment_swaps_with_statement,
         js_module_statement_block_changed,
@@ -3444,6 +3472,7 @@ replayed!(
         member_moved_out_of_one_line_class,
         method_moved_out_of_deleted_class,
         method_moved_out_of_emptied_object,
+        method_replaced_by_one_above_sibling,
         moved_call_arguments_interleave_units,
         moved_statement_reindented_beside_duplicate,
         multiline_string_edit,
@@ -3485,6 +3514,7 @@ replayed!(
         statements_wrapped_in_if_and_one_added,
         statements_wrapped_in_if_with_comments,
         swapped_statements_edited,
+        template_const_moved_below_function,
         test_call_in_if_added,
         test_inserted_inside_test,
         test_with_semicolon_added,
@@ -3497,6 +3527,9 @@ replayed!(
         ts_statements_share_a_line,
         twin_function_renamed_beside_import,
         twin_functions_reindented,
+        type_moved_above_interface_twins,
+        type_renamed_to_its_twin,
+        unindented_twin_deleted,
         void_test_added,
         yaml_anchor_only_scalar_lines,
         yaml_blank_line_lead_after_added_key,
@@ -3521,9 +3554,6 @@ replayed!(
         body_wrapped_in_if, // #197
         bom_added,
         class_members_reversed, // #199
-        class_moved_below_added_comment, // #248
-        class_moved_below_import_and_function, // #200
-        class_moved_up_and_import_deleted,
         classes_swapped_and_indented_field_added,
         classes_swapped_and_one_body_indented, // #239
         classes_swapped_below_blank_line, // #201
@@ -3531,26 +3561,20 @@ replayed!(
         commented_enum_duplicated_and_indented,
         commented_interface_moved_below_class, // #205
         const_indented_and_twin_deleted, // #207
-        const_moved_below_new_import, // #1
         const_moved_between_added_functions, // #208
         const_replaced_by_twin_below, // #209
         const_swapped_with_call, // #210
         const_swapped_with_if_holding_twin, // #211
         const_twin_function_renamed_above,
-        consts_moved_above_interface, // #212
-        consts_reversed_below_function, // #213
         crlf_became_lf,
         else_unwrapped_above_blank_line, // #140
-        enum_duplicated_below_edited_import, // #251
         field_moved_beside_its_twin,
         field_moved_between_classes_around_consts, // #246
-        function_and_interface_swapped_names,
         function_became_class_with_namesake_method, // #249
         function_became_method, // #214
         function_became_method_and_parameter_renamed,
         function_became_method_below_added_one,
         function_became_method_with_wrapped_call, // #250
-        function_moved_below_commented_import, // #216
         function_moved_below_last_and_blank_line,
         function_renamed_and_inner_const_deleted, // #217
         function_renamed_to_namesake_of_inner_const, // #252
@@ -3563,12 +3587,9 @@ replayed!(
         if_moved_into_block_below,
         if_moved_into_emptied_class, // #220
         import_and_const_added_around_unterminated_line,
-        import_deleted_and_const_moved_below, // #222
         indented_class_swapped_and_method_deleted, // #247
         interface_and_import_deleted, // #242
         interface_moved_below_added_comment,
-        interface_moved_below_const_and_blank_line, // #223
-        interface_moved_past_twin, // #241
         interface_twin_renamed_below_other,
         interface_twins_swapped_below_import, // #224
         interfaces_reversed_with_twin, // #225
@@ -3582,7 +3603,6 @@ replayed!(
         method_indented_in_swapped_classes, // #228
         method_moved_to_class_below, // #229
         method_moved_to_renamed_class,
-        method_replaced_by_one_above_sibling,
         methods_sharing_a_line_moved, // #253
         object_tail_row_without_unit,
         one_line_method_deleted, // #232
@@ -3590,7 +3610,6 @@ replayed!(
         reindented_if_unchanged_twin, // #1
         statement_added_beside_variable_on_its_line,
         swift_struct_became_class_with_member_added,
-        template_const_moved_below_function, // #233
         test_duplicated_above_import,
         test_duplicated_with_blank_lines,
         test_renamed_and_twin_statement_added,
@@ -3598,11 +3617,8 @@ replayed!(
         twin_if_added_and_first_filled,
         twin_if_and_parameter_added, // #236
         twin_if_deleted_and_parameter_added,
-        type_moved_above_interface_twins, // #237
         type_moved_below_const_and_blank_line,
         type_renamed_and_comment_duplicated, // #240
-        type_renamed_to_its_twin,
-        unindented_twin_deleted,
         yaml_item_paired_past_deleted_sibling,
     ],
 );
