@@ -3444,6 +3444,7 @@ replayed!(
         documented_method_moved_out_of_deleted_class,
         duplicate_line_added,
         edited_loop_beside_block_is_no_wrap,
+        else_unwrapped_above_blank_line,
         empty_ifs_swapped_beside_twin,
         enum_duplicated_below_edited_import,
         enum_reindented_below_added_twin,
@@ -3621,7 +3622,6 @@ replayed!(
         const_moved_between_added_functions, // #208
         const_twin_function_renamed_above,
         crlf_became_lf,
-        else_unwrapped_above_blank_line, // #140
         field_moved_beside_its_twin,
         function_became_class_with_namesake_method, // #249
         function_became_method_and_parameter_renamed,

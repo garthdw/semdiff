@@ -162,12 +162,14 @@ struct ShownBlock<'a> {
 /// `diff_rows`, but with a blank line that git keeps as context. One blank
 /// line is like another, so the row diff can pair it with the wrong one,
 /// and draw the lines between out of order. Not where a line of code is
-/// paired across it.
+/// paired across it, unless its two ends are `drawn_apart` anyway, in two
+/// units.
 fn rows_with_kept_blanks<'a>(
     lines: &FileLines,
     old: Run<'a, '_>,
     new: Run<'a, '_>,
     emphasis: &Emphasis,
+    drawn_apart: &impl Fn(&Row) -> bool,
 ) -> Vec<Row<'a>> {
     let rows = diff_rows(old, new, emphasis);
     let split = rows.iter().find_map(|row| {
@@ -175,26 +177,81 @@ fn rows_with_kept_blanks<'a>(
         let old_at = old_line.checked_sub(old.number)?;
         let new_at = new_line.checked_sub(new.number)?;
         let text = *new.lines.get(new_at)?;
-        let crossed = rows.iter().any(|row| match row.lines() {
-            Some((Some(old), Some(new))) => !row.is_blank() && (old < old_line) != (new < new_line),
-            _ => false,
-        });
-        (old_at < old.lines.len() && !crossed)
-            .then(|| (old_at, new_at, Row::context(text, old_line, new_line)))
+        let mut crossing = Vec::new();
+        for row in &rows {
+            if let Row::Context { old, new, .. } | Row::Replaced { old, new, .. } = *row
+                && (old < old_line) != (new < new_line)
+                && !row.is_blank()
+            {
+                if !drawn_apart(row) {
+                    return None;
+                }
+                crossing.push((old, new));
+            }
+        }
+        (old_at < old.lines.len()).then(|| {
+            let kept = Row::context(text, old_line, new_line);
+            (old_at, new_at, kept, crossing)
+        })
     });
-    let Some((old_at, new_at, kept)) = split else {
+    let Some((old_at, new_at, kept, crossing)) = split else {
         return rows;
     };
-    let mut rows =
-        rows_with_kept_blanks(lines, old.slice(0..old_at), new.slice(0..new_at), emphasis);
+    let (old_spans, new_spans);
+    let emphasis = match emphasis {
+        Emphasis::Tokens {
+            old: old_tokens,
+            new: new_tokens,
+            moved,
+            renamed,
+        } if !crossing.is_empty() => {
+            old_spans = with_whole_lines(old_tokens, old, crossing.iter().map(|&(old, _)| old));
+            new_spans = with_whole_lines(new_tokens, new, crossing.iter().map(|&(_, new)| new));
+            &Emphasis::Tokens {
+                old: &old_spans,
+                new: &new_spans,
+                moved: moved.clone(),
+                renamed: *renamed,
+            }
+        }
+        _ => emphasis,
+    };
+    let mut rows = rows_with_kept_blanks(
+        lines,
+        old.slice(0..old_at),
+        new.slice(0..new_at),
+        emphasis,
+        drawn_apart,
+    );
     rows.push(kept);
     rows.extend(rows_with_kept_blanks(
         lines,
         old.slice(old_at + 1..old.lines.len()),
         new.slice(new_at + 1..new.lines.len()),
         emphasis,
+        drawn_apart,
     ));
     rows
+}
+
+/// The spans with all of `lines` of a run marked: lines cut off from their
+/// pair, which are removed or added on their side.
+fn with_whole_lines(
+    spans: &[Vec<Range<usize>>],
+    run: Run,
+    lines: impl Iterator<Item = usize>,
+) -> Vec<Vec<Range<usize>>> {
+    let mut spans = spans.to_vec();
+    for offset in lines.filter_map(|line| line.checked_sub(run.number)) {
+        if let (Some(text), Some(marked)) =
+            (run.lines.get(offset), spans.get_mut(run.index + offset))
+        {
+            let indentation = text.len() - text.trim_start().len();
+            marked.clear();
+            marked.push(indentation..text.trim_end().len());
+        }
+    }
+    spans
 }
 
 /// What a mode of input has to show, in order.
@@ -2337,6 +2394,12 @@ impl<'a> Renderer<'a> {
                         .is_some_and(|outer| encloses(outer, span))
                 });
                 let unit_of = |old, new| tags.unit_of(old, new);
+                let in_two_units = |old, new| {
+                    matches!(
+                        (unit_of(Some(old), None), unit_of(None, Some(new))),
+                        (Some(old_unit), Some(new_unit)) if old_unit != new_unit
+                    )
+                };
                 let (rows, split) = if entity.parse_error {
                     (diff_rows(old, new, &Emphasis::Words), FastSet::default())
                 } else {
@@ -2396,7 +2459,15 @@ impl<'a> Renderer<'a> {
                         renamed,
                     };
                     let rows = match tags.lines {
-                        Some(lines) => rows_with_kept_blanks(lines, old, new, &emphasis),
+                        Some(lines) => {
+                            rows_with_kept_blanks(lines, old, new, &emphasis, &|row| match *row {
+                                Row::Context { text, old, new, .. } => {
+                                    split.contains(text.trim()) || in_two_units(old, new)
+                                }
+                                Row::Replaced { old, new, .. } => in_two_units(old, new),
+                                _ => false,
+                            })
+                        }
                         None => diff_rows(old, new, &emphasis),
                     };
                     (rows, split)
@@ -2435,12 +2506,7 @@ impl<'a> Renderer<'a> {
                             new,
                             hidden,
                             ..
-                        } if split.contains(text.trim())
-                            || matches!(
-                                (unit_of(Some(old), None), unit_of(None, Some(new))),
-                                (Some(old_unit), Some(new_unit)) if old_unit != new_unit
-                            ) =>
-                        {
+                        } if split.contains(text.trim()) || in_two_units(old, new) => {
                             // The old lines the row stands for, a reflow's
                             // hidden ones too, are drawn as they were.
                             for line in std::iter::once(old).chain(hidden) {
