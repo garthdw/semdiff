@@ -3650,7 +3650,6 @@ replayed!(
         if_moved_into_sibling_if, // #304
         if_moved_to_added_function,
         if_twin_deleted_and_parameter_added,
-        ifs_swapped_above_twin_in_function, // #304
         import_swapped_with_empty_interface, // #301
         indented_class_swapped_and_method_deleted, // #247
         interface_moved_above_const_and_import,
@@ -3665,7 +3664,6 @@ replayed!(
         method_between_code_on_its_lines_moved, // #254
         method_moved_to_renamed_class,
         methods_sharing_a_line_moved, // #253
-        nested_if_deleted_in_renamed_class, // #304
         object_tail_row_without_unit,
         one_line_class_moved_and_method_renamed, // #302
         one_line_class_reindented_and_method_deleted, // #299

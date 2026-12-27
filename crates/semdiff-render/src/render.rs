@@ -2480,6 +2480,18 @@ impl<'a> Renderer<'a> {
                 // A split move is a removal and an addition, wherever the
                 // token diff paired its ends; so is a changed or context line
                 // whose ends are staged by different units.
+                let mut old_count: FastMap<usize, usize> = FastMap::default();
+                let mut new_count: FastMap<usize, usize> = FastMap::default();
+                for row in &rows {
+                    if let Some((old, new)) = row.lines() {
+                        if let Some(old) = old {
+                            *old_count.entry(old).or_default() += 1;
+                        }
+                        if let Some(new) = new {
+                            *new_count.entry(new).or_default() += 1;
+                        }
+                    }
+                }
                 let mut whole = Vec::with_capacity(rows.len());
                 for row in rows {
                     match row {
@@ -2511,7 +2523,12 @@ impl<'a> Renderer<'a> {
                             new,
                             hidden,
                             ..
-                        } if split.contains(text.trim()) || in_two_units(old, new) => {
+                        } if split.contains(text.trim())
+                            || in_two_units(old, new)
+                            || (unit_of(Some(old), None) != unit_of(None, Some(new))
+                                && old_count.get(&old).copied().unwrap_or(0) == 1
+                                && new_count.get(&new).copied().unwrap_or(0) == 1) =>
+                        {
                             // The old lines the row stands for, a reflow's
                             // hidden ones too, are drawn as they were.
                             for line in std::iter::once(old).chain(hidden) {
