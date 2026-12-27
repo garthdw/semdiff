@@ -47,9 +47,8 @@ pub struct StagePlan {
     pub owners: Vec<String>,
     /// The entities that own an edit, as rendering asks for every entity.
     owning: FastSet<String>,
-    /// The id of each old entity that has another ordinal, name or parent on
-    /// the new side: the one `owners` has.
-    new_ids: FastMap<usize, String>,
+    /// Indices of entities on each side whose staging entity owns an edit.
+    owning_entities: Sides<FastSet<usize>>,
     /// Index 0 is the file, `1 + n` the `n`th pair of entities.
     containers: Vec<Container>,
     container_of: FastMap<String, usize>,
@@ -525,17 +524,19 @@ impl StagePlan {
         if let Some(root) = containers.first_mut() {
             root.units.append(&mut builder.nested_orphans);
         }
-        let new_ids = old
-            .entities()
-            .iter()
-            .enumerate()
-            .filter_map(|(index, entity)| {
-                let id = staging_id(&builder, Side::Old, index)?;
-                (id != entity.id).then_some((index, id))
-            })
-            .collect();
+        let owning: FastSet<String> = builder.owners.iter().cloned().collect();
+        let owning_entities = Sides::of(|side| {
+            let tree = match side {
+                Side::Old => &old,
+                Side::New => &new,
+            };
+            (0..tree.entities().len())
+                .filter(|&index| {
+                    staging_id(&builder, side, index).is_some_and(|id| owning.contains(&id))
+                })
+                .collect()
+        });
         let owners = builder.owners;
-        let owning = owners.iter().cloned().collect();
         let requires = builder.requires;
         let mut side_errors: FastMap<String, usize> = FastMap::default();
         for tree in [&mut old, &mut new] {
@@ -558,7 +559,7 @@ impl StagePlan {
             edit_spans,
             owners,
             owning,
-            new_ids,
+            owning_entities,
             containers,
             container_of,
             requires,
@@ -923,16 +924,13 @@ impl StagePlan {
     /// innermost one, or the module outside every entity) has nothing to
     /// stage.
     pub fn stages_nothing_at(&self, side: Side, at: usize) -> bool {
-        let tree = self.tree(side);
-        let innermost = tree.innermost.at(at).and_then(|index| {
-            let new_id = (side == Side::Old)
-                .then(|| self.new_ids.get(&index))
-                .flatten();
-            new_id.or_else(|| Some(&tree.entities().get(index)?.id))
-        });
-        innermost
-            .or_else(|| self.containers.first().map(|root| &root.owner))
-            .is_none_or(|entity| !self.owns_edits(entity))
+        match self.tree(side).innermost.at(at) {
+            Some(index) => !self.owning_entities.get(side).contains(&index),
+            None => self
+                .containers
+                .first()
+                .is_none_or(|root| !self.owns_edits(&root.owner)),
+        }
     }
 
     /// The whitespace changes the module entity owns.
