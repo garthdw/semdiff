@@ -925,14 +925,7 @@ impl StagePlan {
     /// deferred (unchanged) entity or there is no parsed side.
     pub fn has_code_in(&self, side: Side, line: Range<usize>) -> Option<bool> {
         let parsed = self.tree(side).parsed.as_ref()?;
-        let deferred_at = parsed
-            .deferred
-            .partition_point(|deferred| deferred.bytes.end <= line.start);
-        if parsed
-            .deferred
-            .get(deferred_at)
-            .is_some_and(|deferred| deferred.bytes.start < line.end)
-        {
+        if !parsed.deferred_within(&line).is_empty() {
             return None;
         }
         let source = parsed.syntax.source();
@@ -952,8 +945,9 @@ impl StagePlan {
                         LeafKind::Space | LeafKind::LineBreak | LeafKind::Separator
                     )
                     && source.get(leaf.bytes.clone()).is_some_and(|text| {
-                        text.chars()
-                            .any(|ch| !ch.is_whitespace() && !"{}()[],;".contains(ch))
+                        text.chars().any(|character| {
+                            !character.is_whitespace() && !"{}()[],;".contains(character)
+                        })
                     })
             });
         Some(has_code)

@@ -253,65 +253,58 @@ impl FileLines {
             .hunks()
             .map(|hunk| (one_based(hunk.before), one_based(hunk.after)))
             .collect();
-        let blank_changes: Sides<FastSet<usize>> = Sides::of(|side| {
-            let lines: Vec<&str> = text_lines(side.pick(old_text, new_text)).collect();
-            changes
-                .iter()
-                .flat_map(|(old, new)| side.pick(old, new).clone())
-                .filter(|line| {
-                    lines
-                        .get(line.wrapping_sub(1))
-                        .is_some_and(|text| text.trim().is_empty())
-                })
-                .collect()
-        });
-        let code_changes: Sides<FastSet<usize>> = Sides::of(|side| {
-            let text = side.pick(old_text, new_text);
+        let line_starts = Sides::of(|side| {
             let mut offset = 0;
-            let lines: Vec<(usize, usize, &str)> = text
+            side.pick(old_text, new_text)
                 .split_inclusive('\n')
                 .map(|line| {
                     let start = offset;
                     offset += line.len();
-                    (
-                        start,
-                        offset,
-                        line.strip_suffix('\n')
-                            .unwrap_or(line)
-                            .strip_suffix('\r')
-                            .unwrap_or(line.strip_suffix('\n').unwrap_or(line)),
-                    )
+                    (start, offset, line)
                 })
-                .collect();
+                .collect::<Vec<(usize, usize, &str)>>()
+        });
+        let changed_lines = |side: Side| {
             changes
                 .iter()
-                .flat_map(|(old, new)| side.pick(old, new).clone())
+                .flat_map(move |(old, new)| side.pick(old, new).clone())
+        };
+        let blank_changes: Sides<FastSet<usize>> = Sides::of(|side| {
+            let lines = line_starts.get(side);
+            changed_lines(side)
                 .filter(|line| {
                     lines
                         .get(line.wrapping_sub(1))
-                        .is_some_and(|&(start, end, line_text)| {
+                        .is_some_and(|&(_, _, text)| text.trim().is_empty())
+                })
+                .collect()
+        });
+        let code_changes: Sides<FastSet<usize>> = Sides::of(|side| {
+            let lines = line_starts.get(side);
+            changed_lines(side)
+                .filter(|line| {
+                    lines
+                        .get(line.wrapping_sub(1))
+                        .is_some_and(|&(start, end, text)| {
                             plan.and_then(|plan| plan.has_code_in(side, start..end))
-                                .unwrap_or_else(|| line_text.contains(char::is_alphanumeric))
+                                .unwrap_or_else(|| text.contains(char::is_alphanumeric))
                         })
                 })
                 .collect()
         });
         let provenance = plan.map(|plan| {
-            let classify = |text: &str, side: Side| {
+            let classify = |side: Side| {
                 let blanks = blank_changes.get(side);
                 let code = code_changes.get(side);
                 let other_lines = LazyCell::new(|| {
                     text_lines(side.pick(new_text, old_text)).collect::<FastSet<&str>>()
                 });
-                let mut start = 0;
-                let starts: Vec<(usize, &str)> = text
-                    .split_inclusive('\n')
-                    .map(|line| {
-                        start += line.len();
-                        (start - line.len(), line)
-                    })
-                    .collect();
-                let line_at = |number: usize| starts.get(number.checked_sub(1)?).copied();
+                let starts = line_starts.get(side);
+                let line_at = |number: usize| {
+                    starts
+                        .get(number.checked_sub(1)?)
+                        .map(|&(start, _, line)| (start, line))
+                };
                 let at = |number: usize| {
                     let (start, line) = line_at(number)?;
                     let indent = if blanks.contains(&number) {
@@ -341,7 +334,7 @@ impl FileLines {
                 let mut map = LineProvenanceMap::default();
                 for number in changes
                     .iter()
-                    .flat_map(|(old, new)| side.pick(old, new).clone())
+                    .flat_map(move |(old, new)| side.pick(old, new).clone())
                 {
                     let Some(((byte, text), (start, line))) = at(number).zip(line_at(number))
                     else {
@@ -383,8 +376,8 @@ impl FileLines {
                 map
             };
             Sides {
-                old: classify(old_text, Side::Old),
-                new: classify(new_text, Side::New),
+                old: classify(Side::Old),
+                new: classify(Side::New),
             }
         });
         let blank_line_owners = plan.map_or_default(|plan| {
@@ -739,7 +732,7 @@ impl FileLines {
         let has_code = |side: Side| {
             let code = self.code_changes.get(side);
             runs.iter()
-                .flat_map(|(old, new)| side.pick(old, new).clone())
+                .flat_map(move |(old, new)| side.pick(old, new).clone())
                 .any(|line| code.contains(&line))
         };
         if entity.change == ChangeKind::FormattingOnly
