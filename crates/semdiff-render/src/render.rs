@@ -49,7 +49,9 @@ use semdiff_lang_api::tokens::occurrences;
 use semdiff_lang_api::{Comments, Language};
 use semdiff_lang_api::{FastMap, FastSet};
 use semdiff_staging::StagePlan;
-use semdiff_staging::{ChangeUnit, LinePair, LineRange, SegmentKind, Side, TokenRange, UnitKind};
+use semdiff_staging::{
+    ChangeUnit, LinePair, LineRange, SegmentKind, Side, Sides, TokenRange, UnitKind,
+};
 
 #[derive(Debug, Clone)]
 pub struct RenderOptions {
@@ -1955,19 +1957,24 @@ impl<'a> Renderer<'a> {
         Some(self.render_segments(
             tags,
             entity,
-            lines,
-            units,
-            &segments,
-            &kept_pairs,
-            &children,
-            old_text,
-            new_text,
-            1,
-            1,
-            new_text.len(),
-            &old_spans,
-            &new_spans,
-            true,
+            Sides {
+                old: SegmentSide {
+                    text: old_text,
+                    first: 1,
+                    spans: &old_spans,
+                },
+                new: SegmentSide {
+                    text: new_text,
+                    first: 1,
+                    spans: &new_spans,
+                },
+            },
+            SegmentLayout {
+                segments: &segments,
+                kept_pairs: &kept_pairs,
+                children: &children,
+            },
+            SegmentScope::Module,
             highlights,
         ))
     }
@@ -2476,26 +2483,35 @@ impl<'a> Renderer<'a> {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn render_segments<'t>(
+    fn render_segments(
         &self,
         tags: &Tags,
         entity: &EntityChange,
-        lines: &FileLines,
-        units: &[ChangeUnit],
-        segments: &[SegmentRun],
-        kept_pairs: &[(usize, usize)],
-        children: &[Inside],
-        old_text: &[&'t str],
-        new_text: &[&'t str],
-        old_first: usize,
-        new_first: usize,
-        new_end: usize,
-        old_spans: &[Vec<Range<usize>>],
-        new_spans: &[Vec<Range<usize>>],
-        is_module: bool,
+        sides: Sides<SegmentSide<'_, '_>>,
+        layout: SegmentLayout<'_>,
+        scope: SegmentScope,
         highlights: Option<&FileSyntax>,
     ) -> Block {
+        let Some(lines) = tags.lines else {
+            return Block::default();
+        };
+        let units = tags.entity.map_or(&[][..], |entity| entity.units);
+        let is_module = scope == SegmentScope::Module;
+        let SegmentLayout {
+            segments,
+            kept_pairs,
+            children,
+        } = layout;
+        let (old_text, new_text) = (sides.old.text, sides.new.text);
+        let (old_first, new_first) = (sides.old.first, sides.new.first);
+        let new_end = if is_module {
+            new_text.len()
+        } else {
+            entity
+                .new_span
+                .as_ref()
+                .map_or(new_text.len(), |span| span.end_line)
+        };
         let in_segment = |line: usize| {
             segments.iter().any(|segment| {
                 segment
@@ -2509,8 +2525,8 @@ impl<'a> Renderer<'a> {
             units.iter().any(|unit| unit_contains(unit, old, new))
         };
         let emphasis = Emphasis::Tokens {
-            old: old_spans,
-            new: new_spans,
+            old: sides.old.spans,
+            new: sides.new.spans,
             moved: FastSet::default(),
             renamed: None,
         };
@@ -2563,11 +2579,7 @@ impl<'a> Renderer<'a> {
         let mut rows = Vec::new();
         let mut relaid: Vec<RangeInclusive<usize>> = Vec::new();
         let mut next = if is_module { 1 } else { new_first };
-        let context_end = if is_module {
-            new_text.len() + 1
-        } else {
-            new_end + 1
-        };
+        let context_end = new_end + 1;
         for segment in segments {
             rows.extend(context(next, segment.at));
             next = next.max(segment.at);
@@ -2584,13 +2596,14 @@ impl<'a> Renderer<'a> {
                 };
                 // Lines a unit changes that the token diff paired elsewhere
                 // still show as changed.
-                let segment_emphasis =
-                    if has_spans(old_spans, &old_run) || has_spans(new_spans, &new_run) {
-                        &emphasis
-                    } else {
-                        relaid.extend(new.clone());
-                        &Emphasis::Words
-                    };
+                let segment_emphasis = if has_spans(sides.old.spans, &old_run)
+                    || has_spans(sides.new.spans, &new_run)
+                {
+                    &emphasis
+                } else {
+                    relaid.extend(new.clone());
+                    &Emphasis::Words
+                };
                 // Whitespace on a line of code (an entity's line end) shows as
                 // that, not as whatever else changed on the line.
                 let line_ends = (segment.whitespace && old_run.lines.len() == new_run.lines.len())
@@ -2859,22 +2872,45 @@ impl<'a> Renderer<'a> {
         Some(self.render_segments(
             tags,
             entity,
-            lines,
-            units,
-            &segments,
-            &kept_pairs,
-            &changed_inside,
-            old_text,
-            new_text,
-            old_first,
-            new_first,
-            new_span.end_line,
-            &old_spans,
-            &new_spans,
-            false,
+            Sides {
+                old: SegmentSide {
+                    text: old_text,
+                    first: old_first,
+                    spans: &old_spans,
+                },
+                new: SegmentSide {
+                    text: new_text,
+                    first: new_first,
+                    spans: &new_spans,
+                },
+            },
+            SegmentLayout {
+                segments: &segments,
+                kept_pairs: &kept_pairs,
+                children: &changed_inside,
+            },
+            SegmentScope::Entity,
             highlights,
         ))
     }
+}
+
+struct SegmentSide<'a, 't> {
+    text: &'a [&'t str],
+    first: usize,
+    spans: &'a [Vec<Range<usize>>],
+}
+
+struct SegmentLayout<'a> {
+    segments: &'a [SegmentRun],
+    kept_pairs: &'a [(usize, usize)],
+    children: &'a [Inside],
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SegmentScope {
+    Module,
+    Entity,
 }
 
 struct SegmentRun {
