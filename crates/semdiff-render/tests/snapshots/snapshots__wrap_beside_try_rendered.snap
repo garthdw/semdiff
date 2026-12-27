@@ -1,17 +1,17 @@
 ---
 source: crates/semdiff-render/tests/snapshots.rs
-assertion_line: 436
 expression: "render(& report, & plain())"
 ---
 src/run.ts · TypeScript · 1 entity
 
 ── L1–8
   export function run() {
-    try {
+‹   try {
 -     legacy();
 -   } finally {
 -     done();
 -   }
+›   try {
       first();
       second();
 +   } catch (error) {

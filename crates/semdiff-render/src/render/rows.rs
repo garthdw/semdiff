@@ -340,16 +340,26 @@ pub(super) fn is_hidden(
     emphasis.moved(side, index, text) || (reflowed && emphasis.untouched(side, index, text))
 }
 
+pub(super) fn line_words(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|character: char| !character.is_alphanumeric() && character != '_')
+        .filter(|word| !word.is_empty())
+}
+
+pub(super) fn words_in(text: &str, other: &FastSet<&str>) -> bool {
+    line_words(text).all(|word| other.contains(word))
+}
+
 /// Rows for lines with no counterpart on the other side. A line whose tokens
 /// all matched ones on the other side only moved or was reflowed: it is
 /// context where it is now, and gone from where it was.
-/// `reflowed`: the other side of the region has unchanged lines too, so
-/// these are the same code laid out differently.
+/// `reflow_words`: the words of the other side of the region when it has
+/// unchanged lines too, so an untouched line whose words appear there is
+/// hidden as reflowed (and not one that matched in a different segment).
 pub(super) fn unpaired<'a>(
     run: Run<'a, '_>,
     side: Side,
     emphasis: &Emphasis,
-    reflowed: bool,
+    reflow_words: Option<&FastSet<&str>>,
 ) -> impl Iterator<Item = Row<'a>> {
     run.lines
         .iter()
@@ -357,6 +367,7 @@ pub(super) fn unpaired<'a>(
         .filter_map(move |(offset, &text)| {
             let number = run.number + offset;
             let index = run.index + offset;
+            let reflowed = reflow_words.is_some_and(|words| words_in(text, words));
             if is_hidden(emphasis, side, index, text, reflowed) {
                 return match side {
                     Side::Old => None,
@@ -396,21 +407,6 @@ pub(super) fn one_side(row: &Row) -> Option<Side> {
 
 /// What a closer may gain or lose and still be the same line of a move.
 pub(super) const SEPARATORS: [char; 2] = [',', ';'];
-
-/// The line `number` of `lines` as a row removed or added whole.
-pub(super) fn whole_line<'a>(side: Side, lines: &[&'a str], number: usize) -> Row<'a> {
-    let (change, old, new) = match side {
-        Side::Old => (Change::Removed, Some(number), None),
-        Side::New => (Change::Added, None, Some(number)),
-    };
-    Row::Changed {
-        change,
-        text: text_line(lines, number).unwrap_or_default(),
-        spans: Vec::new(),
-        old,
-        new,
-    }
-}
 
 /// How many characters, whitespace aside, a pair of lines changes on both
 /// sides and how many the old line keeps.

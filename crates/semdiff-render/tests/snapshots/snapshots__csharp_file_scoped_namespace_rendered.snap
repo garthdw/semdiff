@@ -9,7 +9,8 @@ Shop/Money.cs · C# · 8 entities
 
 ── L3–31
 ~ namespace Shop{+;+}
-~ [-{-]
+- {
++ 
   ── Shop › Money L5–17 formatting only
   
   ── Shop › Size L19–23 formatting only

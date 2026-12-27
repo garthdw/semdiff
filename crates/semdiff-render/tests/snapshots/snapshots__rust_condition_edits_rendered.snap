@@ -10,7 +10,8 @@ cart.rs · Rust · 2 entities
 ~         {+if +}let Some(first) = name.split(' ').next() [-else -]{
 -             continue;
 -         };
-              println!("Hello, {first}");
+-         println!("Hello, {first}");
++             println!("Hello, {first}");
 +         }
       }
       println!("Done");

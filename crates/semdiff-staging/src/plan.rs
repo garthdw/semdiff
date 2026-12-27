@@ -702,6 +702,45 @@ impl StagePlan {
                               old: Option<&Range<usize>>,
                               new: Option<&Range<usize>>,
                               edit: Option<EditId>| {
+            let old_above = old.map_or(0..0, |range| self.tree(Side::Old).blank_lines_above(range));
+            let new_above = new.map_or(0..0, |range| self.tree(Side::New).blank_lines_above(range));
+            let kept = old_above.len().min(new_above.len());
+            if kept > 0 {
+                out.push(Segment {
+                    kind: SegmentKind::Kept,
+                    old_lines: Some(LineRange {
+                        start_line: old_above.start,
+                        end_line: old_above.start + kept - 1,
+                    }),
+                    new_lines: Some(LineRange {
+                        start_line: new_above.start,
+                        end_line: new_above.start + kept - 1,
+                    }),
+                    owner: None,
+                    unit: None,
+                });
+            }
+            let extra_range = |above: Range<usize>| -> Option<LineRange> {
+                let start = above.start + kept;
+                (start < above.end).then(|| LineRange {
+                    start_line: start,
+                    end_line: above.end - 1,
+                })
+            };
+            let old_extra = extra_range(old_above);
+            let new_extra = extra_range(new_above);
+            if (old_extra.is_some() || new_extra.is_some())
+                && let Some(edit) = edit
+            {
+                let (owner, unit, _) = edit_info(edit);
+                out.push(Segment {
+                    kind: SegmentKind::Blank,
+                    old_lines: old_extra,
+                    new_lines: new_extra,
+                    owner,
+                    unit,
+                });
+            }
             let old_lines = old.and_then(|range| line_range(Side::Old, range));
             let new_lines = new.and_then(|range| line_range(Side::New, range));
             if old_lines.is_none() && new_lines.is_none() {
@@ -852,6 +891,24 @@ impl StagePlan {
                                     .map(|child_container| child_container.owner.as_str())
                                     .or_else(|| self.owners.get(*edit).map(String::as_str));
                                 let span = text.start..trail.end;
+                                let above = self.tree(*side).blank_lines_above(&span);
+                                if !above.is_empty() {
+                                    let blank = Some(LineRange {
+                                        start_line: above.start,
+                                        end_line: above.end - 1,
+                                    });
+                                    let (old_lines, new_lines) = match side {
+                                        Side::Old => (blank, None),
+                                        Side::New => (None, blank),
+                                    };
+                                    segments.push(Segment {
+                                        kind: SegmentKind::Blank,
+                                        old_lines,
+                                        new_lines,
+                                        owner: entity_id,
+                                        unit: None,
+                                    });
+                                }
                                 let lines = line_range(*side, &span);
                                 if let (Some(entity_id), Some(_)) = (entity_id, lines) {
                                     let (old_lines, new_lines) = match side {
@@ -1365,7 +1422,16 @@ impl StagePlan {
                 let above = tree.blank_lines_above(own);
                 let mut brought = above.clone().skip(kept).peekable();
                 if brought.peek().is_some()
-                    && let Some(stager) = self.owner_and_unit_of(edit)
+                    && let Some(stager) = self.owner_and_unit_of(edit).map(|(owner, unit)| {
+                        if unit.is_some() || !self.inside_statement.contains(owner) {
+                            (owner, unit)
+                        } else {
+                            let text = tree.text_of(own);
+                            let code_start = own.start + text.len() - text.trim_start().len();
+                            self.owner_and_unit_at(side, code_start)
+                                .unwrap_or((owner, unit))
+                        }
+                    })
                 {
                     blank_lines
                         .staged

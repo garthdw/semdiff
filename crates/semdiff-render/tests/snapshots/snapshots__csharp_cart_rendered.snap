@@ -11,9 +11,9 @@ Shop/Cart.cs · C# · 4 entities
 
 ── Shop › Cart › Add(Item) → Add(Item, int) L20–26 renamed
 ~         public void Add(Item item{+, int quantity = 1+})
-+         {
+          {
 +             for (var added = 0; added < quantity; added++)
-              {
++             {
                   items.Add(item);
 +             }
           }

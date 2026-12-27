@@ -11,7 +11,7 @@ use crate::render::records::unit_contains;
 use crate::render::replace::{CLOSERS, replace_rows};
 use crate::render::rows::{
     Change, Emphasis, Piece, Row, Run, SEPARATORS, changed_and_kept, context_rows, has_word,
-    is_hidden, one_side, pair_changed_and_kept, starts_changed, unpaired, whole_line,
+    is_hidden, one_side, pair_changed_and_kept, starts_changed, unpaired,
 };
 use crate::render::style::ChangedLines;
 use semdiff_core::file_lines::{FileLines, RelinedEnd};
@@ -244,9 +244,9 @@ pub(super) fn diff_rows<'a>(
         let old_run = old.slice(old_range.clone());
         let new_run = new.slice(new_range.clone());
         match tag {
-            DiffTag::Delete => removed.extend(unpaired(old_run, Side::Old, emphasis, false)),
-            DiffTag::Insert => added.extend(unpaired(new_run, Side::New, emphasis, false).map(
-                |mut row| {
+            DiffTag::Delete => removed.extend(unpaired(old_run, Side::Old, emphasis, None)),
+            DiffTag::Insert => {
+                added.extend(unpaired(new_run, Side::New, emphasis, None).map(|mut row| {
                     if let Row::Context { text, old, .. } = &mut row
                         && let Some(position) = hidden_old
                             .iter()
@@ -255,8 +255,8 @@ pub(super) fn diff_rows<'a>(
                         *old = hidden_old.remove(position).0;
                     }
                     row
-                },
-            )),
+                }));
+            }
             DiffTag::Equal | DiffTag::Replace => {
                 rows.append(&mut removed);
                 rows.append(&mut added);
@@ -1117,36 +1117,6 @@ fn line_keys<'a>(
         Cow::Owned(anchor.0.trim_end().to_owned())
     };
     (anchor, gap)
-}
-
-/// Puts the old line `number` into the changed rows `rows` end with, in its
-/// place among their removed ones: below the line before it, else above the
-/// first after it.
-pub(super) fn insert_removed<'a>(rows: &mut Vec<Row<'a>>, old_text: &[&'a str], number: usize) {
-    let start = rows
-        .iter()
-        .rposition(|row| one_side(row).is_none())
-        .map_or(0, |before| before + 1);
-    let removed = rows
-        .iter()
-        .enumerate()
-        .skip(start)
-        .filter_map(|(index, row)| match row {
-            Row::Changed { old: Some(old), .. } => Some((index, *old)),
-            _ => None,
-        });
-    let at = removed
-        .clone()
-        .find(|&(_, old)| old + 1 == number)
-        .map(|(index, _)| index + 1)
-        .or_else(|| {
-            removed
-                .clone()
-                .find(|&(_, old)| old > number)
-                .map(|(index, _)| index)
-        })
-        .unwrap_or(rows.len());
-    rows.insert(at, whole_line(Side::Old, old_text, number));
 }
 
 /// Whether highlights would hide what a line kept: its changes are at

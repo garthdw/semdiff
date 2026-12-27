@@ -7,10 +7,11 @@ use similar::DiffTag;
 
 use crate::render::rows::{
     Change, Emphasis, Piece, Row, Run, SEPARATORS, carriage_return, changed_and_kept, context_rows,
-    has_word, is_hidden, pair_changed_and_kept, shared_prefix_length, slices, starts_changed,
-    unpaired,
+    has_word, is_hidden, line_words, pair_changed_and_kept, shared_prefix_length, slices,
+    starts_changed, unpaired, words_in,
 };
 use semdiff_core::file_lines::FileLines;
+use semdiff_lang_api::FastSet;
 use semdiff_lang_api::tokens::occurrences;
 use semdiff_staging::Side;
 use semdiff_staging::token_diff::{patience, shared_ends};
@@ -419,6 +420,25 @@ pub(super) fn replace_rows<'a>(
             !spans.is_empty() && changed_and_kept(line, spans).1 > 0
         });
         let reflowed = reflowed && (edited || !lost_word);
+        fn words_of<'s>(lines: &[&'s str]) -> FastSet<&'s str> {
+            lines.iter().flat_map(|line| line_words(line)).collect()
+        }
+        let old_words = reflowed.then(|| words_of(old.lines));
+        let new_words = reflowed.then(|| words_of(new.lines));
+        let has_hidden = |run: Run, side, words: Option<&FastSet<&str>>| {
+            run.lines.iter().enumerate().any(|(offset, text)| {
+                let reflowed = words.is_some_and(|words| words_in(text, words));
+                is_hidden(emphasis, side, run.index + offset, text, reflowed)
+            })
+        };
+        // Only hide either side as reflowed when both sides have a matching
+        // line, so no old line vanishes and no new context row falls back to
+        // using its own new line number as an old line.
+        let paired_reflow = has_hidden(old, Side::Old, new_words.as_ref())
+            && has_hidden(new, Side::New, old_words.as_ref());
+        let hide_old = new_words.as_ref().filter(|_| paired_reflow);
+        let hide_new = old_words.as_ref().filter(|_| paired_reflow);
+        let mut new_rows: Vec<Row> = unpaired(new, Side::New, emphasis, hide_new).collect();
         // The old lines a reflow hides are the ones its context rows stand
         // for, in order, so that their records state git's change.
         let mut hidden_lines = old
@@ -426,20 +446,21 @@ pub(super) fn replace_rows<'a>(
             .iter()
             .enumerate()
             .filter(|&(offset, text)| {
+                let reflowed = hide_old.is_some_and(|words| words_in(text, words));
                 is_hidden(emphasis, Side::Old, old.index + offset, text, reflowed)
             })
             .map(|(offset, _)| old.number + offset);
         let mut last_hidden = None;
-        let mut new_rows: Vec<Row> = unpaired(new, Side::New, emphasis, reflowed)
-            .map(|row| match row {
-                Row::Context { text, new, .. } => {
-                    let old = hidden_lines.next().or(last_hidden).unwrap_or(new);
-                    last_hidden = Some(old);
-                    Row::context(text, old, new)
-                }
-                row => row,
-            })
-            .collect();
+        for row in &mut new_rows {
+            if let Row::Context {
+                old: old_line, new, ..
+            } = row
+            {
+                let paired = hidden_lines.next().or(last_hidden).unwrap_or(*new);
+                last_hidden = Some(paired);
+                *old_line = paired;
+            }
+        }
         // Hidden lines past the last context row are its too.
         if let Some(Row::Context { hidden, .. }) = new_rows
             .iter_mut()
@@ -448,7 +469,7 @@ pub(super) fn replace_rows<'a>(
         {
             hidden.extend(hidden_lines);
         }
-        return unpaired(old, Side::Old, emphasis, reflowed)
+        return unpaired(old, Side::Old, emphasis, hide_old)
             .chain(new_rows)
             .collect();
     }

@@ -7,14 +7,7 @@ stock.rs · Rust · 1 entity
 ── L1–19
   fn restock(shelves: &mut [Shelf], orders: &[Order]) {
 -     let labels: Vec<Option<(Size, usize)>> = shelves
-+     let is_large = |shelf: &Shelf| shelf.size() == Some(Size::Large);
-+     for group in groups_of(shelves, orders) {
-+         let group = shelves.get_mut(group).unwrap_or_default();
-+         let full = 2 * group.chunks_exact(2).take_while(is_full).count();
-+         let group = group.get_mut(full..).unwrap_or_default();
-+         let empty = 2 * group
-+             .rchunks_exact(2)
-              .iter()
+‹         .iter()
 -         .zip(orders)
 -         .map(|(shelf, order)| shelf.size().map(|size| (size, order.count)))
 -         .collect();
@@ -28,6 +21,14 @@ stock.rs · Rust · 1 entity
 -         start = range.end;
 -         let sizes: Vec<Size> = group.iter().flatten().map(|(size, _)| *size).collect();
 -         let packed = sizes
++     let is_large = |shelf: &Shelf| shelf.size() == Some(Size::Large);
++     for group in groups_of(shelves, orders) {
++         let group = shelves.get_mut(group).unwrap_or_default();
++         let full = 2 * group.chunks_exact(2).take_while(is_full).count();
++         let group = group.get_mut(full..).unwrap_or_default();
++         let empty = 2 * group
++             .rchunks_exact(2)
+›             .iter()
 +             .rev()
 +             .take_while(is_empty)
 +             .count();
