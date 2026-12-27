@@ -138,6 +138,17 @@ impl fmt::Debug for StagePlan {
     }
 }
 
+/// What kind of tokens a line holds, from already-collected leaves.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum LineContent {
+    /// At least one non-comment, non-delimiter token.
+    Code,
+    /// Comment tokens (and delimiters/whitespace), no code.
+    Comment,
+    /// Only whitespace or brackets/separators (`{}()[],;`).
+    DelimiterOnly,
+}
+
 impl StagePlan {
     /// `Err` when the file cannot be staged entity by entity; the message is
     /// the reason. `module` is the id of the module entity, and `refused` the
@@ -920,10 +931,9 @@ impl StagePlan {
             .any(|(edit, owner)| *owner == module.owner && !self.carriers.contains(&edit))
     }
 
-    /// Whether the bytes in `line` hold a non-comment token that is more than
-    /// brackets or separators alone. Returns `None` when the line overlaps a
-    /// deferred (unchanged) entity or there is no parsed side.
-    pub fn has_code_in(&self, side: Side, line: Range<usize>) -> Option<bool> {
+    /// What kind of tokens the bytes in `line` hold. Returns `None` when the
+    /// line overlaps a deferred (unchanged) entity or there is no parsed side.
+    pub fn line_content(&self, side: Side, line: Range<usize>) -> Option<LineContent> {
         let parsed = self.tree(side).parsed.as_ref()?;
         if !parsed.deferred_within(&line).is_empty() {
             return None;
@@ -932,25 +942,36 @@ impl StagePlan {
         let first = parsed
             .leaves
             .partition_point(|leaf| leaf.bytes.end <= line.start);
-        let has_code = parsed
+        let mut saw_comment = false;
+        for leaf in parsed
             .leaves
             .get(first..)
             .unwrap_or_default()
             .iter()
             .take_while(|leaf| leaf.bytes.start < line.end)
-            .any(|leaf| {
-                !leaf.is_comment
-                    && !matches!(
-                        leaf.kind,
-                        LeafKind::Space | LeafKind::LineBreak | LeafKind::Separator
-                    )
-                    && source.get(leaf.bytes.clone()).is_some_and(|text| {
-                        text.chars().any(|character| {
-                            !character.is_whitespace() && !"{}()[],;".contains(character)
-                        })
-                    })
-            });
-        Some(has_code)
+        {
+            if leaf.is_comment {
+                saw_comment = true;
+                continue;
+            }
+            if matches!(
+                leaf.kind,
+                LeafKind::Space | LeafKind::LineBreak | LeafKind::Separator
+            ) {
+                continue;
+            }
+            if source.get(leaf.bytes.clone()).is_some_and(|text| {
+                text.chars()
+                    .any(|character| !character.is_whitespace() && !"{}()[],;".contains(character))
+            }) {
+                return Some(LineContent::Code);
+            }
+        }
+        Some(if saw_comment {
+            LineContent::Comment
+        } else {
+            LineContent::DelimiterOnly
+        })
     }
 
     /// Whether the entity whose text holds the byte at `at` of a side (the

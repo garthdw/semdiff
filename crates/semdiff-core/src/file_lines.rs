@@ -8,7 +8,7 @@ use semdiff_lang_api::extract::{Span, is_id_inside};
 use semdiff_lang_api::{FastMap, FastSet};
 use semdiff_staging::StagePlan;
 use semdiff_staging::line_diff::line_diff;
-use semdiff_staging::{LinePair, Side, Sides};
+use semdiff_staging::{LineContent, LinePair, Side, Sides};
 
 /// Both sides of a file and the runs of lines that git's own line diff
 /// changes, as 1-based half-open ranges (old, new).
@@ -16,8 +16,10 @@ pub struct FileLines {
     changes: Vec<(Range<usize>, Range<usize>)>,
     /// The changed lines that are blank.
     blank_changes: Sides<FastSet<usize>>,
-    /// The changed lines with a letter or digit on them.
+    /// The changed lines with a non-comment code token on them.
     code_changes: Sides<FastSet<usize>>,
+    /// The changed lines holding comment tokens and no code.
+    comment_changes: Sides<FastSet<usize>>,
     /// What staging says about each changed line, when the file has a stage
     /// plan: either staged by an entity (and optional change unit), or
     /// changed only in git's alignment.
@@ -279,19 +281,40 @@ impl FileLines {
                 })
                 .collect()
         });
-        let code_changes: Sides<FastSet<usize>> = Sides::of(|side| {
+        let classify_content = |side: Side| {
             let lines = line_starts.get(side);
-            changed_lines(side)
-                .filter(|line| {
-                    lines
-                        .get(line.wrapping_sub(1))
-                        .is_some_and(|&(start, end, text)| {
-                            plan.and_then(|plan| plan.has_code_in(side, start..end))
-                                .unwrap_or_else(|| text.contains(char::is_alphanumeric))
-                        })
-                })
-                .collect()
-        });
+            let mut code = FastSet::default();
+            let mut comments = FastSet::default();
+            for line in changed_lines(side) {
+                let Some(&(start, end, text)) = lines.get(line.wrapping_sub(1)) else {
+                    continue;
+                };
+                match plan.and_then(|plan| plan.line_content(side, start..end)) {
+                    Some(LineContent::Code) => {
+                        code.insert(line);
+                    }
+                    Some(LineContent::Comment) => {
+                        comments.insert(line);
+                    }
+                    Some(LineContent::DelimiterOnly) => {}
+                    None if text.contains(char::is_alphanumeric) => {
+                        code.insert(line);
+                    }
+                    None => {}
+                }
+            }
+            (code, comments)
+        };
+        let (old_code, old_comments) = classify_content(Side::Old);
+        let (new_code, new_comments) = classify_content(Side::New);
+        let code_changes = Sides {
+            old: old_code,
+            new: new_code,
+        };
+        let comment_changes = Sides {
+            old: old_comments,
+            new: new_comments,
+        };
         let provenance = plan.map(|plan| {
             let classify = |side: Side| {
                 let blanks = blank_changes.get(side);
@@ -424,6 +447,7 @@ impl FileLines {
             carriage_returns,
             blank_changes,
             code_changes,
+            comment_changes,
             changes,
             provenance,
             blank_line_owners,
@@ -581,11 +605,15 @@ impl FileLines {
         let owners = |numbers: &Range<usize>, side: Side, one_sided: bool| {
             let blanks = self.blank_changes.get(side);
             let code = self.code_changes.get(side);
+            let comments = self.comment_changes.get(side);
             numbers
                 .clone()
                 .map(|number| {
                     let slides = blanks.contains(&number)
-                        || one_sided && self.is_stray_line(side, number) && !code.contains(&number);
+                        || one_sided
+                            && self.is_stray_line(side, number)
+                            && !code.contains(&number)
+                            && !comments.contains(&number);
                     let owner = self
                         .blank_line_owner(side, number)
                         .map(|(owner, _)| owner.as_str())
