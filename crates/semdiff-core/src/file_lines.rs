@@ -30,6 +30,8 @@ pub struct FileLines {
     /// other entity (a member reindented with its class) has no rows of its
     /// own.
     changed: FastMap<String, String>,
+    /// The old and new lines of each changed entity, by its id.
+    changed_spans: Vec<(String, Sides<Option<RangeInclusive<usize>>>)>,
     /// The changed lines that no edit takes in and whose entity
     /// has nothing to stage: git's alignment slid them out of a neighbour.
     /// Each with the entity that stages an identical line next to it, when
@@ -369,6 +371,21 @@ impl FileLines {
                 .iter()
                 .map(|entity| (entity.id.clone(), chain(entity, " → ")))
                 .collect(),
+            changed_spans: entities
+                .iter()
+                .map(|entity| {
+                    let lines = |span: &Option<Span>| {
+                        span.as_ref().map(|span| span.start_line..=span.end_line)
+                    };
+                    (
+                        entity.id.clone(),
+                        Sides {
+                            old: lines(&entity.old_span),
+                            new: lines(&entity.new_span),
+                        },
+                    )
+                })
+                .collect(),
             stray_lines,
             slid_owners: None,
             relined_end,
@@ -536,10 +553,10 @@ impl FileLines {
     /// them (1-based, half-open); hidden lines included. An entity added or
     /// deleted whole uses its own span (minus separately shown members) and
     /// the lines it stages next to it (`whole_lines`), since git can pair its
-    /// closing line with a neighbour's. An entity with change
-    /// units owns only their lines, as `semdiff patch --entity` changes only
-    /// those (not its children's or other entities'). Blank lines go with
-    /// the entity that stages them (see `slid_owners`).
+    /// closing line with a neighbour's. So does a moved one, on both sides.
+    /// An entity with change units owns only their lines, as `semdiff patch
+    /// --entity` changes only those (not its children's or other entities').
+    /// Blank lines go with the entity that stages them (see `slid_owners`).
     pub fn runs_of(
         &self,
         entity: &EntityChange,
@@ -602,6 +619,16 @@ impl FileLines {
                 }
             }
             runs = self.without_members(runs, entity);
+        } else if let (true, Some(old), Some(new)) =
+            (entity.moved, &entity.old_span, &entity.new_span)
+        {
+            // git can pair a line at one end of the move with a neighbour's,
+            // and so change it at the other end only.
+            let ends = (
+                old.start_line..old.end_line + 1,
+                new.start_line..new.end_line + 1,
+            );
+            runs = self.without_members(vec![ends], entity);
         } else {
             let lines =
                 |span: &Option<Span>| span.as_ref().map(|span| span.start_line..=span.end_line);
@@ -609,9 +636,6 @@ impl FileLines {
                 lines(&entity.old_span).or_else(|| self.owned_lines(Side::Old, entity)),
                 lines(&entity.new_span).or_else(|| self.owned_lines(Side::New, entity)),
             );
-            if entity.moved {
-                runs = self.without_members(runs, entity);
-            }
         }
         if let Some(blank) = self
             .slid_owners
@@ -724,9 +748,35 @@ impl FileLines {
         runs: Vec<(Range<usize>, Range<usize>)>,
         entity: &EntityChange,
     ) -> Vec<(Range<usize>, Range<usize>)> {
-        let own_line = |side: Side, line: usize| {
-            self.owner(side, line)
-                .is_none_or(|owner| owner == entity.id || !self.changed.contains_key(owner))
+        let span = (&entity.old_span, &entity.new_span);
+        let members: Vec<&Sides<Option<RangeInclusive<usize>>>> = self
+            .changed_spans
+            .iter()
+            .filter(|(id, lines)| {
+                *id != entity.id
+                    && Side::BOTH.into_iter().any(|side| {
+                        side.pick(span.0, span.1)
+                            .as_ref()
+                            .zip(lines.get(side).as_ref())
+                            .is_some_and(|(outer, inner)| {
+                                outer.start_line <= *inner.start()
+                                    && *inner.end() <= outer.end_line
+                                    && outer.end_line - outer.start_line
+                                        > inner.end() - inner.start()
+                            })
+                    })
+            })
+            .map(|(_, lines)| lines)
+            .collect();
+        let own_line = |side: Side, line: usize| match self.owner(side, line) {
+            Some(owner) => owner == entity.id || !self.changed.contains_key(owner),
+            // One that git keeps, or slid out of a neighbour.
+            None => !members.iter().any(|lines| {
+                lines
+                    .get(side)
+                    .as_ref()
+                    .is_some_and(|lines| lines.contains(&line))
+            }),
         };
         let own_pieces = |lines: &Range<usize>, side: Side| {
             let mut pieces: Vec<Range<usize>> = Vec::new();

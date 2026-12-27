@@ -162,7 +162,8 @@ pub struct StagingEntity {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub new_span: Option<Span>,
     /// The runs of lines that git's own diff changes inside the entity's
-    /// spans, hidden lines included: what an `e` record states for the entity.
+    /// spans, hidden lines included, and both whole ends of a move: what an
+    /// `e` record states for the entity.
     pub lines: Vec<LineRun>,
     /// Empty when the entity can only be staged as a whole (added, deleted,
     /// moved or renamed without a body change).

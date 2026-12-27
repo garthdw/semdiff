@@ -3350,6 +3350,7 @@ replayed!(
         class_added_with_moved_method_beside_code,
         class_deleted_and_method_beside_code_moved,
         class_deleted_and_methods_around_code_moved,
+        class_deleted_and_methods_swapped,
         class_moved_and_member_reindented,
         class_reindented_method_deleted,
         comment_and_blank_deleted_with_const,
@@ -3393,6 +3394,7 @@ replayed!(
         field_semicolon_dropped_and_twin_added,
         field_separator_on_own_line,
         function_appended_after_last_line_without_newline,
+        function_body_added_beside_swapped_functions,
         function_in_if_edited,
         function_moved_between_blocks,
         function_moved_between_blocks_only,
@@ -3411,6 +3413,7 @@ replayed!(
         go_type_group_wrapped,
         go_var_group_added,
         html_columns_swapped,
+        if_deleted_beside_swapped_functions,
         if_edited_beside_added_twin,
         if_edited_beside_added_twin_sharing_words,
         import_and_call_swapped_around_const,
@@ -3419,6 +3422,7 @@ replayed!(
         inline_if_to_block,
         inline_type_argument_in_function,
         interface_method_pairs_object_method,
+        interface_twins_swapped_above_deleted_one,
         js_comment_swaps_with_statement,
         js_module_statement_block_changed,
         json_array_emptied_beside_twin,
@@ -3516,7 +3520,6 @@ replayed!(
     open: [
         body_wrapped_in_if, // #197
         bom_added,
-        class_deleted_and_methods_swapped, // #198
         class_members_reversed, // #199
         class_moved_below_added_comment, // #248
         class_moved_below_import_and_function, // #200
@@ -3547,7 +3550,6 @@ replayed!(
         function_became_method_and_parameter_renamed,
         function_became_method_below_added_one,
         function_became_method_with_wrapped_call, // #250
-        function_body_added_beside_swapped_functions, // #215
         function_moved_below_commented_import, // #216
         function_moved_below_last_and_blank_line,
         function_renamed_and_inner_const_deleted, // #217
@@ -3555,7 +3557,6 @@ replayed!(
         function_replaced_by_namesake_of_inner_const, // #243
         function_swapped_with_if_holding_namesake, // #245
         functions_reversed_and_one_filled, // #218
-        if_deleted_beside_swapped_functions, // #219
         if_duplicated_empty_and_reindented,
         if_holding_twin_moved_below_const,
         if_moved_below_type_and_import,
@@ -3569,7 +3570,6 @@ replayed!(
         interface_moved_below_const_and_blank_line, // #223
         interface_moved_past_twin, // #241
         interface_twin_renamed_below_other,
-        interface_twins_swapped_above_deleted_one, // #244
         interface_twins_swapped_below_import, // #224
         interfaces_reversed_with_twin, // #225
         json_key_inserted_on_shared_line,

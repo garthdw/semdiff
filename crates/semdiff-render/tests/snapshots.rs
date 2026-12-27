@@ -1877,18 +1877,16 @@ fn every_record_names_lines_that_git_changed() -> Result<()> {
         for file in &report.files {
             let entry = whole_lines.entry(file.path.as_str()).or_default();
             for entity in &file.entities {
-                match entity.change {
-                    semdiff_core::ChangeKind::Deleted => {
-                        if let Some(span) = &entity.old_span {
-                            entry.0.extend(span.start_line..=span.end_line);
-                        }
-                    }
-                    semdiff_core::ChangeKind::Added => {
-                        if let Some(span) = &entity.new_span {
-                            entry.1.extend(span.start_line..=span.end_line);
-                        }
-                    }
-                    _ => {}
+                let whole = |change| entity.moved || entity.change == change;
+                if let Some(span) = &entity.old_span
+                    && whole(semdiff_core::ChangeKind::Deleted)
+                {
+                    entry.0.extend(span.start_line..=span.end_line);
+                }
+                if let Some(span) = &entity.new_span
+                    && whole(semdiff_core::ChangeKind::Added)
+                {
+                    entry.1.extend(span.start_line..=span.end_line);
                 }
             }
         }
