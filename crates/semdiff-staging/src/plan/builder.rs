@@ -1387,13 +1387,9 @@ impl Builder<'_> {
         let language = self.old.language;
         // A statement with a body of statements: `if`, a loop, `try`, a block.
         let is_block = |item: &Item| {
-            item.kind.statement_name(language).is_some_and(|name| {
-                matches!(name, "statement_block" | "block")
-                    || ["if_", "for_", "while_", "do_", "try_", "with_"]
-                        .iter()
-                        .any(|prefix| name.starts_with(prefix))
-                        && name.ends_with("_statement")
-            })
+            item.kind
+                .statement_name(language)
+                .is_some_and(|name| language.is_block_statement(name))
         };
         let is_comment = |item: &Item| item.kind.is_comment(language);
         // The longest run of `inner` that one of `outer` wraps: (outer item,
