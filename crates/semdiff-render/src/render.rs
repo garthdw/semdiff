@@ -49,7 +49,9 @@ use semdiff_lang_api::tokens::occurrences;
 use semdiff_lang_api::{Comments, Language};
 use semdiff_lang_api::{FastMap, FastSet};
 use semdiff_staging::StagePlan;
-use semdiff_staging::{ChangeUnit, LinePair, LineRange, SegmentKind, Side, TokenRange, UnitKind};
+use semdiff_staging::{
+    ChangeUnit, LinePair, LineRange, SegmentKind, Side, Sides, TokenRange, UnitKind,
+};
 
 #[derive(Debug, Clone)]
 pub struct RenderOptions {
@@ -1955,19 +1957,25 @@ impl<'a> Renderer<'a> {
         Some(self.render_segments(
             tags,
             entity,
-            lines,
-            units,
-            &segments,
-            &kept_pairs,
-            &children,
-            old_text,
-            new_text,
-            1,
-            1,
-            new_text.len(),
-            &old_spans,
-            &new_spans,
-            true,
+            Sides {
+                old: SegmentSide {
+                    text: old_text,
+                    first: 1,
+                    spans: &old_spans,
+                },
+                new: SegmentSide {
+                    text: new_text,
+                    first: 1,
+                    spans: &new_spans,
+                },
+            },
+            SegmentLayout {
+                segments: &segments,
+                kept_pairs: &kept_pairs,
+                children: &children,
+                whitespace: &[],
+            },
+            SegmentScope::Module,
             highlights,
         ))
     }
@@ -2271,12 +2279,11 @@ impl<'a> Renderer<'a> {
             | ChangeKind::Moved
             | ChangeKind::FormattingOnly => {
                 if !entity.parse_error
-                    && whitespace.is_empty()
                     && let (Some(lines), Some(old_span), Some(new_span)) =
                         (tags.lines, old_span, new_span)
                     && let Some(block) = self.segment_entity_rows(
-                        tags, entity, entities, plan, lines, old_span, new_span, old_text,
-                        new_text, highlights,
+                        tags, entity, entities, plan, lines, whitespace, old_span, new_span,
+                        old_text, new_text, highlights,
                     )
                 {
                     return block;
@@ -2433,35 +2440,14 @@ impl<'a> Renderer<'a> {
                     &changed_inside,
                     tags.lines.filter(|_| self.options.osc1717),
                 );
-                let whitespace_rows = whitespace
-                    .iter()
-                    .flat_map(|(old, new)| [(old, Change::Removed), (new, Change::Added)])
-                    .flat_map(|(lines, change)| {
-                        let removed = change == Change::Removed;
-                        lines
-                            .iter()
-                            .flat_map(Clone::clone)
-                            .map(move |line| Row::Changed {
-                                change,
-                                text: if removed { old_text } else { new_text }
-                                    .get(line.wrapping_sub(1))
-                                    .copied()
-                                    .unwrap_or_default(),
-                                spans: Vec::new(),
-                                old: removed.then_some(line),
-                                new: (!removed).then_some(line),
-                            })
-                    })
-                    .collect();
-                // Each in its place among the other rows.
-                for row in mark_relined_end(whitespace_rows, relined_end) {
-                    let at = row_position(&row, tags.lines);
-                    let before = rows
-                        .iter()
-                        .position(|other| row_position(other, tags.lines) > at)
-                        .unwrap_or(rows.len());
-                    rows.insert(before, row);
-                }
+                insert_whitespace_rows(
+                    &mut rows,
+                    whitespace,
+                    old_text,
+                    new_text,
+                    tags.lines,
+                    relined_end,
+                );
                 // A block whose changes are all its children's is theirs.
                 if !changed_inside.is_empty() && !rows.iter().any(Row::is_change) {
                     return Block::default();
@@ -2476,26 +2462,36 @@ impl<'a> Renderer<'a> {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn render_segments<'t>(
+    fn render_segments(
         &self,
         tags: &Tags,
         entity: &EntityChange,
-        lines: &FileLines,
-        units: &[ChangeUnit],
-        segments: &[SegmentRun],
-        kept_pairs: &[(usize, usize)],
-        children: &[Inside],
-        old_text: &[&'t str],
-        new_text: &[&'t str],
-        old_first: usize,
-        new_first: usize,
-        new_end: usize,
-        old_spans: &[Vec<Range<usize>>],
-        new_spans: &[Vec<Range<usize>>],
-        is_module: bool,
+        sides: Sides<SegmentSide<'_, '_>>,
+        layout: SegmentLayout<'_>,
+        scope: SegmentScope,
         highlights: Option<&FileSyntax>,
     ) -> Block {
+        let Some(lines) = tags.lines else {
+            return Block::default();
+        };
+        let units = tags.entity.map_or(&[][..], |entity| entity.units);
+        let is_module = scope == SegmentScope::Module;
+        let SegmentLayout {
+            segments,
+            kept_pairs,
+            children,
+            whitespace,
+        } = layout;
+        let (old_text, new_text) = (sides.old.text, sides.new.text);
+        let (old_first, new_first) = (sides.old.first, sides.new.first);
+        let new_end = if is_module {
+            new_text.len()
+        } else {
+            entity
+                .new_span
+                .as_ref()
+                .map_or(new_text.len(), |span| span.end_line)
+        };
         let in_segment = |line: usize| {
             segments.iter().any(|segment| {
                 segment
@@ -2509,8 +2505,8 @@ impl<'a> Renderer<'a> {
             units.iter().any(|unit| unit_contains(unit, old, new))
         };
         let emphasis = Emphasis::Tokens {
-            old: old_spans,
-            new: new_spans,
+            old: sides.old.spans,
+            new: sides.new.spans,
             moved: FastSet::default(),
             renamed: None,
         };
@@ -2563,11 +2559,7 @@ impl<'a> Renderer<'a> {
         let mut rows = Vec::new();
         let mut relaid: Vec<RangeInclusive<usize>> = Vec::new();
         let mut next = if is_module { 1 } else { new_first };
-        let context_end = if is_module {
-            new_text.len() + 1
-        } else {
-            new_end + 1
-        };
+        let context_end = new_end + 1;
         for segment in segments {
             rows.extend(context(next, segment.at));
             next = next.max(segment.at);
@@ -2584,13 +2576,14 @@ impl<'a> Renderer<'a> {
                 };
                 // Lines a unit changes that the token diff paired elsewhere
                 // still show as changed.
-                let segment_emphasis =
-                    if has_spans(old_spans, &old_run) || has_spans(new_spans, &new_run) {
-                        &emphasis
-                    } else {
-                        relaid.extend(new.clone());
-                        &Emphasis::Words
-                    };
+                let segment_emphasis = if has_spans(sides.old.spans, &old_run)
+                    || has_spans(sides.new.spans, &new_run)
+                {
+                    &emphasis
+                } else {
+                    relaid.extend(new.clone());
+                    &Emphasis::Words
+                };
                 // Whitespace on a line of code (an entity's line end) shows as
                 // that, not as whatever else changed on the line.
                 let line_ends = (segment.whitespace && old_run.lines.len() == new_run.lines.len())
@@ -2657,13 +2650,23 @@ impl<'a> Renderer<'a> {
         } else {
             rows
         };
-        let rows = window(
+        let mut rows = window(
             rows,
             self.options.context,
             (&entity.old_nested_lines, &entity.nested_lines),
             children,
             tags.lines.filter(|_| self.options.osc1717),
         );
+        if !whitespace.is_empty() {
+            insert_whitespace_rows(
+                &mut rows,
+                whitespace,
+                old_text,
+                new_text,
+                tags.lines,
+                relined_end,
+            );
+        }
         if !is_module && !children.is_empty() && !rows.iter().any(Row::is_change) {
             return Block::default();
         }
@@ -2683,6 +2686,7 @@ impl<'a> Renderer<'a> {
         entities: &[EntityChange],
         plan: Option<&StagePlan>,
         lines: &FileLines,
+        whitespace: &[LinePair],
         old_span: &Span,
         new_span: &Span,
         old_text: &[&str],
@@ -2817,9 +2821,6 @@ impl<'a> Renderer<'a> {
             side.pick(Some(old_span), Some(new_span))
                 .is_some_and(|outer| encloses(outer, span))
         });
-        if changed_inside.iter().any(|child| child.side == Side::Old) {
-            return None;
-        }
         let mut segments: Vec<SegmentRun> = units
             .iter()
             .flat_map(|unit| {
@@ -2846,6 +2847,25 @@ impl<'a> Renderer<'a> {
                 }
             })
             .collect();
+        // Deleted child entities live only on `Side::Old`; adding a run for
+        // any uncovered one lets `window()` place its `Row::Member` marker.
+        for child in changed_inside
+            .iter()
+            .filter(|child| child.side == Side::Old)
+        {
+            let covered_by_segment = segments.iter().any(|segment| {
+                segment.lines.0.as_ref().is_some_and(|old| {
+                    old.start() <= child.lines.start() && child.lines.end() <= old.end()
+                })
+            });
+            if !covered_by_segment {
+                segments.push(SegmentRun {
+                    at: lines.new_of(*child.lines.start()),
+                    lines: (Some(child.lines.clone()), None),
+                    whitespace: false,
+                });
+            }
+        }
         segments.sort_by_key(|segment| (segment.at, segment.lines.1.is_some()));
         let tokens = &entity.changed_tokens;
         let mut old_spans = line_spans(&tokens.old, Some(old_span), old_lines);
@@ -2859,22 +2879,85 @@ impl<'a> Renderer<'a> {
         Some(self.render_segments(
             tags,
             entity,
-            lines,
-            units,
-            &segments,
-            &kept_pairs,
-            &changed_inside,
-            old_text,
-            new_text,
-            old_first,
-            new_first,
-            new_span.end_line,
-            &old_spans,
-            &new_spans,
-            false,
+            Sides {
+                old: SegmentSide {
+                    text: old_text,
+                    first: old_first,
+                    spans: &old_spans,
+                },
+                new: SegmentSide {
+                    text: new_text,
+                    first: new_first,
+                    spans: &new_spans,
+                },
+            },
+            SegmentLayout {
+                segments: &segments,
+                kept_pairs: &kept_pairs,
+                children: &changed_inside,
+                whitespace,
+            },
+            SegmentScope::Entity,
             highlights,
         ))
     }
+}
+
+fn insert_whitespace_rows<'t>(
+    rows: &mut Vec<Row<'t>>,
+    whitespace: &[LinePair],
+    old_text: &[&'t str],
+    new_text: &[&'t str],
+    lines: Option<&FileLines>,
+    relined_end: Option<RelinedEnd>,
+) {
+    let whitespace_rows = whitespace
+        .iter()
+        .flat_map(|(old, new)| [(old, Change::Removed), (new, Change::Added)])
+        .flat_map(|(range, change)| {
+            let removed = change == Change::Removed;
+            range
+                .iter()
+                .flat_map(Clone::clone)
+                .map(move |line| Row::Changed {
+                    change,
+                    text: if removed { old_text } else { new_text }
+                        .get(line.wrapping_sub(1))
+                        .copied()
+                        .unwrap_or_default(),
+                    spans: Vec::new(),
+                    old: removed.then_some(line),
+                    new: (!removed).then_some(line),
+                })
+        })
+        .collect();
+    for row in mark_relined_end(whitespace_rows, relined_end) {
+        let at = row_position(&row, lines);
+        let before = rows
+            .iter()
+            .position(|other| row_position(other, lines) > at)
+            .unwrap_or(rows.len());
+        rows.insert(before, row);
+    }
+}
+
+struct SegmentSide<'a, 't> {
+    text: &'a [&'t str],
+    first: usize,
+    spans: &'a [Vec<Range<usize>>],
+}
+
+struct SegmentLayout<'a> {
+    segments: &'a [SegmentRun],
+    kept_pairs: &'a [(usize, usize)],
+    children: &'a [Inside],
+    whitespace: &'a [LinePair],
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SegmentScope {
+    Module,
+    Entity,
 }
 
 struct SegmentRun {
