@@ -1122,7 +1122,24 @@ impl Builder<'_> {
         // a separator there.
         let mut pending: Option<(usize, Own, Option<OldAndNew>)> = None;
 
-        let mut alignment = anchored_alignment(&old_keys, &new_keys);
+        // The entity pairing keeps in place that an item is or holds.
+        let staying = |items: &[Item], tree: &SideTree, side: Side| -> Vec<Option<usize>> {
+            items
+                .iter()
+                .map(|item| match item.kind {
+                    ItemKind::Entity(index) => Some(index),
+                    ItemKind::Statement(_) => tree.held_by(&item.slot).next(),
+                })
+                .map(|index| {
+                    self.pair_of(side, index?)
+                        .filter(|pair| !self.moved.contains(pair))
+                })
+                .collect()
+        };
+        let mut alignment = anchored_alignment(
+            (&old_keys, &staying(old_items, self.old, Side::Old)),
+            (&new_keys, &staying(new_items, self.new, Side::New)),
+        );
         if let Some(tags) = self.old.language.info().tag_kinds {
             let language = self.old.language;
             let nesting = |items: &[Item]| -> Vec<isize> {
@@ -1636,12 +1653,7 @@ impl Builder<'_> {
         units: &mut Vec<Unit>,
     ) -> Result<Option<Vec<Part>>> {
         let (old_side, new_side) = (self.old, self.new);
-        let holds_entity = |tree: &SideTree, item: &Item| {
-            tree.starting_within(&item.slot).into_iter().any(|entity| {
-                tree.staged_span(entity)
-                    .is_some_and(|span| encloses(&item.slot, &span))
-            })
-        };
+        let holds_entity = |tree: &SideTree, item: &Item| tree.held_by(&item.slot).next().is_some();
         if self.bases.is_some()
             || !matches!(
                 (old.kind, new.kind),
@@ -1928,27 +1940,25 @@ impl Builder<'_> {
     }
 }
 
-/// The alignment of two sides' items. Entities that pairing keeps in place
-/// anchor it, so a statement that moved past one is the statement's change,
-/// as pairing sees it, not the entity's; statements align between anchors.
+/// The alignment of two sides' items. Those that are or hold an entity that
+/// pairing keeps in place (`staying`) anchor it, so a statement that moved past
+/// one is the statement's change, as pairing sees it, not the entity's;
+/// statements align between anchors.
 fn anchored_alignment<'a>(
-    old_keys: &[Key<'a>],
-    new_keys: &[Key<'a>],
+    (old_keys, old_staying): (&[Key<'a>], &[Option<usize>]),
+    (new_keys, new_staying): (&[Key<'a>], &[Option<usize>]),
 ) -> Vec<(DiffTag, Range<usize>, Range<usize>)> {
-    let pairs = |keys: &[Key]| -> Vec<usize> {
-        (0..keys.len())
-            .filter(|&index| matches!(keys.get(index), Some(Key::Pair(_))))
-            .collect()
+    // The places of the items that can anchor, and what has to match there.
+    type Candidates<'a> = (Vec<usize>, Vec<(Key<'a>, usize)>);
+    let candidates = |keys: &[Key<'a>], staying: &[Option<usize>]| -> Candidates<'a> {
+        keys.iter()
+            .zip(staying)
+            .enumerate()
+            .filter_map(|(index, (&key, &pair))| Some((index, (key, pair?))))
+            .unzip()
     };
-    let (old_pairs, new_pairs) = (pairs(old_keys), pairs(new_keys));
-    let keys_of = |indices: &[usize], keys: &[Key<'a>]| -> Vec<Key<'a>> {
-        indices
-            .iter()
-            .filter_map(|&index| keys.get(index).copied())
-            .collect()
-    };
-    let (old_pair_keys, new_pair_keys) =
-        (keys_of(&old_pairs, old_keys), keys_of(&new_pairs, new_keys));
+    let (old_pairs, old_pair_keys) = candidates(old_keys, old_staying);
+    let (new_pairs, new_pair_keys) = candidates(new_keys, new_staying);
     let mut anchors: Vec<(usize, usize)> = Vec::new();
     for operation in capture_diff_slices(Algorithm::Patience, &old_pair_keys, &new_pair_keys) {
         let (tag, old_range, new_range) = operation.as_tag_tuple();

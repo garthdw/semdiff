@@ -3388,6 +3388,7 @@ replayed!(
         const_moved_below_new_import,
         const_replaced_by_twin_below,
         const_swapped_with_call,
+        const_swapped_with_if_holding_twin,
         consts_moved_above_interface,
         consts_reversed_below_function,
         csharp_directives_added_around_field,
@@ -3427,6 +3428,7 @@ replayed!(
         function_moved_between_blocks_only,
         function_moved_into_added_class,
         function_rewritten_under_kept_comment_without_final_newline,
+        function_swapped_with_if_holding_namesake,
         go_item_added_on_shared_line,
         go_local_var_in_block_added,
         go_one_line_body_expanded,
@@ -3443,6 +3445,7 @@ replayed!(
         if_deleted_beside_swapped_functions,
         if_edited_beside_added_twin,
         if_edited_beside_added_twin_sharing_words,
+        if_holding_twin_moved_below_const,
         if_moved_below_type_and_import,
         import_and_call_swapped_around_const,
         import_and_const_added_around_unterminated_line,
@@ -3526,6 +3529,7 @@ replayed!(
         test_inserted_inside_test,
         test_with_semicolon_added,
         top_level_if_indented,
+        top_level_ifs_swapped,
         top_level_test_with_semicolon_added,
         trailing_comment_added_to_statement,
         trailing_comment_own_unit,
@@ -3570,7 +3574,6 @@ replayed!(
         commented_interface_moved_below_class, // #205
         const_indented_and_twin_deleted, // #207
         const_moved_between_added_functions, // #208
-        const_swapped_with_if_holding_twin, // #211
         const_twin_function_renamed_above,
         crlf_became_lf,
         else_unwrapped_above_blank_line, // #140
@@ -3585,10 +3588,8 @@ replayed!(
         function_renamed_and_inner_const_deleted, // #217
         function_renamed_to_namesake_of_inner_const, // #252
         function_replaced_by_namesake_of_inner_const, // #243
-        function_swapped_with_if_holding_namesake, // #245
         functions_reversed_and_one_filled, // #218
         if_duplicated_empty_and_reindented,
-        if_holding_twin_moved_below_const,
         if_moved_into_block_below,
         if_moved_into_emptied_class, // #220
         indented_class_swapped_and_method_deleted, // #247
@@ -3614,7 +3615,6 @@ replayed!(
         swift_struct_became_class_with_member_added,
         test_duplicated_with_blank_lines,
         test_renamed_and_twin_statement_added,
-        top_level_ifs_swapped, // #235
         twin_if_added_and_first_filled,
         twin_if_and_parameter_added, // #236
         twin_if_deleted_and_parameter_added,

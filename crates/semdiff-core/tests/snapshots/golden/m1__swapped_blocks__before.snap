@@ -1,0 +1,83 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/names.ts": [
+    {
+      "id": "src/names.ts::variable::rate",
+      "kind": "variable",
+      "name": "rate",
+      "parent": null,
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 2,
+      "startByte": 14,
+      "endByte": 31,
+      "structuralHash": "44f8ec2b67d5c1bd"
+    },
+    {
+      "id": "src/names.ts::variable::points",
+      "kind": "variable",
+      "name": "points",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 5,
+      "startByte": 50,
+      "endByte": 68,
+      "structuralHash": "73f5507bfb0d9bc3"
+    }
+  ],
+  "src/top_level.ts": [
+    {
+      "id": "src/top_level.ts::variable::rate#1",
+      "kind": "variable",
+      "name": "rate",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 1,
+      "startByte": 0,
+      "endByte": 15,
+      "structuralHash": "7a7b3c3eb75d2042"
+    },
+    {
+      "id": "src/top_level.ts::variable::rate#2",
+      "kind": "variable",
+      "name": "rate",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 3,
+      "startByte": 30,
+      "endByte": 45,
+      "structuralHash": "7a7b3c3eb75d2042"
+    }
+  ],
+  "src/twins.ts": [
+    {
+      "id": "src/twins.ts::variable::rate#1",
+      "kind": "variable",
+      "name": "rate",
+      "parent": null,
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 2,
+      "startByte": 14,
+      "endByte": 31,
+      "structuralHash": "44f8ec2b67d5c1bd"
+    },
+    {
+      "id": "src/twins.ts::variable::rate#2",
+      "kind": "variable",
+      "name": "rate",
+      "parent": null,
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 7,
+      "startByte": 91,
+      "endByte": 108,
+      "structuralHash": "44f8ec2b67d5c1bd"
+    }
+  ]
+}

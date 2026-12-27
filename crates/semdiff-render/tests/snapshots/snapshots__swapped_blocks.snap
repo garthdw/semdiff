@@ -1,0 +1,246 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/names.ts",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "typescript",
+      "entities": [
+        {
+          "id": "src/names.ts::module::imports",
+          "kind": "module",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/names.ts",
+            "module"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 6,
+            "startByte": 0,
+            "endByte": 70
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 6,
+            "startByte": 0,
+            "endByte": 70
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 34,
+                "endByte": 47,
+                "startLine": 4,
+                "startColumn": 0,
+                "endLine": 4,
+                "endColumn": 13
+              },
+              {
+                "startByte": 69,
+                "endByte": 70,
+                "startLine": 6,
+                "startColumn": 0,
+                "endLine": 6,
+                "endColumn": 1
+              }
+            ],
+            "new": [
+              {
+                "startByte": 0,
+                "endByte": 13,
+                "startLine": 1,
+                "startColumn": 0,
+                "endLine": 1,
+                "endColumn": 13
+              },
+              {
+                "startByte": 35,
+                "endByte": 36,
+                "startLine": 3,
+                "startColumn": 0,
+                "endLine": 3,
+                "endColumn": 1
+              }
+            ]
+          }
+        },
+        {
+          "id": "src/names.ts::variable::rate",
+          "kind": "variable",
+          "change": "moved",
+          "renamed": false,
+          "moved": true,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/names.ts",
+            "rate"
+          ],
+          "oldSpan": {
+            "startLine": 2,
+            "endLine": 2,
+            "startByte": 14,
+            "endByte": 31
+          },
+          "newSpan": {
+            "startLine": 5,
+            "endLine": 5,
+            "startByte": 51,
+            "endByte": 68
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    },
+    {
+      "path": "src/top_level.ts",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "typescript",
+      "entities": [
+        {
+          "id": "src/top_level.ts::variable::rate#2",
+          "oldId": "src/top_level.ts::variable::rate#1",
+          "kind": "variable",
+          "change": "moved",
+          "renamed": false,
+          "moved": true,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/top_level.ts",
+            "rate"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 1,
+            "startByte": 0,
+            "endByte": 15
+          },
+          "newSpan": {
+            "startLine": 4,
+            "endLine": 4,
+            "startByte": 32,
+            "endByte": 47
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    },
+    {
+      "path": "src/twins.ts",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "typescript",
+      "entities": [
+        {
+          "id": "src/twins.ts::module::imports",
+          "kind": "module",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/twins.ts",
+            "module"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 11,
+            "startByte": 0,
+            "endByte": 153
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 11,
+            "startByte": 0,
+            "endByte": 153
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 0,
+                "endByte": 11,
+                "startLine": 1,
+                "startColumn": 0,
+                "endLine": 1,
+                "endColumn": 11
+              },
+              {
+                "startByte": 34,
+                "endByte": 51,
+                "startLine": 3,
+                "startColumn": 2,
+                "endLine": 4,
+                "endColumn": 1
+              }
+            ],
+            "new": [
+              {
+                "startByte": 102,
+                "endByte": 113,
+                "startLine": 8,
+                "startColumn": 0,
+                "endLine": 8,
+                "endColumn": 11
+              },
+              {
+                "startByte": 136,
+                "endByte": 153,
+                "startLine": 10,
+                "startColumn": 2,
+                "endLine": 11,
+                "endColumn": 1
+              }
+            ]
+          }
+        },
+        {
+          "id": "src/twins.ts::variable::rate#2",
+          "oldId": "src/twins.ts::variable::rate#1",
+          "kind": "variable",
+          "change": "moved",
+          "renamed": false,
+          "moved": true,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "src/twins.ts",
+            "rate"
+          ],
+          "oldSpan": {
+            "startLine": 2,
+            "endLine": 2,
+            "startByte": 14,
+            "endByte": 31
+          },
+          "newSpan": {
+            "startLine": 9,
+            "endLine": 9,
+            "startByte": 116,
+            "endByte": 133
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

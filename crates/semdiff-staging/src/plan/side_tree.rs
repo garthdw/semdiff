@@ -141,6 +141,14 @@ impl SideTree {
         }
     }
 
+    /// The entities whose staged span lies within `span`, ascending.
+    pub(super) fn held_by(&self, span: &Range<usize>) -> impl Iterator<Item = usize> {
+        self.starting_within(span).into_iter().filter(|&entity| {
+            self.staged_span(entity)
+                .is_some_and(|staged| encloses(span, &staged))
+        })
+    }
+
     /// The entities whose staged span starts within `span`, ascending: all
     /// those that may lie within it.
     pub(super) fn starting_within(&self, span: &Range<usize>) -> Vec<usize> {
