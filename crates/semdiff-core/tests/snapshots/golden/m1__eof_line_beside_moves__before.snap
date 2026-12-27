@@ -1,0 +1,99 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/call.ts": [
+    {
+      "id": "src/call.ts::variable::cart",
+      "kind": "variable",
+      "name": "cart",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 1,
+      "startByte": 0,
+      "endByte": 23,
+      "structuralHash": "b39eccdf3f6beb07"
+    }
+  ],
+  "src/deleted.ts": [
+    {
+      "id": "src/deleted.ts::interface::Order",
+      "kind": "interface",
+      "name": "Order",
+      "parent": null,
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 3,
+      "startByte": 29,
+      "endByte": 48,
+      "structuralHash": "e9fc54898b5e23d4"
+    }
+  ],
+  "src/function.ts": [
+    {
+      "id": "src/function.ts::function::clear",
+      "kind": "function",
+      "name": "clear",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 2,
+      "startByte": 0,
+      "endByte": 27,
+      "structuralHash": "300fdda1906522d0"
+    }
+  ],
+  "src/import.ts": [
+    {
+      "id": "src/import.ts::variable::cart",
+      "kind": "variable",
+      "name": "cart",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 1,
+      "startByte": 0,
+      "endByte": 23,
+      "structuralHash": "b39eccdf3f6beb07"
+    }
+  ],
+  "src/interface.ts": [
+    {
+      "id": "src/interface.ts::interface::Item#1",
+      "kind": "interface",
+      "name": "Item",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 2,
+      "startByte": 0,
+      "endByte": 18,
+      "structuralHash": "e9fc54898b5e23d4"
+    },
+    {
+      "id": "src/interface.ts::interface::Order",
+      "kind": "interface",
+      "name": "Order",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 4,
+      "startByte": 19,
+      "endByte": 38,
+      "structuralHash": "e9fc54898b5e23d4"
+    },
+    {
+      "id": "src/interface.ts::interface::Item#2",
+      "kind": "interface",
+      "name": "Item",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 6,
+      "startByte": 39,
+      "endByte": 57,
+      "structuralHash": "e9fc54898b5e23d4"
+    }
+  ]
+}

@@ -3387,6 +3387,7 @@ replayed!(
         commonjs_object_added,
         const_moved_below_new_import,
         const_replaced_by_twin_below,
+        const_swapped_with_call,
         consts_moved_above_interface,
         consts_reversed_below_function,
         csharp_directives_added_around_field,
@@ -3442,12 +3443,15 @@ replayed!(
         if_deleted_beside_swapped_functions,
         if_edited_beside_added_twin,
         if_edited_beside_added_twin_sharing_words,
+        if_moved_below_type_and_import,
         import_and_call_swapped_around_const,
+        import_and_const_added_around_unterminated_line,
         import_deleted_and_const_moved_below,
         import_joined_onto_one_line,
         import_replaces_function_without_final_newline,
         inline_if_to_block,
         inline_type_argument_in_function,
+        interface_and_import_deleted,
         interface_method_pairs_object_method,
         interface_moved_below_const_and_blank_line,
         interface_moved_past_twin,
@@ -3549,6 +3553,7 @@ replayed!(
         yaml_keys_added_to_empty_file,
         yaml_last_compact_key_deleted,
         yaml_last_key_deleted_below_comment,
+        yaml_lines_added_beside_syntax_error,
         yaml_mapping_became_sequence,
         yaml_only_key_of_item_replaced,
         yaml_trailing_spaces_after_key,
@@ -3565,7 +3570,6 @@ replayed!(
         commented_interface_moved_below_class, // #205
         const_indented_and_twin_deleted, // #207
         const_moved_between_added_functions, // #208
-        const_swapped_with_call, // #210
         const_swapped_with_if_holding_twin, // #211
         const_twin_function_renamed_above,
         crlf_became_lf,
@@ -3585,12 +3589,9 @@ replayed!(
         functions_reversed_and_one_filled, // #218
         if_duplicated_empty_and_reindented,
         if_holding_twin_moved_below_const,
-        if_moved_below_type_and_import,
         if_moved_into_block_below,
         if_moved_into_emptied_class, // #220
-        import_and_const_added_around_unterminated_line,
         indented_class_swapped_and_method_deleted, // #247
-        interface_and_import_deleted, // #242
         interface_moved_below_added_comment,
         interface_twin_renamed_below_other,
         interface_twins_swapped_below_import, // #224

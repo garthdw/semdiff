@@ -744,18 +744,22 @@ impl<'a> Renderer<'a> {
         let whitespace: Vec<LinePair> = if quiet {
             // Whitespace, the file's end and the module's units; another
             // line there is an unchanged entity's that git aligns with its
-            // twin.
-            let units = plan.map(|plan| plan.change_units(module));
+            // twin. A file whose text differs only next to a syntax error has
+            // neither units nor other entities: every line is the module's.
+            let units = plan
+                .map(|plan| plan.change_units(module))
+                .filter(|units| !units.is_empty() || file.entities.len() > 1);
             let (old_moved_along, new_moved_along): (FastSet<usize>, FastSet<usize>) = tags
                 .lines
                 .into_iter()
                 .flat_map(|lines| lines.blanks_moved_along(&file.entities))
                 .unzip();
+            let relined_end = tags.lines.and_then(|lines| lines.relined_end);
             let owned = |text: &[&str], old: Option<usize>, new: Option<usize>| {
                 let line = old.or(new).unwrap_or_default();
                 let moved_along = old.is_some_and(|line| old_moved_along.contains(&line))
                     || new.is_some_and(|line| new_moved_along.contains(&line));
-                line == text.len()
+                relined_end.is_some_and(|end| old == Some(end.old) || new == Some(end.new))
                     || !moved_along
                         && text
                             .get(line.wrapping_sub(1))
@@ -1811,27 +1815,27 @@ impl<'a> Renderer<'a> {
                 (at, (old, new), whitespace)
             })
             .collect();
-        // The end of the file is the module's change that no unit stages; any
-        // other line git changes outside the units is whitespace staged with
-        // an item, or a line of an unchanged entity git aligns elsewhere.
-        let shown = |text: &[&str], line: usize| {
-            line == text.len()
-                && text
-                    .get(line.wrapping_sub(1))
-                    .is_some_and(|text| !text.trim().is_empty())
-        };
-        for (old, new) in lines.outside(entities, &entity.id) {
-            for line in old.into_iter().flatten() {
-                let kept = kept_pairs.iter().any(|&(old, _)| old == line);
-                if !covered(Some(line), None) && !kept && shown(old_text, line) {
-                    segments.push((new_of(line), (Some(line..=line), None), false));
-                }
-            }
-            for line in new.into_iter().flatten() {
-                let kept = kept_pairs.iter().any(|&(_, new)| new == line);
-                if !covered(None, Some(line)) && !kept && shown(new_text, line) {
-                    segments.push((line, (None, Some(line..=line)), false));
-                }
+        // The line break at the end of the file is the module's change that no
+        // unit stages; any other line git changes outside the units is
+        // whitespace staged with an item, or a line of an unchanged entity git
+        // aligns elsewhere.
+        if let Some(end) = lines.relined_end.filter(|end| end.new == new_text.len()) {
+            let outside = lines.outside(entities, &entity.id);
+            let holds = |side: Side, line: usize| {
+                outside.iter().any(|(old, new)| {
+                    side.pick(old, new)
+                        .as_ref()
+                        .is_some_and(|lines| lines.contains(&line))
+                })
+            };
+            if holds(Side::Old, end.old)
+                && holds(Side::New, end.new)
+                && !covered(Some(end.old), None)
+                && !covered(None, Some(end.new))
+                && !kept_pairs.contains(&(end.old, end.new))
+            {
+                let lines = (Some(end.old..=end.old), Some(end.new..=end.new));
+                segments.push((end.new, lines, false));
             }
         }
         segments.sort_by_key(|(at, (_, new), _)| (*at, new.is_some()));
@@ -1980,7 +1984,14 @@ impl<'a> Renderer<'a> {
             mark_whitespace(
                 mark_relined_end(
                     unchanged_by_git(rows, lines, &kept_pairs, units),
-                    lines.relined_end,
+                    // A line that moved shows where it was and where it is.
+                    lines.relined_end.filter(|end| {
+                        !units.iter().any(|unit| {
+                            unit.moved
+                                && unit_contains(unit, Some(end.old), None)
+                                && unit_contains(unit, None, Some(end.new))
+                        })
+                    }),
                 ),
                 old_text,
                 new_text,
