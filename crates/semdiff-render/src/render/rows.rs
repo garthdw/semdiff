@@ -6,6 +6,7 @@ use semdiff_core::file_lines::FileLines;
 use semdiff_lang_api::FastSet;
 use semdiff_lang_api::extract::Span;
 use semdiff_staging::Side;
+pub(super) use semdiff_staging::token_diff::has_word;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Change {
@@ -395,12 +396,6 @@ pub(super) fn one_side(row: &Row) -> Option<Side> {
 
 /// What a closer may gain or lose and still be the same line of a move.
 pub(super) const SEPARATORS: [char; 2] = [',', ';'];
-
-/// Whether a line has a word or number on it, not brackets or punctuation
-/// alone.
-pub(super) fn has_word(line: &str) -> bool {
-    line.chars().any(char::is_alphanumeric)
-}
 
 /// The line `number` of `lines` as a row removed or added whole.
 pub(super) fn whole_line<'a>(side: Side, lines: &[&'a str], number: usize) -> Row<'a> {
