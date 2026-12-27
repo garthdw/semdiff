@@ -3642,7 +3642,6 @@ replayed!(
         function_reindented_and_const_added_in_if, // #299
         function_renamed_to_namesake_of_inner_const, // #252
         functions_reversed_and_one_filled, // #218
-        if_deleted_above_emptied_if, // #307
         if_deleted_below_swapped_statements, // #306
         if_duplicated_empty_and_reindented,
         if_edited_and_reindented, // #300

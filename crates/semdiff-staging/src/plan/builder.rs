@@ -2273,6 +2273,16 @@ fn like_statements<'t>(old_keys: &[Key<'t>], new_keys: &[Key<'t>]) -> Vec<(usize
             if 2 * kept_words > most {
                 return Some(opening_bonus as f64 + kept_words as f64 / (most + 1) as f64);
             }
+            // A block whose body was emptied or filled keeps the same header
+            // and closing line; a bare keyword like `try {` may be a wrapper.
+            let one_empty = old_inner.get(old).is_some_and(Vec::is_empty)
+                || new_inner.get(new).is_some_and(Vec::is_empty);
+            if one_empty
+                && shared >= 2
+                && old_opening.is_some_and(|opening| words(opening).count() > 1)
+            {
+                return Some(opening_bonus as f64);
+            }
         }
         if old_count == 1 && new_count == 1 {
             return like_lines(old_keys.get(old)?, new_keys.get(new)?);
