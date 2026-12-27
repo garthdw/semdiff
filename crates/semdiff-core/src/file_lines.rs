@@ -18,11 +18,10 @@ pub struct FileLines {
     blank_changes: Sides<FastSet<usize>>,
     /// The changed lines with a letter or digit on them.
     code_changes: Sides<FastSet<usize>>,
-    /// The entity that stages each changed line, when the file has a stage
-    /// plan to say so: the one whose edit takes in the line's first
-    /// non-blank byte, or its start when it is blank.
-    /// With the owner's change unit that stages the line.
-    line_owners: Option<Sides<LineOwners>>,
+    /// What staging says about each changed line, when the file has a stage
+    /// plan: either staged by an entity (and optional change unit), or
+    /// changed only in git's alignment.
+    provenance: Option<Sides<LineProvenanceMap>>,
     /// The changed blank lines between statements, with the
     /// entity and change unit that stage each.
     blank_line_owners: Sides<LineOwners>,
@@ -32,11 +31,6 @@ pub struct FileLines {
     /// The file's changed entities by id: an edit of any other entity (a
     /// member reindented with its class) has no rows of its own.
     changed: FastMap<String, ChangedEntity>,
-    /// The changed lines that no edit takes in and whose entity
-    /// has nothing to stage: git's alignment slid them out of a neighbour.
-    /// Each with the entity that stages an identical line next to it, when
-    /// one does (git took one copy of a repeated line for the other).
-    stray_lines: Sides<StrayLines>,
     /// The blank changed lines each entity stages, when the file has a stage
     /// plan to say so.
     slid_owners: Option<FastMap<String, SlidLines>>,
@@ -49,6 +43,18 @@ pub struct FileLines {
     /// The changed entities that a syntax error keeps from being staged: no
     /// row stages them.
     refused: FastSet<String>,
+}
+
+type LineProvenanceMap = FastMap<usize, LineProvenance>;
+
+enum LineProvenance {
+    /// Staged by an entity (whose edit takes in the line's first non-blank
+    /// byte, or its start when blank), and its change unit that does.
+    Staged { owner: String, unit: Option<usize> },
+    /// Changed only in git's alignment: no edit takes it in and its entity
+    /// stages nothing. Holds the entity staging an identical neighbouring
+    /// line, when one does.
+    GitOnly { twin_owner: Option<String> },
 }
 
 struct ChangedEntity {
@@ -138,8 +144,6 @@ impl RelinedEnd {
         gained().or_else(lost)
     }
 }
-
-type StrayLines = FastMap<usize, Option<String>>;
 
 /// A text's lines without their carriage returns: `str::lines` keeps the one
 /// ending a last line that has no line feed.
@@ -266,8 +270,8 @@ impl FileLines {
         let blank_changes: Sides<FastSet<usize>> = changed_lines(|text| text.trim().is_empty());
         let code_changes: Sides<FastSet<usize>> =
             changed_lines(|text| text.contains(char::is_alphanumeric));
-        let line_owners = plan.map(|plan| {
-            let owners = |text: &str, side: Side| {
+        let provenance = plan.map(|plan| {
+            let classify = |text: &str, side: Side| {
                 let blanks = blank_changes.get(side);
                 let code = code_changes.get(side);
                 let other_lines = LazyCell::new(|| {
@@ -308,8 +312,7 @@ impl FileLines {
                         }
                     })
                 };
-                let mut owned = FastMap::default();
-                let mut stray = FastMap::default();
+                let mut map = LineProvenanceMap::default();
                 for number in changes
                     .iter()
                     .flat_map(|(old, new)| side.pick(old, new).clone())
@@ -332,28 +335,31 @@ impl FileLines {
                     };
                     match reindented.or(owner) {
                         Some((owner, unit)) => {
-                            owned.insert(number, (owner.to_owned(), unit));
+                            map.insert(
+                                number,
+                                LineProvenance::Staged {
+                                    owner: owner.to_owned(),
+                                    unit,
+                                },
+                            );
                         }
                         None if plan.stages_nothing_at(side, byte) || kept_on_both_sides() => {
-                            stray.insert(number, twin_owner(number, text));
+                            map.insert(
+                                number,
+                                LineProvenance::GitOnly {
+                                    twin_owner: twin_owner(number, text),
+                                },
+                            );
                         }
                         None => {}
                     }
                 }
-                (owned, stray)
+                map
             };
-            let ((old_owned, old_stray), (new_owned, new_stray)) =
-                (owners(old_text, Side::Old), owners(new_text, Side::New));
-            (
-                Sides {
-                    old: old_owned,
-                    new: new_owned,
-                },
-                Sides {
-                    old: old_stray,
-                    new: new_stray,
-                },
-            )
+            Sides {
+                old: classify(old_text, Side::Old),
+                new: classify(new_text, Side::New),
+            }
         });
         let blank_line_owners = plan.map_or_default(|plan| {
             Sides::of(|side| blank_line_owners(plan, side.pick(old_text, new_text), &changes, side))
@@ -386,10 +392,6 @@ impl FileLines {
             };
             Sides::of(owners)
         });
-        let (line_owners, stray_lines) = match line_owners {
-            Some((owners, stray)) => (Some(owners), stray),
-            None => (None, Sides::default()),
-        };
         let relined_end = RelinedEnd::of_texts(old_text, new_text, &changes);
         let carriage_returns = |text: &str| {
             text.split('\n')
@@ -404,7 +406,7 @@ impl FileLines {
             blank_changes,
             code_changes,
             changes,
-            line_owners,
+            provenance,
             blank_line_owners,
             kept_blank_owners,
             changed: entities
@@ -417,7 +419,6 @@ impl FileLines {
                     (entity.id.clone(), changed)
                 })
                 .collect(),
-            stray_lines,
             slid_owners: None,
             relined_end,
             refused: plan.map_or_default(|plan| {
@@ -483,16 +484,34 @@ impl FileLines {
             .is_some_and(|changed| changed.lines.old.is_some() && changed.lines.new.is_some())
     }
 
+    fn provenance_at(&self, side: Side, line: usize) -> Option<&LineProvenance> {
+        self.provenance.as_ref()?.get(side).get(&line)
+    }
+
     fn owner(&self, side: Side, line: usize) -> Option<&str> {
         self.owner_and_unit(side, line).map(|(owner, _)| owner)
     }
 
     /// The entity that stages the line, and its change unit that does.
     fn owner_and_unit(&self, side: Side, line: usize) -> Option<(&str, Option<usize>)> {
-        let owners = self.line_owners.as_ref()?.get(side);
-        owners
-            .get(&line)
-            .map(|(owner, unit)| (owner.as_str(), *unit))
+        match self.provenance_at(side, line)? {
+            LineProvenance::Staged { owner, unit } => Some((owner.as_str(), *unit)),
+            LineProvenance::GitOnly { .. } => None,
+        }
+    }
+
+    fn stray_twin(&self, side: Side, line: usize) -> Option<&str> {
+        match self.provenance_at(side, line)? {
+            LineProvenance::GitOnly { twin_owner } => twin_owner.as_deref(),
+            LineProvenance::Staged { .. } => None,
+        }
+    }
+
+    fn is_stray_line(&self, side: Side, line: usize) -> bool {
+        matches!(
+            self.provenance_at(side, line),
+            Some(LineProvenance::GitOnly { .. })
+        )
     }
 
     /// The change unit of `entity` that stages a row of one blank line.
@@ -541,13 +560,13 @@ impl FileLines {
         // Each changed line of one side, whether it may slide (blank, or
         // stray) and who stages it.
         let owners = |numbers: &Range<usize>, side: Side, one_sided: bool| {
-            let (blanks, stray) = (self.blank_changes.get(side), self.stray_lines.get(side));
+            let blanks = self.blank_changes.get(side);
             let code = self.code_changes.get(side);
             numbers
                 .clone()
                 .map(|number| {
                     let slides = blanks.contains(&number)
-                        || one_sided && stray.contains_key(&number) && !code.contains(&number);
+                        || one_sided && self.is_stray_line(side, number) && !code.contains(&number);
                     let owner = self
                         .blank_line_owner(side, number)
                         .map(|(owner, _)| owner.as_str())
@@ -579,12 +598,11 @@ impl FileLines {
             }
             for side in Side::BOTH {
                 let (own, other) = side.pick((&old_side, &new_side), (&new_side, &old_side));
-                let stray = self.stray_lines.get(side);
                 for &(number, _, owner) in own.iter().filter(|line| slid(line)) {
                     let Some(owner) = owner
                         .or_else(|| nearest(own, number))
                         .or_else(|| other.iter().find_map(|&(.., owner)| owner))
-                        .or_else(|| stray.get(&number).and_then(Option::as_deref))
+                        .or_else(|| self.stray_twin(side, number))
                     else {
                         continue;
                     };
@@ -757,11 +775,11 @@ impl FileLines {
     /// that was put around others indents them anew, so it has lines on the
     /// side that it is not on.
     fn owned_lines(&self, side: Side, entity: &EntityChange) -> Option<RangeInclusive<usize>> {
-        let owners = self.line_owners.as_ref()?.get(side);
-        let owned = owners
-            .iter()
-            .filter(|(_, (owner, _))| *owner == entity.id)
-            .map(|(line, _)| *line);
+        let provenance = self.provenance.as_ref()?.get(side);
+        let owned = provenance.iter().filter_map(|(&line, state)| match state {
+            LineProvenance::Staged { owner, .. } if *owner == entity.id => Some(line),
+            _ => None,
+        });
         let (first, last) = owned.fold(None, |range: Option<(usize, usize)>, line| {
             Some(range.map_or((line, line), |(first, last)| {
                 (first.min(line), last.max(line))
@@ -774,10 +792,7 @@ impl FileLines {
     /// span, and past either end each changed line with code that it
     /// stages, with the changed blank lines between.
     pub fn whole_lines(&self, entity: &str, span: &Span, side: Side) -> RangeInclusive<usize> {
-        let owner = |line: usize| {
-            let owners = self.line_owners.as_ref()?.get(side);
-            owners.get(&line).map(|(owner, _)| owner.as_str())
-        };
+        let owner = |line: usize| self.owner(side, line);
         let blanks = self.blank_changes.get(side);
         let blank =
             |line: usize| blanks.contains(&line) && owner(line).is_none_or(|owner| owner == entity);
@@ -852,8 +867,8 @@ impl FileLines {
                         && self.is_paired(owner);
             }
             // Code that only git moves is of an entity that stages nothing.
-            let moved_by_git_only = self.stray_lines.get(side).contains_key(&line)
-                && self.code_changes.get(side).contains(&line);
+            let moved_by_git_only =
+                self.is_stray_line(side, line) && self.code_changes.get(side).contains(&line);
             !moved_by_git_only && !on_any(&members, side, line)
         };
         let own_pieces = |lines: &Range<usize>, side: Side| {
@@ -976,8 +991,8 @@ impl FileLines {
     }
 
     pub fn is_stray(&self, old: Option<usize>, new: Option<usize>) -> bool {
-        old.is_some_and(|line| self.stray_lines.old.contains_key(&line))
-            || new.is_some_and(|line| self.stray_lines.new.contains_key(&line))
+        old.is_some_and(|line| self.is_stray_line(Side::Old, line))
+            || new.is_some_and(|line| self.is_stray_line(Side::New, line))
     }
 
     /// The lines of the other side in the change that holds a line of `side`.
