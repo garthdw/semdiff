@@ -60,7 +60,7 @@ For entities that changed in place, the line numbers are git's. Git can match th
 
 An `s` record comes first among the records of its row. It appears on every row of an entity's block, except `⋯` rows.
 
-- The unit is empty for a row outside every unit. On a heading, a number means that the heading stands for that unit, such as a move.
+- The unit is empty for a row outside every unit. On a heading, a number means that the heading stands for that unit, such as a move. So does the heading of a collapsed entity for its one unit without rows, such as a rename.
 - The entity ID is percent-encoded. Decode it before you pass it to `semdiff stage --entity`.
 - A file that doesn't support staging by entity has no `s` records.
 
