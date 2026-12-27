@@ -78,6 +78,12 @@ impl Parsed {
                 .get(at)
                 .is_some_and(|range| range.start < deferred.bytes.end)
         };
+        let remaining: Vec<Deferred> = self
+            .deferred
+            .iter()
+            .filter(|deferred| !overlaps(deferred))
+            .cloned()
+            .collect();
         (self.leaves, self.gaps) = with_deferred(
             self.language,
             &self.syntax,
@@ -85,6 +91,7 @@ impl Parsed {
             std::mem::take(&mut self.deferred),
             overlaps,
         );
+        self.deferred = remaining;
     }
 
     /// The `changed` leaves as ranges, a run of adjacent ones as one.
