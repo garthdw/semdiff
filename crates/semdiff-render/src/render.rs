@@ -476,31 +476,33 @@ impl<'a> Renderer<'a> {
                 self.options.changed_lines,
             );
         }
-        let ((rows, unit_of), moved): ((Vec<Row>, Vec<_>), Vec<_>) = placed
-            .into_iter()
-            .map(|placed| ((placed.row, placed.unit), placed.moved))
-            .unzip();
+        let unit_of: Vec<_> = placed.iter().map(|placed| placed.unit).collect();
         let (margins, margin) = self.unit_margins(units, &unit_of, tags.margin);
         let runs = parts
             .into_iter()
-            .filter_map(|part| row_run(part, &rows, &moved, tags.lines))
+            .filter_map(|part| row_run(part, &placed, tags.lines))
             .collect();
         Block {
-            lines: rows
+            lines: placed
                 .iter()
                 .zip(&margins)
-                .zip(&unit_of)
-                .zip(&moved)
-                .map(|(((row, margin), unit), moved)| {
-                    self.tagged_row(tags, row, margin, *unit, *moved, highlights)
+                .map(|(placed, margin)| {
+                    self.tagged_row(
+                        tags,
+                        &placed.row,
+                        margin,
+                        placed.unit,
+                        placed.moved,
+                        highlights,
+                    )
                 })
                 .collect(),
             runs,
             placed: 0,
-            members: rows
+            members: placed
                 .iter()
                 .enumerate()
-                .filter_map(|(index, row)| match row {
+                .filter_map(|(index, placed)| match &placed.row {
                     Row::Member { children, .. } if !children.is_empty() => {
                         Some((index, children.to_vec()))
                     }

@@ -621,25 +621,28 @@ pub(super) fn row_parts(
 
 pub(super) fn row_run(
     range: Range<usize>,
-    rows: &[Row],
-    moved: &[bool],
+    rows: &[PlacedRow],
     lines: Option<&FileLines>,
 ) -> Option<RowRun> {
     let part = rows.get(range.clone())?;
-    let part_moved = moved.get(range.clone())?;
     // A moved line is where its `›` end is; another removed one where
     // git removes it.
     let first_change = part
         .iter()
-        .zip(part_moved)
-        .filter(|(row, moved)| row.is_change() && !(**moved && one_side(row) == Some(Side::Old)))
-        .filter_map(|(row, _)| row_position(row, lines))
+        .filter(|placed| {
+            placed.row.is_change() && !(placed.moved && one_side(&placed.row) == Some(Side::Old))
+        })
+        .filter_map(|placed| row_position(&placed.row, lines))
         .min()
-        .or_else(|| part.iter().filter_map(|row| row_position(row, lines)).min());
+        .or_else(|| {
+            part.iter()
+                .filter_map(|placed| row_position(&placed.row, lines))
+                .min()
+        });
     // The new lines it shows; the old ones when it only removes.
     let side_lines = |new: bool| {
-        let shown = part.iter().filter_map(|row| {
-            let (old_line, new_line) = row.lines()?;
+        let shown = part.iter().filter_map(|placed| {
+            let (old_line, new_line) = placed.row.lines()?;
             if new { new_line } else { old_line }
         });
         shown
@@ -652,7 +655,10 @@ pub(super) fn row_run(
         rows: range,
         first_change,
         lines: side_lines(true).or_else(|| side_lines(false)),
-        row_lines: part.iter().filter_map(Row::lines).collect(),
+        row_lines: part
+            .iter()
+            .filter_map(|placed| placed.row.lines())
+            .collect(),
     })
 }
 
