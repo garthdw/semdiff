@@ -8,7 +8,7 @@ use std::ops::Range;
 use anyhow::{Context, Result, bail};
 use similar::{Algorithm, DiffTag, capture_diff_slices};
 
-use crate::line_diff::line_diff;
+use crate::line_diff::LineChanges;
 use crate::model::{Side, Sides};
 use crate::pairing::BlockHeader;
 use crate::plan::compose::{Bases, Container, EditId, Frame, Part, Piece, Unit};
@@ -108,15 +108,9 @@ pub(super) struct Builder<'s> {
     /// The edit that moves the container being built, when it moved.
     pub(super) relocation: Option<EditId>,
     pub(super) requires: Vec<(EditId, EditId)>,
-    /// The lines git's diff of the file leaves unchanged: the renderer's rows.
-    pub(super) git_lines: OnceCell<GitLines>,
-}
-
-/// The lines, 1-based, that git's diff of a file leaves unchanged.
-pub(super) struct GitLines {
-    /// The new line each unchanged old line pairs with.
-    new_of_old: FastMap<usize, usize>,
-    unchanged_new: FastSet<usize>,
+    /// The lines git's diff of the file changes, computed on demand and
+    /// handed to `StagePlan` so `FileLines` can reuse it.
+    pub(super) line_changes: OnceCell<LineChanges>,
 }
 
 /// How far a `Builder` had got, to undo what it built since.
@@ -149,39 +143,15 @@ impl Builder<'_> {
         self.requires.truncate(checkpoint.requires);
     }
 
-    fn git_lines(&self) -> &GitLines {
-        self.git_lines.get_or_init(|| {
-            let (lines, diff) = line_diff(self.old.text(), self.new.text());
-            let ends = (lines.before.len(), lines.after.len());
-            // The unchanged lines before each hunk, and after the last, pair
-            // in order.
-            let hunks = diff
-                .hunks()
-                .map(|hunk| {
-                    let range = |lines: Range<u32>| lines.start as usize..lines.end as usize;
-                    (range(hunk.before), range(hunk.after))
-                })
-                .chain(std::iter::once((ends.0..ends.0, ends.1..ends.1)));
-            let mut new_of_old = FastMap::default();
-            let (mut old_line, mut new_line) = (0, 0);
-            for (before, after) in hunks {
-                for offset in 0..before.start.saturating_sub(old_line) {
-                    new_of_old.insert(old_line + offset + 1, new_line + offset + 1);
-                }
-                (old_line, new_line) = (before.end, after.end);
-            }
-            let unchanged_new = new_of_old.values().copied().collect();
-            GitLines {
-                new_of_old,
-                unchanged_new,
-            }
-        })
+    fn line_changes(&self) -> &LineChanges {
+        self.line_changes
+            .get_or_init(|| LineChanges::between(self.old.text(), self.new.text()))
     }
 
     /// Whether git's diff of the file pairs the lines `old` spans with those
     /// `new` spans, unchanged, one by one.
     fn git_pairs(&self, old: &Range<usize>, new: &Range<usize>) -> bool {
-        let new_of_old = &self.git_lines().new_of_old;
+        let line_changes = self.line_changes();
         let lines = |tree: &SideTree, range: &Range<usize>| {
             tree.parsed
                 .as_ref()
@@ -191,9 +161,9 @@ impl Builder<'_> {
         match (lines(self.old, old), lines(self.new, new)) {
             (Some(old_lines), Some(new_lines)) => {
                 old_lines.clone().count() == new_lines.clone().count()
-                    && old_lines
-                        .zip(new_lines)
-                        .all(|(old_line, new_line)| new_of_old.get(&old_line) == Some(&new_line))
+                    && old_lines.zip(new_lines).all(|(old_line, new_line)| {
+                        line_changes.new_of_unchanged(old_line) == Some(new_line)
+                    })
             }
             (old_lines, new_lines) => old_lines.is_none() && new_lines.is_none(),
         }
@@ -233,7 +203,7 @@ impl Builder<'_> {
                 .filter(|line| line.chars().any(char::is_alphanumeric))
                 .collect()
         };
-        let git_lines = self.git_lines();
+        let line_changes = self.line_changes();
         // The lines of a side outside `inside` that git changed.
         let changed_outside = |side: Side, inside: Range<usize>| {
             let tree = self.tree(side);
@@ -244,11 +214,8 @@ impl Builder<'_> {
                 .filter_map(move |(index, line)| {
                     let at = start;
                     start += line.len();
-                    let unchanged = match side {
-                        Side::Old => git_lines.new_of_old.contains_key(&(index + 1)),
-                        Side::New => git_lines.unchanged_new.contains(&(index + 1)),
-                    };
-                    (!unchanged && !inside.contains(&at)).then(|| line.trim())
+                    let changed = line_changes.is_changed(side, index + 1);
+                    (changed && !inside.contains(&at)).then(|| line.trim())
                 })
         };
         let (old_changed, new_changed) = (changed(Side::Old), changed(Side::New));

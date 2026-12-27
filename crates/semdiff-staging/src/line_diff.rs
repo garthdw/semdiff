@@ -1,8 +1,58 @@
+use std::ops::Range;
+
 use gix::diff::blob::{Algorithm, Diff, InternedInput, diff_with_slider_heuristics};
 use tree_sitter::{InputEdit, Point, Tree};
 
+use crate::model::Side;
 use semdiff_lang_api::LanguagePlugin;
 use semdiff_lang_api::tokens::parse_edited_tree;
+
+/// 1-based half-open line ranges `(old, new)` that `git diff` changes.
+#[derive(Debug, Clone)]
+pub struct LineChanges {
+    changes: Vec<(Range<usize>, Range<usize>)>,
+}
+
+impl LineChanges {
+    pub fn between(old: &str, new: &str) -> Self {
+        let one_based = |lines: Range<u32>| lines.start as usize + 1..lines.end as usize + 1;
+        let changes = line_diff(old, new)
+            .1
+            .hunks()
+            .map(|hunk| (one_based(hunk.before), one_based(hunk.after)))
+            .collect();
+        Self { changes }
+    }
+
+    pub fn changes(&self) -> &[(Range<usize>, Range<usize>)] {
+        &self.changes
+    }
+
+    pub fn into_changes(self) -> Vec<(Range<usize>, Range<usize>)> {
+        self.changes
+    }
+
+    pub fn is_changed(&self, side: Side, line: usize) -> bool {
+        self.changes
+            .iter()
+            .any(|(old, new)| side.pick(old, new).contains(&line))
+    }
+
+    /// The new line of an unchanged old line; `None` for a changed one.
+    pub fn new_of_unchanged(&self, old: usize) -> Option<usize> {
+        let mut shift: isize = 0;
+        for (old_lines, new_lines) in &self.changes {
+            if old_lines.contains(&old) {
+                return None;
+            }
+            if old_lines.start > old {
+                break;
+            }
+            shift += new_lines.len().cast_signed() - old_lines.len().cast_signed();
+        }
+        old.checked_add_signed(shift)
+    }
+}
 
 /// The lines of both sides, and what `git diff` changes by default: the line
 /// identities that poorgit's patches use.
