@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use crate::model::{Side, UnitKind};
+use crate::model::{Side, Sides, UnitKind};
 use crate::plan::StagePlan;
 use crate::plan::side_tree::{List, ListItem, SideTree, Spans, encloses};
 use semdiff_lang_api::{FastMap, FastSet};
@@ -281,7 +281,32 @@ pub(super) enum Claim {
 /// tried: by container, its head, header and parts in turn, and last the
 /// entities placed elsewhere, whose lines come from their own container,
 /// unchanged ones with no edit, but placing them moves them.
-pub(super) fn claims(containers: &[Container], side: Side) -> Vec<(Range<usize>, Claim)> {
+pub(super) fn claims(
+    containers: &[Container],
+    side: Side,
+    texts: &Sides<&str>,
+) -> Vec<(Range<usize>, Claim)> {
+    // An edit of the space around code that stays as it is, indentation
+    // included, leaves the lines of that code alone.
+    let around_kept = |old: &Range<usize>, new: &Range<usize>| -> [Range<usize>; 2] {
+        // Where the first line of the code starts, with its indentation.
+        let kept = |side: Side, range: &Range<usize>| {
+            let text = texts.get(side).get(range.clone()).unwrap_or_default();
+            let (space, code) = text.split_at(text.len() - text.trim_start().len());
+            let line = space.rfind('\n').map_or(0, |at| at + 1);
+            let end = space.len() + code.trim_end().len();
+            (line, text.get(line..end).unwrap_or_default())
+        };
+        let ((old_line, old_code), (new_line, new_code)) =
+            (kept(Side::Old, old), kept(Side::New, new));
+        let (range, line) = side.pick((old, old_line), (new, new_line));
+        if old_code == new_code {
+            let start = range.start + line;
+            [range.start..start, start + old_code.len()..range.end]
+        } else {
+            [range.clone(), range.end..range.end]
+        }
+    };
     let mut claims = Vec::new();
     for container in containers {
         let frame = side.pick(&container.old, &container.new);
@@ -308,7 +333,9 @@ pub(super) fn claims(containers: &[Container], side: Side) -> Vec<(Range<usize>,
                     old,
                     new,
                     edit: Some(edit),
-                } => claims.push((side.pick(old, new).clone(), Claim::Edit(*edit))),
+                } => {
+                    claims.extend(around_kept(old, new).map(|range| (range, Claim::Edit(*edit))));
+                }
                 Part::Entity {
                     old_lead,
                     new_lead,
@@ -317,11 +344,10 @@ pub(super) fn claims(containers: &[Container], side: Side) -> Vec<(Range<usize>,
                     edit: Some(edit),
                     ..
                 } => claims.extend(
-                    [
-                        side.pick(old_lead, new_lead),
-                        side.pick(old_trail, new_trail),
-                    ]
-                    .map(|range| (range.clone(), Claim::Edit(*edit))),
+                    around_kept(old_lead, new_lead)
+                        .into_iter()
+                        .chain([side.pick(old_trail, new_trail).clone()])
+                        .map(|range| (range, Claim::Edit(*edit))),
                 ),
                 Part::Region(pieces) => {
                     for piece in pieces {

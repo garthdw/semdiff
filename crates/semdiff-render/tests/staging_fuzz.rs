@@ -3386,6 +3386,7 @@ replayed!(
         commonjs_methods_edited,
         commonjs_object_added,
         const_moved_below_new_import,
+        const_replaced_by_twin_below,
         consts_moved_above_interface,
         consts_reversed_below_function,
         csharp_directives_added_around_field,
@@ -3470,6 +3471,7 @@ replayed!(
         md_heading_added_above_first,
         member_moved_into_one_line_class,
         member_moved_out_of_one_line_class,
+        method_deleted_above_edited_one,
         method_moved_out_of_deleted_class,
         method_moved_out_of_emptied_object,
         method_replaced_by_one_above_sibling,
@@ -3516,6 +3518,7 @@ replayed!(
         swapped_statements_edited,
         template_const_moved_below_function,
         test_call_in_if_added,
+        test_duplicated_above_import,
         test_inserted_inside_test,
         test_with_semicolon_added,
         top_level_if_indented,
@@ -3562,7 +3565,6 @@ replayed!(
         commented_interface_moved_below_class, // #205
         const_indented_and_twin_deleted, // #207
         const_moved_between_added_functions, // #208
-        const_replaced_by_twin_below, // #209
         const_swapped_with_call, // #210
         const_swapped_with_if_holding_twin, // #211
         const_twin_function_renamed_above,
@@ -3599,7 +3601,6 @@ replayed!(
         md_subheading_splits_section,
         method_became_function, // #226
         method_between_code_on_its_lines_moved, // #254
-        method_deleted_above_edited_one, // #227
         method_indented_in_swapped_classes, // #228
         method_moved_to_class_below, // #229
         method_moved_to_renamed_class,
@@ -3610,7 +3611,6 @@ replayed!(
         reindented_if_unchanged_twin, // #1
         statement_added_beside_variable_on_its_line,
         swift_struct_became_class_with_member_added,
-        test_duplicated_above_import,
         test_duplicated_with_blank_lines,
         test_renamed_and_twin_statement_added,
         top_level_ifs_swapped, // #235

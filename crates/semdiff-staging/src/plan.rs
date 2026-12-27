@@ -547,7 +547,11 @@ impl StagePlan {
                 }
             }
         }
-        let edit_spans = Sides::of(|side| edit_spans(&claims(&containers, side)));
+        let texts = Sides {
+            old: old.text(),
+            new: new.text(),
+        };
+        let edit_spans = Sides::of(|side| edit_spans(&claims(&containers, side, &texts)));
         let mut plan = Self {
             old,
             new,
