@@ -229,6 +229,18 @@ pub trait LanguagePlugin: Sync {
 
     // Staging
 
+    /// Whether a statement of `kind` has a body of statements (an `if`, a loop,
+    /// `try`, a block), so that wrapping other statements in it can be shown
+    /// as one change.
+    fn is_block_statement(&self, kind: &str) -> bool {
+        self.info().statement_block_kinds.contains(&kind)
+            || matches!(kind, "statement_block" | "block")
+            || ["if_", "for_", "while_", "do_", "try_", "with_"]
+                .iter()
+                .any(|prefix| kind.starts_with(prefix))
+                && kind.ends_with("_statement")
+    }
+
     /// Whether a node of `kind` lists members that keep their own change
     /// units when they have a body of their own, though the list is inside
     /// a statement (Go's `type ( … )`, an object literal). Several
