@@ -100,7 +100,7 @@ pub enum UnitKind {
     Statements,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChangeUnit {
     /// 1-based, the `N` of `semdiff patch --unit N`.
@@ -128,7 +128,7 @@ impl ChangeUnit {
 
 /// One aligned stretch of an entity's (or module's) container, in rendering
 /// order.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Segment<'a> {
     pub kind: SegmentKind<'a>,
     /// 1-based inclusive lines on the old side, if present.

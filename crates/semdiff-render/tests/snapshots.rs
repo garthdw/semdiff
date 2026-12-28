@@ -2082,6 +2082,103 @@ fn an_edited_python_docstring_highlights_words_not_lines() -> Result<()> {
     Ok(())
 }
 
+/// The rows below the module's headers of a pair in `tests/fixtures/replay`.
+fn replayed_module_rows(case: &str) -> Result<Vec<String>> {
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/replay")
+        .join(case);
+    let side = |name: &str| -> Result<_> {
+        Ok(Some(("a.ts".to_owned(), fs::read(directory.join(name))?)))
+    };
+    let report = Report {
+        schema_version: 1,
+        files: vec![diff_contents(
+            &every_language(),
+            side("old.ts")?,
+            side("new.ts")?,
+        )],
+        unmerged: Vec::new(),
+    };
+    Ok(render(&report, &plain())
+        .split("\n\n")
+        .filter(|block| block.starts_with("── module"))
+        .flat_map(|block| block.lines().skip(1))
+        .map(|row| row.trim_end().to_owned())
+        .collect())
+}
+
+#[test]
+fn a_deleted_function_stays_in_its_statement_below_a_shifted_one() -> Result<()> {
+    assert_eq!(
+        replayed_module_rows("function_deleted_below_shifted_one")?,
+        [
+            "  a();",
+            "+ b();",
+            "+ c();",
+            "+ d();",
+            "+ e();",
+            "  if (x) {",
+            "  ── L6–8 deleted",
+            "  -   function f() {",
+            "  -     one();",
+            "  -   }",
+            "~   go({+1+});",
+            "  }",
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn a_blank_line_git_changes_below_a_statement_is_no_context() -> Result<()> {
+    for (case, sign) in [
+        ("statement_added_between_blank_lines", '+'),
+        ("statement_deleted_between_blank_lines", '-'),
+    ] {
+        assert_eq!(
+            replayed_module_rows(case)?,
+            [
+                "  a();".to_owned(),
+                String::new(),
+                format!("{sign} b();"),
+                sign.to_string(),
+                "  c();".to_owned(),
+            ],
+            "{case}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn a_line_end_shows_beside_a_blank_line_or_a_move() -> Result<()> {
+    assert_eq!(
+        replayed_module_rows("blank_line_and_line_end_of_method")?,
+        ["+", "~   b() { return 2; }{+  +}"]
+    );
+    assert_eq!(
+        replayed_module_rows("line_end_in_moved_class")?,
+        ["~   a() { return 1; }{+  +}"]
+    );
+    Ok(())
+}
+
+#[test]
+fn a_gained_final_newline_has_one_row() -> Result<()> {
+    assert_eq!(
+        replayed_module_rows("final_newline_after_indented_type")?,
+        [
+            "~ import { {+b+}[-a-] } from \"./a\";",
+            "~   type T = string;{+⏎+}",
+        ]
+    );
+    assert_eq!(
+        replayed_module_rows("final_newline_after_kept_statement")?,
+        ["~ import { {+b+}[-a-] } from './a';", "~ done();{+⏎+}",]
+    );
+    Ok(())
+}
+
 #[test]
 fn a_statement_swapped_with_its_sibling_is_marked_moved() {
     let side = |source: &str| Some(("a.ts".to_owned(), source.as_bytes().to_vec()));

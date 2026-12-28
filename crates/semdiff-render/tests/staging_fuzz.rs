@@ -3395,6 +3395,7 @@ replayed!(
         await_it_added,
         blank_line_swaps_with_comment,
         blank_line_after_added_function,
+        blank_line_and_line_end_of_method,
         blank_line_after_deleted_function,
         blank_line_whitespace,
         block_removed_around_statements_with_blank_line,
@@ -3464,12 +3465,15 @@ replayed!(
         field_object_literal_method,
         field_semicolon_dropped_and_twin_added,
         field_separator_on_own_line,
+        final_newline_after_indented_type,
+        final_newline_after_kept_statement,
         function_and_interface_swapped_names,
         function_appended_after_last_line_without_newline,
         function_became_method,
         function_became_method_below_added_one,
         function_became_method_with_wrapped_call,
         function_body_added_beside_swapped_functions,
+        function_deleted_below_shifted_one,
         function_in_if_edited,
         function_moved_below_commented_import,
         function_moved_between_blocks,
@@ -3506,10 +3510,12 @@ replayed!(
         import_deleted_and_const_moved_below,
         import_joined_onto_one_line,
         import_replaces_function_without_final_newline,
+        import_swapped_with_empty_interface,
         inline_if_to_block,
         inline_type_argument_in_function,
         interface_and_import_deleted,
         interface_method_pairs_object_method,
+        interface_moved_above_const_and_import,
         interface_moved_below_added_comment,
         interface_moved_below_const_and_blank_line,
         interface_moved_past_twin,
@@ -3572,6 +3578,7 @@ replayed!(
         reexport_tail_taken_by_deleted_function,
         reflow_call_arguments,
         reflow_import,
+        py_blank_line_added_after_method,
         reflow_row_other_unit,
         reflowed_line_split_across_units,
         rust_attribute_above_doc_comment,
@@ -3589,6 +3596,8 @@ replayed!(
         rust_statement_after_tail_expression,
         shell_if_edited_beside_added_twin,
         shell_statements_sharing_a_line_added,
+        statement_added_between_blank_lines,
+        statement_deleted_between_blank_lines,
         statements_unwrapped_from_if_with_comments,
         statements_wrapped_in_if_and_edited,
         statements_wrapped_in_if_and_one_added,
@@ -3683,13 +3692,12 @@ replayed!(
         if_moved_into_block_below,
         if_moved_into_emptied_class, // #220
         if_moved_to_added_function,
-        import_swapped_with_empty_interface, // #301
         indented_class_swapped_and_method_deleted, // #247
-        interface_moved_above_const_and_import,
         interface_renamed_and_twin_moved, // #308
         interface_twin_renamed_below_other,
         interface_twins_swapped_around_function, // #303
         interface_twins_swapped_below_import, // #224
+        line_end_in_moved_class, // the class's header states the module's line end
         md_list_item_added_before_first,
         md_subheading_splits_section,
         method_between_code_on_its_lines_moved, // #254

@@ -49,7 +49,7 @@ use semdiff_lang_api::{Comments, Language};
 use semdiff_lang_api::{FastMap, FastSet};
 use semdiff_staging::StagePlan;
 use semdiff_staging::{
-    ChangeUnit, LinePair, LineRange, SegmentKind, Side, Sides, TokenRange, UnitKind,
+    ChangeUnit, LinePair, LineRange, Segment, SegmentKind, Side, Sides, TokenRange,
 };
 
 #[derive(Debug, Clone)]
@@ -1619,12 +1619,10 @@ impl<'a> Renderer<'a> {
         format!("{}{}", self.paint(DIM, &lead), self.paint(BOLD, chain))
     }
 
-    /// The module entity's rows in the view that stages by unit: each unit's
-    /// lines, and git's changed lines outside every entity that no unit
-    /// covers, with the unchanged lines between them as context. Built from
-    /// the units rather than the token diff, so that what a unit shows is
-    /// what it stages even where equal lines (two identical comments) let the
-    /// token diff and staging pair them differently.
+    /// The module entity's rows in the view that stages by unit: the lines
+    /// outside every entity. Built from the stage plan's segments, not the
+    /// token diff, so that what a unit shows is what it stages even where
+    /// equal lines (two identical comments) let the two pair differently.
     #[allow(clippy::too_many_arguments)]
     fn module_rows(
         &self,
@@ -1641,44 +1639,7 @@ impl<'a> Renderer<'a> {
         if entity_tag.units.is_empty() || entity.parse_error {
             return None;
         }
-        // A blank line git changes right above a unit's lines is staged with
-        // that unit (it is the lead of the unit's statement).
-        let extend = |range: Option<LineRange>, text: &[&str], old: bool| {
-            range.map(|mut range| {
-                while range.start_line > 1 {
-                    let above = range.start_line - 1;
-                    let (old_line, new_line) = if old {
-                        (Some(above), None)
-                    } else {
-                        (None, Some(above))
-                    };
-                    let blank = text
-                        .get(above - 1)
-                        .is_some_and(|text| text.trim().is_empty());
-                    let taken = entity_tag
-                        .units
-                        .iter()
-                        .any(|unit| unit_contains(unit, old_line, new_line));
-                    if !blank || taken || !lines.is_changed(old_line, new_line) {
-                        break;
-                    }
-                    range.start_line = above;
-                }
-                range
-            })
-        };
-        let mut extended: Vec<ChangeUnit> = entity_tag
-            .units
-            .iter()
-            .map(|unit| ChangeUnit {
-                index: unit.index,
-                kind: unit.kind,
-                old_lines: extend(unit.old_lines, old_text, true),
-                new_lines: extend(unit.new_lines, new_text, false),
-                statement_kinds: unit.statement_kinds.clone(),
-                moved: unit.moved,
-            })
-            .collect();
+        let mut units: Vec<ChangeUnit> = entity_tag.units.to_vec();
         // The line break the last line gained or lost is staged with the unit
         // that reaches the end of the file: that line, when it is the
         // module's own (not the end of a class), is in the unit.
@@ -1688,7 +1649,7 @@ impl<'a> Renderer<'a> {
             ..
         }) = lines.relined_end
             && !contains_line(&entity.nested_lines, new_line)
-            && let Some(unit) = extended.iter_mut().find(|unit| {
+            && let Some(unit) = units.iter_mut().find(|unit| {
                 unit.new_lines
                     .is_some_and(|range| range.end_line == new_text.len())
             })
@@ -1708,7 +1669,7 @@ impl<'a> Renderer<'a> {
             unit.old_lines = widen(unit.old_lines, old_line);
             unit.new_lines = widen(unit.new_lines, new_line);
         }
-        let units = extended.as_slice();
+        let units = units.as_slice();
         let entity_tag = Some(EntityTag {
             units,
             ..entity_tag
@@ -1718,88 +1679,44 @@ impl<'a> Renderer<'a> {
             staged: entity_tag,
             ..*tags
         };
-        let covered = |old: Option<usize>, new: Option<usize>| {
-            units.iter().any(|unit| unit_contains(unit, old, new))
-        };
-        // A line git changes that no unit stages, beside one a unit does, is
-        // one staging keeps where git pairs it otherwise (two imports swapped:
-        // git moves one, the units the other). Each is paired, in order, with
-        // the same text on the other side, so that it shows as kept and the
-        // line moved past it as moved.
-        let unstaged = |span: Option<&Span>, nested: &[RangeInclusive<usize>], old: bool| {
-            let side = |line: usize| {
-                if old {
-                    (Some(line), None)
-                } else {
-                    (None, Some(line))
-                }
-            };
-            let text = if old { old_text } else { new_text };
-            span.map_or_else(Vec::new, |span| {
-                span.lines()
-                    .filter(|&line| {
-                        let (old_line, new_line) = side(line);
-                        let beside_unit = [line - 1, line + 1].into_iter().any(|beside| {
-                            let (old_line, new_line) = side(beside);
-                            covered(old_line, new_line)
-                        });
-                        !contains_line(nested, line)
-                            && lines.is_changed(old_line, new_line)
-                            && !covered(old_line, new_line)
-                            && beside_unit
-                            && text.get(line - 1).is_some_and(|text| has_word(text))
-                    })
-                    .collect::<Vec<usize>>()
-            })
-        };
-        let old_unstaged = unstaged(entity.old_span.as_ref(), &entity.old_nested_lines, true);
-        let mut kept_pairs: Vec<(usize, usize)> = Vec::new();
-        let mut from = 0;
-        for new in unstaged(entity.new_span.as_ref(), &entity.nested_lines, false) {
-            let text = new_text.get(new - 1);
-            if let Some(offset) = old_unstaged
-                .get(from..)
-                .and_then(|rest| rest.iter().position(|&old| old_text.get(old - 1) == text))
-                && let Some(&old) = old_unstaged.get(from + offset)
+        let PlanRuns {
+            runs: mut segments,
+            kept_pairs,
+        } = plan_runs(
+            without_shared_leads(
+                module_segments(plan, &entity.id, &entity.id, units),
+                &Sides {
+                    old: old_text,
+                    new: new_text,
+                },
+            )
+            .into_iter()
+            .filter(|segment| {
+                // A line break that only one side has, on a line of code, is
+                // the end of the file, which `mark_relined_end` marks.
+                let ends_file = segment.kind == SegmentKind::Blank
+                    && segment.old_lines.is_some() != segment.new_lines.is_some()
+                    && [(segment.old_lines, old_text), (segment.new_lines, new_text)]
+                        .into_iter()
+                        .filter_map(|(range, text)| text_line(text, range?.start_line))
+                        .any(|line| !line.trim().is_empty());
+                !ends_file
+            }),
+            true,
+        );
+        // A line removed beside an added entity is above it, as in git's diff.
+        for index in 1..segments.len() {
+            let mut at = index;
+            while let Some([above, removed]) = segments.get(at.wrapping_sub(1)..=at)
+                && above.kind == RunKind::Child
+                && above.lines.0.is_none()
+                && removed.kind != RunKind::Child
+                && removed.lines.1.is_none()
             {
-                kept_pairs.push((old, new));
-                from += offset + 1;
+                segments.swap(at - 1, at);
+                at -= 1;
             }
         }
-        // A removed line right after a kept line staging pairs sits after
-        // that line; elsewhere, where git has it.
-        let new_of = |old: usize| {
-            (1..old)
-                .rev()
-                .take_while(|&line| lines.is_changed(Some(line), None))
-                .find_map(|line| kept_pairs.iter().find(|&&(kept, _)| kept == line))
-                .map_or_else(|| lines.new_of(old), |&(_, new)| new + 1)
-        };
-        let mut segments: Vec<SegmentRun> = units
-            .iter()
-            .flat_map(|unit| {
-                let whitespace =
-                    unit.kind == UnitKind::Statements && unit.statement_kinds.is_empty();
-                let (old, new) = unit.lines();
-                let places = if unit.moved {
-                    vec![(old, None), (None, new)]
-                } else {
-                    vec![(old, new)]
-                };
-                places.into_iter().map(move |lines| (lines, whitespace))
-            })
-            .map(|((old, new), whitespace)| {
-                let at = new.as_ref().map_or_else(
-                    || old.as_ref().map_or(0, |old| new_of(*old.start())),
-                    |new| *new.start(),
-                );
-                SegmentRun {
-                    at,
-                    lines: (old, new),
-                    whitespace,
-                }
-            })
-            .collect();
         // The line break at the end of the file is the module's change that no
         // unit stages; any other line git changes outside the units is
         // whitespace staged with an item, or a line of an unchanged entity git
@@ -1815,18 +1732,23 @@ impl<'a> Renderer<'a> {
             };
             if holds(Side::Old, end.old)
                 && holds(Side::New, end.new)
-                && !covered(Some(end.old), Some(end.new))
-                && !kept_pairs.contains(&(end.old, end.new))
+                && !units
+                    .iter()
+                    .any(|unit| unit_contains(unit, Some(end.old), Some(end.new)))
+                && !segments.iter().any(|run| {
+                    let (old, new) = &run.lines;
+                    run.kind != RunKind::Child
+                        && old.as_ref().is_some_and(|old| old.contains(&end.old))
+                        && new.as_ref().is_some_and(|new| new.contains(&end.new))
+                })
             {
                 let lines = (Some(end.old..=end.old), Some(end.new..=end.new));
                 segments.push(SegmentRun {
-                    at: end.new,
                     lines,
-                    whitespace: false,
+                    kind: RunKind::Changed,
                 });
             }
         }
-        segments.sort_by_key(|segment| (segment.at, segment.lines.1.is_some()));
         let whole = |text: &[&str]| Span {
             start_line: 1,
             end_line: text.len(),
@@ -1860,29 +1782,30 @@ impl<'a> Renderer<'a> {
                     }
             })
         });
-        Some(self.render_segments(
+        let sides = Sides {
+            old: SegmentSide {
+                text: old_text,
+                first: 1,
+                spans: &old_spans,
+            },
+            new: SegmentSide {
+                text: new_text,
+                first: 1,
+                spans: &new_spans,
+            },
+        };
+        let (rows, relaid) = module_run_rows(entity, lines, units, &sides, &segments, &children);
+        Some(self.segment_block(
             tags,
             entity,
-            Sides {
-                old: SegmentSide {
-                    text: old_text,
-                    first: 1,
-                    spans: &old_spans,
-                },
-                new: SegmentSide {
-                    text: new_text,
-                    first: 1,
-                    spans: &new_spans,
-                },
-            },
+            rows,
+            (old_text, new_text),
             SegmentLayout {
-                segments: &segments,
                 kept_pairs: &kept_pairs,
                 children: &children,
                 whitespace: &[],
-                renamed: None,
+                relaid: &relaid,
             },
-            SegmentScope::Module,
             highlights,
         ))
     }
@@ -2275,199 +2198,41 @@ impl<'a> Renderer<'a> {
         }
     }
 
-    fn render_segments(
+    /// The block of the rows drawn for a plan's segments.
+    fn segment_block<'t>(
         &self,
         tags: &Tags,
         entity: &EntityChange,
-        sides: Sides<SegmentSide<'_, '_>>,
-        layout: SegmentLayout<'_>,
-        scope: SegmentScope,
+        rows: Vec<Row<'t>>,
+        (old_text, new_text): (&[&'t str], &[&'t str]),
+        layout: SegmentLayout<'t>,
         highlights: Option<&FileSyntax>,
     ) -> Block {
         let Some(lines) = tags.lines else {
             return Block::default();
         };
         let units = tags.staged.map_or(&[][..], |entity| entity.units);
-        let is_module = scope == SegmentScope::Module;
         let SegmentLayout {
-            segments,
             kept_pairs,
             children,
             whitespace,
-            renamed,
+            relaid,
         } = layout;
-        let (old_text, new_text) = (sides.old.text, sides.new.text);
-        let (old_first, new_first) = (sides.old.first, sides.new.first);
-        let new_end = if is_module {
-            new_text.len()
-        } else {
-            entity
-                .new_span
-                .as_ref()
-                .map_or(new_text.len(), |span| span.end_line)
-        };
-        let in_segment = |line: usize| {
-            segments.iter().any(|segment| {
-                segment
-                    .lines
-                    .1
-                    .as_ref()
-                    .is_some_and(|new| new.contains(&line))
+        // A line that moved shows where it was and where it is.
+        let relined_end = lines.relined_end.filter(|end| {
+            !units.iter().any(|unit| {
+                unit.moved
+                    && unit_contains(unit, Some(end.old), None)
+                    && unit_contains(unit, None, Some(end.new))
             })
-        };
-        let covered = |old: Option<usize>, new: Option<usize>| {
-            units.iter().any(|unit| unit_contains(unit, old, new))
-        };
-        let emphasis = Emphasis::Tokens {
-            old: sides.old.spans,
-            new: sides.new.spans,
-            moved: FastSet::default(),
-            renamed,
-        };
-        fn run<'a, 'b>(
-            text: &'b [&'a str],
-            first: usize,
-            range: Option<&RangeInclusive<usize>>,
-        ) -> Run<'a, 'b> {
-            let (start, end) = range.map_or((first, 0), |range| (*range.start(), *range.end()));
-            Run {
-                lines: text
-                    .get(start.saturating_sub(1)..end.min(text.len()))
-                    .unwrap_or_default(),
-                index: start.saturating_sub(first),
-                number: start,
-            }
-        }
-        let own = |line: usize| {
-            if is_module {
-                entity
-                    .new_span
-                    .as_ref()
-                    .is_some_and(|span| span.lines().contains(&line))
-            } else {
-                (new_first..=new_end).contains(&line)
-            }
-        };
-        let context = |from: usize, to: usize| {
-            (from..to).filter_map(|line| {
-                if in_segment(line) || !own(line) {
-                    return None;
-                }
-                let old = lines
-                    .old_of(line)
-                    .filter(|&old| is_module || !covered(Some(old), None))
-                    .or_else(|| {
-                        kept_pairs
-                            .iter()
-                            .find(|&&(_, kept)| kept == line)
-                            .map(|&(old, _)| old)
-                    })
-                    .or_else(|| contains_line(&entity.nested_lines, line).then_some(line))?;
-                Some(Row::context(
-                    new_text.get(line.checked_sub(1)?).copied()?,
-                    old,
-                    line,
-                ))
-            })
-        };
-        let mut rows = Vec::new();
-        let mut relaid: Vec<RangeInclusive<usize>> = Vec::new();
-        let mut next = if is_module { 1 } else { new_first };
-        let context_end = new_end + 1;
-        for segment in segments {
-            if is_module {
-                rows.extend(context(next, segment.at));
-                next = next.max(segment.at);
-            }
-            let (old, new) = &segment.lines;
-            let old_run = run(old_text, old_first, old.as_ref());
-            let new_run = run(new_text, new_first, new.as_ref());
-            if is_module {
-                let has_spans = |spans: &[Vec<Range<usize>>], run: &Run| {
-                    (0..run.lines.len()).any(|offset| {
-                        spans
-                            .get(run.index + offset)
-                            .is_some_and(|spans| !spans.is_empty())
-                    })
-                };
-                // Lines a unit changes that the token diff paired elsewhere
-                // still show as changed.
-                let segment_emphasis = if has_spans(sides.old.spans, &old_run)
-                    || has_spans(sides.new.spans, &new_run)
-                {
-                    &emphasis
-                } else {
-                    relaid.extend(new.clone());
-                    &Emphasis::Words
-                };
-                // Whitespace on a line of code (an entity's line end) shows as
-                // that, not as whatever else changed on the line.
-                let line_ends = (segment.whitespace && old_run.lines.len() == new_run.lines.len())
-                    .then(|| {
-                        (old_run.number..)
-                            .zip(old_run.lines)
-                            .zip((new_run.number..).zip(new_run.lines))
-                            .map(|((old, old_line), (new, new_line))| {
-                                line_end_row(
-                                    old_line,
-                                    new_line,
-                                    old,
-                                    new,
-                                    carriage_return(lines, old, new),
-                                )
-                                .unwrap_or_else(|| Row::context(new_line, old, new))
-                            })
-                            .collect::<Vec<_>>()
-                    });
-                rows.extend(
-                    line_ends.unwrap_or_else(|| diff_rows(old_run, new_run, segment_emphasis)),
-                );
-                // A declaration staged apart from its statement has no rows here.
-                for child in children {
-                    let side_range = match child.side {
-                        Side::New => new,
-                        Side::Old => old,
-                    };
-                    if side_range
-                        .as_ref()
-                        .is_some_and(|range| range.end() + 1 == *child.lines.start())
-                    {
-                        rows.push(child.row());
-                    }
-                }
-            } else {
-                rows.extend(diff_rows(old_run, new_run, &emphasis));
-            }
-            if let Some(new) = new {
-                next = next.max(new.end() + 1);
-            }
-        }
-        if is_module {
-            rows.extend(context(next, context_end));
-        }
-        let relined_end = if is_module {
-            // A line that moved shows where it was and where it is.
-            lines.relined_end.filter(|end| {
-                !units.iter().any(|unit| {
-                    unit.moved
-                        && unit_contains(unit, Some(end.old), None)
-                        && unit_contains(unit, None, Some(end.new))
-                })
-            })
-        } else {
-            lines.relined_end
-        };
+        });
         let rows = mark_relined_end(
             unchanged_by_git(rows, lines, kept_pairs, units),
             relined_end,
         );
-        let rows = if is_module {
-            mark_whitespace(rows, old_text, new_text, Some(lines), |line| {
-                contains_line(&relaid, line)
-            })
-        } else {
-            rows
-        };
+        let rows = mark_whitespace(rows, old_text, new_text, Some(lines), |line| {
+            contains_line(relaid, line)
+        });
         let mut rows = window(
             rows,
             self.options.context,
@@ -2485,7 +2250,7 @@ impl<'a> Renderer<'a> {
                 relined_end,
             );
         }
-        if !is_module && !children.is_empty() && !rows.iter().any(Row::is_change) {
+        if !children.is_empty() && !rows.iter().any(Row::is_change) {
             return Block::default();
         }
         self.rows(
@@ -2519,118 +2284,10 @@ impl<'a> Renderer<'a> {
         let (old_first, new_first) = (old_span.start_line, new_span.start_line);
         let old_lines = range_lines(old_text, Some(&old_span.lines()));
         let new_lines = range_lines(new_text, Some(&new_span.lines()));
-        let mut kept_pairs: Vec<(usize, usize)> = Vec::new();
-        let mut raw_segments: Vec<(SegmentRun, bool)> = Vec::new();
-        let overlaps = |a: &Option<RangeInclusive<usize>>, b: &Option<RangeInclusive<usize>>| matches!((a, b), (Some(a), Some(b)) if a.start() <= b.end() && b.start() <= a.end());
-        let merge =
-            |a: Option<RangeInclusive<usize>>, b: Option<RangeInclusive<usize>>| match (a, b) {
-                (Some(a), Some(b)) => Some(*a.start().min(b.start())..=*a.end().max(b.end())),
-                (a, b) => a.or(b),
-            };
-        let trim_edge = |range: Option<RangeInclusive<usize>>,
-                         child: &Option<RangeInclusive<usize>>,
-                         after: bool|
-         -> Option<RangeInclusive<usize>> {
-            let range = range?;
-            let Some(child) = child else {
-                return Some(range);
-            };
-            if *range.start() <= *child.end() && *child.start() <= *range.end() {
-                if after {
-                    let start = child.end() + 1;
-                    (start <= *range.end()).then_some(start..=*range.end())
-                } else {
-                    let end = child.start().saturating_sub(1);
-                    (*range.start() <= end).then_some(*range.start()..=end)
-                }
-            } else {
-                Some(range)
-            }
-        };
-        for segment in plan_segments {
-            let mut old = segment
-                .old_lines
-                .map(|range| range.start_line..=range.end_line);
-            let mut new = segment
-                .new_lines
-                .map(|range| range.start_line..=range.end_line);
-            let is_child = matches!(segment.kind, SegmentKind::Child { .. });
-            let whitespace = segment.kind == SegmentKind::Blank;
-            // Keep kept edges disjoint from earlier segments (including children)
-            // so a trailing newline overlap cannot merge distinct units or pull
-            // a child's changed line into parent `diff_rows`.
-            if segment.kind == SegmentKind::Kept {
-                let trim_prefix =
-                    |mut range: Option<RangeInclusive<usize>>,
-                     existing: &Option<RangeInclusive<usize>>| {
-                        if let (Some(current), Some(other)) = (&range, existing)
-                            && *other.start() <= *current.start()
-                            && *current.start() <= *other.end()
-                        {
-                            range = trim_edge(range, existing, true);
-                        }
-                        range
-                    };
-                for (existing, _) in &raw_segments {
-                    old = trim_prefix(old, &existing.lines.0);
-                    new = trim_prefix(new, &existing.lines.1);
-                }
-            } else if is_child
-                && let Some((last, false)) = raw_segments.last_mut()
-                && !last.whitespace
-                && !overlaps(&old, &new)
-            {
-                last.lines.0 = trim_edge(last.lines.0.take(), &old, false);
-                last.lines.1 = trim_edge(last.lines.1.take(), &new, false);
-                if last.lines.0.is_none() && last.lines.1.is_none() {
-                    raw_segments.pop();
-                }
-            }
-            if old.is_none() && new.is_none() {
-                continue;
-            }
-            if segment.kind == SegmentKind::Kept
-                && let (Some(old_range), Some(new_range)) = (&old, &new)
-                && old_range.end() - old_range.start() == new_range.end() - new_range.start()
-            {
-                for (old_line, new_line) in old_range.clone().zip(new_range.clone()) {
-                    kept_pairs.push((old_line, new_line));
-                }
-            }
-            // If a segment shares a line with an earlier one (e.g. a single-line
-            // body split around an inserted line), merge the whole span so no
-            // line is emitted twice.
-            if let Some(at) = raw_segments.iter().position(|(existing, _)| {
-                overlaps(&existing.lines.0, &old) || overlaps(&existing.lines.1, &new)
-            }) && let Some((target, _)) = raw_segments.get_mut(at)
-            {
-                let mut merged_old = merge(target.lines.0.take(), old);
-                let mut merged_new = merge(target.lines.1.take(), new);
-                let mut merged_whitespace = target.whitespace && whitespace;
-                let mut merged_child = is_child;
-                for (extra, extra_child) in raw_segments.drain(at + 1..) {
-                    merged_old = merge(merged_old, extra.lines.0);
-                    merged_new = merge(merged_new, extra.lines.1);
-                    merged_whitespace &= extra.whitespace;
-                    merged_child |= extra_child;
-                }
-                if let Some((target, target_child)) = raw_segments.get_mut(at) {
-                    target.lines = (merged_old, merged_new);
-                    target.whitespace = merged_whitespace;
-                    *target_child |= merged_child;
-                }
-                continue;
-            }
-            raw_segments.push((
-                SegmentRun {
-                    at: 0,
-                    lines: (old, new),
-                    whitespace,
-                },
-                is_child,
-            ));
-        }
-        let mut segments: Vec<SegmentRun> = raw_segments.into_iter().map(|(run, _)| run).collect();
+        let PlanRuns {
+            runs: mut segments,
+            kept_pairs,
+        } = plan_runs(plan_segments, false);
         let changed_inside = changed_inside(entity, entities, |side, _, span| {
             side.pick(Some(old_span), Some(new_span))
                 .is_some_and(|outer| encloses(outer, span))
@@ -2648,9 +2305,8 @@ impl<'a> Renderer<'a> {
             });
             if !covered_by_segment {
                 segments.push(SegmentRun {
-                    at: 0,
                     lines: (Some(child.lines.clone()), None),
-                    whitespace: false,
+                    kind: RunKind::Child,
                 });
             }
         }
@@ -2663,32 +2319,502 @@ impl<'a> Renderer<'a> {
             (old_lines, new_lines),
             (&mut old_spans, &mut new_spans),
         );
-        Some(self.render_segments(
+        let (old, new) = (
+            SegmentSide {
+                text: old_text,
+                first: old_first,
+                spans: &old_spans,
+            },
+            SegmentSide {
+                text: new_text,
+                first: new_first,
+                spans: &new_spans,
+            },
+        );
+        let emphasis = Emphasis::Tokens {
+            old: &old_spans,
+            new: &new_spans,
+            moved: FastSet::default(),
+            renamed,
+        };
+        let rows = segments
+            .iter()
+            .flat_map(|segment| {
+                let (old_lines, new_lines) = &segment.lines;
+                diff_rows(
+                    old.run(old_lines.as_ref()),
+                    new.run(new_lines.as_ref()),
+                    &emphasis,
+                )
+            })
+            .collect();
+        Some(self.segment_block(
             tags,
             entity,
-            Sides {
-                old: SegmentSide {
-                    text: old_text,
-                    first: old_first,
-                    spans: &old_spans,
-                },
-                new: SegmentSide {
-                    text: new_text,
-                    first: new_first,
-                    spans: &new_spans,
-                },
-            },
+            rows,
+            (old_text, new_text),
             SegmentLayout {
-                segments: &segments,
                 kept_pairs: &kept_pairs,
                 children: &changed_inside,
                 whitespace,
-                renamed,
+                relaid: &[],
             },
-            SegmentScope::Entity,
             highlights,
         ))
     }
+}
+
+/// The segments of the module that `module` stages or keeps, also those in the
+/// children that hold lines of its `units` (a blank line in an unchanged class),
+/// where the child's own lines are `Child` segments.
+fn module_segments<'p>(
+    plan: &'p StagePlan,
+    container: &str,
+    module: &str,
+    units: &[ChangeUnit],
+) -> Vec<Segment<'p>> {
+    let holds_unit = |segment: &Segment| {
+        let holds = |outer: Option<LineRange>, inner: Option<LineRange>| {
+            outer.zip(inner).is_some_and(|(outer, inner)| {
+                outer.start_line < inner.start_line && inner.end_line < outer.end_line
+            })
+        };
+        units.iter().any(|unit| {
+            holds(segment.old_lines, unit.old_lines) || holds(segment.new_lines, unit.new_lines)
+        })
+    };
+    let segments = plan.segments(container);
+    // A child that moved has a segment at each end, and its lines are those of
+    // the new one.
+    let moved_from = |segment: &Segment| {
+        segment.new_lines.is_none()
+            && segments
+                .iter()
+                .any(|other| other.kind == segment.kind && other.new_lines.is_some())
+    };
+    segments
+        .iter()
+        .copied()
+        .flat_map(|segment| match segment.kind {
+            SegmentKind::Child { entity } if holds_unit(&segment) && !moved_from(&segment) => {
+                module_segments(plan, entity, module, units)
+                    .into_iter()
+                    .map(|inside| Segment {
+                        kind: if inside.owner == Some(module) {
+                            inside.kind
+                        } else {
+                            segment.kind
+                        },
+                        ..inside
+                    })
+                    .collect()
+            }
+            SegmentKind::Child { .. } => vec![segment],
+            _ if segment.owner.is_some_and(|owner| owner != module) => Vec::new(),
+            _ => vec![segment],
+        })
+        .collect()
+}
+
+/// `segments` where the lead of a child, which ends in its indentation, is
+/// only the blank lines above it: the line that the two share is the child's.
+/// It is a segment of its own where the indentation changed.
+fn without_shared_leads<'p>(segments: Vec<Segment<'p>>, text: &Sides<&[&str]>) -> Vec<Segment<'p>> {
+    let children: Vec<Option<Segment>> = segments
+        .iter()
+        .skip(1)
+        .map(|next| matches!(next.kind, SegmentKind::Child { .. }).then_some(*next))
+        .chain([None])
+        .collect();
+    segments
+        .into_iter()
+        .zip(children)
+        .flat_map(|(lead, child)| {
+            let Some(child) = child.filter(|_| match lead.kind {
+                SegmentKind::Kept => true,
+                // The whitespace of one line is all that this one is.
+                SegmentKind::Blank => [lead.old_lines, lead.new_lines]
+                    .into_iter()
+                    .flatten()
+                    .any(|lines| lines.start_line < lines.end_line),
+                _ => false,
+            }) else {
+                return vec![lead];
+            };
+            let split = |lead: Option<LineRange>, child: Option<LineRange>| {
+                let shared = lead
+                    .zip(child)
+                    .is_some_and(|(lead, child)| lead.end_line == child.start_line);
+                let Some(lines) = lead.filter(|_| shared) else {
+                    return (lead, None);
+                };
+                let above = (lines.start_line < lines.end_line).then(|| LineRange {
+                    end_line: lines.end_line - 1,
+                    ..lines
+                });
+                (above, Some(lines.end_line))
+            };
+            let (old_lines, old_shared) = split(lead.old_lines, child.old_lines);
+            let (new_lines, new_shared) = split(lead.new_lines, child.new_lines);
+            let indentation = |text: &[&str], line: Option<usize>| {
+                let text = text_line(text, line?)?;
+                Some(text.len() - text.trim_start().len())
+            };
+            let reindented = lead.kind == SegmentKind::Blank
+                && indentation(text.old, old_shared)
+                    .zip(indentation(text.new, new_shared))
+                    .is_some_and(|(old, new)| old != new);
+            let shared = |line: Option<usize>| {
+                line.map(|line| LineRange {
+                    start_line: line,
+                    end_line: line,
+                })
+            };
+            [
+                (old_lines.is_some() || new_lines.is_some()).then_some(Segment {
+                    old_lines,
+                    new_lines,
+                    ..lead
+                }),
+                reindented.then(|| Segment {
+                    old_lines: shared(old_shared),
+                    new_lines: shared(new_shared),
+                    ..lead
+                }),
+            ]
+            .into_iter()
+            .flatten()
+            .collect()
+        })
+        .collect()
+}
+
+struct PlanRuns {
+    runs: Vec<SegmentRun>,
+    /// The (old, new) lines that staging keeps.
+    kept_pairs: Vec<(usize, usize)>,
+}
+
+/// The stretches of lines to draw for a plan's segments, in order, with no
+/// line in two of them. `children_apart`: a child has a block of its own, so
+/// that the run of a line that it shares holds that line without the child.
+fn plan_runs<'p>(
+    segments: impl IntoIterator<Item = Segment<'p>>,
+    children_apart: bool,
+) -> PlanRuns {
+    let mut kept_pairs: Vec<(usize, usize)> = Vec::new();
+    let mut runs = Runs::default();
+    for segment in segments {
+        let mut old = segment.old_lines.map(LineRange::inclusive);
+        let mut new = segment.new_lines.map(LineRange::inclusive);
+        let kind = match segment.kind {
+            SegmentKind::Child { .. } => RunKind::Child,
+            SegmentKind::Kept => RunKind::Kept,
+            SegmentKind::Blank => RunKind::Blank,
+            SegmentKind::Edited | SegmentKind::Moved { .. } | SegmentKind::Delimiter => {
+                RunKind::Changed
+            }
+        };
+        if kind == RunKind::Child && children_apart {
+            runs.push(SegmentRun {
+                lines: (old, new),
+                kind,
+            });
+            continue;
+        }
+        // Keep kept edges disjoint from earlier segments (including children)
+        // so a trailing newline overlap cannot merge distinct units or pull
+        // a child's changed line into parent `diff_rows`.
+        if kind == RunKind::Kept {
+            for existing in runs.reaching(&old, &new).1 {
+                old = after(old, &existing.lines.0);
+                new = after(new, &existing.lines.1);
+            }
+        } else if kind == RunKind::Child
+            && let Some(last) = runs.runs.last_mut()
+            && matches!(last.kind, RunKind::Changed | RunKind::Kept)
+            && !overlap(&old, &new)
+        {
+            last.lines.0 = before(last.lines.0.take(), &old);
+            last.lines.1 = before(last.lines.1.take(), &new);
+            if last.lines.0.is_none() && last.lines.1.is_none() {
+                runs.pop();
+            }
+        }
+        if old.is_none() && new.is_none() {
+            continue;
+        }
+        if kind == RunKind::Kept
+            && let (Some(old), Some(new)) = (&old, &new)
+            && old.end() - old.start() == new.end() - new.start()
+        {
+            kept_pairs.extend(old.clone().zip(new.clone()));
+        }
+        // If a segment shares a line with an earlier one (e.g. a single-line
+        // body split around an inserted line), merge the whole span so no
+        // line is emitted twice.
+        let is_apart = |run: &SegmentRun| children_apart && run.kind == RunKind::Child;
+        let (first, reaching) = runs.reaching(&old, &new);
+        let at = reaching
+            .iter()
+            .position(|run| {
+                !is_apart(run) && (overlap(&run.lines.0, &old) || overlap(&run.lines.1, &new))
+            })
+            .map_or(runs.runs.len(), |at| first + at);
+        let (apart, merged): (Vec<_>, Vec<_>) = runs.take_from(at).partition(is_apart);
+        let run = SegmentRun {
+            lines: (old, new),
+            kind,
+        };
+        runs.push(merged.into_iter().fold(run, SegmentRun::merge));
+        for run in apart {
+            runs.push(run);
+        }
+    }
+    PlanRuns {
+        runs: runs.runs,
+        kept_pairs,
+    }
+}
+
+/// Runs in the order they are drawn, which a move takes out of line order.
+#[derive(Default)]
+struct Runs {
+    runs: Vec<SegmentRun>,
+    /// The last (old, new) lines of the runs up to and including each one, so
+    /// that a file of many runs isn't searched from its start for each.
+    reach: Vec<(usize, usize)>,
+}
+
+impl Runs {
+    fn push(&mut self, run: SegmentRun) {
+        let end = |lines: &Lines| lines.as_ref().map_or(0, |lines| *lines.end());
+        let (old, new) = self.reach.last().copied().unwrap_or_default();
+        self.reach
+            .push((old.max(end(&run.lines.0)), new.max(end(&run.lines.1))));
+        self.runs.push(run);
+    }
+
+    fn pop(&mut self) {
+        self.reach.pop();
+        self.runs.pop();
+    }
+
+    fn take_from(&mut self, at: usize) -> impl Iterator<Item = SegmentRun> {
+        self.reach.truncate(at);
+        self.runs.drain(at..)
+    }
+
+    /// The runs from the first that can hold a line of `old` or `new`, and
+    /// its index.
+    fn reaching(&self, old: &Lines, new: &Lines) -> (usize, &[SegmentRun]) {
+        let first = |lines: &Lines, end: fn(&(usize, usize)) -> usize| {
+            lines.as_ref().map_or(self.runs.len(), |lines| {
+                self.reach
+                    .partition_point(|reach| end(reach) < *lines.start())
+            })
+        };
+        let first = first(old, |reach| reach.0).min(first(new, |reach| reach.1));
+        (first, self.runs.get(first..).unwrap_or_default())
+    }
+}
+
+type Lines = Option<RangeInclusive<usize>>;
+
+fn overlap(a: &Lines, b: &Lines) -> bool {
+    matches!((a, b), (Some(a), Some(b)) if a.start() <= b.end() && b.start() <= a.end())
+}
+
+/// What is left of `range` below `other`, where `other` covers its start.
+fn after(range: Lines, other: &Lines) -> Lines {
+    match (range, other) {
+        (Some(range), Some(other)) if other.contains(range.start()) => {
+            (other.end() < range.end()).then(|| other.end() + 1..=*range.end())
+        }
+        (range, _) => range,
+    }
+}
+
+/// What is left of `range` above `other`, where they overlap.
+fn before(range: Lines, other: &Lines) -> Lines {
+    if !overlap(&range, other) {
+        return range;
+    }
+    let (range, other) = range.zip(other.as_ref())?;
+    (range.start() < other.start()).then(|| *range.start()..=other.start() - 1)
+}
+
+/// The rows of the module's runs, and the new lines whose whitespace is a
+/// change of its own. The module's entities have blocks of their own, so an
+/// unchanged line shows only within the module's span.
+fn module_run_rows<'t>(
+    entity: &EntityChange,
+    lines: &FileLines,
+    units: &[ChangeUnit],
+    sides: &Sides<SegmentSide<'t, 't>>,
+    segments: &[SegmentRun],
+    children: &'t [Inside],
+) -> (Vec<Row<'t>>, Vec<RangeInclusive<usize>>) {
+    let (old_text, new_text) = (sides.old.text, sides.new.text);
+    let emphasis = Emphasis::Tokens {
+        old: sides.old.spans,
+        new: sides.new.spans,
+        moved: FastSet::default(),
+        renamed: None,
+    };
+    let own = |line: usize| {
+        entity
+            .new_span
+            .as_ref()
+            .is_some_and(|span| span.lines().contains(&line))
+    };
+    let changed_lines: FastSet<usize> = segments
+        .iter()
+        .filter(|segment| segment.is_change())
+        .filter_map(|segment| segment.lines.1.clone())
+        .flatten()
+        .collect();
+    // Without `old`, the old lines are those that git keeps the new ones from.
+    let context = |old: &Lines, new: &Lines| {
+        new.clone()
+            .into_iter()
+            .flatten()
+            .enumerate()
+            .filter(|(_, line)| own(*line) && !changed_lines.contains(line))
+            .filter_map(|(offset, line)| {
+                let old = match old {
+                    Some(old) => old.clone().nth(offset)?,
+                    None => lines.old_of(line).unwrap_or(line),
+                };
+                Some(Row::context(text_line(new_text, line)?, old, line))
+            })
+            .collect::<Vec<_>>()
+    };
+    // git can change another of the blank lines beside each other than
+    // staging does: the rows show git's, and a line git keeps once.
+    let mut kept_blanks: FastSet<usize> = FastSet::default();
+    let mut blank_rows = |(old, new): &LinePair| {
+        let old = old.clone().into_iter().flatten();
+        let new = new.clone().into_iter().flatten();
+        let mut shown: Vec<(usize, Row<'t>)> = old
+            .map(|line| (Side::Old, line))
+            .chain(new.map(|line| (Side::New, line)))
+            .filter_map(|(side, line)| {
+                let text = text_line(side.pick(old_text, new_text), line)
+                    .filter(|text| text.trim().is_empty())?;
+                let (at, change, old, new) = match side {
+                    Side::Old => (lines.new_of(line), Change::Removed, Some(line), None),
+                    Side::New => (line, Change::Added, None, Some(line)),
+                };
+                if lines.is_changed(old, new) {
+                    let row = Row::Changed {
+                        change,
+                        text,
+                        spans: Vec::new(),
+                        old,
+                        new,
+                    };
+                    return Some((at, row));
+                }
+                let old = old.or_else(|| lines.old_of(at))?;
+                (own(at) && kept_blanks.insert(at)).then(|| (at, Row::context(text, old, at)))
+            })
+            .collect();
+        shown.sort_by_key(|(at, _)| *at);
+        shown.into_iter().map(|(_, row)| row).collect::<Vec<_>>()
+    };
+    let has_spans = |side: Side, range: Option<LineRange>| {
+        range.is_some_and(|range| {
+            range
+                .inclusive()
+                .any(|line| !emphasis.spans(side, line.saturating_sub(1)).is_empty())
+        })
+    };
+    let has_token_change: Vec<bool> = units
+        .iter()
+        .map(|unit| has_spans(Side::Old, unit.old_lines) || has_spans(Side::New, unit.new_lines))
+        .collect();
+    let mut rows = Vec::new();
+    let mut relaid: Vec<RangeInclusive<usize>> = Vec::new();
+    for (index, segment) in segments.iter().enumerate() {
+        let (old, new) = &segment.lines;
+        match segment.kind {
+            RunKind::Child => {
+                rows.extend(context(&None, new));
+                continue;
+            }
+            RunKind::Kept => {
+                let is_blank = range_lines(new_text, new.as_ref())
+                    .iter()
+                    .all(|text| text.trim().is_empty());
+                let leads_change = segments.get(index + 1).is_some_and(SegmentRun::is_change);
+                // A blank line that git changes here in place of the one that
+                // the module stages.
+                let stages_blank = || {
+                    let stages = |old: Option<usize>, new: Option<usize>| {
+                        lines.is_changed(old, new)
+                            && lines
+                                .blank_row_owner(old, new)
+                                .is_some_and(|(owner, _)| owner == entity.id)
+                    };
+                    let mut old = old.iter().flat_map(Clone::clone);
+                    let mut new = new.iter().flat_map(Clone::clone);
+                    old.any(|line| stages(Some(line), None))
+                        || new.any(|line| stages(None, Some(line)))
+                };
+                rows.extend(if is_blank && (leads_change || stages_blank()) {
+                    blank_rows(&segment.lines)
+                } else {
+                    context(old, new)
+                });
+                continue;
+            }
+            RunKind::Blank | RunKind::Changed => {}
+        }
+        // Lines a unit changes that the token diff paired elsewhere
+        // still show as changed.
+        let start = |range: &Lines| range.as_ref().map(|range| *range.start());
+        let has_token_change = units
+            .iter()
+            .position(|unit| unit_contains(unit, start(old), start(new)))
+            .and_then(|unit| has_token_change.get(unit))
+            .is_some_and(|&changed| changed);
+        if !has_token_change {
+            relaid.extend(new.clone());
+        }
+        let old_run = sides.old.run(old.as_ref());
+        let new_run = sides.new.run(new.as_ref());
+        rows.extend(match segment.kind {
+            // Whitespace on a line of code (an entity's line end) shows as
+            // that, not as whatever else changed on the line.
+            RunKind::Blank if old_run.lines.len() == new_run.lines.len() => (old_run.number..)
+                .zip(old_run.lines)
+                .zip((new_run.number..).zip(new_run.lines))
+                .map(|((old, old_line), (new, new_line))| {
+                    let carriage_return = carriage_return(lines, old, new);
+                    line_end_row(old_line, new_line, old, new, carriage_return)
+                        .unwrap_or_else(|| Row::context(new_line, old, new))
+                })
+                .collect(),
+            RunKind::Blank => blank_rows(&segment.lines),
+            _ if has_token_change => diff_rows(old_run, new_run, &emphasis),
+            _ => diff_rows(old_run, new_run, &Emphasis::Words),
+        });
+        // A declaration staged apart from its statement has no rows here.
+        rows.extend(
+            children
+                .iter()
+                .filter(|child| {
+                    child
+                        .side
+                        .pick(old, new)
+                        .as_ref()
+                        .is_some_and(|range| range.end() + 1 == *child.lines.start())
+                })
+                .map(Inside::row),
+        );
+    }
+    (rows, relaid)
 }
 
 fn insert_whitespace_rows<'t>(
@@ -2735,24 +2861,67 @@ struct SegmentSide<'a, 't> {
     spans: &'a [Vec<Range<usize>>],
 }
 
+impl<'a, 't> SegmentSide<'a, 't> {
+    fn run(&self, range: Option<&RangeInclusive<usize>>) -> Run<'t, 'a> {
+        let start = range.map_or(self.first, |range| *range.start());
+        Run {
+            lines: range_lines(self.text, range),
+            index: start.saturating_sub(self.first),
+            number: start,
+        }
+    }
+}
+
 struct SegmentLayout<'a> {
-    segments: &'a [SegmentRun],
+    /// The (old, new) lines that staging keeps.
     kept_pairs: &'a [(usize, usize)],
     children: &'a [Inside],
     whitespace: &'a [LinePair],
-    renamed: Option<(&'a str, &'a str)>,
+    /// The new lines whose whitespace is a change of its own.
+    relaid: &'a [RangeInclusive<usize>],
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum SegmentScope {
-    Module,
-    Entity,
+enum RunKind {
+    Changed,
+    /// Blank lines, or the whitespace that ends a line of code.
+    Blank,
+    Kept,
+    /// Some of its lines are a child's.
+    Child,
 }
 
 struct SegmentRun {
-    at: usize,
     lines: LinePair,
-    whitespace: bool,
+    kind: RunKind,
+}
+
+impl SegmentRun {
+    fn is_change(&self) -> bool {
+        matches!(self.kind, RunKind::Changed | RunKind::Blank)
+    }
+
+    /// The run around both.
+    fn merge(self, other: Self) -> Self {
+        let around = |a: Lines, b: Lines| match (a, b) {
+            (Some(a), Some(b)) => Some(*a.start().min(b.start())..=*a.end().max(b.end())),
+            (a, b) => a.or(b),
+        };
+        let kind = if self.kind == other.kind {
+            self.kind
+        } else if [self.kind, other.kind].contains(&RunKind::Child) {
+            RunKind::Child
+        } else {
+            RunKind::Changed
+        };
+        Self {
+            lines: (
+                around(self.lines.0, other.lines.0),
+                around(self.lines.1, other.lines.1),
+            ),
+            kind,
+        }
+    }
 }
 
 /// The rows that place an entity under its parent: the parent's opening

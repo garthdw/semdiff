@@ -625,12 +625,14 @@ pub(super) fn row_run(
     lines: Option<&FileLines>,
 ) -> Option<RowRun> {
     let part = rows.get(range.clone())?;
-    // A moved line is where its `›` end is; another removed one where
-    // git removes it.
+    // A moved line is where its `›` end is, and so is the blank line removed
+    // along with it; another removed one is where git removes it.
     let first_change = part
         .iter()
         .filter(|placed| {
-            placed.row.is_change() && !(placed.moved && one_side(&placed.row) == Some(Side::Old))
+            placed.row.is_change()
+                && !((placed.moved || placed.row.is_blank())
+                    && one_side(&placed.row) == Some(Side::Old))
         })
         .filter_map(|placed| row_position(&placed.row, lines))
         .min()
@@ -639,7 +641,10 @@ pub(super) fn row_run(
                 .filter_map(|placed| row_position(&placed.row, lines))
                 .min()
         });
-    // The new lines it shows; the old ones when it only removes.
+    let shows_new = part.iter().any(|placed| {
+        !placed.row.is_blank() && placed.row.lines().is_some_and(|(_, new)| new.is_some())
+    });
+    // The new lines it shows; the old ones when it only removes code.
     let side_lines = |new: bool| {
         let shown = part.iter().filter_map(|placed| {
             let (old_line, new_line) = placed.row.lines()?;
@@ -654,7 +659,7 @@ pub(super) fn row_run(
     Some(RowRun {
         rows: range,
         first_change,
-        lines: side_lines(true).or_else(|| side_lines(false)),
+        lines: side_lines(shows_new).or_else(|| side_lines(!shows_new)),
         row_lines: part
             .iter()
             .filter_map(|placed| placed.row.lines())
@@ -748,6 +753,9 @@ fn kept_pair<'a>(
         let old = old?;
         let new = lines.new_of(old);
         let &(partner, added_text) = added.get(&new)?;
+        if added_text != text || lines.old_of(new) != Some(old) {
+            return None;
+        }
         // A line kept between the copies is one the line moved past.
         let moved_past = rows
             .get(index.min(partner)..index.max(partner))
@@ -763,8 +771,7 @@ fn kept_pair<'a>(
             );
             ends.0 != ends.1 || unit.moved && ends.0
         });
-        (added_text == text && lines.old_of(new) == Some(old) && !moved_past && !staged_apart)
-            .then_some((index, partner, old, new))
+        (!moved_past && !staged_apart).then_some((index, partner, old, new))
     })
 }
 

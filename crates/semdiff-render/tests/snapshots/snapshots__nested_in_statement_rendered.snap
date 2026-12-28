@@ -32,3 +32,4 @@ src/top.ts · TypeScript · 2 entities
   ── src/top.ts L2 deleted
   -   const a = 0;
 - }
++

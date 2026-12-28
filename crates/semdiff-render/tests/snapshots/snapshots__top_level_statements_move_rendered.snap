@@ -4,8 +4,10 @@ expression: "render(& report, & plain())"
 ---
 shop.ts · TypeScript · 1 entity
 
-── module L7–8
+── module L7–9
 ‹ registerCurrency("EUR");
 ‹ registerCurrency("USD");
+- 
 › registerCurrency("EUR");
 › registerCurrency("USD");
++
