@@ -20,19 +20,20 @@ src/deleted.ts · TypeScript · 2 entities
 
 src/function.ts · TypeScript · 1 entity
 
-── src/function.ts › module L1–2
+── src/function.ts › module L1–3
 › // prices
 › import { sum } from "./sum";
 - 
++ 
 ‹ // prices
 ‹ import { sum } from "./sum";
 
 src/import.ts · TypeScript · 1 entity
 
 ── src/import.ts › module L1
-‹ import { round } from "./round";
-- import { sum } from "./sum";
 › import { round } from "./round";
+- import { sum } from "./sum";
+‹ import { round } from "./round";
 
 src/interface.ts · TypeScript · 1 entity
 

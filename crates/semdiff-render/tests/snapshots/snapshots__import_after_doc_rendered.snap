@@ -13,6 +13,8 @@ src/d.ts · TypeScript · 2 entities
 
 ── module L8–11
 ‹ import { a } from "./a";
+- 
 + /** Divergence. */
 › import { a } from "./a";
+  
   /** Trailing doc. */

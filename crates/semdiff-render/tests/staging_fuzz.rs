@@ -3554,6 +3554,7 @@ replayed!(
         reexport_tail_taken_by_deleted_function,
         reflow_call_arguments,
         reflow_import,
+        py_blank_line_added_after_method,
         reflow_row_other_unit,
         reflowed_line_split_across_units,
         rust_attribute_above_doc_comment,
