@@ -2830,14 +2830,15 @@ fn read_pair(directory: &Path) -> Result<(String, String, String)> {
     Ok((extension, old, new))
 }
 
+fn replay_fixtures() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/replay")
+}
+
 /// The path (named after the case), old text and new text of a minimised
 /// pair from a replayed history, `tests/fixtures/replay/<case>/` holding
 /// `old.<ext>` and `new.<ext>`.
 fn replayed_pair(case: &str) -> Result<(String, String, String)> {
-    let directory = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tests/fixtures/replay")
-        .join(case);
-    let (extension, old, new) = read_pair(&directory)?;
+    let (extension, old, new) = read_pair(&replay_fixtures().join(case))?;
     Ok((format!("{case}.{extension}"), old, new))
 }
 
@@ -3352,6 +3353,20 @@ macro_rules! replayed {
     ) => {
         mod replayed {
             pub const OPEN: &[&str] = &[$(stringify!($open)),*];
+
+            #[test]
+            fn every_fixture_is_listed() -> anyhow::Result<()> {
+                let mut listed = vec![$(stringify!($fixed),)* $(stringify!($open)),*];
+                let mut found = Vec::new();
+                for entry in std::fs::read_dir(super::replay_fixtures())? {
+                    found.push(entry?.file_name().to_string_lossy().into_owned());
+                }
+                listed.sort_unstable();
+                found.sort();
+                anyhow::ensure!(listed == found, "fixtures differ from the list: {found:?}");
+                Ok(())
+            }
+
             $(
                 $(#[$fixed_attribute])*
                 #[test]
@@ -3477,6 +3492,7 @@ replayed!(
         go_type_group_wrapped,
         go_var_group_added,
         html_columns_swapped,
+        if_deleted_above_emptied_if,
         if_deleted_beside_swapped_functions,
         if_edited_beside_added_twin,
         if_edited_beside_added_twin_sharing_words,
@@ -3484,6 +3500,7 @@ replayed!(
         if_moved_below_type_and_import,
         if_moved_into_sibling_if,
         if_twin_deleted_and_parameter_added,
+        ifs_swapped_above_twin_in_function,
         import_and_call_swapped_around_const,
         import_and_const_added_around_unterminated_line,
         import_deleted_and_const_moved_below,
@@ -3505,6 +3522,7 @@ replayed!(
         json_closer_slid_by_git,
         json_key_inserted_on_shared_line,
         json_object_became_array,
+        json_object_became_value_below_kept_comment,
         json_property_added_last,
         json_property_replaced_by_new_key,
         jsx_line_moved_across_units,
@@ -3558,13 +3576,16 @@ replayed!(
         reflow_row_other_unit,
         reflowed_line_split_across_units,
         rust_attribute_above_doc_comment,
+        rust_attributed_field_added,
         rust_brace_moved_off_condition,
         rust_comment_before_added_variant,
         rust_comment_ending_in_wide_character,
         rust_doc_comment_above_inner_attribute,
+        rust_doc_comment_of_one_line_function,
         rust_doc_commented_field_added,
         rust_field_added_after_last_without_comma,
         rust_item_in_nested_block_added,
+        rust_items_below_kept_comment,
         rust_only_field_deleted,
         rust_statement_after_tail_expression,
         shell_if_edited_beside_added_twin,
@@ -3602,13 +3623,17 @@ replayed!(
         yaml_anchor_only_scalar_lines,
         yaml_blank_line_lead_after_added_key,
         yaml_block_scalar_item_deleted,
+        yaml_comment_above_next_item,
         yaml_comment_added_above_first_nested_key,
+        yaml_comment_added_above_item_with_key_changed,
         yaml_comment_edited_at_top,
+        yaml_entry_ending_in_comment_below,
         yaml_first_key_deleted_after_document_start,
         yaml_first_key_of_compact_item_deleted,
         yaml_first_nested_item_deleted,
         yaml_first_nested_key_deleted_below_anchor,
         yaml_first_nested_key_deleted_crlf,
+        yaml_item_added_where_a_comment_changed,
         yaml_key_added_before_first_top_level_key,
         yaml_key_added_first_in_nested_mapping,
         yaml_keys_added_to_empty_file,
