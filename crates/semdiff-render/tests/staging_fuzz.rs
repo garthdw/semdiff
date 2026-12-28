@@ -659,7 +659,8 @@ fn moved_to_other_depth(file: &FileChange, id: &str) -> bool {
 }
 
 /// The lines that rows of an entity other than `id` show too, as both have
-/// code on them (`class Tax { rate() { return 0; } }`). Staging one of the two
+/// code on them (`class Tax { rate() { return 0; } }`), or a change unit each
+/// (one for the code, one for the spaces after it). Staging one of the two
 /// gives a line that is on neither side.
 fn shared_lines(
     file: &FileChange,
@@ -671,6 +672,14 @@ fn shared_lines(
             .pick(&file.old_text, &file.new_text)
             .as_deref()
             .unwrap_or_default();
+        let with_unit = |own: bool| -> BTreeSet<usize> {
+            rows.iter()
+                .filter(|((entity, unit), _)| (entity == id) == own && !unit.is_empty())
+                .flat_map(|(_, shown)| side.pick(&shown.old, &shown.new))
+                .copied()
+                .collect()
+        };
+        let with_two_units = &with_unit(true) & &with_unit(false);
         file.entities
             .iter()
             .filter_map(|entity| side.pick(&entity.old_span, &entity.new_span).as_ref())
@@ -690,6 +699,7 @@ fn shared_lines(
                     other != id && side.pick(&shown.old, &shown.new).contains(line)
                 })
             })
+            .chain(with_two_units)
             .collect()
     })
 }
@@ -3535,6 +3545,7 @@ replayed!(
         json_property_replaced_by_new_key,
         jsx_line_moved_across_units,
         last_call_deleted_from_constructor,
+        line_end_of_edited_method,
         line_joined_beside_edit,
         lua_function_in_if_added,
         lua_if_edited_beside_added_twin,
@@ -3702,7 +3713,7 @@ replayed!(
         interface_twin_renamed_below_other,
         interface_twins_swapped_around_function, // #303
         interface_twins_swapped_below_import, // #224
-        line_end_in_moved_class, // the class's header states the module's line end
+        line_end_in_moved_class, // #356
         md_list_item_added_before_first,
         md_subheading_splits_section,
         method_between_code_on_its_lines_moved, // #254
