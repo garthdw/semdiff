@@ -667,36 +667,34 @@ impl StagePlan {
                 SegmentKind::Edited
             }
         };
-        let push_frame_edge =
-            |out: &mut Vec<Segment<'a>>, old: &Range<usize>, new: &Range<usize>, changed: bool| {
-                let old_lines = line_range(Side::Old, old);
-                let new_lines = line_range(Side::New, new);
-                if old_lines.is_none() && new_lines.is_none() {
-                    return;
-                }
-                if changed && let Some(edit) = container.header {
+        let push_edge = |out: &mut Vec<Segment<'a>>,
+                         old: &Range<usize>,
+                         new: &Range<usize>,
+                         edit: Option<EditId>| {
+            let old_lines = line_range(Side::Old, old);
+            let new_lines = line_range(Side::New, new);
+            if old_lines.is_none() && new_lines.is_none() {
+                return;
+            }
+            let (kind, owner, unit) = match edit {
+                Some(edit) => {
                     let (owner, unit, _) = edit_info(edit);
                     let kind = classify_edit(
                         (!old.is_empty()).then_some(old),
                         (!new.is_empty()).then_some(new),
                     );
-                    out.push(Segment {
-                        kind,
-                        old_lines,
-                        new_lines,
-                        owner,
-                        unit,
-                    });
-                } else {
-                    out.push(Segment {
-                        kind: SegmentKind::Kept,
-                        old_lines,
-                        new_lines,
-                        owner: None,
-                        unit: None,
-                    });
+                    (kind, owner, unit)
                 }
+                None => (SegmentKind::Kept, None, None),
             };
+            out.push(Segment {
+                kind,
+                old_lines,
+                new_lines,
+                owner,
+                unit,
+            });
+        };
 
         let push_statement = |out: &mut Vec<Segment<'a>>,
                               old: Option<&Range<usize>>,
@@ -787,21 +785,26 @@ impl StagePlan {
             }
         };
 
+        // One edit can change both edges of a child, or only one of them.
+        let edit_between = |old: &Range<usize>, new: &Range<usize>, edit: Option<EditId>| {
+            edit.filter(|_| self.tree(Side::Old).text_of(old) != self.tree(Side::New).text_of(new))
+        };
+
         let mut segments = Vec::new();
         if container.parts.is_empty() {
-            push_frame_edge(
+            push_edge(
                 &mut segments,
                 &container.old.span,
                 &container.new.span,
-                container.head_changed,
+                container.header.filter(|_| container.head_changed),
             );
             return segments;
         }
-        push_frame_edge(
+        push_edge(
             &mut segments,
             &container.old.head,
             &container.new.head,
-            container.head_changed,
+            container.header.filter(|_| container.head_changed),
         );
         for part in &container.parts {
             match part {
@@ -817,24 +820,8 @@ impl StagePlan {
                     trail_edit,
                     child,
                 } => {
-                    let old_lines = line_range(Side::Old, old_lead);
-                    let new_lines = line_range(Side::New, new_lead);
-                    if old_lines.is_some() || new_lines.is_some() {
-                        let (kind, owner, unit) = match edit {
-                            Some(edit) => {
-                                let (owner, unit, _) = edit_info(*edit);
-                                (SegmentKind::Blank, owner, unit)
-                            }
-                            None => (SegmentKind::Kept, None, None),
-                        };
-                        segments.push(Segment {
-                            kind,
-                            old_lines,
-                            new_lines,
-                            owner,
-                            unit,
-                        });
-                    }
+                    let lead_edit = edit_between(old_lead, new_lead, *edit);
+                    push_edge(&mut segments, old_lead, new_lead, lead_edit);
                     if let Some(child_container) = self.containers.get(*child) {
                         let child_id = child_container.owner.as_str();
                         segments.push(Segment {
@@ -845,28 +832,8 @@ impl StagePlan {
                             unit: None,
                         });
                     }
-                    let old_lines = line_range(Side::Old, old_trail);
-                    let new_lines = line_range(Side::New, new_trail);
-                    if old_lines.is_some() || new_lines.is_some() {
-                        let (kind, owner, unit) = match trail_edit {
-                            Some(edit) => {
-                                let (owner, unit, _) = edit_info(*edit);
-                                let kind = classify_edit(
-                                    (!old_trail.is_empty()).then_some(old_trail),
-                                    (!new_trail.is_empty()).then_some(new_trail),
-                                );
-                                (kind, owner, unit)
-                            }
-                            None => (SegmentKind::Kept, None, None),
-                        };
-                        segments.push(Segment {
-                            kind,
-                            old_lines,
-                            new_lines,
-                            owner,
-                            unit,
-                        });
-                    }
+                    let trail_edit = edit_between(old_trail, new_trail, trail_edit.or(*edit));
+                    push_edge(&mut segments, old_trail, new_trail, trail_edit);
                 }
                 Part::Region(pieces) => {
                     for piece in pieces {
@@ -929,11 +896,11 @@ impl StagePlan {
                 }
             }
         }
-        push_frame_edge(
+        push_edge(
             &mut segments,
             &container.old.tail,
             &container.new.tail,
-            container.tail_changed,
+            container.header.filter(|_| container.tail_changed),
         );
         segments
     }
@@ -1689,5 +1656,43 @@ export class Repo {
                     .is_some_and(|range| range.start_line <= 3 && 3 <= range.end_line)
         });
         assert!(kept_blank, "expected kept blank line 3, got {segments:?}");
+    }
+
+    #[test]
+    fn segments_state_the_edit_of_a_childs_changed_line_end() {
+        let (module, plan) = plan_for("a.ts", "const a = 1;\n", "const a = 1;\r\n");
+        let line = Some(LineRange {
+            start_line: 1,
+            end_line: 1,
+        });
+        assert!(
+            plan.segments(&module).contains(&Segment {
+                kind: SegmentKind::Blank,
+                old_lines: line,
+                new_lines: line,
+                owner: Some(&module),
+                unit: Some(1),
+            }),
+            "{:?}",
+            plan.segments(&module)
+        );
+    }
+
+    #[test]
+    fn segments_keep_the_lead_of_a_child_whose_line_end_changes() {
+        let (module, plan) = plan_for(
+            "a.ts",
+            "run();\n\nfunction a() {\n}",
+            "run();\n\nfunction a() {\n}\n",
+        );
+        let segments = plan.segments(&module);
+        let lead = segments
+            .iter()
+            .find(|segment| segment.new_lines.is_some_and(|lines| lines.start_line == 2));
+        assert_eq!(
+            lead.map(|segment| segment.kind),
+            Some(SegmentKind::Kept),
+            "{segments:?}"
+        );
     }
 }

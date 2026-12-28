@@ -100,7 +100,7 @@ pub enum UnitKind {
     Statements,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChangeUnit {
     /// 1-based, the `N` of `semdiff patch --unit N`.
