@@ -16,5 +16,5 @@ src/d.ts · TypeScript · 2 entities
 - 
 + /** Divergence. */
 › import { a } from "./a";
-  
++ 
   /** Trailing doc. */

@@ -128,7 +128,7 @@ impl ChangeUnit {
 
 /// One aligned stretch of an entity's (or module's) container, in rendering
 /// order.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Segment<'a> {
     pub kind: SegmentKind<'a>,
     /// 1-based inclusive lines on the old side, if present.

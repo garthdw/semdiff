@@ -1683,19 +1683,25 @@ impl<'a> Renderer<'a> {
             runs: mut segments,
             kept_pairs,
         } = plan_runs(
-            module_segments(plan, &entity.id, &entity.id, units)
-                .into_iter()
-                .filter(|segment| {
-                    // A line break that only one side has, on a line of code, is
-                    // the end of the file, which `mark_relined_end` marks.
-                    let ends_file = segment.kind == SegmentKind::Blank
-                        && segment.old_lines.is_some() != segment.new_lines.is_some()
-                        && [(segment.old_lines, old_text), (segment.new_lines, new_text)]
-                            .into_iter()
-                            .filter_map(|(range, text)| text_line(text, range?.start_line))
-                            .any(|line| !line.trim().is_empty());
-                    !ends_file
-                }),
+            without_shared_leads(
+                module_segments(plan, &entity.id, &entity.id, units),
+                &Sides {
+                    old: old_text,
+                    new: new_text,
+                },
+            )
+            .into_iter()
+            .filter(|segment| {
+                // A line break that only one side has, on a line of code, is
+                // the end of the file, which `mark_relined_end` marks.
+                let ends_file = segment.kind == SegmentKind::Blank
+                    && segment.old_lines.is_some() != segment.new_lines.is_some()
+                    && [(segment.old_lines, old_text), (segment.new_lines, new_text)]
+                        .into_iter()
+                        .filter_map(|(range, text)| text_line(text, range?.start_line))
+                        .any(|line| !line.trim().is_empty());
+                !ends_file
+            }),
             true,
         );
         // A line removed beside an added entity is above it, as in git's diff.
@@ -1729,7 +1735,12 @@ impl<'a> Renderer<'a> {
                 && !units
                     .iter()
                     .any(|unit| unit_contains(unit, Some(end.old), Some(end.new)))
-                && !kept_pairs.contains(&(end.old, end.new))
+                && !segments.iter().any(|run| {
+                    let (old, new) = &run.lines;
+                    run.kind != RunKind::Child
+                        && old.as_ref().is_some_and(|old| old.contains(&end.old))
+                        && new.as_ref().is_some_and(|new| new.contains(&end.new))
+                })
             {
                 let lines = (Some(end.old..=end.old), Some(end.new..=end.new));
                 segments.push(SegmentRun {
@@ -2372,10 +2383,20 @@ fn module_segments<'p>(
             holds(segment.old_lines, unit.old_lines) || holds(segment.new_lines, unit.new_lines)
         })
     };
-    plan.segments(container)
-        .into_iter()
+    let segments = plan.segments(container);
+    // A child that moved has a segment at each end, and its lines are those of
+    // the new one.
+    let moved_from = |segment: &Segment| {
+        segment.new_lines.is_none()
+            && segments
+                .iter()
+                .any(|other| other.kind == segment.kind && other.new_lines.is_some())
+    };
+    segments
+        .iter()
+        .copied()
         .flat_map(|segment| match segment.kind {
-            SegmentKind::Child { entity } if holds_unit(&segment) => {
+            SegmentKind::Child { entity } if holds_unit(&segment) && !moved_from(&segment) => {
                 module_segments(plan, entity, module, units)
                     .into_iter()
                     .map(|inside| Segment {
@@ -2391,6 +2412,79 @@ fn module_segments<'p>(
             SegmentKind::Child { .. } => vec![segment],
             _ if segment.owner.is_some_and(|owner| owner != module) => Vec::new(),
             _ => vec![segment],
+        })
+        .collect()
+}
+
+/// `segments` where the lead of a child, which ends in its indentation, is
+/// only the blank lines above it: the line that the two share is the child's.
+/// It is a segment of its own where the indentation changed.
+fn without_shared_leads<'p>(segments: Vec<Segment<'p>>, text: &Sides<&[&str]>) -> Vec<Segment<'p>> {
+    let children: Vec<Option<Segment>> = segments
+        .iter()
+        .skip(1)
+        .map(|next| matches!(next.kind, SegmentKind::Child { .. }).then_some(*next))
+        .chain([None])
+        .collect();
+    segments
+        .into_iter()
+        .zip(children)
+        .flat_map(|(lead, child)| {
+            let Some(child) = child.filter(|_| match lead.kind {
+                SegmentKind::Kept => true,
+                // The whitespace of one line is all that this one is.
+                SegmentKind::Blank => [lead.old_lines, lead.new_lines]
+                    .into_iter()
+                    .flatten()
+                    .any(|lines| lines.start_line < lines.end_line),
+                _ => false,
+            }) else {
+                return vec![lead];
+            };
+            let split = |lead: Option<LineRange>, child: Option<LineRange>| {
+                let shared = lead
+                    .zip(child)
+                    .is_some_and(|(lead, child)| lead.end_line == child.start_line);
+                let Some(lines) = lead.filter(|_| shared) else {
+                    return (lead, None);
+                };
+                let above = (lines.start_line < lines.end_line).then(|| LineRange {
+                    end_line: lines.end_line - 1,
+                    ..lines
+                });
+                (above, Some(lines.end_line))
+            };
+            let (old_lines, old_shared) = split(lead.old_lines, child.old_lines);
+            let (new_lines, new_shared) = split(lead.new_lines, child.new_lines);
+            let indentation = |text: &[&str], line: Option<usize>| {
+                let text = text_line(text, line?)?;
+                Some(text.len() - text.trim_start().len())
+            };
+            let reindented = lead.kind == SegmentKind::Blank
+                && indentation(text.old, old_shared)
+                    .zip(indentation(text.new, new_shared))
+                    .is_some_and(|(old, new)| old != new);
+            let shared = |line: Option<usize>| {
+                line.map(|line| LineRange {
+                    start_line: line,
+                    end_line: line,
+                })
+            };
+            [
+                (old_lines.is_some() || new_lines.is_some()).then_some(Segment {
+                    old_lines,
+                    new_lines,
+                    ..lead
+                }),
+                reindented.then(|| Segment {
+                    old_lines: shared(old_shared),
+                    new_lines: shared(new_shared),
+                    ..lead
+                }),
+            ]
+            .into_iter()
+            .flatten()
+            .collect()
         })
         .collect()
 }
@@ -2580,13 +2674,20 @@ fn module_run_rows<'t>(
         .filter_map(|segment| segment.lines.1.clone())
         .flatten()
         .collect();
+    // Without `old`, the old lines are those that git keeps the new ones from.
     let context = |old: &Lines, new: &Lines| {
-        old.clone()
+        new.clone()
             .into_iter()
             .flatten()
-            .zip(new.clone().into_iter().flatten())
+            .enumerate()
             .filter(|(_, line)| own(*line) && !changed_lines.contains(line))
-            .filter_map(|(old, new)| Some(Row::context(text_line(new_text, new)?, old, new)))
+            .filter_map(|(offset, line)| {
+                let old = match old {
+                    Some(old) => old.clone().nth(offset)?,
+                    None => lines.old_of(line).unwrap_or(line),
+                };
+                Some(Row::context(text_line(new_text, line)?, old, line))
+            })
             .collect::<Vec<_>>()
     };
     // git can change another of the blank lines beside each other than
@@ -2639,7 +2740,7 @@ fn module_run_rows<'t>(
         let (old, new) = &segment.lines;
         match segment.kind {
             RunKind::Child => {
-                rows.extend(context(new, new));
+                rows.extend(context(&None, new));
                 continue;
             }
             RunKind::Kept => {
@@ -2647,10 +2748,24 @@ fn module_run_rows<'t>(
                     .iter()
                     .all(|text| text.trim().is_empty());
                 let leads_change = segments.get(index + 1).is_some_and(SegmentRun::is_change);
-                rows.extend(if is_blank && leads_change {
+                // A blank line that git changes here in place of the one that
+                // the module stages.
+                let stages_blank = || {
+                    let stages = |old: Option<usize>, new: Option<usize>| {
+                        lines.is_changed(old, new)
+                            && lines
+                                .blank_row_owner(old, new)
+                                .is_some_and(|(owner, _)| owner == entity.id)
+                    };
+                    let mut old = old.iter().flat_map(Clone::clone);
+                    let mut new = new.iter().flat_map(Clone::clone);
+                    old.any(|line| stages(Some(line), None))
+                        || new.any(|line| stages(None, Some(line)))
+                };
+                rows.extend(if is_blank && (leads_change || stages_blank()) {
                     blank_rows(&segment.lines)
                 } else {
-                    context(if old.is_some() { old } else { new }, new)
+                    context(old, new)
                 });
                 continue;
             }
