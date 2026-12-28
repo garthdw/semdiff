@@ -1462,6 +1462,19 @@ impl StagePlan {
         self.owner_and_unit_of(self.edit_at(side, at)?)
     }
 
+    /// The entities with a change unit that edits any of `bytes`: several can
+    /// meet on one line.
+    pub fn unit_owners_in(&self, side: Side, bytes: &Range<usize>) -> Vec<&str> {
+        let mut edits: Vec<EditId> = self.edit_spans.get(side).over(bytes).flatten().collect();
+        edits.sort_unstable();
+        edits.dedup();
+        edits
+            .into_iter()
+            .filter_map(|edit| self.owner_and_unit_of(edit))
+            .filter_map(|(owner, unit)| unit.map(|_| owner))
+            .collect()
+    }
+
     /// `owner_and_unit_at` for a line that starts at `at` and whose only change
     /// can be its indentation. In a data format that is part of the entry's
     /// slot, whatever of the entry changed.
@@ -1865,6 +1878,31 @@ export class Repo {
             "{:?}",
             plan.segments(&module)
         );
+    }
+
+    #[test]
+    fn every_edit_on_a_line_names_its_owner() {
+        let kept = "class A {\n  a() { return 1; }\n  b() { return 2; }\n}\n";
+        let moved = "class A {\n  a() { return 1; }  \n  b() { return 2; }\n}\n";
+        let others = "class B {\n}\nclass C {\n}\n";
+        let new = format!("{others}{moved}");
+        let (module, plan) = plan_for("a.ts", &format!("{kept}{others}"), &new);
+        let line = |text: &str| {
+            let start = new.find(text).expect("line");
+            start..start + new[start..].find('\n').expect("line break") + 1
+        };
+        let owners = |text| plan.unit_owners_in(Side::New, &line(text));
+        assert_eq!(owners("  a()"), [module.as_str()]);
+        assert!(owners("  b()").is_empty());
+    }
+
+    #[test]
+    fn a_line_end_is_no_edit_of_the_blank_line_above_its_entity() {
+        let old = "run();\n\nfunction a() {\n}\nstop();\n";
+        let new = "run();\n\n\nfunction a() {\n}\nstop();\n";
+        let (_, plan) = plan_for("a.ts", old, new);
+        let line_end = new.find("}\n").expect("closing brace") + 1;
+        assert_eq!(plan.owner_at(Side::New, line_end), None);
     }
 
     #[test]
