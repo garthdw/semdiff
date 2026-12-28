@@ -3506,10 +3506,12 @@ replayed!(
         import_deleted_and_const_moved_below,
         import_joined_onto_one_line,
         import_replaces_function_without_final_newline,
+        import_swapped_with_empty_interface,
         inline_if_to_block,
         inline_type_argument_in_function,
         interface_and_import_deleted,
         interface_method_pairs_object_method,
+        interface_moved_above_const_and_import,
         interface_moved_below_added_comment,
         interface_moved_below_const_and_blank_line,
         interface_moved_past_twin,
@@ -3684,9 +3686,7 @@ replayed!(
         if_moved_into_block_below,
         if_moved_into_emptied_class, // #220
         if_moved_to_added_function,
-        import_swapped_with_empty_interface, // #301
         indented_class_swapped_and_method_deleted, // #247
-        interface_moved_above_const_and_import,
         interface_renamed_and_twin_moved, // #308
         interface_twin_renamed_below_other,
         interface_twins_swapped_around_function, // #303
