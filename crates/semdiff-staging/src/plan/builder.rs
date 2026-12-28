@@ -138,7 +138,7 @@ impl Builder<'_> {
             (Some(old_lines), Some(new_lines)) => {
                 old_lines.clone().count() == new_lines.clone().count()
                     && old_lines.zip(new_lines).all(|(old_line, new_line)| {
-                        line_changes.new_of_unchanged(old_line) == Some(new_line)
+                        line_changes.other_of_unchanged(Side::Old, old_line) == Some(new_line)
                     })
             }
             (old_lines, new_lines) => old_lines.is_none() && new_lines.is_none(),

@@ -22,8 +22,7 @@ src/checkout.rs · Rust · 9 entities
   mod added_between {
       use super::*;
 +     use crate::cart;
-  ⋯ 4 unchanged lines
-+ 
+  ⋯ 5 unchanged lines
   ── added_between L26–28 added
   +     fn pack() {
   +         cart().pack();
@@ -33,19 +32,20 @@ src/checkout.rs · Rust · 9 entities
   +     fn seal() {
   +         cart().seal();
   +     }
-  ⋯ 5 unchanged lines
++ 
+  ⋯ 4 unchanged lines
 
 ── L39–50
   mod deleted {
       use super::*;
 +     use crate::cart;
-  ⋯ 4 unchanged lines
-- 
+  ⋯ 5 unchanged lines
   ── deleted L32–34 deleted
   -     fn trace() {
   -         cart().trace();
   -     }
-  ⋯ 5 unchanged lines
+- 
+  ⋯ 4 unchanged lines
 
 ── L52–71
   mod moved {

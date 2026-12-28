@@ -2151,6 +2151,44 @@ fn a_blank_line_git_changes_below_a_statement_is_no_context() -> Result<()> {
 }
 
 #[test]
+fn a_statement_beside_a_function_shows_the_blank_line_below_it() -> Result<()> {
+    for (case, sign, edit) in [
+        (
+            "function_and_statement_added_between_blank_lines",
+            '+',
+            "{+1+}",
+        ),
+        ("statement_added_right_below_added_function", '+', "{+1+}"),
+        (
+            "function_and_statement_deleted_between_blank_lines",
+            '-',
+            "[-1-]",
+        ),
+        (
+            "statement_deleted_right_below_deleted_function",
+            '-',
+            "[-1-]",
+        ),
+    ] {
+        let rows = replayed_module_rows(case)?;
+        let statement = rows
+            .iter()
+            .position(|row| row.ends_with("pack();"))
+            .with_context(|| format!("{case}: {rows:#?}"))?;
+        assert_eq!(
+            rows.get(statement..).unwrap_or_default(),
+            [
+                format!("{sign} pack();"),
+                sign.to_string(),
+                format!("~ close({edit});"),
+            ],
+            "{case}: {rows:#?}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn a_line_end_shows_beside_a_blank_line_or_a_move() -> Result<()> {
     assert_eq!(
         replayed_module_rows("blank_line_and_line_end_of_method")?,
