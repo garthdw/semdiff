@@ -3545,7 +3545,10 @@ replayed!(
         json_property_replaced_by_new_key,
         jsx_line_moved_across_units,
         last_call_deleted_from_constructor,
+        line_end_and_blank_line_in_moved_class,
+        line_end_in_moved_class,
         line_end_of_edited_method,
+        line_end_of_edited_method_in_moved_class,
         line_joined_beside_edit,
         lua_function_in_if_added,
         lua_if_edited_beside_added_twin,
@@ -3713,7 +3716,6 @@ replayed!(
         interface_twin_renamed_below_other,
         interface_twins_swapped_around_function, // #303
         interface_twins_swapped_below_import, // #224
-        line_end_in_moved_class, // #356
         md_list_item_added_before_first,
         md_subheading_splits_section,
         method_between_code_on_its_lines_moved, // #254

@@ -52,7 +52,12 @@ type LineProvenanceMap = FastMap<usize, LineProvenance>;
 enum LineProvenance {
     /// Staged by an entity (whose edit takes in the line's first non-blank
     /// byte, or its start when blank), and its change unit that does.
-    Staged { owner: String, unit: Option<usize> },
+    /// `others` have a change unit elsewhere on the line, such as at its end.
+    Staged {
+        owner: String,
+        unit: Option<usize>,
+        others: Vec<String>,
+    },
     /// Changed only in git's alignment: no edit takes it in and its entity
     /// stages nothing. Holds the entity staging an identical neighbouring
     /// line, when one does.
@@ -340,6 +345,12 @@ impl FileLines {
                                 LineProvenance::Staged {
                                     owner: owner.to_owned(),
                                     unit,
+                                    others: plan
+                                        .unit_owners_in(side, &(start..start + line.len()))
+                                        .into_iter()
+                                        .filter(|&other| other != owner)
+                                        .map(str::to_owned)
+                                        .collect(),
                                 },
                             );
                         }
@@ -474,11 +485,17 @@ impl FileLines {
             .or_else(|| old.and_then(|line| self.owner_and_unit(Side::Old, line)))
     }
 
-    /// Whether the line is staged by an entity that holds `entity` on a side.
+    /// Whether the line is staged by an entity that holds `entity` on a side,
+    /// and not by a change unit of `entity`.
     pub fn is_holders(&self, side: Side, line: usize, entity: &str) -> bool {
         let lines = |id: &str| Some(&self.changed.get(id)?.lines);
+        let edits = || {
+            self.others_on(side, line)
+                .iter()
+                .any(|other| other == entity)
+        };
         self.owner(side, line)
-            .filter(|&owner| owner != entity)
+            .filter(|&owner| owner != entity && !edits())
             .and_then(lines)
             .zip(lines(entity))
             .is_some_and(|(holder, held)| {
@@ -504,8 +521,17 @@ impl FileLines {
     /// The entity that stages the line, and its change unit that does.
     fn owner_and_unit(&self, side: Side, line: usize) -> Option<(&str, Option<usize>)> {
         match self.provenance_at(side, line)? {
-            LineProvenance::Staged { owner, unit } => Some((owner.as_str(), *unit)),
+            LineProvenance::Staged { owner, unit, .. } => Some((owner.as_str(), *unit)),
             LineProvenance::GitOnly { .. } => None,
+        }
+    }
+
+    /// The entities that have a change unit on the line without being its
+    /// owner.
+    fn others_on(&self, side: Side, line: usize) -> &[String] {
+        match self.provenance_at(side, line) {
+            Some(LineProvenance::Staged { others, .. }) => others,
+            _ => &[],
         }
     }
 
@@ -884,6 +910,16 @@ impl FileLines {
         };
         let own_line = |side: Side, line: usize| {
             if on_any(&changing_holder, side, line) {
+                return false;
+            }
+            // A move leaves the text of its lines alone: one that changes is
+            // named by the unit that changes it.
+            if entity.moved
+                && self
+                    .others_on(side, line)
+                    .iter()
+                    .any(|other| *other != entity.id && self.changed.contains_key(other))
+            {
                 return false;
             }
             if let Some(owner) = self.owner(side, line) {

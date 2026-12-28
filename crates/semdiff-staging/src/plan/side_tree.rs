@@ -912,6 +912,17 @@ impl<T: Copy + Default> Spans<T> {
             .and_then(|span| self.values.get(span).copied())
             .unwrap_or_default()
     }
+
+    /// The value of each span that `range` touches.
+    pub(super) fn over(&self, range: &Range<usize>) -> impl Iterator<Item = T> {
+        let first = self.starts.partition_point(|&start| start <= range.start);
+        let end = self.starts.partition_point(|&start| start < range.end);
+        self.values
+            .get(first.saturating_sub(1)..end)
+            .unwrap_or_default()
+            .iter()
+            .copied()
+    }
 }
 
 /// The shapes of an entity on both sides (the file for `None`). A statement
