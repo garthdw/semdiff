@@ -360,14 +360,22 @@ pub(super) fn claims(
                     new_lead,
                     old_trail,
                     new_trail,
-                    edit: Some(edit),
+                    edit,
+                    trail_edit,
                     ..
-                } => claims.extend(
-                    around_kept(old_lead, new_lead, side, texts)
-                        .into_iter()
-                        .chain([side.pick(old_trail, new_trail).clone()])
-                        .map(|range| (range, Claim::Edit(*edit))),
-                ),
+                } => {
+                    if let Some(edit) = *edit {
+                        claims.extend(
+                            around_kept(old_lead, new_lead, side, texts)
+                                .map(|range| (range, Claim::Edit(edit))),
+                        );
+                    }
+                    let trail_changed = texts.get(Side::Old).get(old_trail.clone())
+                        != texts.get(Side::New).get(new_trail.clone());
+                    if let Some(edit) = trail_edit.or(*edit).filter(|_| trail_changed) {
+                        claims.push((side.pick(old_trail, new_trail).clone(), Claim::Edit(edit)));
+                    }
+                }
                 Part::Region(pieces) => {
                     for piece in pieces {
                         match piece {
@@ -389,7 +397,7 @@ pub(super) fn claims(
                         }
                     }
                 }
-                Part::Statement { edit: None, .. } | Part::Entity { edit: None, .. } => {}
+                Part::Statement { edit: None, .. } => {}
             }
         }
     }

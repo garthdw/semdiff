@@ -1868,6 +1868,15 @@ export class Repo {
     }
 
     #[test]
+    fn a_line_end_is_no_edit_of_the_blank_line_above_its_entity() {
+        let old = "run();\n\nfunction a() {\n}\nstop();\n";
+        let new = "run();\n\n\nfunction a() {\n}\nstop();\n";
+        let (_, plan) = plan_for("a.ts", old, new);
+        let line_end = new.find("}\n").expect("closing brace") + 1;
+        assert_eq!(plan.owner_at(Side::New, line_end), None);
+    }
+
+    #[test]
     fn segments_keep_the_lead_of_a_child_whose_line_end_changes() {
         let (module, plan) = plan_for(
             "a.ts",
