@@ -12,71 +12,8 @@ use crate::render::style::{DEFAULT_FOREGROUND, DIM};
 use semdiff_core::file_lines::{FileLines, contains_line, one_sided};
 use semdiff_core::model::{EntityChange, chain};
 use semdiff_core::report::FileChange;
-use semdiff_lang_api::FastSet;
 use semdiff_lang_api::extract::{Span, is_id_inside};
 use semdiff_staging::{ChangeUnit, LinePair, LineRange, Side, UnitKind};
-
-/// Gives each blank changed row that git keeps and no unit has yet the
-/// unit of `entity` that stages a blank line beside it, with only removed
-/// and added rows between: that line is context, but one blank line is
-/// like another, so staging the unit changes what the row shows.
-fn label_slid_blanks(lines: &FileLines, entity: &str, rows: &[Row], unit_of: &mut [Option<usize>]) {
-    // A refused entity is staged by git's lines, which leave these out.
-    if lines.refuses(entity) {
-        return;
-    }
-    let mut taken: FastSet<usize> = FastSet::default();
-    for (index, row) in rows.iter().enumerate() {
-        if unit_of.get(index) != Some(&None) || kept_blank(lines, row).is_none() {
-            continue;
-        }
-        let Some((side, _)) = row.lines().and_then(|(old, new)| one_sided(old, new)) else {
-            continue;
-        };
-        let staged_beside = |mut beside: Box<dyn Iterator<Item = usize>>| {
-            beside.find_map(|at| {
-                let row = rows.get(at)?;
-                match *row {
-                    Row::Changed { old, new, .. } if one_sided(old, new).is_some() => None,
-                    Row::Context { old, new, .. } if row.is_blank() => {
-                        let line = side.pick(old, new);
-                        match lines.blank_line_owner(side, line) {
-                            Some((owner, Some(unit))) if owner == entity => {
-                                (!taken.contains(&at)).then_some(Some((at, *unit)))
-                            }
-                            _ => Some(None),
-                        }
-                    }
-                    _ => Some(None),
-                }
-            })?
-        };
-        if let Some((at, unit)) = staged_beside(Box::new((0..index).rev()))
-            .or_else(|| staged_beside(Box::new(index + 1..rows.len())))
-        {
-            taken.insert(at);
-            if let Some(slot) = unit_of.get_mut(index) {
-                *slot = Some(unit);
-            }
-        }
-    }
-}
-
-/// The (old, new) lines of the blank line that a row marks as changed
-/// although git keeps it and nothing stages it.
-pub(super) fn kept_blank(lines: &FileLines, row: &Row) -> Option<(usize, usize)> {
-    let Row::Changed { text, old, new, .. } = row else {
-        return None;
-    };
-    let (side, line) = one_sided(*old, *new).filter(|_| text.trim().is_empty())?;
-    if lines.blank_line_owner(side, line).is_some() {
-        return None;
-    }
-    match side {
-        Side::Old => (!lines.is_changed(Some(line), None)).then(|| (line, lines.new_of(line))),
-        Side::New => Some((lines.old_of(line)?, line)),
-    }
-}
 
 #[derive(Clone, Copy)]
 pub(super) struct Tags<'a> {
@@ -119,18 +56,13 @@ impl Tags<'_> {
     }
 
     pub(super) fn units_of(&self, rows: &[Row]) -> Vec<Option<usize>> {
-        let mut unit_of: Vec<Option<usize>> = rows
-            .iter()
+        rows.iter()
             .map(|row| {
                 let (old, new) = row.lines()?;
                 self.unit_of(old, new)
                     .or_else(|| self.lines?.blank_row_unit(self.entity?.id, old, new))
             })
-            .collect();
-        if let Some((lines, entity)) = self.lines.zip(self.entity) {
-            label_slid_blanks(lines, entity.id, rows, &mut unit_of);
-        }
-        unit_of
+            .collect()
     }
 }
 

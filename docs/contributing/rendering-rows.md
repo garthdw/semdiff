@@ -128,7 +128,7 @@ Lines that leave one place in an entity and appear in another are `‹` and `›
 - `⋯ 8 unchanged lines` replaces the rest, even when it hides only one line.
 - A line keeps its place as context when all its tokens matched, although its indentation or line breaks changed. Wrapping code in an `if` therefore marks only the new lines (`wrap_in_if`, `tsx_wrap`).
 - A line removed and added again with the same text is context when git keeps it.
-- A blank line that git keeps is context, and the lines on each side of it pair separately (`md_blank_line_paired_below_quote`). The exceptions are a blank line that a change unit stages, and one that lies between the two ends of a pair of code lines. Two ends in different change units don't count as a pair here, because each unit draws its own (`else_unwrapped_above_blank_line`).
+- A blank line that git keeps is context, and the lines on each side of it pair separately (`md_blank_line_paired_below_quote`). The exceptions are a blank line that a change unit stages where git changes no other like it, and one that lies between the two ends of a pair of code lines. Two ends in different change units don't count as a pair here, because each unit draws its own (`else_unwrapped_above_blank_line`).
 
 ## Words
 
@@ -180,5 +180,5 @@ u3 ─ ~     this.items.push({+{ ...+}item{+, quantity }+});
 - A block put around statements or taken away, such as an `if`, is one unit with the edits inside it and a new comment directly above it.
 - A statement that moved within a body, or outside every entity, is one unit: its `‹` and `›` rows, and those of the statements next to it that moved with it.
 - A move with other changes is a unit without rows. The heading stands for it.
-- Blank lines stage with the change below them. Git can show such a line below the change instead, or keep it and change the line it moved past. It still gets the unit that stages it.
+- Blank lines stage with the change below them. Where git changes the one below the change instead, that one is the changed row (`blank_lines_beside_units`). Git can also keep the blank line and change the line it moved past. The changed row still gets the unit that stages it.
 - The rows of a unit show exactly what staging it changes.

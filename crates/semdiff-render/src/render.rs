@@ -2392,10 +2392,22 @@ fn module_segments<'p>(
                 .iter()
                 .any(|other| other.kind == segment.kind && other.new_lines.is_some())
     };
+    // An entity draws the blank line next to it that it stages. One past a
+    // statement is among the module's rows.
+    let is_past_owner = |index: usize, blank: &Segment| {
+        let is_code = |segment: &&Segment| segment.kind != SegmentKind::Blank;
+        let (above, below) = segments.split_at(index);
+        blank.kind == SegmentKind::Blank
+            && [above.iter().rev().find(is_code), below.iter().find(is_code)]
+                .into_iter()
+                .flatten()
+                .all(|beside| beside.owner != blank.owner)
+    };
     segments
         .iter()
         .copied()
-        .flat_map(|segment| match segment.kind {
+        .enumerate()
+        .flat_map(|(index, segment)| match segment.kind {
             SegmentKind::Child { entity } if holds_unit(&segment) && !moved_from(&segment) => {
                 module_segments(plan, entity, module, units)
                     .into_iter()
@@ -2410,7 +2422,11 @@ fn module_segments<'p>(
                     .collect()
             }
             SegmentKind::Child { .. } => vec![segment],
-            _ if segment.owner.is_some_and(|owner| owner != module) => Vec::new(),
+            _ if segment.owner.is_some_and(|owner| owner != module)
+                && !is_past_owner(index, &segment) =>
+            {
+                Vec::new()
+            }
             _ => vec![segment],
         })
         .collect()
@@ -2690,8 +2706,9 @@ fn module_run_rows<'t>(
             })
             .collect::<Vec<_>>()
     };
-    // git can change another of the blank lines beside each other than
-    // staging does: the rows show git's, and a line git keeps once.
+    // git can keep a blank line that staging moves with an item, or change
+    // another one in the lead of a child: the rows show git's, and a line git
+    // keeps once.
     let mut kept_blanks: FastSet<usize> = FastSet::default();
     let mut blank_rows = |(old, new): &LinePair| {
         let old = old.clone().into_iter().flatten();
@@ -2736,7 +2753,7 @@ fn module_run_rows<'t>(
         .collect();
     let mut rows = Vec::new();
     let mut relaid: Vec<RangeInclusive<usize>> = Vec::new();
-    for (index, segment) in segments.iter().enumerate() {
+    for segment in segments {
         let (old, new) = &segment.lines;
         match segment.kind {
             RunKind::Child => {
@@ -2744,29 +2761,7 @@ fn module_run_rows<'t>(
                 continue;
             }
             RunKind::Kept => {
-                let is_blank = range_lines(new_text, new.as_ref())
-                    .iter()
-                    .all(|text| text.trim().is_empty());
-                let leads_change = segments.get(index + 1).is_some_and(SegmentRun::is_change);
-                // A blank line that git changes here in place of the one that
-                // the module stages.
-                let stages_blank = || {
-                    let stages = |old: Option<usize>, new: Option<usize>| {
-                        lines.is_changed(old, new)
-                            && lines
-                                .blank_row_owner(old, new)
-                                .is_some_and(|(owner, _)| owner == entity.id)
-                    };
-                    let mut old = old.iter().flat_map(Clone::clone);
-                    let mut new = new.iter().flat_map(Clone::clone);
-                    old.any(|line| stages(Some(line), None))
-                        || new.any(|line| stages(None, Some(line)))
-                };
-                rows.extend(if is_blank && (leads_change || stages_blank()) {
-                    blank_rows(&segment.lines)
-                } else {
-                    context(old, new)
-                });
+                rows.extend(context(old, new));
                 continue;
             }
             RunKind::Blank | RunKind::Changed => {}

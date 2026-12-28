@@ -13,11 +13,9 @@ src/panel.ts · TypeScript · 1 entity
         options: widgetOptions.props,
         widgetOverrideStyle: {
           // keep 2 columns because we could be adding a lot of menu rows.
-  ⋯ 4 unchanged lines
-      });
-  
+  ⋯ 6 unchanged lines
       MenuBuilder.attachItems(widgetOptions);
-+ 
+  
 +     const panelOptions = new WidgetOptions({
 ›       ...widgetOptions.props,
 ›       widgetStyle: {
@@ -26,7 +24,7 @@ src/panel.ts · TypeScript · 1 entity
 ›         spacing: css.Distance.columns(5),
 ›       },
 ›     });
-  
++ 
       new KeyboardShortcutListeners(this, 'InteractionHandler', {
 ~       options: {+panelOptions,+}[-new WidgetOptions({-]
 ‹         ...widgetOptions.props,

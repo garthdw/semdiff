@@ -19,6 +19,5 @@ lua/helpers.lua · Lua · 4 entities
 +   return s:lower()
 + end
 
-── module L12–13
-+ 
+── module L13
 ~ return { trim = trim, shout = shout{+, whisper = whisper+} }

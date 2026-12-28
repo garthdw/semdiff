@@ -38,19 +38,29 @@ impl LineChanges {
             .any(|(old, new)| side.pick(old, new).contains(&line))
     }
 
-    /// The new line of an unchanged old line; `None` for a changed one.
-    pub fn new_of_unchanged(&self, old: usize) -> Option<usize> {
-        let mut shift: isize = 0;
-        for (old_lines, new_lines) in &self.changes {
-            if old_lines.contains(&old) {
-                return None;
-            }
-            if old_lines.start > old {
-                break;
-            }
-            shift += new_lines.len().cast_signed() - old_lines.len().cast_signed();
+    /// The line of the other side that an unchanged line of `side` is; `None`
+    /// for a changed one.
+    pub fn other_of_unchanged(&self, side: Side, line: usize) -> Option<usize> {
+        let sides = |(old, new): &(Range<usize>, Range<usize>)| {
+            let (own, other) = side.pick((old, new), (new, old));
+            (own.clone(), other.clone())
+        };
+        let above = self
+            .changes
+            .partition_point(|change| sides(change).0.end <= line);
+        if self
+            .changes
+            .get(above)
+            .is_some_and(|change| sides(change).0.contains(&line))
+        {
+            return None;
         }
-        old.checked_add_signed(shift)
+        // The lines after a change keep their distance from its end.
+        let Some(change) = above.checked_sub(1).and_then(|at| self.changes.get(at)) else {
+            return Some(line);
+        };
+        let (own, other) = sides(change);
+        Some(other.end + (line - own.end))
     }
 }
 

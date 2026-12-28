@@ -157,12 +157,23 @@ pub fn text_lines(text: &str) -> impl Iterator<Item = &str> {
 type LineOwners = FastMap<usize, (String, Option<usize>)>;
 
 /// The blank lines above changed statements that `plan` stages, excluding
-/// entities refused due to syntax errors.
-fn blank_line_owners(plan: &StagePlan, side: Side) -> LineOwners {
+/// entities refused due to syntax errors. Those are staged by git's lines, so
+/// a blank line in their edits, by `provenance`, is theirs.
+fn blank_line_owners(
+    plan: &StagePlan,
+    side: Side,
+    provenance: Option<&LineProvenanceMap>,
+) -> LineOwners {
+    let is_refused = |line: usize| {
+        matches!(
+            provenance.and_then(|provenance| provenance.get(&line)),
+            Some(LineProvenance::Staged { owner, .. }) if plan.refusal(owner).is_some()
+        )
+    };
     plan.blank_lines(side)
         .staged
         .into_iter()
-        .filter(|(_, (owner, _))| plan.refusal(owner).is_none())
+        .filter(|(line, (owner, _))| plan.refusal(owner).is_none() && !is_refused(*line))
         .map(|(line, (owner, unit))| (line, (owner.to_owned(), unit)))
         .collect()
 }
@@ -350,8 +361,17 @@ impl FileLines {
                 new: classify(Side::New),
             }
         });
-        let blank_line_owners =
-            plan.map_or_default(|plan| Sides::of(|side| blank_line_owners(plan, side)));
+        let blank_line_owners = plan.map_or_default(|plan| {
+            Sides::of(|side| {
+                blank_line_owners(
+                    plan,
+                    side,
+                    provenance
+                        .as_ref()
+                        .map(|lines: &Sides<LineProvenanceMap>| lines.get(side)),
+                )
+            })
+        });
         let kept_blank_owners = plan.map_or_default(|plan| {
             // Placing or removing an entity takes along the blank lines above
             // it. Changing one in place does not.

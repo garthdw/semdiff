@@ -7,11 +7,11 @@ src/checkout.ts · TypeScript · 7 entities
 ── L1–9
   export function addBetween(cart: Cart) {
     cart.open();
-+ 
+  
 +   cart.weigh();
 + 
 +   cart.label();
-  
++ 
     cart.close();
   }
 
@@ -36,9 +36,9 @@ src/checkout.ts · TypeScript · 7 entities
 ── L27–33
   export function addAboveEdit(cart: Cart) {
     cart.scan();
-+ 
-+   cart.round();
   
++   cart.round();
++ 
 ~   cart.discount({+10+}[-5-]);
   }
 
@@ -53,19 +53,19 @@ src/checkout.ts · TypeScript · 7 entities
 ── L42–50
   export function addTwoBlanks(cart: Cart) {
     cart.begin();
-+ 
-+ 
+  
+  
 +   cart.audit();
-  
-  
++ 
++ 
     cart.finish();
   }
 
 ── L52–56
   export function removeBetween(cart: Cart) {
     cart.fetch();
-- 
--   cart.trace();
   
+-   cart.trace();
+- 
     cart.store();
   }

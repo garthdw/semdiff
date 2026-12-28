@@ -40,6 +40,89 @@ pub struct BlankLines<'a> {
     pub inside: Vec<Range<usize>>,
 }
 
+/// What makes the blank lines that staging changes on a side those that git
+/// changes.
+#[derive(Default)]
+struct BlankSlides {
+    /// Each changed blank line, by the one that stands for it.
+    changed: FastMap<usize, usize>,
+    /// Each line that is kept instead, with the line of the other side that
+    /// git keeps it as.
+    kept: FastMap<usize, usize>,
+}
+
+fn lines_of(segment: &Segment, side: Side) -> Option<RangeInclusive<usize>> {
+    side.pick(segment.old_lines, segment.new_lines)
+        .map(LineRange::inclusive)
+}
+
+/// `segments` with each line of `slides` in a segment of its own, changed or
+/// kept as git has it, with the owner and unit that stage the change.
+fn with_slid_blanks<'a>(
+    segments: Vec<Segment<'a>>,
+    slides: &BlankSlides,
+    side: Side,
+) -> Vec<Segment<'a>> {
+    let changed: FastMap<usize, Segment<'a>> = slides
+        .changed
+        .iter()
+        .filter_map(|(from, &to)| {
+            let segment = segments.iter().find(|segment| {
+                segment.kind == SegmentKind::Blank
+                    && lines_of(segment, side).is_some_and(|lines| lines.contains(from))
+            })?;
+            Some((to, *segment))
+        })
+        .collect();
+    if changed.is_empty() {
+        return segments;
+    }
+    segments
+        .into_iter()
+        .flat_map(|segment| {
+            let Some(own) = lines_of(&segment, side)
+                .filter(|_| matches!(segment.kind, SegmentKind::Kept | SegmentKind::Blank))
+                .filter(|own| {
+                    own.clone()
+                        .any(|line| slides.kept.contains_key(&line) || changed.contains_key(&line))
+                })
+            else {
+                return vec![segment];
+            };
+            let other = lines_of(&segment, side.other());
+            own.enumerate()
+                .map(|(offset, line)| {
+                    let (like, other) = if let Some(&other) = slides.kept.get(&line) {
+                        let kept = Segment {
+                            kind: SegmentKind::Kept,
+                            owner: None,
+                            unit: None,
+                            ..segment
+                        };
+                        (kept, Some(other))
+                    } else if let Some(&changed) = changed.get(&line) {
+                        (changed, None)
+                    } else {
+                        let other = other.clone().and_then(|mut other| other.nth(offset));
+                        (segment, other)
+                    };
+                    let one = |line: usize| LineRange {
+                        start_line: line,
+                        end_line: line,
+                    };
+                    let (own, other) = (Some(one(line)), other.map(one));
+                    let (old_lines, new_lines) = side.pick((own, other), (other, own));
+                    Segment {
+                        old_lines,
+                        new_lines,
+                        ..like
+                    }
+                })
+                .collect()
+        })
+        .collect()
+}
+
 pub struct StagePlan {
     old: SideTree,
     new: SideTree,
@@ -623,7 +706,8 @@ impl StagePlan {
             .get_or_init(|| LineChanges::between(self.old.text(), self.new.text()))
     }
 
-    /// The aligned segments of `entity`'s container, in rendering order.
+    /// The aligned segments of `entity`'s container, in rendering order. Of
+    /// blank lines that are alike, the changed ones are those that git changes.
     pub fn segments<'a>(&'a self, entity: &str) -> Vec<Segment<'a>> {
         let Some(container) = self
             .container_of
@@ -632,6 +716,16 @@ impl StagePlan {
         else {
             return Vec::new();
         };
+        Side::BOTH
+            .into_iter()
+            .fold(self.segments_of(container), |segments, side| {
+                let slides = self.blank_slides(&segments, side);
+                with_slid_blanks(segments, &slides, side)
+            })
+    }
+
+    /// The segments of `container` as staging pairs them.
+    fn segments_of<'a>(&'a self, container: &'a Container) -> Vec<Segment<'a>> {
         let line_range = |side: Side, range: &Range<usize>| -> Option<LineRange> {
             (!range.is_empty())
                 .then(|| self.tree(side).lines(std::slice::from_ref(range)))
@@ -903,6 +997,68 @@ impl StagePlan {
             container.header.filter(|_| container.tail_changed),
         );
         segments
+    }
+
+    /// Blank lines of the same text are alike, so staging one is staging the
+    /// other. In order, each that only `side` of `segments` has stands for one
+    /// that git changes, so that an item has the one next to it.
+    fn blank_slides(&self, segments: &[Segment], side: Side) -> BlankSlides {
+        let changes = self.line_changes();
+        let changed: Vec<usize> = segments
+            .iter()
+            .filter(|segment| {
+                segment.kind == SegmentKind::Blank && lines_of(segment, side.other()).is_none()
+            })
+            .filter_map(|segment| lines_of(segment, side))
+            .flatten()
+            .collect();
+        let kept_by_git = |line: usize| changes.other_of_unchanged(side, line).is_some();
+        if !changed.iter().copied().any(kept_by_git) {
+            return BlankSlides::default();
+        }
+        let text: Sides<Vec<&str>> = Sides::of(|side| self.tree(side).text().split('\n').collect());
+        let blank = |side: Side, line: usize| {
+            text.get(side)
+                .get(line.checked_sub(1)?)
+                .copied()
+                .filter(|text| text.trim().is_empty())
+        };
+        // The line of `side` that staging keeps each blank line of the other as.
+        let mut pairs: FastMap<usize, usize> = segments
+            .iter()
+            .filter(|segment| segment.kind == SegmentKind::Kept)
+            .filter_map(|segment| lines_of(segment, side.other()).zip(lines_of(segment, side)))
+            .filter(|(other, own)| other.clone().count() == own.clone().count())
+            .flat_map(|(other, own)| other.zip(own))
+            .filter(|&(other, own)| {
+                blank(side, own).is_some() && blank(side, own) == blank(side.other(), other)
+            })
+            .collect();
+        let mut slides = BlankSlides::default();
+        let mut slid = |from: usize| {
+            let mut kept = Vec::new();
+            let mut to = from;
+            while let Some(other) = changes.other_of_unchanged(side, to) {
+                kept.push((to, other));
+                to = pairs.remove(&other)?;
+            }
+            slides.kept.extend(kept);
+            Some(to)
+        };
+        let by_text = |mut lines: Vec<usize>| {
+            lines.sort_unstable_by_key(|&line| (blank(side, line), line));
+            lines
+        };
+        let by_git = changed
+            .iter()
+            .map(|&line| slid(line).unwrap_or(line))
+            .collect();
+        slides.changed = by_text(changed)
+            .into_iter()
+            .zip(by_text(by_git))
+            .filter(|(from, to)| from != to)
+            .collect();
+        slides
     }
 
     fn tree(&self, side: Side) -> &SideTree {
@@ -1376,6 +1532,7 @@ impl StagePlan {
             return blank_lines;
         };
         for container in &self.containers {
+            let first = blank_lines.staged.len();
             for (old, new, edit) in container.statement_pieces() {
                 let (own, other) = side.pick((old, new), (new, old));
                 let Some(own) = own else {
@@ -1407,6 +1564,13 @@ impl StagePlan {
                 blank_lines
                     .inside
                     .push(above.end..parsed.line_of(own.end.saturating_sub(1)) + 1);
+            }
+            let staged = blank_lines.staged.get_mut(first..).unwrap_or_default();
+            if !staged.is_empty() {
+                let slides = self.blank_slides(&self.segments_of(container), side);
+                for (line, _) in staged {
+                    *line = slides.changed.get(line).copied().unwrap_or(*line);
+                }
             }
         }
         blank_lines.staged.sort_unstable();
@@ -1619,6 +1783,31 @@ export function second() {
                 .any(|segment| segment.kind == SegmentKind::Blank),
             "expected a Blank segment, got {segments:?}"
         );
+    }
+
+    /// The (old, new) lines of the module's blank segments, and their units.
+    fn blank_segments(old: &str, new: &str) -> Vec<(Option<usize>, Option<usize>, Option<usize>)> {
+        let (module, plan) = plan_for("a.ts", old, new);
+        let first = |lines: Option<LineRange>| lines.map(|lines| lines.start_line);
+        plan.segments(&module)
+            .into_iter()
+            .filter(|segment| segment.kind == SegmentKind::Blank)
+            .map(|segment| {
+                (
+                    first(segment.old_lines),
+                    first(segment.new_lines),
+                    segment.unit,
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn segments_change_the_blank_line_that_git_changes() {
+        let (one, two) = ("a();\n\nc();\n", "a();\n\nb();\n\nc();\n");
+        // git changes the blank line below `b()`, not the one above it.
+        assert_eq!(blank_segments(one, two), [(None, Some(4), Some(1))]);
+        assert_eq!(blank_segments(two, one), [(Some(4), None, Some(1))]);
     }
 
     #[test]
