@@ -5754,3 +5754,15 @@ fn a_name_declared_to_be_of_the_whole_program_is_no_local() {
         ["a.py::function::run"]
     );
 }
+
+#[test]
+fn a_constant_in_a_rust_pattern_is_a_use_of_it() {
+    let graph = graph_of(&[(
+        "a.rs",
+        "const MAX: u32 = 3;\nfn run(count: u32) -> u32 {\n    match count {\n        MAX => 0,\n        other => other,\n    }\n}\nfn walk(count: Option<u32>) -> bool {\n    matches!(count, None) || if let Some(MAX) = count { true } else { false }\n}\n",
+    )]);
+    assert_eq!(
+        dependents(&graph, "a.rs::constant::MAX"),
+        ["a.rs::function::run", "a.rs::function::walk"]
+    );
+}

@@ -584,8 +584,14 @@ const SCOPING: Scoping = Scoping {
     closed: &[],
 };
 
+/// Whether a name in a pattern is that of a constant, which it compares with,
+/// not a name it binds. Only the case tells the two apart.
+fn is_constant(name: Node) -> bool {
+    name.text().starts_with(char::is_uppercase)
+}
+
 fn bind_identifiers<'s>(pattern: Node<'s>, from: usize, bound: &mut Locals<'s>) {
-    if pattern.kind() == "identifier" {
+    if pattern.kind() == "identifier" && !is_constant(pattern) {
         bound.bind(pattern, None, from);
     }
     for child in pattern.named_children() {
@@ -941,7 +947,8 @@ fn walk<'tree>(
                 "arguments" => true,
                 _ => false,
             };
-            if in_call_position {
+            let in_pattern = context.slot.parent.ends_with("_pattern");
+            if in_call_position || in_pattern && is_constant(node) {
                 found.push(node.start_byte(), node.text(), Qualifier::None);
             } else if is_value(node, context.slot) {
                 found.push_as(
