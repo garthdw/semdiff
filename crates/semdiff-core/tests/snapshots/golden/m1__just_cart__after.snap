@@ -1,0 +1,91 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "justfile": [
+    {
+      "id": "justfile::variable::currency",
+      "kind": "variable",
+      "name": "currency",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 3,
+      "startByte": 26,
+      "endByte": 43,
+      "structuralHash": "e7157245b4709e79"
+    },
+    {
+      "id": "justfile::variable::LOG",
+      "kind": "variable",
+      "name": "LOG",
+      "parent": null,
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 4,
+      "startByte": 44,
+      "endByte": 64,
+      "structuralHash": "1471ed88b7245593"
+    },
+    {
+      "id": "justfile::alias::p",
+      "kind": "alias",
+      "name": "p",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 5,
+      "startByte": 65,
+      "endByte": 81,
+      "structuralHash": "ae214625acb10ed2"
+    },
+    {
+      "id": "justfile::recipe::price",
+      "kind": "recipe",
+      "name": "price",
+      "parent": null,
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 10,
+      "startByte": 83,
+      "endByte": 236,
+      "structuralHash": "59fd80047749c047"
+    },
+    {
+      "id": "justfile::recipe::pack",
+      "kind": "recipe",
+      "name": "pack",
+      "parent": null,
+      "receiver": null,
+      "startLine": 12,
+      "endLine": 17,
+      "startByte": 238,
+      "endByte": 378,
+      "structuralHash": "b1eee436d68dd2eb"
+    },
+    {
+      "id": "justfile::recipe::price-everything",
+      "kind": "recipe",
+      "name": "price-everything",
+      "parent": null,
+      "receiver": null,
+      "startLine": 19,
+      "endLine": 21,
+      "startByte": 380,
+      "endByte": 428,
+      "structuralHash": "83e074666f2a52a8"
+    },
+    {
+      "id": "justfile::recipe::check",
+      "kind": "recipe",
+      "name": "check",
+      "parent": null,
+      "receiver": null,
+      "startLine": 23,
+      "endLine": 25,
+      "startByte": 430,
+      "endByte": 480,
+      "structuralHash": "90a00a2770056cb3"
+    }
+  ]
+}

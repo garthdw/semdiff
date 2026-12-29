@@ -1,0 +1,294 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "justfile",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "just",
+      "entities": [
+        {
+          "id": "justfile::module::imports",
+          "kind": "module",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "justfile",
+            "top level"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 1,
+            "startByte": 0,
+            "endByte": 15
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 2,
+            "startByte": 0,
+            "endByte": 25
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 16,
+                "endByte": 25,
+                "startLine": 2,
+                "startColumn": 0,
+                "endLine": 2,
+                "endColumn": 9
+              }
+            ]
+          }
+        },
+        {
+          "id": "justfile::variable::currency",
+          "kind": "variable",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "justfile",
+            "currency"
+          ],
+          "oldSpan": {
+            "startLine": 2,
+            "endLine": 2,
+            "startByte": 16,
+            "endByte": 33
+          },
+          "newSpan": {
+            "startLine": 3,
+            "endLine": 3,
+            "startByte": 26,
+            "endByte": 43
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 29,
+                "endByte": 32,
+                "startLine": 2,
+                "startColumn": 13,
+                "endLine": 2,
+                "endColumn": 16
+              }
+            ],
+            "new": [
+              {
+                "startByte": 39,
+                "endByte": 42,
+                "startLine": 3,
+                "startColumn": 13,
+                "endLine": 3,
+                "endColumn": 16
+              }
+            ]
+          }
+        },
+        {
+          "id": "justfile::recipe::price",
+          "kind": "recipe",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "justfile",
+            "price"
+          ],
+          "oldSpan": {
+            "startLine": 6,
+            "endLine": 9,
+            "startByte": 73,
+            "endByte": 189
+          },
+          "newSpan": {
+            "startLine": 7,
+            "endLine": 10,
+            "startByte": 83,
+            "endByte": 236
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 123,
+                "endByte": 135,
+                "startLine": 8,
+                "startColumn": 11,
+                "endLine": 8,
+                "endColumn": 23
+              },
+              {
+                "startByte": 164,
+                "endByte": 188,
+                "startLine": 9,
+                "startColumn": 27,
+                "endLine": 9,
+                "endColumn": 51
+              }
+            ]
+          }
+        },
+        {
+          "id": "justfile::recipe::pack",
+          "kind": "recipe",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "justfile",
+            "pack"
+          ],
+          "oldSpan": {
+            "startLine": 11,
+            "endLine": 15,
+            "startByte": 191,
+            "endByte": 289
+          },
+          "newSpan": {
+            "startLine": 12,
+            "endLine": 17,
+            "startByte": 238,
+            "endByte": 378
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 271,
+                "endByte": 286,
+                "startLine": 13,
+                "startColumn": 16,
+                "endLine": 13,
+                "endColumn": 31
+              },
+              {
+                "startByte": 328,
+                "endByte": 335,
+                "startLine": 15,
+                "startColumn": 24,
+                "endLine": 15,
+                "endColumn": 31
+              },
+              {
+                "startByte": 364,
+                "endByte": 378,
+                "startLine": 17,
+                "startColumn": 4,
+                "endLine": 17,
+                "endColumn": 18
+              }
+            ]
+          }
+        },
+        {
+          "id": "justfile::recipe::price-everything",
+          "oldId": "justfile::recipe::price-all",
+          "kind": "recipe",
+          "change": "renamed",
+          "renamed": true,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "justfile",
+            "price-everything"
+          ],
+          "oldBreadcrumb": [
+            "justfile",
+            "price-all"
+          ],
+          "oldSpan": {
+            "startLine": 17,
+            "endLine": 19,
+            "startByte": 291,
+            "endByte": 332
+          },
+          "newSpan": {
+            "startLine": 19,
+            "endLine": 21,
+            "startByte": 380,
+            "endByte": 428
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 301,
+                "endByte": 310,
+                "startLine": 18,
+                "startColumn": 0,
+                "endLine": 18,
+                "endColumn": 9
+              }
+            ],
+            "new": [
+              {
+                "startByte": 390,
+                "endByte": 406,
+                "startLine": 20,
+                "startColumn": 0,
+                "endLine": 20,
+                "endColumn": 16
+              }
+            ]
+          }
+        },
+        {
+          "id": "justfile::recipe::old-report",
+          "kind": "recipe",
+          "change": "deleted",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "justfile",
+            "old-report"
+          ],
+          "oldSpan": {
+            "startLine": 21,
+            "endLine": 22,
+            "startByte": 334,
+            "endByte": 370
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "justfile::recipe::check",
+          "kind": "recipe",
+          "change": "added",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "justfile",
+            "check"
+          ],
+          "newSpan": {
+            "startLine": 23,
+            "endLine": 25,
+            "startByte": 430,
+            "endByte": 480
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "cart.just": [
+    {
+      "id": "cart.just::recipe::price",
+      "kind": "recipe",
+      "name": "price",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 2,
+      "startByte": 0,
+      "endByte": 21,
+      "structuralHash": "da6004d745b79083"
+    },
+    {
+      "id": "cart.just::recipe::pack",
+      "kind": "recipe",
+      "name": "pack",
+      "parent": null,
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 5,
+      "startByte": 23,
+      "endByte": 42,
+      "structuralHash": "c45b1efcf37f84af"
+    },
+    {
+      "id": "cart.just::recipe::ship",
+      "kind": "recipe",
+      "name": "ship",
+      "parent": null,
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 8,
+      "startByte": 44,
+      "endByte": 63,
+      "structuralHash": "4ef731749dc4798e"
+    }
+  ]
+}

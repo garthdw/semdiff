@@ -42,7 +42,7 @@ impl Config {
 # syntax = "added"        # off | added | all | faded (as --syntax): added highlights new files, added entities and context; all also highlights changed lines with red/green backgrounds; faded drops backgrounds and fades removed lines
 
 [languages]               # turn off a compiled-in language: it is diffed as plain lines
-# python = false          # typescript, tsx, javascript, flow, rust, go, python, lua, json, yaml, markdown, ferric-content, toml, css, html, swift, shell, csharp
+# python = false          # typescript, tsx, javascript, flow, rust, go, python, lua, json, yaml, markdown, ferric-content, toml, css, html, swift, shell, csharp, just, make
 
 [colors]                  # #rrggbb, replaces the theme's colour
 # removed_foreground = "#ff9999"   # tint of removed lines

@@ -1,0 +1,90 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Makefile",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "make",
+      "entities": [
+        {
+          "id": "Makefile::module::imports",
+          "kind": "module",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "Makefile",
+            "top level"
+          ],
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "Makefile::variable::CC",
+          "kind": "variable",
+          "change": "formattingOnly",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": true,
+          "breadcrumb": [
+            "Makefile",
+            "CC"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 1,
+            "startByte": 0,
+            "endByte": 7
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 1,
+            "startByte": 0,
+            "endByte": 13
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "Makefile::rule::all",
+          "kind": "rule",
+          "change": "formattingOnly",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": true,
+          "breadcrumb": [
+            "Makefile",
+            "all"
+          ],
+          "oldSpan": {
+            "startLine": 2,
+            "endLine": 4,
+            "startByte": 8,
+            "endByte": 44
+          },
+          "newSpan": {
+            "startLine": 3,
+            "endLine": 5,
+            "startByte": 15,
+            "endByte": 55
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

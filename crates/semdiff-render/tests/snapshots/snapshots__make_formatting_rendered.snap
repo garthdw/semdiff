@@ -1,0 +1,17 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+Makefile · Makefile · 3 entities
+
+  ≡ CC   ≡ all
+
+── CC L1 formatting only
+
+── top level L2 whitespace between entities
++ 
+
+── all L3–5 formatting only
+
+── top level L6 whitespace between entities
++

@@ -39,6 +39,10 @@ pub static ALL: LanguageSet = LanguageSet::new(
         semdiff_lang_shell::PLUGINS,
         #[cfg(feature = "lang-csharp")]
         semdiff_lang_csharp::PLUGINS,
+        #[cfg(feature = "lang-just")]
+        semdiff_lang_just::PLUGINS,
+        #[cfg(feature = "lang-make")]
+        semdiff_lang_make::PLUGINS,
     ],
     env!("SEMDIFF_LANGUAGES_ID"),
 );

@@ -275,10 +275,34 @@ mod tests {
             name("build", "#!/usr/bin/env LUA_PATH=x luajit\n"),
             Some("lua")
         );
+        assert_eq!(
+            name("shop", "#!/usr/bin/env just --justfile\n"),
+            Some("just")
+        );
+        assert_eq!(name("shop", "#!/usr/bin/make -f\n"), Some("make"));
         assert_eq!(name("setup", "#!/bin/zsh\n"), None);
         assert_eq!(name("notes", "# bash\n"), None);
         assert_eq!(name("bin/deploy.cgi", "#!/bin/bash\n"), None);
         assert_eq!(name("run.py", "#!/bin/bash\n"), Some("python"));
+    }
+
+    #[test]
+    fn a_file_name_names_a_language_in_any_case_and_before_an_extension() {
+        let name = |path: &str| {
+            every_language()
+                .lookup(path)
+                .map(|language| language.info().name)
+        };
+        assert_eq!(name("justfile"), Some("just"));
+        assert_eq!(name("tools/Justfile"), Some("just"));
+        assert_eq!(name("tools/.justfile"), Some("just"));
+        assert_eq!(name("shop.just"), Some("just"));
+        assert_eq!(name("Makefile"), Some("make"));
+        assert_eq!(name("src/GNUmakefile"), Some("make"));
+        assert_eq!(name("rules.mk"), Some("make"));
+        assert_eq!(name("Makefile.md"), Some("markdown"));
+        assert_eq!(name("Makefile/notes"), None);
+        assert_eq!(name("my-justfile"), None);
     }
 
     #[test]

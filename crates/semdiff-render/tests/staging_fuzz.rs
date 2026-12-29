@@ -3727,6 +3727,8 @@ replayed!(
         interface_twin_renamed_below_other,
         interface_twins_swapped_around_function, // #303
         interface_twins_swapped_below_import, // #224
+        make_assignment_twins_in_moved_conditionals, // #305
+        make_conditionals_deleted_around_twins, // #207
         md_list_item_added_before_first,
         md_subheading_splits_section,
         method_between_code_on_its_lines_moved, // #254

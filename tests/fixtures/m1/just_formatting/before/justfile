@@ -1,0 +1,9 @@
+region := "eu"
+price item: check
+  cart price {{item}}
+  cart total
+
+report:
+  #!/usr/bin/env python3
+  for item in items:
+    print(item)

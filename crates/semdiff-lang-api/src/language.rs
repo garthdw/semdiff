@@ -6,7 +6,7 @@ use std::sync::{Mutex, PoisonError};
 use tree_sitter::{Language as Grammar, Query, Tree};
 
 use crate::data_formats::Layout;
-use crate::extract::{Entity, compute_hashes};
+use crate::extract::{Entity, compute_hashes, trimmed};
 use crate::ir::{FileIndex, GraphRules, Manifest, Mentioned, References, signature_key};
 use crate::syntax::{Syntax, SyntaxNode};
 use crate::tokens::{self, LeafKind, Tokens};
@@ -571,6 +571,15 @@ pub fn statements(container: SyntaxNode) -> Vec<(Range<usize>, u16)> {
         .children()
         .filter(|node| node.is_named() || is_stray_semicolon(*node))
         .map(|node| (node.byte_range(), node.kind_id()))
+        .collect()
+}
+
+/// `statements`, for a grammar whose nodes run on over the line breaks after
+/// them.
+pub fn trimmed_statements(container: SyntaxNode) -> Vec<(Range<usize>, u16)> {
+    statements(container)
+        .into_iter()
+        .map(|(range, kind)| (trimmed(container.source(), range), kind))
         .collect()
 }
 

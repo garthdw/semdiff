@@ -30,6 +30,8 @@ default = [
   "lang-swift",
   "lang-shell",
   "lang-csharp",
+  "lang-just",
+  "lang-make",
 ]
 lang-typescript = ["dep:semdiff-lang-typescript"]
 lang-rust = ["dep:semdiff-lang-rust"]
@@ -46,6 +48,8 @@ lang-html = ["dep:semdiff-lang-html"]
 lang-swift = ["dep:semdiff-lang-swift"]
 lang-shell = ["dep:semdiff-lang-shell"]
 lang-csharp = ["dep:semdiff-lang-csharp"]
+lang-just = ["dep:semdiff-lang-just"]
+lang-make = ["dep:semdiff-lang-make"]
 
 [dependencies]
 semdiff-lang-api.workspace = true
@@ -55,7 +59,9 @@ semdiff-lang-ferric-content = { workspace = true, optional = true }
 semdiff-lang-go = { workspace = true, optional = true }
 semdiff-lang-html = { workspace = true, optional = true }
 semdiff-lang-json = { workspace = true, optional = true }
+semdiff-lang-just = { workspace = true, optional = true }
 semdiff-lang-lua = { workspace = true, optional = true }
+semdiff-lang-make = { workspace = true, optional = true }
 semdiff-lang-markdown = { workspace = true, optional = true }
 semdiff-lang-python = { workspace = true, optional = true }
 semdiff-lang-rust = { workspace = true, optional = true }

@@ -1,0 +1,83 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "cart.just",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "just",
+      "entities": [
+        {
+          "id": "cart.just::recipe::ship",
+          "kind": "recipe",
+          "change": "moved",
+          "renamed": false,
+          "moved": true,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "cart.just",
+            "ship"
+          ],
+          "oldSpan": {
+            "startLine": 7,
+            "endLine": 8,
+            "startByte": 44,
+            "endByte": 63
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 2,
+            "startByte": 0,
+            "endByte": 19
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "cart.just::recipe::pack",
+          "kind": "recipe",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "cart.just",
+            "pack"
+          ],
+          "oldSpan": {
+            "startLine": 4,
+            "endLine": 5,
+            "startByte": 23,
+            "endByte": 42
+          },
+          "newSpan": {
+            "startLine": 7,
+            "endLine": 8,
+            "startByte": 44,
+            "endByte": 70
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 63,
+                "endByte": 70,
+                "startLine": 8,
+                "startColumn": 13,
+                "endLine": 8,
+                "endColumn": 20
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "justfile",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "just",
+      "entities": [
+        {
+          "id": "justfile::recipe::report",
+          "kind": "recipe",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "justfile",
+            "report"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 5,
+            "startByte": 0,
+            "endByte": 106
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 5,
+            "startByte": 0,
+            "endByte": 102
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 90,
+                "endByte": 94,
+                "startLine": 5,
+                "startColumn": 4,
+                "endLine": 5,
+                "endColumn": 8
+              }
+            ],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}
