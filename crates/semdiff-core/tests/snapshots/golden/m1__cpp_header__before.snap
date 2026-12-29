@@ -1,0 +1,103 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "cart.h": [
+    {
+      "id": "cart.h::macro::SHOP_MAX_ITEMS",
+      "kind": "macro",
+      "name": "SHOP_MAX_ITEMS",
+      "parent": null,
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 7,
+      "startByte": 78,
+      "endByte": 103,
+      "structuralHash": "024d5f03ae51d013"
+    },
+    {
+      "id": "cart.h::namespace::shop",
+      "kind": "namespace",
+      "name": "shop",
+      "parent": null,
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 30,
+      "startByte": 105,
+      "endByte": 467,
+      "structuralHash": "5d9d04d187e950ff"
+    },
+    {
+      "id": "cart.h::namespace::shop::Cart",
+      "kind": "class",
+      "name": "Cart",
+      "parent": "cart.h::namespace::shop",
+      "receiver": null,
+      "startLine": 13,
+      "endLine": 24,
+      "startByte": 136,
+      "endByte": 374,
+      "structuralHash": "2a5b904e66189644"
+    },
+    {
+      "id": "cart.h::namespace::shop::Cart::Cart(std::string)",
+      "kind": "method",
+      "name": "Cart(std::string)",
+      "parent": "cart.h::namespace::shop::Cart",
+      "receiver": null,
+      "startLine": 17,
+      "endLine": 17,
+      "startByte": 225,
+      "endByte": 258,
+      "structuralHash": "ace5de55571ec871"
+    },
+    {
+      "id": "cart.h::namespace::shop::Cart::add(const T&)",
+      "kind": "method",
+      "name": "add(const T&)",
+      "parent": "cart.h::namespace::shop::Cart",
+      "receiver": null,
+      "startLine": 18,
+      "endLine": 18,
+      "startByte": 263,
+      "endByte": 287,
+      "structuralHash": "7874b6c30d5588c4"
+    },
+    {
+      "id": "cart.h::namespace::shop::Cart::total()const",
+      "kind": "method",
+      "name": "total() const",
+      "parent": "cart.h::namespace::shop::Cart",
+      "receiver": null,
+      "startLine": 19,
+      "endLine": 19,
+      "startByte": 292,
+      "endByte": 310,
+      "structuralHash": "acda7d865c8c3f32"
+    },
+    {
+      "id": "cart.h::namespace::shop::Size",
+      "kind": "enum",
+      "name": "Size",
+      "parent": "cart.h::namespace::shop",
+      "receiver": null,
+      "startLine": 26,
+      "endLine": 26,
+      "startByte": 376,
+      "endByte": 409,
+      "structuralHash": "842696da7d775950"
+    },
+    {
+      "id": "cart.h::namespace::shop::count(const Cart<Item>&)",
+      "kind": "function",
+      "name": "count(const Cart<Item>&)",
+      "parent": "cart.h::namespace::shop",
+      "receiver": null,
+      "startLine": 28,
+      "endLine": 28,
+      "startByte": 411,
+      "endByte": 445,
+      "structuralHash": "d4dc24980e47ed55"
+    }
+  ]
+}

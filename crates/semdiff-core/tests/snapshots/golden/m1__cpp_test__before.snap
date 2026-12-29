@@ -1,0 +1,31 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "cart_test.cpp": [
+    {
+      "id": "cart_test.cpp::test::CartTest.StartsEmpty",
+      "kind": "test",
+      "name": "CartTest.StartsEmpty",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 6,
+      "startByte": 26,
+      "endByte": 111,
+      "structuralHash": "8d638a25813075d8"
+    },
+    {
+      "id": "cart_test.cpp::test::adds items",
+      "kind": "test",
+      "name": "adds items",
+      "parent": null,
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 14,
+      "startByte": 113,
+      "endByte": 259,
+      "structuralHash": "5ca61f0e44930803"
+    }
+  ]
+}

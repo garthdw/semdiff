@@ -1,0 +1,255 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "cart.h",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "cpp",
+      "entities": [
+        {
+          "id": "cart.h::module::imports",
+          "kind": "module",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "cart.h",
+            "module"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 32,
+            "startByte": 0,
+            "endByte": 491
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 34,
+            "startByte": 0,
+            "endByte": 602
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 41,
+                "endByte": 58,
+                "startLine": 4,
+                "startColumn": 0,
+                "endLine": 4,
+                "endColumn": 17
+              }
+            ]
+          }
+        },
+        {
+          "id": "cart.h::macro::SHOP_MAX_ITEMS",
+          "kind": "macro",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "cart.h",
+            "SHOP_MAX_ITEMS"
+          ],
+          "oldSpan": {
+            "startLine": 7,
+            "endLine": 7,
+            "startByte": 78,
+            "endByte": 103
+          },
+          "newSpan": {
+            "startLine": 8,
+            "endLine": 8,
+            "startByte": 96,
+            "endByte": 121
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 101,
+                "endByte": 103,
+                "startLine": 7,
+                "startColumn": 23,
+                "endLine": 7,
+                "endColumn": 25
+              }
+            ],
+            "new": [
+              {
+                "startByte": 119,
+                "endByte": 121,
+                "startLine": 8,
+                "startColumn": 23,
+                "endLine": 8,
+                "endColumn": 25
+              }
+            ]
+          }
+        },
+        {
+          "id": "cart.h::namespace::shop::Cart",
+          "kind": "class",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "cart.h",
+            "shop",
+            "Cart"
+          ],
+          "oldSpan": {
+            "startLine": 13,
+            "endLine": 24,
+            "startByte": 136,
+            "endByte": 374
+          },
+          "newSpan": {
+            "startLine": 14,
+            "endLine": 26,
+            "startByte": 154,
+            "endByte": 477
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 447,
+                "endByte": 463,
+                "startLine": 25,
+                "startColumn": 16,
+                "endLine": 25,
+                "endColumn": 32
+              },
+              {
+                "startByte": 465,
+                "endByte": 466,
+                "startLine": 25,
+                "startColumn": 34,
+                "endLine": 25,
+                "endColumn": 35
+              }
+            ]
+          }
+        },
+        {
+          "id": "cart.h::namespace::shop::Cart::add(const T&,int)",
+          "oldId": "cart.h::namespace::shop::Cart::add(const T&)",
+          "kind": "method",
+          "change": "modified",
+          "renamed": true,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "cart.h",
+            "shop",
+            "Cart",
+            "add(const T&, int)"
+          ],
+          "oldBreadcrumb": [
+            "cart.h",
+            "shop",
+            "Cart",
+            "add(const T&)"
+          ],
+          "oldSpan": {
+            "startLine": 18,
+            "endLine": 18,
+            "startByte": 263,
+            "endByte": 287
+          },
+          "newSpan": {
+            "startLine": 19,
+            "endLine": 19,
+            "startByte": 281,
+            "endByte": 323
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 303,
+                "endByte": 321,
+                "startLine": 19,
+                "startColumn": 26,
+                "endLine": 19,
+                "endColumn": 44
+              }
+            ]
+          }
+        },
+        {
+          "id": "cart.h::namespace::shop::Cart::empty()const",
+          "kind": "method",
+          "change": "added",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "cart.h",
+            "shop",
+            "Cart",
+            "empty() const"
+          ],
+          "newSpan": {
+            "startLine": 21,
+            "endLine": 21,
+            "startByte": 351,
+            "endByte": 396
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "cart.h::namespace::shop::Size",
+          "kind": "enum",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "cart.h",
+            "shop",
+            "Size"
+          ],
+          "oldSpan": {
+            "startLine": 26,
+            "endLine": 26,
+            "startByte": 376,
+            "endByte": 409
+          },
+          "newSpan": {
+            "startLine": 28,
+            "endLine": 28,
+            "startByte": 479,
+            "endByte": 520
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 504,
+                "endByte": 511,
+                "startLine": 28,
+                "startColumn": 25,
+                "endLine": 28,
+                "endColumn": 32
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

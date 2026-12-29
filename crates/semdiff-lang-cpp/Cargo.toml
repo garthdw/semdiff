@@ -1,0 +1,20 @@
+[package]
+name = "semdiff-lang-cpp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "semdiff's plugin for C++"
+
+[lib]
+path = "src/semdiff_lang_cpp.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+semdiff-lang-api.workspace = true
+tree-sitter.workspace = true
+tree-sitter-c.workspace = true
+tree-sitter-cpp.workspace = true

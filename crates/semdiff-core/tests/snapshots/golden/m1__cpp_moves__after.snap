@@ -1,0 +1,55 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "stock.cpp": [
+    {
+      "id": "stock.cpp::function::release(int)",
+      "kind": "function",
+      "name": "release(int)",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 4,
+      "startByte": 0,
+      "endByte": 68,
+      "structuralHash": "fd1cf4a824127a21"
+    },
+    {
+      "id": "stock.cpp::function::reserve(int)",
+      "kind": "function",
+      "name": "reserve(int)",
+      "parent": null,
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 9,
+      "startByte": 70,
+      "endByte": 138,
+      "structuralHash": "eb3edd194e624c1e"
+    },
+    {
+      "id": "stock.cpp::function::restock(int)",
+      "kind": "function",
+      "name": "restock(int)",
+      "parent": null,
+      "receiver": null,
+      "startLine": 11,
+      "endLine": 14,
+      "startByte": 140,
+      "endByte": 208,
+      "structuralHash": "b0e2d5bfb60c0da3"
+    },
+    {
+      "id": "stock.cpp::namespace::shop",
+      "kind": "namespace",
+      "name": "shop",
+      "parent": null,
+      "receiver": null,
+      "startLine": 16,
+      "endLine": 18,
+      "startByte": 210,
+      "endByte": 248,
+      "structuralHash": "06f8405d396b2cd3"
+    }
+  ]
+}

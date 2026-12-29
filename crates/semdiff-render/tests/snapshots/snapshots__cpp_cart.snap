@@ -1,0 +1,229 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "cart.cpp",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "cpp",
+      "entities": [
+        {
+          "id": "cart.cpp::module::imports",
+          "kind": "module",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "cart.cpp",
+            "module"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 3,
+            "startByte": 0,
+            "endByte": 37
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 4,
+            "startByte": 0,
+            "endByte": 58
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 19,
+                "endByte": 39,
+                "startLine": 3,
+                "startColumn": 0,
+                "endLine": 3,
+                "endColumn": 20
+              }
+            ]
+          }
+        },
+        {
+          "id": "cart.cpp::namespace::shop::Cart::add(const Item&,int)",
+          "oldId": "cart.cpp::namespace::shop::Cart::add(const Item&)",
+          "kind": "method",
+          "change": "modified",
+          "renamed": true,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "cart.cpp",
+            "shop",
+            "Cart::add(const Item&, int)"
+          ],
+          "oldBreadcrumb": [
+            "cart.cpp",
+            "shop",
+            "Cart::add(const Item&)"
+          ],
+          "oldSpan": {
+            "startLine": 9,
+            "endLine": 11,
+            "startByte": 118,
+            "endByte": 182
+          },
+          "newSpan": {
+            "startLine": 10,
+            "endLine": 14,
+            "startByte": 139,
+            "endByte": 280
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 170,
+                "endByte": 184,
+                "startLine": 10,
+                "startColumn": 31,
+                "endLine": 10,
+                "endColumn": 45
+              },
+              {
+                "startByte": 192,
+                "endByte": 240,
+                "startLine": 11,
+                "startColumn": 4,
+                "endLine": 11,
+                "endColumn": 52
+              },
+              {
+                "startByte": 277,
+                "endByte": 278,
+                "startLine": 13,
+                "startColumn": 4,
+                "endLine": 13,
+                "endColumn": 5
+              }
+            ]
+          }
+        },
+        {
+          "id": "cart.cpp::namespace::shop::Cart::total()const",
+          "kind": "method",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "cart.cpp",
+            "shop",
+            "Cart::total() const"
+          ],
+          "oldSpan": {
+            "startLine": 13,
+            "endLine": 19,
+            "startByte": 184,
+            "endByte": 315
+          },
+          "newSpan": {
+            "startLine": 16,
+            "endLine": 22,
+            "startByte": 282,
+            "endByte": 429
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 389,
+                "endByte": 404,
+                "startLine": 19,
+                "startColumn": 26,
+                "endLine": 19,
+                "endColumn": 41
+              }
+            ]
+          }
+        },
+        {
+          "id": "cart.cpp::namespace::shop::Cart::summary()const",
+          "oldId": "cart.cpp::namespace::shop::Cart::describe()const",
+          "kind": "method",
+          "change": "renamed",
+          "renamed": true,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "cart.cpp",
+            "shop",
+            "Cart::summary() const"
+          ],
+          "oldBreadcrumb": [
+            "cart.cpp",
+            "shop",
+            "Cart::describe() const"
+          ],
+          "oldSpan": {
+            "startLine": 21,
+            "endLine": 24,
+            "startByte": 317,
+            "endByte": 437
+          },
+          "newSpan": {
+            "startLine": 24,
+            "endLine": 27,
+            "startByte": 431,
+            "endByte": 550
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 335,
+                "endByte": 343,
+                "startLine": 21,
+                "startColumn": 18,
+                "endLine": 21,
+                "endColumn": 26
+              }
+            ],
+            "new": [
+              {
+                "startByte": 449,
+                "endByte": 456,
+                "startLine": 24,
+                "startColumn": 18,
+                "endLine": 24,
+                "endColumn": 25
+              }
+            ]
+          }
+        },
+        {
+          "id": "cart.cpp::namespace::shop::Cart::empty()const",
+          "kind": "method",
+          "change": "added",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "cart.cpp",
+            "shop",
+            "Cart::empty() const"
+          ],
+          "newSpan": {
+            "startLine": 29,
+            "endLine": 31,
+            "startByte": 552,
+            "endByte": 607
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

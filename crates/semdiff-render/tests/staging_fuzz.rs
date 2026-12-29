@@ -3451,6 +3451,8 @@ replayed!(
         const_twins_swapped_with_block,
         consts_moved_above_interface,
         consts_reversed_below_function,
+        cpp_comment_after_added_namespace,
+        cpp_comment_after_added_struct,
         csharp_comment_after_added_struct,
         csharp_directives_added_around_field,
         csharp_directives_deleted_around_file,

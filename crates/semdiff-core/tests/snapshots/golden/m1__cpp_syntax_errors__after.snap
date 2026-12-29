@@ -1,0 +1,31 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "stock.cpp": [
+    {
+      "id": "stock.cpp::function::count(const char*)",
+      "kind": "function",
+      "name": "count(const char*)",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 3,
+      "startByte": 0,
+      "endByte": 73,
+      "structuralHash": "ffb9000135c40f93"
+    },
+    {
+      "id": "stock.cpp::function::has(const char*)",
+      "kind": "function",
+      "name": "has(const char*)",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 7,
+      "startByte": 75,
+      "endByte": 132,
+      "structuralHash": "c51e4519bc735383"
+    }
+  ]
+}

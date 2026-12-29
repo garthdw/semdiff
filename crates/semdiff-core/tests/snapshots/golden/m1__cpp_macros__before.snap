@@ -1,0 +1,79 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "stock.h": [
+    {
+      "id": "stock.h::function::stock_count(const char*)",
+      "kind": "function",
+      "name": "stock_count(const char*)",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 5,
+      "startByte": 40,
+      "endByte": 83,
+      "structuralHash": "1ac50182c0d3d295"
+    },
+    {
+      "id": "stock.h::function::stock_dump()",
+      "kind": "function",
+      "name": "stock_dump()",
+      "parent": null,
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 8,
+      "startByte": 100,
+      "endByte": 122,
+      "structuralHash": "8fed15e6b88b410a"
+    },
+    {
+      "id": "stock.h::class::Stock",
+      "kind": "class",
+      "name": "Stock",
+      "parent": null,
+      "receiver": null,
+      "startLine": 15,
+      "endLine": 19,
+      "startByte": 160,
+      "endByte": 257,
+      "structuralHash": "1cf297cb9a70149a"
+    },
+    {
+      "id": "stock.h::class::Stock::count(int)const",
+      "kind": "method",
+      "name": "count(int) const",
+      "parent": "stock.h::class::Stock",
+      "receiver": null,
+      "startLine": 17,
+      "endLine": 17,
+      "startByte": 209,
+      "endByte": 236,
+      "structuralHash": "93773314272087c1"
+    },
+    {
+      "id": "stock.h::class::Stock::clear()",
+      "kind": "method",
+      "name": "clear()",
+      "parent": "stock.h::class::Stock",
+      "receiver": null,
+      "startLine": 18,
+      "endLine": 18,
+      "startByte": 241,
+      "endByte": 254,
+      "structuralHash": "467423d2ea78a3f9"
+    },
+    {
+      "id": "stock.h::macro::STOCK_CHECK",
+      "kind": "macro",
+      "name": "STOCK_CHECK",
+      "parent": null,
+      "receiver": null,
+      "startLine": 21,
+      "endLine": 24,
+      "startByte": 259,
+      "endByte": 338,
+      "structuralHash": "20e5cc2e0ccc24a2"
+    }
+  ]
+}

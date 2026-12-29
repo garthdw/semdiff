@@ -1,0 +1,11 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+price.hpp · C++ · 3 entities
+
+  ≡ Price   ≡ same(const Price&, const Price&)   ≡ rounded(const Price&)
+
+── Price L3–7 formatting only
+── same(const Price&, const Price&) L9–13 formatting only
+── rounded(const Price&) L15–18 formatting only

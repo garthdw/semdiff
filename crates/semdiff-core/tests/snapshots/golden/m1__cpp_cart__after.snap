@@ -1,0 +1,79 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "cart.cpp": [
+    {
+      "id": "cart.cpp::namespace::shop",
+      "kind": "namespace",
+      "name": "shop",
+      "parent": null,
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 33,
+      "startByte": 60,
+      "endByte": 629,
+      "structuralHash": "1569d50979bf71e9"
+    },
+    {
+      "id": "cart.cpp::namespace::shop::Cart::Cart(std::string)",
+      "kind": "method",
+      "name": "Cart::Cart(std::string)",
+      "parent": "cart.cpp::namespace::shop",
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 8,
+      "startByte": 78,
+      "endByte": 137,
+      "structuralHash": "4283d29fd75f04c9"
+    },
+    {
+      "id": "cart.cpp::namespace::shop::Cart::add(const Item&,int)",
+      "kind": "method",
+      "name": "Cart::add(const Item&, int)",
+      "parent": "cart.cpp::namespace::shop",
+      "receiver": null,
+      "startLine": 10,
+      "endLine": 14,
+      "startByte": 139,
+      "endByte": 280,
+      "structuralHash": "5a5897b1db12bd89"
+    },
+    {
+      "id": "cart.cpp::namespace::shop::Cart::total()const",
+      "kind": "method",
+      "name": "Cart::total() const",
+      "parent": "cart.cpp::namespace::shop",
+      "receiver": null,
+      "startLine": 16,
+      "endLine": 22,
+      "startByte": 282,
+      "endByte": 429,
+      "structuralHash": "96aeef84bd961bc6"
+    },
+    {
+      "id": "cart.cpp::namespace::shop::Cart::summary()const",
+      "kind": "method",
+      "name": "Cart::summary() const",
+      "parent": "cart.cpp::namespace::shop",
+      "receiver": null,
+      "startLine": 24,
+      "endLine": 27,
+      "startByte": 431,
+      "endByte": 550,
+      "structuralHash": "377f75f6b00729cf"
+    },
+    {
+      "id": "cart.cpp::namespace::shop::Cart::empty()const",
+      "kind": "method",
+      "name": "Cart::empty() const",
+      "parent": "cart.cpp::namespace::shop",
+      "receiver": null,
+      "startLine": 29,
+      "endLine": 31,
+      "startByte": 552,
+      "endByte": 607,
+      "structuralHash": "0b9ff7acf2668236"
+    }
+  ]
+}
