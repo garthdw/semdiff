@@ -10,7 +10,7 @@ use semdiff_core::{
     DiffSource, EntitiesReport, PatchRequest, Report, StageDirection, StageReport, StagedPatch,
     StagingWarning, diff_contents, patch_contents, staging_contents,
 };
-use semdiff_render::{RenderOptions, render, render_patch_stream};
+use semdiff_render::{ExternalDiff, RenderOptions, render, render_patch_stream};
 use semdiff_test_support::{
     Applied, FixtureFile, TestRepo, apply_exactly, copy_tree, ensure_applies, every_language,
     fixture, fixture_files, git, git_with_input, strip_colors,
@@ -575,8 +575,39 @@ fn unstaging_every_entity_of_a_staged_rename_restores_head() -> Result<()> {
     Ok(())
 }
 
+/// What git calls an external diff with for the one file that `arguments` list,
+/// its sides written inside `.git`.
+fn external_diff(repo: &Path, arguments: &[&str]) -> Result<ExternalDiff> {
+    let raw = git(repo, &[arguments, &["--raw", "--no-abbrev"]].concat())?;
+    let (sides, path) = raw.trim_end().split_once('\t').context("no path")?;
+    let [old_mode, new_mode, old_id, new_id, _] = sides.split(' ').collect::<Vec<_>>()[..] else {
+        bail!("not a raw diff: {raw}");
+    };
+    let old_file = repo.join(".git/old-side");
+    fs::write(&old_file, git(repo, &["cat-file", "blob", old_id])?)?;
+    let new_file = if new_id.bytes().all(|digit| digit == b'0') {
+        repo.join(path)
+    } else {
+        let file = repo.join(".git/new-side");
+        fs::write(&file, git(repo, &["cat-file", "blob", new_id])?)?;
+        file
+    };
+    let (old_file, new_file) = (old_file.to_string_lossy(), new_file.to_string_lossy());
+    let call = [
+        path,
+        &old_file,
+        old_id,
+        old_mode.trim_start_matches(':'),
+        &new_file,
+        new_id,
+        new_mode,
+    ];
+    ExternalDiff::parse(&call.map(str::to_owned)).context("not an external diff")
+}
+
 /// Which of several siblings moved is as `HEAD` and the working tree tell it,
-/// also once some of the file is staged, and the pager says the same.
+/// also once some of the file is staged, and git's pager and external diff say
+/// the same.
 #[test]
 fn staging_an_entity_leaves_the_others_as_they_were() -> Result<()> {
     for case in [
@@ -627,6 +658,12 @@ fn staging_an_entity_leaves_the_others_as_they_were() -> Result<()> {
                 ensure!(
                     paged == direct,
                     "{case}, {id} staged: {arguments:?}\n--- pager\n{paged}\n--- direct\n{direct}"
+                );
+                let external =
+                    external_diff(repo, arguments)?.render(&every_language(), repo, &options)?;
+                ensure!(
+                    external == direct,
+                    "{case}, {id} staged: {arguments:?}\n--- external diff\n{external}\n--- direct\n{direct}"
                 );
             }
         }

@@ -15,7 +15,7 @@ use gix::{Repository, ThreadSafeRepository};
 use serde::Deserialize;
 
 use crate::render::align::{Hunk, HunkFile, HunkLine, Origin};
-use crate::render::{ItemWriter, RenderOptions, Renderer};
+use crate::render::{Item, ItemWriter, RenderOptions, Renderer, render_items};
 use crate::render_contents;
 use semdiff_core::git::open::open_repository;
 use semdiff_core::git::{FileInput, ThirdVersion, read_worktree_file};
@@ -33,7 +33,9 @@ pub enum ExternalDiff {
     Change {
         path: String,
         old_file: String,
+        old_id: String,
         new_file: String,
+        new_id: String,
         new_path: Option<String>,
     },
     Unmerged(String),
@@ -72,7 +74,9 @@ impl ExternalDiff {
             Self::Change {
                 path: path.clone(),
                 old_file: old_file.clone(),
+                old_id: old_hex.clone(),
                 new_file: new_file.clone(),
+                new_id: new_hex.clone(),
                 new_path,
             }
         })
@@ -86,13 +90,15 @@ impl ExternalDiff {
         directory: &Path,
         options: &RenderOptions,
     ) -> Result<String> {
-        let (path, old_file, new_file, new_path) = match self {
+        let (path, old_file, old_id, new_file, new_id, new_path) = match self {
             Self::Change {
                 path,
                 old_file,
+                old_id,
                 new_file,
+                new_id,
                 new_path,
-            } => (path, old_file, new_file, new_path),
+            } => (path, old_file, old_id, new_file, new_id, new_path),
             // What git prints for it without an external diff.
             Self::Unmerged(path) => return Ok(format!("* Unmerged path {path}\n")),
         };
@@ -104,12 +110,14 @@ impl ExternalDiff {
             Ok(Some((path.to_owned(), bytes)))
         };
         let new_path = new_path.as_ref().unwrap_or(path);
-        Ok(render_contents(
+        let repository = open_repository(directory).ok();
+        let change = diff_blobs(
+            repository.as_ref().map(|(repository, _)| repository),
             &languages.in_directory(directory),
-            read(old_file, path)?,
-            read(new_file, new_path)?,
-            options,
-        ))
+            (read(old_file, path)?, old_id),
+            (read(new_file, new_path)?, new_id),
+        );
+        Ok(render_items([Item::File(&change)], options, false))
     }
 }
 
@@ -391,28 +399,41 @@ fn render_section(
         return Some(Piece::Hunks(hunk_file(sides)));
     }
     if let Some((old, new)) = blobs {
-        let blob = |id| Prefix::from_hex(id).ok();
-        let (old_blob, new_blob) = (blob(old_id), blob(new_id));
-        let paths = (old_path.clone(), new_path.clone());
-        let repository = repository.map(|repository| repository.clone().into_sync());
-        let mut file = FileInput::from_contents(
-            languages.clone(),
-            old.map(|bytes| (old_path, bytes)),
-            new.map(|bytes| (new_path, bytes)),
+        let change = diff_blobs(
+            repository,
+            languages,
+            (old.map(|bytes| (old_path, bytes)), old_id),
+            (new.map(|bytes| (new_path, bytes)), new_id),
         );
-        file.third_version = Box::new(move || {
-            ThirdVersion::read(
-                &repository?.to_thread_local(),
-                (paths.0.as_str().into(), old_blob),
-                (paths.1.as_str().into(), new_blob),
-            )
-        });
-        let change = diff_input(file);
         return Some(Piece::File(Box::new(change)));
     }
     Some(hunk_file(Default::default()))
         .filter(|file| !file.hunks.is_empty())
         .map(Piece::Hunks)
+}
+
+/// Diffs two versions of a file that git names by blob id, abbreviated or in
+/// full: no blob has the id of a side that git didn't hash.
+fn diff_blobs(
+    repository: Option<&Repository>,
+    languages: &Languages,
+    (old, old_id): (Option<(String, Vec<u8>)>, &str),
+    (new, new_id): (Option<(String, Vec<u8>)>, &str),
+) -> FileChange {
+    let mut input = FileInput::from_contents(languages.clone(), old, new);
+    let paths = input.old_path.clone().zip(input.new_path.clone());
+    let blob = |id| Prefix::from_hex(id).ok();
+    let (old_blob, new_blob) = (blob(old_id), blob(new_id));
+    let repository = repository.map(|repository| repository.clone().into_sync());
+    input.third_version = Box::new(move || {
+        let (old_path, new_path) = paths?;
+        ThirdVersion::read(
+            &repository?.to_thread_local(),
+            (old_path.as_str().into(), old_blob),
+            (new_path.as_str().into(), new_blob),
+        )
+    });
+    diff_input(input)
 }
 
 /// One file's section of a patch that git wrote.
