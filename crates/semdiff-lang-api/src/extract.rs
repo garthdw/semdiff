@@ -564,7 +564,13 @@ impl<'s> Extractor<'s> {
                     without_comments_below(self.source, trimmed(self.source, range), comments.line),
                 ),
                 (Style::Data, None) => self.with_trailing_comment(trimmed(self.source, range)),
-                (Style::Code, _) => range,
+                (Style::Code, Some(comments)) => {
+                    range.start
+                        ..self
+                            .line_comment_end(range.end, comments)
+                            .unwrap_or(range.end)
+                }
+                (Style::Code, None) => range,
             };
         let start = self.comments.map_or(range.start, |comments| {
             let start = comment_start(self.source, range.start, comments);
@@ -647,6 +653,16 @@ impl<'s> Extractor<'s> {
             structural_hash,
         });
         self.entities.len() - 1
+    }
+
+    /// Where the line comment behind an entity that ends at `end` stops
+    /// (`} // namespace shop`): it belongs to the entity, or a new entity's
+    /// last line would be a change of the enclosing one as well.
+    fn line_comment_end(&self, end: usize, comments: Comments) -> Option<usize> {
+        let line = self.source.get(end..)?.split('\n').next()?.trim_end();
+        line.trim_start()
+            .starts_with(comments.line)
+            .then_some(end + line.len())
     }
 
     /// A comment after the entity on its own line belongs to it, or changing

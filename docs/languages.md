@@ -27,7 +27,7 @@ weight: 90
 
 Use the name in the [config file](configuration.md#languages) and in [`.gitattributes`](configuration.md#choosing-a-files-language). Any other file appears as a plain line diff.
 
-In every language, comments directly above an entity belong to it. A blank line in between separates them.
+In every language, comments directly above an entity belong to it, unless a blank line separates them. In code, a line comment behind the entity's last line, such as `}  // namespace shop`, belongs to it too.
 
 ## TypeScript and JavaScript
 
