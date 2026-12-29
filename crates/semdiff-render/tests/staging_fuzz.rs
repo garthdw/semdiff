@@ -3430,9 +3430,12 @@ replayed!(
         comment_edited_above_deleted_function,
         comment_gets_added_neighbour_below,
         commented_class_deleted_above_comment,
+        commented_class_moved_above_const,
         commented_const_deleted_above_twin_comment,
         commented_enum_duplicated_and_indented,
         commented_function_deleted_above_comment,
+        commented_function_moved_above_type_and_const,
+        commented_interface_moved_below_class,
         commented_type_deleted_above_twin_comment,
         comments_apart_deleted_with_function,
         commonjs_arrow_param_type_literal,
@@ -3694,10 +3697,7 @@ replayed!(
         class_renamed_and_new_one_takes_its_name, // #302
         classes_swapped_and_method_deleted_and_filled,
         classes_swapped_below_blank_line, // #201
-        commented_class_moved_above_const, // #205
         commented_class_swapped_with_const,
-        commented_function_moved_above_type_and_const, // #205
-        commented_interface_moved_below_class, // #205
         const_added_to_function_swapped_with_namesake,
         const_deleted_from_function_swapped_with_namesake,
         const_indented_and_twin_deleted, // #207
