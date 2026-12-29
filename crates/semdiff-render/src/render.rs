@@ -692,6 +692,7 @@ impl<'a> Renderer<'a> {
             id: &entity.id,
             units,
             inside_statement: plan.is_some_and(|plan| plan.is_inside_statement(&entity.id)),
+            statement: plan.and_then(|plan| plan.statement_owner(&entity.id)),
         });
         let tags = Tags {
             // The module's rows are its units in both views.
@@ -1137,6 +1138,7 @@ impl<'a> Renderer<'a> {
                     id: &group.id,
                     units: &[],
                     inside_statement: false,
+                    statement: None,
                 }),
                 whole: false,
                 ..view.tags
@@ -2046,12 +2048,8 @@ impl<'a> Renderer<'a> {
                     old: Some(old_first),
                     new: None,
                 };
-                // A deleted entity has no units, so its header record stages
-                // it whole, unless a statement of another entity stages it.
-                let stage = self
-                    .stage_record_elsewhere(tags, Some(old_first), None)
-                    .filter(|_| tags.entity.is_some_and(|tag| tag.inside_statement))
-                    .unwrap_or_else(|| self.stage_record(tags, None));
+                // A deleted entity has no units.
+                let stage = self.heading_stage_record(tags, None);
                 let indentation = dedent_deep_rows(std::slice::from_mut(&mut row), tags.dedent);
                 let (margins, margin) = self.unit_margins(&[], &[None], tags.margin);
                 let margin_text = margins.into_iter().next().unwrap_or_default();
