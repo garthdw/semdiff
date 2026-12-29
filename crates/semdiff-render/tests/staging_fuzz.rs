@@ -3696,10 +3696,12 @@ replayed!(
         classes_swapped_below_blank_line, // #201
         commented_class_moved_above_const, // #205
         commented_class_swapped_with_const,
+        commented_function_moved_above_type_and_const, // #205
         commented_interface_moved_below_class, // #205
         const_added_to_function_swapped_with_namesake,
         const_deleted_from_function_swapped_with_namesake,
         const_indented_and_twin_deleted, // #207
+        const_moved_above_if_and_its_twin_edited,
         const_moved_between_added_functions, // #208
         const_moved_into_if_beside_twin, // #305
         const_moved_out_of_if_below_blank_line,
@@ -3718,7 +3720,9 @@ replayed!(
         if_deleted_below_swapped_statements, // #306
         if_moved_into_block_below,
         if_moved_to_added_function,
+        if_with_const_moved_below_twin_ifs,
         indented_class_swapped_and_method_deleted, // #247
+        interface_moved_above_function_and_documented,
         interface_renamed_and_twin_moved, // #308
         interface_twin_renamed_below_other,
         interface_twins_swapped_around_function, // #303
