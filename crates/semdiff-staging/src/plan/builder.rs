@@ -341,11 +341,11 @@ impl Builder<'_> {
         })
     }
 
-    /// A deleted entity leaves the comments above it right above the
-    /// entity below it. In the index they would then be that entity's, with
-    /// nothing to tell them from its own, so those that change too stage with
-    /// the deletion. Not so for an entity that moved: such a comment often
-    /// moved with it, and only one end of that move would stage.
+    /// An entity that is deleted or moves away leaves the comments above it
+    /// right above the entity below it. In the index they would then be that
+    /// entity's, with nothing to tell them from its own, so those that change
+    /// too stage with it. `tie_moves` makes both ends of a comment that moved
+    /// one edit, so it moves whole.
     fn tie_joining_comments(&mut self, parts: &[Part], old_items: &[Item]) {
         // By where the item's slot starts: its edit, and whether it goes.
         let changed: FastMap<usize, (EditId, bool)> = region_pieces_of(parts)
@@ -355,6 +355,12 @@ impl Builder<'_> {
                     new,
                     edit,
                 } => Some((old.start, (*edit, new.is_none()))),
+                Piece::Entity {
+                    text,
+                    edit,
+                    side: Side::Old,
+                    ..
+                } => Some((text.start, (*edit, true))),
                 _ => None,
             })
             .collect();
