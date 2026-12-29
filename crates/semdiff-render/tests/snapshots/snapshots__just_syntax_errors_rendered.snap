@@ -1,0 +1,13 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+justfile · Just · 2 entities
+
+── L1–2
+  price item:
+~     cart price {{item[-}}-]
+
+── L4–5
+  pack:
+~     cart pack{+ --gift+}

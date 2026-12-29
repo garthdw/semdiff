@@ -44,6 +44,8 @@ default = [
   "lang-swift",
   "lang-shell",
   "lang-csharp",
+  "lang-just",
+  "lang-make",
 ]
 lang-typescript = ["semdiff-languages/lang-typescript"]
 lang-rust = ["semdiff-languages/lang-rust"]
@@ -60,6 +62,8 @@ lang-html = ["semdiff-languages/lang-html"]
 lang-swift = ["semdiff-languages/lang-swift"]
 lang-shell = ["semdiff-languages/lang-shell"]
 lang-csharp = ["semdiff-languages/lang-csharp"]
+lang-just = ["semdiff-languages/lang-just"]
+lang-make = ["semdiff-languages/lang-make"]
 
 [dev-dependencies]
 semdiff-test-support.workspace = true

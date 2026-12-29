@@ -1,4 +1,4 @@
-use crate::Language;
+use crate::{Language, file_name};
 
 /// Languages to choose from.
 #[derive(Clone, Copy)]
@@ -52,17 +52,28 @@ impl LanguageSet {
             .find(|plugin| plugin.info().interpreters.contains(&program))
     }
 
-    /// The language of a path by its extension.
-    pub fn by_extension(self, path: &str) -> Option<Language> {
-        let extension = path.rsplit_once('.')?.1;
+    /// The language of a path by its file name, else by its extension.
+    pub fn by_path(self, path: &str) -> Option<Language> {
+        let name = file_name(path);
         self.iter()
-            .find(|plugin| plugin.info().extensions.contains(&extension))
+            .find(|plugin| {
+                plugin
+                    .info()
+                    .file_names
+                    .iter()
+                    .any(|known| known.eq_ignore_ascii_case(name))
+            })
+            .or_else(|| {
+                let extension = path.rsplit_once('.')?.1;
+                self.iter()
+                    .find(|plugin| plugin.info().extensions.contains(&extension))
+            })
     }
 
-    /// The language of a file by its extension, or the dialect its `source`
+    /// The language of a file by its path, or the dialect its `source`
     /// declares.
     pub fn for_file(self, path: &str, source: &str) -> Option<Language> {
-        let language = self.by_extension(path)?;
+        let language = self.by_path(path)?;
         Some(language.dialect(source).unwrap_or(language))
     }
 }

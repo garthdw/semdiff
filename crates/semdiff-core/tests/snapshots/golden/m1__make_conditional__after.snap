@@ -1,0 +1,67 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "Makefile": [
+    {
+      "id": "Makefile::rule::all",
+      "kind": "rule",
+      "name": "all",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 2,
+      "startByte": 0,
+      "endByte": 23,
+      "structuralHash": "695775f09a450837"
+    },
+    {
+      "id": "Makefile::variable::LIBS#1",
+      "kind": "variable",
+      "name": "LIBS",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 5,
+      "startByte": 44,
+      "endByte": 59,
+      "structuralHash": "10788ebcab7a3d10"
+    },
+    {
+      "id": "Makefile::rule::install",
+      "kind": "rule",
+      "name": "install",
+      "parent": null,
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 8,
+      "startByte": 60,
+      "endByte": 100,
+      "structuralHash": "c0c229e1667c0859"
+    },
+    {
+      "id": "Makefile::variable::LIBS#2",
+      "kind": "variable",
+      "name": "LIBS",
+      "parent": null,
+      "receiver": null,
+      "startLine": 10,
+      "endLine": 10,
+      "startByte": 106,
+      "endByte": 121,
+      "structuralHash": "32358cc458b9d2e5"
+    },
+    {
+      "id": "Makefile::rule::clean",
+      "kind": "rule",
+      "name": "clean",
+      "parent": null,
+      "receiver": null,
+      "startLine": 13,
+      "endLine": 18,
+      "startByte": 129,
+      "endByte": 188,
+      "structuralHash": "489d9a951e08e171"
+    }
+  ]
+}

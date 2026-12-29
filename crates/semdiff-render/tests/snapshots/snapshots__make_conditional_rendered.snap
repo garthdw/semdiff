@@ -1,0 +1,28 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+Makefile · Makefile · 5 entities
+
+── L1–2
+  all: cart
+~ 	./cart{+ --all+}
+
+── L5
+~ LIBS = -ldl{+ -lm+}
+
+── L6–8
+  install: all
+  	cp cart /usr/bin
++ 	ldconfig
+
+── L10
+~ LIBS ={+ -lSystem+}
+
+── L13–18
+  clean:
+  ifdef VERBOSE
+~ 	rm -v cart{+ cart.o+}
+  else
+  	rm cart
+  endif

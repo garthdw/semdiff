@@ -6,7 +6,7 @@ use std::sync::{Mutex, PoisonError};
 use tree_sitter::{Language as Grammar, Query, Tree};
 
 use crate::data_formats::Layout;
-use crate::extract::{Entity, compute_hashes};
+use crate::extract::{Entity, compute_hashes, trimmed};
 use crate::ir::{FileIndex, GraphRules, Manifest, Mentioned, References, signature_key};
 use crate::syntax::{Syntax, SyntaxNode};
 use crate::tokens::{self, LeafKind, Tokens};
@@ -26,6 +26,9 @@ pub struct LanguageInfo {
     pub label: &'static str,
     /// File extensions, without the dot.
     pub extensions: &'static [&'static str],
+    /// The names, in any case, of files that are of this language whatever
+    /// their extension (`Makefile`).
+    pub file_names: &'static [&'static str],
     /// The programs that run a script of this language, as the `#!` line of
     /// a file without an extension names them, without a version (`python`
     /// for `python3`).
@@ -94,6 +97,7 @@ impl LanguageInfo {
             name,
             label,
             extensions,
+            file_names: &[],
             interpreters: &[],
             comments: Comments::DEFAULT,
             module_name: "module",
@@ -138,7 +142,7 @@ pub trait LanguagePlugin: Sync {
         None
     }
 
-    /// The language a file of this one's extensions is written in when its
+    /// The language a file that this one's path names is written in when its
     /// text says so (Flow in a JavaScript file); `None` keeps this one.
     fn dialect(&self, _source: &str) -> Option<Language> {
         None
@@ -567,6 +571,15 @@ pub fn statements(container: SyntaxNode) -> Vec<(Range<usize>, u16)> {
         .children()
         .filter(|node| node.is_named() || is_stray_semicolon(*node))
         .map(|node| (node.byte_range(), node.kind_id()))
+        .collect()
+}
+
+/// `statements`, for a grammar whose nodes run on over the line breaks after
+/// them.
+pub fn trimmed_statements(container: SyntaxNode) -> Vec<(Range<usize>, u16)> {
+    statements(container)
+        .into_iter()
+        .map(|(range, kind)| (trimmed(container.source(), range), kind))
         .collect()
 }
 

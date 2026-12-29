@@ -1,0 +1,19 @@
+[package]
+name = "semdiff-lang-just"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "semdiff's plugin for just"
+
+[lib]
+path = "src/semdiff_lang_just.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+semdiff-lang-api.workspace = true
+tree-sitter.workspace = true
+arborium-just.workspace = true

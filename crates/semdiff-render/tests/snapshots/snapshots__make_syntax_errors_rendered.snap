@@ -1,0 +1,10 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+Makefile · Makefile · 1 entity
+
+── clean L4–6 syntax error, line diff
++ ifeq ($(OS)
+  clean:
+~ 	rm{+ -f +}cart

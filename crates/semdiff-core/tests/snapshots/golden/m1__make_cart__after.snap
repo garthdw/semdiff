@@ -1,0 +1,103 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "Makefile": [
+    {
+      "id": "Makefile::variable::CC",
+      "kind": "variable",
+      "name": "CC",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 1,
+      "startByte": 0,
+      "endByte": 11,
+      "structuralHash": "80d9d8e1772caa46"
+    },
+    {
+      "id": "Makefile::variable::CFLAGS",
+      "kind": "variable",
+      "name": "CFLAGS",
+      "parent": null,
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 4,
+      "startByte": 12,
+      "endByte": 45,
+      "structuralHash": "97b04824273fa109"
+    },
+    {
+      "id": "Makefile::variable::REGION",
+      "kind": "variable",
+      "name": "REGION",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 5,
+      "startByte": 46,
+      "endByte": 65,
+      "structuralHash": "d9dc4a29d972c474"
+    },
+    {
+      "id": "Makefile::rule::.PHONY",
+      "kind": "rule",
+      "name": ".PHONY",
+      "parent": null,
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 7,
+      "startByte": 67,
+      "endByte": 90,
+      "structuralHash": "569e767c91e9a6d0"
+    },
+    {
+      "id": "Makefile::rule::all",
+      "kind": "rule",
+      "name": "all",
+      "parent": null,
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 13,
+      "startByte": 92,
+      "endByte": 194,
+      "structuralHash": "d802aacc4f360bd4"
+    },
+    {
+      "id": "Makefile::rule::%.o",
+      "kind": "rule",
+      "name": "%.o",
+      "parent": null,
+      "receiver": null,
+      "startLine": 15,
+      "endLine": 16,
+      "startByte": 196,
+      "endByte": 223,
+      "structuralHash": "331bf8d04dfad03f"
+    },
+    {
+      "id": "Makefile::rule::bundle",
+      "kind": "rule",
+      "name": "bundle",
+      "parent": null,
+      "receiver": null,
+      "startLine": 18,
+      "endLine": 19,
+      "startByte": 225,
+      "endByte": 259,
+      "structuralHash": "6b07c994f05eeb05"
+    },
+    {
+      "id": "Makefile::rule::check",
+      "kind": "rule",
+      "name": "check",
+      "parent": null,
+      "receiver": null,
+      "startLine": 21,
+      "endLine": 23,
+      "startByte": 261,
+      "endByte": 304,
+      "structuralHash": "fafd1328f048858c"
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+justfile · Just · 7 entities
+
+  → price-all⇢price-everything
+
+── top level L1–2
+  set dotenv-load
++ set quiet
+
+── L3
+~ currency := "{+USD+}[-EUR-]"
+
+── L7–10
+  # Print the price of an item
+~ price item {+quantity="1"+}:
+~     @cart price {{item}} --{+quantity {{quantity}} --+}currency {{currency}}
+      echo "priced {{item}}"
+
+── L12–17
+  # Pack the order
+~ pack: price-all {+(check "stock")+}
+      mkdir -p out
+~     cart pack --out out{+ --gift +}&& \
+          echo packed
++     cart label out
+
+── price-all → price-everything L19–21 renamed, body unchanged
+
+── L21–22 deleted
+- old-report:
+-     cart report --legacy
+
+── L23–25 added
++ # Check a list
++ check list:
++     cart check {{list}}

@@ -1,0 +1,101 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "justfile",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "just",
+      "entities": [
+        {
+          "id": "justfile::recipe::price",
+          "kind": "recipe",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "justfile",
+            "price"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 2,
+            "startByte": 0,
+            "endByte": 35
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 2,
+            "startByte": 0,
+            "endByte": 33
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 27,
+                "endByte": 35,
+                "startLine": 2,
+                "startColumn": 15,
+                "endLine": 2,
+                "endColumn": 23
+              }
+            ],
+            "new": [
+              {
+                "startByte": 27,
+                "endByte": 33,
+                "startLine": 2,
+                "startColumn": 15,
+                "endLine": 2,
+                "endColumn": 21
+              }
+            ]
+          }
+        },
+        {
+          "id": "justfile::recipe::pack",
+          "kind": "recipe",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "justfile",
+            "pack"
+          ],
+          "oldSpan": {
+            "startLine": 4,
+            "endLine": 5,
+            "startByte": 37,
+            "endByte": 56
+          },
+          "newSpan": {
+            "startLine": 4,
+            "endLine": 5,
+            "startByte": 35,
+            "endByte": 61
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 54,
+                "endByte": 61,
+                "startLine": 5,
+                "startColumn": 13,
+                "endLine": 5,
+                "endColumn": 20
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
