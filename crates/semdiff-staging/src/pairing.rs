@@ -281,10 +281,7 @@ fn pairing_kind(kind: &str) -> &str {
 
 /// Pairs the entities of one file across its two sides. Ids are not
 /// enough: they embed the file path, which changes when the file is renamed.
-///
-/// With `has_errors` (a side has syntax errors) a parent change is not a move:
-/// error recovery can lift members out of their class.
-fn pair_entities(old: &Parsed, new: &Parsed, has_errors: bool) -> Vec<Pair> {
+fn pair_entities(old: &Parsed, new: &Parsed) -> Vec<Pair> {
     let old_side = candidates(old);
     let new_side = candidates(new);
     let (all_old, all_new): (Vec<_>, Vec<_>) =
@@ -316,14 +313,6 @@ fn pair_entities(old: &Parsed, new: &Parsed, has_errors: bool) -> Vec<Pair> {
         }
     };
     unpair_members_of_unpaired_containers(&old.entities, &new.entities, &mut pairs);
-    pairs.sort_by_key(|pair| pair.new);
-    mark_moves(
-        &old.entities,
-        &new.entities,
-        &mut pairs,
-        has_errors,
-        new.language.info().wraps_entities,
-    );
     pairs
 }
 
@@ -953,9 +942,23 @@ pub fn kept_indices<T: Hash + Eq + Ord>(
 
 /// Moved = reparented, or out of order among siblings. Order is judged with a
 /// longest common subsequence over all matched siblings (changed ones
-/// included), so only the minimum set is flagged. `wraps`: an entity on one
-/// side only is no parent, but a wrapper around what it holds.
-fn mark_moves(old: &[Entity], new: &[Entity], pairs: &mut [Pair], has_errors: bool, wraps: bool) {
+/// included), so only the minimum set is flagged; of several that small, the one
+/// with the fewest pairs that `stayed`. With `has_errors` (a side has syntax
+/// errors) a parent change is not a move: error recovery can lift members out of
+/// their class.
+pub fn mark_moves(
+    old: &Parsed,
+    new: &Parsed,
+    pairs: &mut [Pair],
+    has_errors: bool,
+    stayed: impl Fn(&Pair) -> bool,
+) {
+    let info = new.language.info();
+    let has_errors = has_errors && !info.is_data;
+    // An entity on one side only is no parent then, but a wrapper around what
+    // it holds.
+    let wraps = info.wraps_entities;
+    let (old, new) = (&old.entities, &new.entities);
     let mut old_of_new: Vec<Option<usize>> = vec![None; new.len()];
     for pair in pairs.iter() {
         if let Some(slot) = old_of_new.get_mut(pair.new) {
@@ -1037,17 +1040,20 @@ fn mark_moves(old: &[Entity], new: &[Entity], pairs: &mut [Pair], has_errors: bo
     for mut group in siblings.into_values() {
         group.sort_by_key(|pair| pair.old);
         let new_order: Vec<usize> = group.iter().map(|pair| pair.new).collect();
-        let moved_lines: Vec<usize> = group
+        let worth: Vec<(usize, usize)> = group
             .iter()
-            .map(|pair| match (old.get(pair.old), new.get(pair.new)) {
-                (Some(old_entity), Some(new_entity)) => old_entity
-                    .span
-                    .start_line
-                    .abs_diff(new_entity.span.start_line),
-                _ => 0,
+            .map(|pair| {
+                let moved_lines = match (old.get(pair.old), new.get(pair.new)) {
+                    (Some(old_entity), Some(new_entity)) => old_entity
+                        .span
+                        .start_line
+                        .abs_diff(new_entity.span.start_line),
+                    _ => 0,
+                };
+                (usize::from(stayed(pair)), moved_lines)
             })
             .collect();
-        let stays = kept_in_order(&new_order, &moved_lines);
+        let stays = kept_in_order(&new_order, &worth);
         for (position, pair) in group.into_iter().enumerate() {
             pair.moved = !stays.contains(&position);
         }
@@ -1067,18 +1073,19 @@ fn mark_moves(old: &[Entity], new: &[Entity], pairs: &mut [Pair], has_errors: bo
 }
 
 /// Positions (in old order) of the pairs that keep their order: the longest
-/// increasing run of `new_order` and, of runs that long, the one whose pairs
-/// moved the fewest lines, so a sibling that kept its place while another
-/// moved around it is not the one flagged.
-fn kept_in_order(new_order: &[usize], moved_lines: &[usize]) -> FastSet<usize> {
-    type Best = Option<((usize, Reverse<usize>), usize)>;
+/// increasing run of `new_order` and, of runs that long, the one with the most
+/// pairs that stayed, then the one whose pairs moved the fewest lines, so a
+/// sibling that kept its place while another moved around it is not the one
+/// flagged. `worth` is of each pair 1 if it stayed, and the lines it moved.
+fn kept_in_order(new_order: &[usize], worth: &[(usize, usize)]) -> FastSet<usize> {
+    type Best = Option<((usize, usize, Reverse<usize>), usize)>;
     let mut ranks = new_order.to_vec();
     ranks.sort_unstable();
     // Fenwick tree over new-order ranks: the best run ending at a rank.
     let mut tree: Vec<Best> = vec![None; ranks.len() + 1];
     let mut previous: Vec<Option<usize>> = vec![None; new_order.len()];
     let mut last: Best = None;
-    for (position, (new_index, lines)) in new_order.iter().zip(moved_lines).enumerate() {
+    for (position, (new_index, (stayed, moved_lines))) in new_order.iter().zip(worth).enumerate() {
         let rank = ranks.partition_point(|value| value < new_index);
         let mut before: Best = None;
         let mut index = rank;
@@ -1086,8 +1093,14 @@ fn kept_in_order(new_order: &[usize], moved_lines: &[usize]) -> FastSet<usize> {
             before = before.max(tree.get(index).copied().flatten());
             index &= index - 1;
         }
-        let (count, Reverse(total_lines)) = before.map_or((0, Reverse(0)), |(score, _)| score);
-        let entry = Some(((count + 1, Reverse(total_lines + lines)), position));
+        let (count, total_stayed, Reverse(total_lines)) =
+            before.map_or((0, 0, Reverse(0)), |(score, _)| score);
+        let score = (
+            count + 1,
+            total_stayed + stayed,
+            Reverse(total_lines + moved_lines),
+        );
+        let entry = Some((score, position));
         if let Some(slot) = previous.get_mut(position) {
             *slot = before.map(|(_, before_position)| before_position);
         }
@@ -1135,13 +1148,16 @@ fn receiver_kept(
 }
 
 /// Pairs the entities of a file in the way its language needs. `has_errors`:
-/// see `pair_entities`.
+/// see `mark_moves`.
 pub fn pair_file(old: &Parsed, new: &Parsed, has_errors: bool) -> Vec<Pair> {
-    if new.language.info().is_data {
+    let mut pairs = if new.language.info().is_data {
         pair_nested_entities(old, new)
     } else {
-        pair_entities(old, new, has_errors)
-    }
+        pair_entities(old, new)
+    };
+    pairs.sort_by_key(|pair| pair.new);
+    mark_moves(old, new, &mut pairs, has_errors, |_| false);
+    pairs
 }
 
 /// Pairs the entities of a nested data file (JSON, YAML, Markdown): top-down,
@@ -1178,9 +1194,6 @@ fn pair_nested_entities(old: &Parsed, new: &Parsed) -> Vec<Pair> {
         work.extend(found.iter().map(|pair| (Some(pair.old), Some(pair.new))));
         pairs.extend(found);
     }
-    pairs.sort_by_key(|pair| pair.new);
-    let wraps = new.language.info().wraps_entities;
-    mark_moves(&old.entities, &new.entities, &mut pairs, false, wraps);
     pairs
 }
 
