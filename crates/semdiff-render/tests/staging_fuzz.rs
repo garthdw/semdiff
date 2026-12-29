@@ -3677,8 +3677,10 @@ replayed!(
         body_wrapped_in_if, // #197
         bom_added,
         call_duplicated_above_const,
+        class_deleted_and_inner_const_moved, // #252
         class_members_reversed, // #199
         class_moved_above_const_and_if_added,
+        class_renamed_and_new_one_takes_its_name, // #302
         classes_swapped_and_method_deleted_and_filled,
         classes_swapped_below_blank_line, // #201
         commented_class_moved_above_const, // #205
@@ -3690,6 +3692,7 @@ replayed!(
         const_duplicated_and_condition_edited,
         const_indented_and_twin_deleted, // #207
         const_moved_between_added_functions, // #208
+        const_moved_from_deleted_ifs_into_next_if, // #197
         const_moved_into_if_beside_twin, // #305
         const_reindented_and_twin_added, // #299
         const_swapped_with_if_holding_two_twins,
@@ -3720,6 +3723,7 @@ replayed!(
         md_subheading_splits_section,
         method_between_code_on_its_lines_moved, // #254
         method_moved_to_renamed_class,
+        methods_moved_to_next_class, // #220
         methods_sharing_a_line_moved, // #253
         object_tail_row_without_unit,
         one_line_class_moved_and_method_renamed, // #302
