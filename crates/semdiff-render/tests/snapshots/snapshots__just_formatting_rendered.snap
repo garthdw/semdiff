@@ -1,0 +1,15 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+justfile · Just · 4 entities
+
+  ≡ region   ≡ price   ≡ report
+
+── region L1 formatting only
+
+── top level L2 whitespace between entities
++ 
+
+── price L3–6 formatting only
+── report L8–11 formatting only

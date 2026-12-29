@@ -94,7 +94,9 @@ semdiff-lang-ferric-content = { path = "crates/semdiff-lang-ferric-content" }
 semdiff-lang-go = { path = "crates/semdiff-lang-go" }
 semdiff-lang-html = { path = "crates/semdiff-lang-html" }
 semdiff-lang-json = { path = "crates/semdiff-lang-json" }
+semdiff-lang-just = { path = "crates/semdiff-lang-just" }
 semdiff-lang-lua = { path = "crates/semdiff-lang-lua" }
+semdiff-lang-make = { path = "crates/semdiff-lang-make" }
 semdiff-lang-markdown = { path = "crates/semdiff-lang-markdown" }
 semdiff-lang-python = { path = "crates/semdiff-lang-python" }
 semdiff-lang-rust = { path = "crates/semdiff-lang-rust" }
@@ -117,6 +119,9 @@ toml = "1"
 # Upstream 0.27.3 with semdiff's additions: crates/tree-sitter/README.md.
 tree-sitter = { path = "crates/tree-sitter" }
 tree-sitter-bash = "0.25"
+# casey/tree-sitter-just, repackaged: its own crate depends on a tree-sitter
+# runtime, and only one can be linked.
+arborium-just = "2.18"
 tree-sitter-c = "0.24"
 tree-sitter-c-sharp = "0.25"
 tree-sitter-cpp = "0.23"
@@ -128,6 +133,7 @@ tree-sitter-javascript = "0.25"
 tree-sitter-language = "0.1"
 tree-sitter-json = "0.24"
 tree-sitter-lua = "0.5"
+tree-sitter-make = "1.1"
 tree-sitter-md = "0.5"
 # Upstream's last release, 0.25.0, parses a run of comment lines in
 # quadratic time; the fork fixes that and takes in the unmerged upstream PRs.

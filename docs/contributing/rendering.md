@@ -95,6 +95,7 @@ A heading holds the breadcrumb, the lines in the new file and what happened. For
 | Reformatted | `L28–32 formatting only` |
 | Reordered | `L5–14 reordered` |
 
+- When entities change places, the fewest that explain the new order read as moved. Of sets as small, it is the one whose lines moved furthest. Once a file is partly staged, both halves name the entities that moved between `HEAD` and the working tree, so staging one doesn't turn another into a move (`class_members_reversed`).
 - A moved entity doesn't read `unchanged` when one of its members changed (`moved_class_member_deleted`).
 - In colour, the words of a move are amber and those of a rename cyan. The lines and the rest are dim.
 

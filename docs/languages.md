@@ -19,6 +19,8 @@ weight: 90
 | C# | `csharp` | `.cs` | yes |
 | C++ | `cpp` | `.cpp`, `.cc`, `.cxx`, `.c`, `.h`, `.hpp`, `.hh`, `.hxx`, `.ipp`, `.tpp`, `.inl` | no |
 | Shell | `shell` | `.sh`, `.bash` | by name |
+| Just | `just` | `justfile`, `.justfile`, `.just` | no |
+| Make | `make` | `Makefile`, `GNUmakefile`, `.mk`, `.mak`, `.make` | no |
 | HTML | `html` | `.html`, `.htm` | no |
 | JSON | `json` | `.json`, `.jsonc` | no |
 | YAML | `yaml` | `.yml`, `.yaml` | no |
@@ -26,7 +28,7 @@ weight: 90
 | CSS | `css` | `.css` | no |
 | Markdown | `markdown` | `.md`, `.markdown` | no |
 
-Use the name in the [config file](configuration.md#languages) and in [`.gitattributes`](configuration.md#choosing-a-files-language). Any other file appears as a plain line diff.
+Use the name in the [config file](configuration.md#languages) and in [`.gitattributes`](configuration.md#choosing-a-files-language). Case doesn't matter in a whole file name, such as `Justfile`. Any other file appears as a plain line diff.
 
 In every language, comments directly above an entity belong to it, unless a blank line separates them. In code, a line comment behind the entity's last line, such as `}  // namespace shop`, belongs to it too.
 
@@ -129,6 +131,28 @@ Shell has these limits:
 - Zsh isn't supported, because the parser doesn't read much of its syntax.
 - A script with an extension other than `.sh` or `.bash`, such as `.cgi`, needs [`.gitattributes`](configuration.md#choosing-a-files-language) to name its language. One without an extension takes its language from its `#!` line.
 
+## Just
+
+- Recipes, aliases and variables are entities, including variables with `export`. Attributes such as `[private]` belong to the recipe below them.
+- Settings, imports and modules appear under `top level`.
+- You can stage each command of a recipe by itself. Lines joined by `\` are one command.
+- In a recipe that is a script, with a `#!` line or the `[script]` attribute, a change to the indentation of a line counts, because it can change what Python does. Indenting the whole script by the same amount is formatting.
+
+The commands themselves are text, so semdiff doesn't find the functions or variables of a script inside a recipe.
+
+## Make
+
+- Rules are entities, named by their targets, such as `cart.o price.o`. So are variables, including those set with `define`, `export` or `override`. A variable of one target appears as `debug: CFLAGS`.
+- Rules and variables inside `ifeq`, `ifdef` and other conditionals are entities too. The lines of the conditional itself appear under `top level`, unless it's inside a recipe.
+- When several rules or variables have the same name, such as `.PHONY` or `CFLAGS +=`, semdiff matches them by content first, then by order.
+- You can stage each command of a rule by itself, unless the first one is on the line of the targets, as in `all: ; echo done`.
+- Order counts, because a later assignment overrides an earlier one and the first rule is the default. A rule or variable that moved shows what is now above it.
+
+Make has these limits:
+
+- The parser doesn't read some valid syntax, such as `test: export DEBUG = 1`, a variable with the name of a function such as `$(file)`, or a `.RECIPEPREFIX` other than a tab. You can only stage an affected part by line or by hunk.
+- Makefile templates, such as `Makefile.am` and `Makefile.in`, aren't supported. Name their language in [`.gitattributes`](configuration.md#choosing-a-files-language) to try them.
+
 ## HTML
 
 - A block element with an `id` is an entity, named `div#offers`. So are custom elements and the elements that divide a page, such as `main`, `nav`, `form` and `section`.
@@ -182,4 +206,4 @@ The parser doesn't know all of the newest syntax. semdiff accepts what it doesn'
 
 ## Cargo features
 
-Each parser is a Cargo feature, and all are on by default: `lang-typescript` (which includes JavaScript), `lang-rust`, `lang-go`, `lang-python`, `lang-lua`, `lang-swift`, `lang-csharp`, `lang-cpp`, `lang-shell`, `lang-html`, `lang-json`, `lang-yaml`, `lang-toml`, `lang-css` and `lang-markdown`. [Installation](installation.md#install-with-cargo) shows how to build with fewer.
+Each parser is a Cargo feature, and all are on by default: `lang-typescript` (which includes JavaScript), `lang-rust`, `lang-go`, `lang-python`, `lang-lua`, `lang-swift`, `lang-csharp`, `lang-cpp`, `lang-shell`, `lang-just`, `lang-make`, `lang-html`, `lang-json`, `lang-yaml`, `lang-toml`, `lang-css` and `lang-markdown`. [Installation](installation.md#install-with-cargo) shows how to build with fewer.

@@ -1,0 +1,74 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "styles.css",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "css",
+      "entities": [
+        {
+          "id": "styles.css::rule::.price",
+          "kind": "rule",
+          "change": "moved",
+          "renamed": false,
+          "moved": true,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "styles.css",
+            ".price"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 1,
+            "startByte": 0,
+            "endByte": 18
+          },
+          "newSpan": {
+            "startLine": 2,
+            "endLine": 2,
+            "startByte": 17,
+            "endByte": 35
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "styles.css::rule::.ship",
+          "kind": "rule",
+          "change": "moved",
+          "renamed": false,
+          "moved": true,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "styles.css",
+            ".ship"
+          ],
+          "oldSpan": {
+            "startLine": 12,
+            "endLine": 14,
+            "startByte": 79,
+            "endByte": 99
+          },
+          "newSpan": {
+            "startLine": 4,
+            "endLine": 6,
+            "startByte": 37,
+            "endByte": 57
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}
