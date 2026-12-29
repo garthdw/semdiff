@@ -765,23 +765,28 @@ impl<'a> FileIndex<'a> {
             .collect()
     }
 
-    /// The scope of the first of `candidates` beside `from`, else the first at
-    /// the root, else the one file that ends with a candidate below an unnamed
-    /// source root (`lua/`, `src/`): with several, the module is not known.
+    /// The scope of the file `find_file` finds.
     pub fn find_module(&self, from: &str, candidates: &[String]) -> Option<&'a str> {
+        self.get(self.find_file(from, candidates)?)
+    }
+
+    /// The first of `candidates` beside `from`, else the first at the root,
+    /// else the one file that ends with a candidate below an unnamed source
+    /// root (`lua/`, `src/`): with several, the file is not known.
+    pub fn find_file(&self, from: &str, candidates: &[String]) -> Option<&'a str> {
         let directory = directory_of(from);
         candidates
             .iter()
-            .map(|candidate| join(directory, candidate))
+            .filter_map(|candidate| relative(directory, candidate))
             .chain(candidates.iter().cloned())
-            .find_map(|path| self.get(&path))
+            .find_map(|path| Some(*self.files.get_key_value(path.as_str())?.0))
             .or_else(|| {
                 let mut tails = candidates
                     .iter()
                     .filter_map(|candidate| self.tails.get(candidate.as_str()))
                     .flatten();
                 let only = tails.next()?;
-                tails.next().is_none().then(|| self.get(only))?
+                tails.next().is_none().then_some(*only)
             })
     }
 }
