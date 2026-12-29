@@ -502,7 +502,7 @@ fn pair_sides(
             if language.info().wraps_entities && dissolve_wrappers(old, new, &pairs) {
                 pairs = pair_file(old, new, parse_errors);
             }
-            if pairs.iter().any(|pair| pair.moved)
+            if pairs.iter().any(|pair| pair.moved && !pair.reparented)
                 && let Some(third_version) = third_version()
             {
                 mark_moves_of_half(old, new, &mut pairs, parse_errors, third_version);
@@ -540,23 +540,32 @@ fn mark_moves_of_half(
     parse_errors: bool,
     third_version: ThirdVersion,
 ) {
-    let (text, is_staged_half) = match third_version {
-        ThirdVersion::Head(text) => (text, false),
-        ThirdVersion::Worktree(text) => (text, true),
+    // Most of a third version is as in the index.
+    let parse_like = |index: &Parsed, text: String| {
+        let syntax = &index.syntax;
+        let tree = reparse_tree(new.language, syntax.tree(), syntax.source(), &text)?;
+        parse(new.path.clone(), Arc::from(text), new.language, tree)
     };
-    let Some(third) = parse_tree(new.language, &text)
-        .and_then(|tree| parse(new.path.clone(), Arc::from(text), new.language, tree))
-    else {
+    let pair_whole = |old: &Parsed, new: &Parsed, third: &Parsed| {
+        pair_file(old, new, parse_errors || !third.errors.is_empty())
+    };
+    let shared: fn(&Pair) -> usize;
+    let whole = match third_version {
+        ThirdVersion::Head(text) => {
+            shared = |pair| pair.new;
+            parse_like(old, text).map(|head| pair_whole(&head, new, &head))
+        }
+        // All of the change is staged.
+        ThirdVersion::Worktree(text) if text == new.syntax.source() => return,
+        ThirdVersion::Worktree(text) => {
+            shared = |pair| pair.old;
+            parse_like(new, text).map(|worktree| pair_whole(old, &worktree, &worktree))
+        }
+    };
+    let Some(whole) = whole else {
         return;
     };
-    let has_errors = parse_errors || !third.errors.is_empty();
-    let from_head_to_worktree = if is_staged_half {
-        pair_file(old, &third, has_errors)
-    } else {
-        pair_file(&third, new, has_errors)
-    };
-    let shared = |pair: &Pair| if is_staged_half { pair.old } else { pair.new };
-    let stayed: FastSet<usize> = from_head_to_worktree
+    let stayed: FastSet<usize> = whole
         .iter()
         .filter(|pair| !pair.moved)
         .map(shared)

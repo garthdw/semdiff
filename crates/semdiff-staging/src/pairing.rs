@@ -942,10 +942,10 @@ pub fn kept_indices<T: Hash + Eq + Ord>(
 
 /// Moved = reparented, or out of order among siblings. Order is judged with a
 /// longest common subsequence over all matched siblings (changed ones
-/// included), so only the minimum set is flagged. With `has_errors` (a side has
-/// syntax errors) a parent change is not a move: error recovery can lift
-/// members out of their class. Of the sets as small, it is the one with the
-/// fewest pairs that `stayed`.
+/// included), so only the minimum set is flagged; of several that small, the one
+/// with the fewest pairs that `stayed`. With `has_errors` (a side has syntax
+/// errors) a parent change is not a move: error recovery can lift members out of
+/// their class.
 pub fn mark_moves(
     old: &Parsed,
     new: &Parsed,
@@ -1040,7 +1040,7 @@ pub fn mark_moves(
     for mut group in siblings.into_values() {
         group.sort_by_key(|pair| pair.old);
         let new_order: Vec<usize> = group.iter().map(|pair| pair.new).collect();
-        let worth: Vec<Worth> = group
+        let worth: Vec<(usize, usize)> = group
             .iter()
             .map(|pair| {
                 let moved_lines = match (old.get(pair.old), new.get(pair.new)) {
@@ -1050,7 +1050,7 @@ pub fn mark_moves(
                         .abs_diff(new_entity.span.start_line),
                     _ => 0,
                 };
-                (usize::from(stayed(pair)), Reverse(moved_lines))
+                (usize::from(stayed(pair)), moved_lines)
             })
             .collect();
         let stays = kept_in_order(&new_order, &worth);
@@ -1072,25 +1072,20 @@ pub fn mark_moves(
     }
 }
 
-/// How much speaks for pairs keeping their place: how many of them stayed, then
-/// how few lines they moved.
-type Worth = (usize, Reverse<usize>);
-
 /// Positions (in old order) of the pairs that keep their order: the longest
-/// increasing run of `new_order` and, of runs that long, the one worth most, so
-/// a sibling that kept its place while another moved around it is not the one
-/// flagged.
-fn kept_in_order(new_order: &[usize], worth: &[Worth]) -> FastSet<usize> {
-    type Best = Option<((usize, Worth), usize)>;
+/// increasing run of `new_order` and, of runs that long, the one with the most
+/// pairs that stayed, then the one whose pairs moved the fewest lines, so a
+/// sibling that kept its place while another moved around it is not the one
+/// flagged. `worth` is of each pair 1 if it stayed, and the lines it moved.
+fn kept_in_order(new_order: &[usize], worth: &[(usize, usize)]) -> FastSet<usize> {
+    type Best = Option<((usize, usize, Reverse<usize>), usize)>;
     let mut ranks = new_order.to_vec();
     ranks.sort_unstable();
     // Fenwick tree over new-order ranks: the best run ending at a rank.
     let mut tree: Vec<Best> = vec![None; ranks.len() + 1];
     let mut previous: Vec<Option<usize>> = vec![None; new_order.len()];
     let mut last: Best = None;
-    for (position, (new_index, (stayed, Reverse(moved_lines)))) in
-        new_order.iter().zip(worth).enumerate()
-    {
+    for (position, (new_index, (stayed, moved_lines))) in new_order.iter().zip(worth).enumerate() {
         let rank = ranks.partition_point(|value| value < new_index);
         let mut before: Best = None;
         let mut index = rank;
@@ -1098,10 +1093,14 @@ fn kept_in_order(new_order: &[usize], worth: &[Worth]) -> FastSet<usize> {
             before = before.max(tree.get(index).copied().flatten());
             index &= index - 1;
         }
-        let (count, (total_stayed, Reverse(total_lines))) =
-            before.map_or((0, (0, Reverse(0))), |(score, _)| score);
-        let worth = (total_stayed + stayed, Reverse(total_lines + moved_lines));
-        let entry = Some(((count + 1, worth), position));
+        let (count, total_stayed, Reverse(total_lines)) =
+            before.map_or((0, 0, Reverse(0)), |(score, _)| score);
+        let score = (
+            count + 1,
+            total_stayed + stayed,
+            Reverse(total_lines + moved_lines),
+        );
+        let entry = Some((score, position));
         if let Some(slot) = previous.get_mut(position) {
             *slot = before.map(|(_, before_position)| before_position);
         }

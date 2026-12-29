@@ -579,7 +579,6 @@ fn unstaging_every_entity_of_a_staged_rename_restores_head() -> Result<()> {
 /// also once some of the file is staged, and the pager says the same.
 #[test]
 fn staging_an_entity_leaves_the_others_as_they_were() -> Result<()> {
-    let path = "example.ts";
     for case in [
         "class_members_reversed",
         "functions_reversed_and_one_filled",
@@ -588,17 +587,10 @@ fn staging_an_entity_leaves_the_others_as_they_were() -> Result<()> {
             .join("../../tests/fixtures/replay")
             .join(case);
         let (old, new) = (
-            fs::read(fixture.join("old.ts"))?,
-            fs::read(fixture.join("new.ts"))?,
+            fs::read_to_string(fixture.join("old.ts"))?,
+            fs::read_to_string(fixture.join("new.ts"))?,
         );
-        let changed_repo = || -> Result<TestRepo> {
-            let test_repo = TestRepo::new()?;
-            let write = |text| fs::write(test_repo.path().join(path), text);
-            write(&old)?;
-            test_repo.commit("before")?;
-            write(&new)?;
-            Ok(test_repo)
-        };
+        let changed_repo = || converting_repo(&[], "", &old, &new);
         let ids = |repo: &Path, staged: bool| -> Result<Vec<String>> {
             Ok(entities(repo, staged, &[])?
                 .files

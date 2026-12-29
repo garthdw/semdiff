@@ -10,18 +10,19 @@ use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::thread;
 
 use anyhow::{Context, Result, ensure};
-use gix::{ObjectId, Repository, ThreadSafeRepository};
+use gix::hash::Prefix;
+use gix::{Repository, ThreadSafeRepository};
 use serde::Deserialize;
 
 use crate::render::align::{Hunk, HunkFile, HunkLine, Origin};
 use crate::render::{ItemWriter, RenderOptions, Renderer};
 use crate::render_contents;
-use semdiff_core::git::WorktreeReader;
 use semdiff_core::git::open::open_repository;
+use semdiff_core::git::{FileInput, ThirdVersion, read_worktree_file};
 use semdiff_core::model::FileStatus;
 use semdiff_core::parallel::worker_limit;
 use semdiff_core::report::FileChange;
-use semdiff_core::{Languages, ThirdVersion, diff_half, reads_contents};
+use semdiff_core::{Languages, diff_input, reads_contents};
 
 /// One call of `GIT_EXTERNAL_DIFF`: `path old-file old-hex old-mode new-file
 /// new-hex new-mode`, plus `new-path rename-metadata` for a rename. A side
@@ -390,27 +391,23 @@ fn render_section(
         return Some(Piece::Hunks(hunk_file(sides)));
     }
     if let Some((old, new)) = blobs {
-        let is_blob = |id| {
-            let prefix = gix::hash::Prefix::from_hex(id).ok();
-            move |blob: ObjectId| prefix.is_some_and(|prefix| prefix.cmp_oid(&blob).is_eq())
-        };
-        let (is_old, is_new) = (is_blob(old_id), is_blob(new_id));
+        let blob = |id| Prefix::from_hex(id).ok();
+        let (old_blob, new_blob) = (blob(old_id), blob(new_id));
         let paths = (old_path.clone(), new_path.clone());
         let repository = repository.map(|repository| repository.clone().into_sync());
-        let read_third_version = move || {
-            ThirdVersion::read(
-                &repository?.to_thread_local(),
-                (paths.0.as_str().into(), is_old),
-                (paths.1.as_str().into(), is_new),
-            )
-        };
-        let change = diff_half(
-            languages,
+        let mut file = FileInput::from_contents(
+            languages.clone(),
             old.map(|bytes| (old_path, bytes)),
             new.map(|bytes| (new_path, bytes)),
-            Box::new(read_third_version),
-            &[],
         );
+        file.third_version = Box::new(move || {
+            ThirdVersion::read(
+                &repository?.to_thread_local(),
+                (paths.0.as_str().into(), old_blob),
+                (paths.1.as_str().into(), new_blob),
+            )
+        });
+        let change = diff_input(file);
         return Some(Piece::File(Box::new(change)));
     }
     Some(hunk_file(Default::default()))
@@ -580,15 +577,11 @@ fn is_zero(id: &str) -> bool {
 /// (an all-zero id is how git marks a worktree file whose hash it did not
 /// compute).
 fn read_blob(repository: &Repository, id: &str, worktree_path: Option<&str>) -> Option<Vec<u8>> {
-    let worktree = || {
-        let path = Path::new(worktree_path?);
-        let file = repository.workdir()?.join(path);
-        WorktreeReader::new(repository).ok()?.read(path, &file).ok()
-    };
+    let worktree = || read_worktree_file(repository, Path::new(worktree_path?));
     if is_zero(id) {
         return worktree();
     }
-    let prefix = gix::hash::Prefix::from_hex(id).ok()?;
+    let prefix = Prefix::from_hex(id).ok()?;
     let stored = repository
         .objects
         .lookup_prefix(prefix, None)

@@ -18,6 +18,7 @@ use gix::diff::blob::pipeline::{Mode as Conversion, WorktreeRoots};
 use gix::diff::rewrites::Tracker;
 use gix::diff::rewrites::tracker::{self, ChangeKind};
 use gix::filter::plumbing::pipeline::convert::ToGitOutcome;
+use gix::hash::Prefix;
 use gix::index::entry::{Flags, Mode, Stage};
 use gix::object::tree::diff::ChangeDetached;
 use gix::object::tree::{EntryKind, EntryMode};
@@ -114,22 +115,25 @@ pub enum ThirdVersion {
 }
 
 impl ThirdVersion {
-    /// `None` when `old` to `new`, each a path and which blobs are that side, is
-    /// not one half of a partly staged file, or its third version can't be read
-    /// as text: it only settles which of several entities moved.
+    /// `None` when `old` to `new`, each a path and its blob if git told us, is not
+    /// one half of a partly staged file, or its third version can't be read as
+    /// text: it only settles which of several entities moved.
     pub fn read(
         repo: &Repository,
-        (old_path, is_old): (&BStr, impl Fn(ObjectId) -> bool),
-        (new_path, is_new): (&BStr, impl Fn(ObjectId) -> bool),
+        (old_path, old_blob): (&BStr, Option<Prefix>),
+        (new_path, new_blob): (&BStr, Option<Prefix>),
     ) -> Option<Self> {
         let index = repo.index_or_empty().ok()?;
-        let is_in_index = |path: &BStr, is_side: &dyn Fn(ObjectId) -> bool| {
+        let is_blob = |blob: Option<Prefix>, id: &gix::oid| {
+            blob.is_some_and(|prefix| prefix.cmp_oid(id).is_eq())
+        };
+        let is_in_index = |path: &BStr, blob| {
             index
                 .entry_by_path(path)
-                .is_some_and(|entry| is_side(entry.id))
+                .is_some_and(|entry| is_blob(blob, &entry.id))
         };
-        let is_staged_half = is_in_index(new_path, &is_new);
-        if !is_staged_half && !is_in_index(old_path, &is_old) {
+        let is_staged_half = is_in_index(new_path, new_blob);
+        if !is_staged_half && !is_in_index(old_path, old_blob) {
             return None;
         }
         let head = repo
@@ -138,13 +142,11 @@ impl ThirdVersion {
             .lookup_entry_by_path(gix::path::from_bstr(old_path).ok()?)
             .ok()??;
         // The other half is empty when `HEAD` has what is in the index.
-        if is_staged_half != is_old(head.object_id()) {
+        if is_staged_half != is_blob(old_blob, &head.object_id()) {
             return None;
         }
         if is_staged_half {
-            let path = gix::path::from_bstr(new_path).ok()?;
-            let file = repo.workdir()?.join(&path);
-            let bytes = WorktreeReader::new(repo).ok()?.read(&path, &file).ok()?;
+            let bytes = read_worktree_file(repo, &gix::path::from_bstr(new_path).ok()?)?;
             String::from_utf8(bytes).ok().map(Self::Worktree)
         } else {
             let bytes = head.object().ok()?.detach().data;
@@ -321,6 +323,13 @@ impl<'repo> WorktreeReader<'repo> {
         };
         read().with_context(|| format!("reading {}", file.display()))
     }
+}
+
+/// One file of the working tree as git would store it; `path` is relative to its
+/// top.
+pub fn read_worktree_file(repo: &Repository, path: &Path) -> Option<Vec<u8>> {
+    let file = repo.workdir()?.join(path);
+    WorktreeReader::new(repo).ok()?.read(path, &file).ok()
 }
 
 /// gix opens a repository with reftables but cannot read them. Only git can
@@ -890,12 +899,11 @@ pub(crate) fn read_changes_in(
             let sides = old.clone().zip(new.clone());
             let repository = Arc::clone(&shared);
             let read_third_version = move || {
-                let (old, new) = sides?;
-                let is_side = |side: SideEntry| move |id: ObjectId| side.id == Some(id);
+                let ((old_path, old), (new_path, new)) = sides?;
                 ThirdVersion::read(
                     &repository.to_thread_local(),
-                    (old.0.as_ref(), is_side(old.1)),
-                    (new.0.as_ref(), is_side(new.1)),
+                    (old_path.as_ref(), old.id.map(Prefix::from)),
+                    (new_path.as_ref(), new.id.map(Prefix::from)),
                 )
             };
             Ok(FileInput {

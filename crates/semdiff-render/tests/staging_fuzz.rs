@@ -29,9 +29,10 @@ use proptest::sample::Index;
 use proptest::strategy::ValueTree;
 use proptest::test_runner::TestCaseError;
 use semdiff_core::StageDirection::{Stage, Unstage};
+use semdiff_core::git::{FileInput, ThirdVersion};
 use semdiff_core::{
     FileChange, Languages, ParsedSide, PatchRequest, Report, StageDirection, StagingFile,
-    StagingWarning, ThirdVersion, diff_contents, diff_half, parse_contents, patch_contents,
+    StagingWarning, diff_contents, diff_input_reusing, parse_contents, patch_contents,
     staging_contents,
 };
 use semdiff_lang_api::extract::LineIndex;
@@ -132,24 +133,19 @@ fn file_change(path: &str, old: &str, new: &str) -> FileChange {
             .collect();
         // `HEAD` and the working tree, while `old` or `new` is the index.
         let third_version = match fixed.as_slice() {
-            [head, worktree] if head.path == path => {
-                if new == worktree.text && old != head.text {
-                    Some(ThirdVersion::Head(head.text.clone()))
-                } else if old == head.text && new != worktree.text {
-                    Some(ThirdVersion::Worktree(worktree.text.clone()))
-                } else {
-                    None
-                }
+            [head, _] if head.path != path => None,
+            [head, worktree] if new == worktree.text && old != head.text => {
+                Some(ThirdVersion::Head(head.text.clone()))
+            }
+            [head, worktree] if old == head.text && new != worktree.text => {
+                Some(ThirdVersion::Worktree(worktree.text.clone()))
             }
             _ => None,
         };
-        diff_half(
-            &languages(),
-            Some((path.to_owned(), old.as_bytes().to_vec())),
-            Some((path.to_owned(), new.as_bytes().to_vec())),
-            Box::new(|| third_version),
-            &parsed,
-        )
+        let side = |text: &str| Some((path.to_owned(), text.as_bytes().to_vec()));
+        let mut input = FileInput::from_contents(languages(), side(old), side(new));
+        input.third_version = Box::new(|| third_version);
+        diff_input_reusing(input, &parsed)
     })
 }
 
@@ -953,17 +949,18 @@ fn failure_kind(scope: &str, error: &anyhow::Error) -> FailureKind {
 /// show a failure, so it tries several.
 fn failure_kinds(path: &str, old: &str, new: &str) -> Result<BTreeSet<FailureKind>> {
     let mut kinds = BTreeSet::new();
-    for choices in fixed_choices().take(16) {
-        let choices = choices?;
-        with_fixed_sides(path, [old, new], || {
+    with_fixed_sides(path, [old, new], || {
+        for choices in fixed_choices().take(16) {
+            let choices = choices?;
             without_git(|| {
                 check(path, old, new, &choices, &mut |scope, error| {
                     kinds.insert(failure_kind(scope, &error));
                     Ok(())
                 })
-            })
-        })?;
-    }
+            })?;
+        }
+        anyhow::Ok(())
+    })?;
     Ok(kinds)
 }
 
@@ -3766,7 +3763,7 @@ replayed!(
     ],
 );
 
-/// `diff_half` gives what `diff_contents` gives: the report, its
+/// `diff_input_reusing` gives what `diff_contents` gives: the report, its
 /// rendering, the staging entities and every entity's patch, also when the
 /// parsed side is reused.
 fn ensure_same_as_full_diff(languages: &Languages, path: &str, old: &str, new: &str) -> Result<()> {
@@ -3802,16 +3799,11 @@ fn ensure_same_as_full_diff(languages: &Languages, path: &str, old: &str, new: &
         new_parsed.iter().chain([&parsed]).collect(),
     ];
     for (round, reused) in reuses.iter().chain(reuses.iter()).enumerate() {
-        let against = outputs(diff_half(
-            languages,
-            side(old),
-            side(new),
-            Box::new(|| None),
-            reused,
-        ))?;
+        let input = FileInput::from_contents(languages.clone(), side(old), side(new));
+        let against = outputs(diff_input_reusing(input, reused))?;
         ensure!(
             full == against,
-            "{path}: diff_half differs (round {round})\n--- full\n{full}\n--- reusing\n{against}"
+            "{path}: diff_input_reusing differs (round {round})\n--- full\n{full}\n--- reusing\n{against}"
         );
     }
     Ok(())
