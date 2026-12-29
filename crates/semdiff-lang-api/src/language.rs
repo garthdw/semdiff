@@ -1,5 +1,6 @@
 //! What semdiff asks of a language.
 
+use std::borrow::Cow;
 use std::ops::Range;
 use std::sync::{Mutex, PoisonError};
 
@@ -126,6 +127,13 @@ pub trait LanguagePlugin: Sync {
     }
 
     fn grammar(&self) -> &'static Grammar;
+
+    /// What the grammar parses in place of `source`, where it can't read all of
+    /// the language (C++ macros). It has the same length and line breaks, so
+    /// that the tree fits `source`, which every node takes its text from.
+    fn grammar_text<'s>(&self, source: &'s str) -> Cow<'s, str> {
+        Cow::Borrowed(source)
+    }
 
     /// Tree-sitter highlight query for syntax highlighting entire new files.
     fn highlights_query(&self) -> Option<&'static Query> {
