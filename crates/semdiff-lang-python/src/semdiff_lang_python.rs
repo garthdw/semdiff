@@ -8,9 +8,9 @@ use semdiff_lang_api::syntax::{Syntax, SyntaxNode as Node};
 use semdiff_lang_api::tokens::LeafKind;
 use semdiff_lang_api::{
     Body, Chain, ChainSyntax, Comments, Export, FileIndex, GraphRules, Implements, Import,
-    LanguageGraph, LanguageInfo, LanguagePlugin, Locals, Qualifier, References, Visit, chain,
-    directory_of, dotted_path as shared_path, is_async, relative, returned_values, same_line,
-    statements, walk_scoped,
+    LanguageGraph, LanguageInfo, LanguagePlugin, Locals, Qualifier, References, Scoping, Visit,
+    chain, directory_of, dotted_path as shared_path, is_async, relative, returned_values,
+    same_line, statements, walk_scoped,
 };
 
 pub static PLUGINS: &[&dyn LanguagePlugin] = &[&Python];
@@ -147,6 +147,7 @@ impl LanguageGraph for Python {
             (syntax.root(), None),
             &mut found,
             FUNCTIONS,
+            &SCOPING,
             walk,
             |(function, _), locals| bound_names(function, locals),
             |function, _| {
@@ -322,6 +323,30 @@ fn bind_class<'s>(node: Node<'s>, names: &mut Locals<'s>) {
 }
 
 const FUNCTIONS: &[&str] = &["function_definition", "lambda"];
+
+const SCOPING: Scoping = Scoping {
+    within: &[
+        "parameters",
+        "lambda_parameters",
+        "default_parameter",
+        "typed_default_parameter",
+        "typed_parameter",
+        "list_splat_pattern",
+        "dictionary_splat_pattern",
+        "pattern_list",
+        "tuple_pattern",
+        "list_pattern",
+        "assignment",
+        "expression_statement",
+        "as_pattern_target",
+        "as_pattern",
+        "with_item",
+        "with_clause",
+    ],
+    blocks: &["block"],
+    parts: &[("for_statement", "body"), ("with_statement", "body")],
+    closed: &[("block", "class_definition")],
+};
 
 /// What a name is bound in.
 const SCOPES: &[&str] = &["module", "function_definition", "class_definition"];

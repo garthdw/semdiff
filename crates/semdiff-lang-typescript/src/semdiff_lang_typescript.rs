@@ -14,9 +14,9 @@ use semdiff_lang_api::syntax::{Syntax, SyntaxNode as Node};
 use semdiff_lang_api::{
     Body, Chain, ChainSyntax, Export, Field, FileIndex, GraphRules, Implements, Import, Language,
     LanguageGraph, LanguageInfo, LanguagePlugin, Locals, Manifest, ManifestDetails, Package,
-    PathMap, Qualifier, References, Slot, Start, Step, Visit, ancestors, chain, directory_of,
-    dotted_path, is_async, is_braced, join, relative, returned_values, statements, unwrap_generic,
-    walk_scoped,
+    PathMap, Qualifier, References, Scoping, Slot, Start, Step, Visit, ancestors, chain,
+    directory_of, dotted_path, is_async, is_braced, join, relative, returned_values, statements,
+    unwrap_generic, walk_scoped,
 };
 
 pub static PLUGINS: &[&dyn LanguagePlugin] = &[&TYPESCRIPT, &TSX, &JAVASCRIPT, &FLOW];
@@ -355,6 +355,7 @@ impl LanguageGraph for Script {
             (syntax.root(), Slot::default()),
             &mut found,
             FUNCTIONS,
+            &SCOPING,
             walk,
             |(function, _), locals| bound_names(function, locals),
             |function, _| returned_in(function),
@@ -1449,6 +1450,30 @@ const FUNCTIONS: &[&str] = &[
     "method_signature",
     "abstract_method_signature",
 ];
+
+const SCOPING: Scoping = Scoping {
+    within: &[
+        "formal_parameters",
+        "required_parameter",
+        "optional_parameter",
+        "object_pattern",
+        "array_pattern",
+        "pair_pattern",
+        "rest_pattern",
+        "assignment_pattern",
+        "object_assignment_pattern",
+        "variable_declarator",
+        "lexical_declaration",
+        "variable_declaration",
+    ],
+    blocks: &["statement_block", "switch_case", "switch_default"],
+    parts: &[
+        ("for_in_statement", "body"),
+        ("for_statement", "body"),
+        ("catch_clause", "body"),
+    ],
+    closed: &[],
+};
 
 const CLASSES: &[&str] = &["class_declaration", "abstract_class_declaration", "class"];
 

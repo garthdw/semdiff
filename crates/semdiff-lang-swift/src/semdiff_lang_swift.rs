@@ -9,8 +9,8 @@ use semdiff_lang_api::syntax::{Syntax, SyntaxNode as Node};
 use semdiff_lang_api::tokens::LeafKind;
 use semdiff_lang_api::{
     Chain, Comments, FileIndex, GraphRules, Implements, LanguageGraph, LanguageInfo,
-    LanguagePlugin, Locals, Manifest, Qualifier, References, Slot, Start, Step, TestCandidate,
-    Visit, directory_of, join, statements_through, walk_scoped,
+    LanguagePlugin, Locals, Manifest, Qualifier, References, Scoping, Slot, Start, Step,
+    TestCandidate, Visit, directory_of, join, statements_through, walk_scoped,
 };
 
 pub static PLUGINS: &[&dyn LanguagePlugin] = &[&Swift];
@@ -129,6 +129,7 @@ impl LanguageGraph for Swift {
             (syntax.root(), Context::default()),
             &mut found,
             FUNCTIONS,
+            &SCOPING,
             |visit, found, children| walk(visit, found, children, &mut in_types),
             |(function, _), bound| bind_locals(function, bound),
             |_, _| None,
@@ -390,6 +391,21 @@ const FUNCTIONS: &[&str] = &[
     "computed_property",
     "lambda_literal",
 ];
+
+const SCOPING: Scoping = Scoping {
+    within: &[
+        "parameter",
+        "lambda_parameter",
+        "lambda_function_type_parameters",
+        "lambda_function_type",
+        "pattern",
+        "property_declaration",
+        "guard_statement",
+    ],
+    blocks: &["statements"],
+    parts: &[],
+    closed: &[],
+};
 
 /// Where a node of the walk is.
 #[derive(Clone, Copy, Default)]

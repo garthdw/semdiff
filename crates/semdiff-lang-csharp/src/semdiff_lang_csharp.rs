@@ -12,7 +12,7 @@ use semdiff_lang_api::tokens::LeafKind;
 use semdiff_lang_api::{
     Body, Chain, Comments, Export, Field, GraphRules, Implements, Import, LanguageGraph,
     LanguageInfo, LanguagePlugin, Locals, Manifest, ManifestDetails, Mentioned, OpenedOwner,
-    Qualifier, References, Slot, Start, Step, TestCandidate, UsedAs, Visit, is_braced,
+    Qualifier, References, Scoping, Slot, Start, Step, TestCandidate, UsedAs, Visit, is_braced,
     signature_key, statements, walk_scoped,
 };
 
@@ -197,6 +197,7 @@ impl LanguageGraph for CSharp {
             (syntax.root(), Slot::default()),
             &mut found,
             FUNCTIONS,
+            &SCOPING,
             walk,
             |(function, _), bound| bind_locals(function, bound),
             |_, _| None,
@@ -1216,6 +1217,28 @@ fn chain_of(node: Node) -> Option<Chain> {
     };
     Some(steps.fold(Chain::from(start), Chain::then))
 }
+
+const SCOPING: Scoping = Scoping {
+    within: &[
+        "parameter_list",
+        "bracketed_parameter_list",
+        "parameter",
+        "type_parameter_list",
+        "type_parameter",
+        "variable_declarator",
+        "variable_declaration",
+        "local_declaration_statement",
+        "catch_declaration",
+    ],
+    blocks: &["block", "switch_section"],
+    parts: &[
+        ("foreach_statement", "body"),
+        ("for_statement", "body"),
+        ("using_statement", "body"),
+        ("catch_clause", "body"),
+    ],
+    closed: &[],
+};
 
 /// The names `function` binds, not those of the functions in it.
 fn bind_locals<'s>(function: Node<'s>, bound: &mut Locals<'s>) {

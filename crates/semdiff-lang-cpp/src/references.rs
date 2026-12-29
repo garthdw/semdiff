@@ -2,8 +2,8 @@
 
 use semdiff_lang_api::syntax::{Syntax, SyntaxNode as Node};
 use semdiff_lang_api::{
-    Chain, Field, Implements, Import, Locals, Qualifier, References, Slot, Start, Step, UsedAs,
-    Visit, returned_values, walk_scoped,
+    Chain, Field, Implements, Import, Locals, Qualifier, References, Scoping, Slot, Start, Step,
+    UsedAs, Visit, returned_values, walk_scoped,
 };
 
 use super::{declared_function, inner_declarator, is_declared_outside_functions};
@@ -19,6 +19,40 @@ const SCOPES: &[&str] = &[
 const FUNCTIONS: &[&str] = &["function_definition", "lambda_expression"];
 
 const CLASSES: &[&str] = &["class_specifier", "struct_specifier", "union_specifier"];
+
+const SCOPING: Scoping = Scoping {
+    within: &[
+        "parameter_list",
+        "parameter_declaration",
+        "optional_parameter_declaration",
+        "variadic_parameter_declaration",
+        "variadic_declarator",
+        "pointer_declarator",
+        "reference_declarator",
+        "array_declarator",
+        "function_declarator",
+        "abstract_function_declarator",
+        "structured_binding_declarator",
+        "init_declarator",
+        "declaration",
+        "condition_clause",
+        "template_parameter_list",
+        "type_parameter_declaration",
+        "optional_type_parameter_declaration",
+        "variadic_type_parameter_declaration",
+    ],
+    blocks: &["compound_statement", "case_statement"],
+    parts: &[
+        ("for_range_loop", "body"),
+        ("for_statement", "body"),
+        ("if_statement", "consequence"),
+        ("while_statement", "body"),
+    ],
+    closed: &[
+        ("function_declarator", "declaration"),
+        ("function_declarator", "init_declarator"),
+    ],
+};
 
 /// The templates of the standard library that hold or point to values of
 /// their first argument.
@@ -58,6 +92,7 @@ pub fn find(syntax: &Syntax) -> References {
         (syntax.root(), Slot::default()),
         &mut found,
         SCOPES,
+        &SCOPING,
         walk,
         |(scope, _), bound| bind_locals(scope, bound),
         |function, _| {

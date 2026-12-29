@@ -7,8 +7,9 @@ use semdiff_lang_api::extract::{Entity, Extractor, Found, Owner, Scope};
 use semdiff_lang_api::syntax::{Syntax, SyntaxNode as Node};
 use semdiff_lang_api::{
     Chain, ChainSyntax, Field, FileIndex, GraphRules, Import, LanguageGraph, LanguageInfo,
-    LanguagePlugin, Locals, Manifest, Qualifier, References, Slot, Spec, Step, TestCandidate,
-    TypeElement, Visit, chain, directory_of, is_braced, join, statements_through, walk_scoped,
+    LanguagePlugin, Locals, Manifest, Qualifier, References, Scoping, Slot, Spec, Step,
+    TestCandidate, TypeElement, Visit, chain, directory_of, is_braced, join, statements_through,
+    walk_scoped,
 };
 
 pub static PLUGINS: &[&dyn LanguagePlugin] = &[&Go];
@@ -110,6 +111,7 @@ impl LanguageGraph for Go {
             (syntax.root(), (Slot::default(), Role::default())),
             &mut found,
             &["function_declaration", "method_declaration", "func_literal"],
+            &SCOPING,
             walk,
             |(function, _), bound| bind_locals(function, bound),
             |_, _| None,
@@ -217,6 +219,26 @@ fn value_of(value: Node) -> Option<Chain> {
         .map(Chain::typed)
         .or_else(|| chain(value, &CHAIN))
 }
+
+const SCOPING: Scoping = Scoping {
+    within: &[
+        "parameter_list",
+        "parameter_declaration",
+        "variadic_parameter_declaration",
+        "expression_list",
+        "short_var_declaration",
+        "var_declaration",
+        "var_spec_list",
+        "var_spec",
+        "const_declaration",
+        "const_spec",
+        "range_clause",
+        "for_clause",
+    ],
+    blocks: &["block", "statement_list"],
+    parts: &[("for_statement", "body"), ("if_statement", "consequence")],
+    closed: &[],
+};
 
 /// The names parameters, `:=`, `var`, `const` and `range` bind in `node`,
 /// not those of the function literals in it.

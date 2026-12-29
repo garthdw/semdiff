@@ -7,7 +7,7 @@ use semdiff_lang_api::syntax::{Syntax, SyntaxNode as Node};
 use semdiff_lang_api::tokens::LeafKind;
 use semdiff_lang_api::{
     Body, Chain, Comments, FileIndex, GraphRules, Import, LanguageGraph, LanguageInfo,
-    LanguagePlugin, Locals, Qualifier, References, Start, Step, TestCandidate, Visit,
+    LanguagePlugin, Locals, Qualifier, References, Scoping, Start, Step, TestCandidate, Visit,
     returned_values, same_line, statements, walk_scoped,
 };
 
@@ -152,6 +152,7 @@ impl LanguageGraph for Lua {
             (syntax.root(), None),
             &mut found,
             FUNCTIONS,
+            &SCOPING,
             walk,
             |(function, _), locals| {
                 bound_names(function, locals);
@@ -247,6 +248,20 @@ fn table_path(node: Node) -> Option<String> {
 }
 
 const FUNCTIONS: &[&str] = &["function_declaration", "function_definition"];
+
+const SCOPING: Scoping = Scoping {
+    within: &[
+        "parameters",
+        "variable_list",
+        "assignment_statement",
+        "variable_declaration",
+        "for_numeric_clause",
+        "for_generic_clause",
+    ],
+    blocks: &["block"],
+    parts: &[("for_statement", "body")],
+    closed: &[],
+};
 
 /// Names a function declares as parameters, loop variables or locals, not
 /// those of the functions in it. A name `require` binds is an import.

@@ -22,138 +22,24 @@ source: crates/semdiff-impact/tests/graph_golden.rs
   "impacts": {
     "src/cart.spec.ts::test_suite::cart": {
       "depth 0": {
-        "complete": false,
+        "complete": true,
         "dependents": [],
-        "incompleteBecause": [
-          {
-            "code": "value_refs",
-            "detail": "4 name used as a value (callback, registry, attribute access)"
-          }
-        ],
-        "possibleCallers": [
-          {
-            "file": "src/checkout.ts",
-            "kind": "function",
-            "line": 3,
-            "name": "onAdd",
-            "sites": [
-              {
-                "kind": "value_ref",
-                "line": 3
-              },
-              {
-                "kind": "value_ref",
-                "line": 4
-              }
-            ]
-          },
-          {
-            "file": "src/checkout.ts",
-            "kind": "function",
-            "line": 12,
-            "name": "render",
-            "sites": [
-              {
-                "kind": "value_ref",
-                "line": 12
-              },
-              {
-                "kind": "value_ref",
-                "line": 13
-              }
-            ]
-          }
-        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
         "tests": []
       },
       "depth 1": {
-        "complete": false,
+        "complete": true,
         "dependents": [],
-        "incompleteBecause": [
-          {
-            "code": "value_refs",
-            "detail": "4 name used as a value (callback, registry, attribute access)"
-          }
-        ],
-        "possibleCallers": [
-          {
-            "file": "src/checkout.ts",
-            "kind": "function",
-            "line": 3,
-            "name": "onAdd",
-            "sites": [
-              {
-                "kind": "value_ref",
-                "line": 3
-              },
-              {
-                "kind": "value_ref",
-                "line": 4
-              }
-            ]
-          },
-          {
-            "file": "src/checkout.ts",
-            "kind": "function",
-            "line": 12,
-            "name": "render",
-            "sites": [
-              {
-                "kind": "value_ref",
-                "line": 12
-              },
-              {
-                "kind": "value_ref",
-                "line": 13
-              }
-            ]
-          }
-        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
         "tests": []
       },
       "depth 2": {
-        "complete": false,
+        "complete": true,
         "dependents": [],
-        "incompleteBecause": [
-          {
-            "code": "value_refs",
-            "detail": "4 name used as a value (callback, registry, attribute access)"
-          }
-        ],
-        "possibleCallers": [
-          {
-            "file": "src/checkout.ts",
-            "kind": "function",
-            "line": 3,
-            "name": "onAdd",
-            "sites": [
-              {
-                "kind": "value_ref",
-                "line": 3
-              },
-              {
-                "kind": "value_ref",
-                "line": 4
-              }
-            ]
-          },
-          {
-            "file": "src/checkout.ts",
-            "kind": "function",
-            "line": 12,
-            "name": "render",
-            "sites": [
-              {
-                "kind": "value_ref",
-                "line": 12
-              },
-              {
-                "kind": "value_ref",
-                "line": 13
-              }
-            ]
-          }
-        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
         "tests": []
       }
     },

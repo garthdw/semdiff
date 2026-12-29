@@ -88,6 +88,7 @@ static INFO: LanguageInfo = LanguageInfo {
 static RULES: GraphRules = GraphRules {
     namespace_kind: Some("namespace"),
     sees_included_only: true,
+    redefined_kinds: &["macro"],
     constructor_kinds: &["class", "struct", "union", "type"],
     owner_kinds: OWNERS,
     ..GraphRules::DEFAULT

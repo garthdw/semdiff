@@ -149,7 +149,7 @@ source: crates/semdiff-impact/tests/graph_golden.rs
         "incompleteBecause": [
           {
             "code": "unresolved_calls",
-            "detail": "2 call by bare name not bound by the resolver (alias, import or scope)"
+            "detail": "1 call by bare name not bound by the resolver (alias, import or scope)"
           },
           {
             "code": "untyped_member_calls",
@@ -166,18 +166,6 @@ source: crates/semdiff-impact/tests/graph_golden.rs
               {
                 "kind": "call",
                 "line": 11
-              }
-            ]
-          },
-          {
-            "file": "src/shop/cart.cpp",
-            "kind": "method",
-            "line": 17,
-            "name": "shop.Cart::label() const",
-            "sites": [
-              {
-                "kind": "call",
-                "line": 18
               }
             ]
           },
@@ -216,7 +204,7 @@ source: crates/semdiff-impact/tests/graph_golden.rs
         "incompleteBecause": [
           {
             "code": "unresolved_calls",
-            "detail": "2 call by bare name not bound by the resolver (alias, import or scope)"
+            "detail": "1 call by bare name not bound by the resolver (alias, import or scope)"
           },
           {
             "code": "untyped_member_calls",
@@ -233,18 +221,6 @@ source: crates/semdiff-impact/tests/graph_golden.rs
               {
                 "kind": "call",
                 "line": 11
-              }
-            ]
-          },
-          {
-            "file": "src/shop/cart.cpp",
-            "kind": "method",
-            "line": 17,
-            "name": "shop.Cart::label() const",
-            "sites": [
-              {
-                "kind": "call",
-                "line": 18
               }
             ]
           },
@@ -283,7 +259,7 @@ source: crates/semdiff-impact/tests/graph_golden.rs
         "incompleteBecause": [
           {
             "code": "unresolved_calls",
-            "detail": "2 call by bare name not bound by the resolver (alias, import or scope)"
+            "detail": "1 call by bare name not bound by the resolver (alias, import or scope)"
           },
           {
             "code": "untyped_member_calls",
@@ -300,18 +276,6 @@ source: crates/semdiff-impact/tests/graph_golden.rs
               {
                 "kind": "call",
                 "line": 11
-              }
-            ]
-          },
-          {
-            "file": "src/shop/cart.cpp",
-            "kind": "method",
-            "line": 17,
-            "name": "shop.Cart::label() const",
-            "sites": [
-              {
-                "kind": "call",
-                "line": 18
               }
             ]
           },
@@ -467,93 +431,39 @@ source: crates/semdiff-impact/tests/graph_golden.rs
     },
     "src/shop/cart.cpp::namespace::shop::Cart::total()const": {
       "depth 0": {
-        "complete": false,
+        "complete": true,
         "dependents": [
           "1 src/checkout/till.cpp::namespace::checkout::receipt(shop::Cart&) function receipt(shop::Cart&) src/checkout/till.cpp:5-8",
           "1 src/checkout/till.cpp::namespace::checkout::export_as(const shop::Cart*) function export_as(const shop::Cart*) src/checkout/till.cpp:10-12",
           "1 src/shop/cart.cpp::namespace::shop::Cart::label()const method Cart::label() const src/shop/cart.cpp:17-19",
           "1 src/checkout/till.cpp::namespace::checkout::sum(const shop::Priced&) function sum(const shop::Priced&) src/checkout/till.cpp:14-16"
         ],
-        "incompleteBecause": [
-          {
-            "code": "unresolved_calls",
-            "detail": "1 call by bare name not bound by the resolver (alias, import or scope)"
-          }
-        ],
-        "possibleCallers": [
-          {
-            "file": "src/report/report.c",
-            "kind": "function",
-            "line": 9,
-            "name": "print(const struct report*)",
-            "sites": [
-              {
-                "kind": "call",
-                "line": 10
-              }
-            ]
-          }
-        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
         "tests": []
       },
       "depth 1": {
-        "complete": false,
+        "complete": true,
         "dependents": [
           "1 src/checkout/till.cpp::namespace::checkout::receipt(shop::Cart&) function receipt(shop::Cart&) src/checkout/till.cpp:5-8",
           "1 src/checkout/till.cpp::namespace::checkout::export_as(const shop::Cart*) function export_as(const shop::Cart*) src/checkout/till.cpp:10-12",
           "1 src/shop/cart.cpp::namespace::shop::Cart::label()const method Cart::label() const src/shop/cart.cpp:17-19",
           "1 src/checkout/till.cpp::namespace::checkout::sum(const shop::Priced&) function sum(const shop::Priced&) src/checkout/till.cpp:14-16"
         ],
-        "incompleteBecause": [
-          {
-            "code": "unresolved_calls",
-            "detail": "1 call by bare name not bound by the resolver (alias, import or scope)"
-          }
-        ],
-        "possibleCallers": [
-          {
-            "file": "src/report/report.c",
-            "kind": "function",
-            "line": 9,
-            "name": "print(const struct report*)",
-            "sites": [
-              {
-                "kind": "call",
-                "line": 10
-              }
-            ]
-          }
-        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
         "tests": []
       },
       "depth 2": {
-        "complete": false,
+        "complete": true,
         "dependents": [
           "1 src/checkout/till.cpp::namespace::checkout::receipt(shop::Cart&) function receipt(shop::Cart&) src/checkout/till.cpp:5-8",
           "1 src/checkout/till.cpp::namespace::checkout::export_as(const shop::Cart*) function export_as(const shop::Cart*) src/checkout/till.cpp:10-12",
           "1 src/shop/cart.cpp::namespace::shop::Cart::label()const method Cart::label() const src/shop/cart.cpp:17-19",
           "1 src/checkout/till.cpp::namespace::checkout::sum(const shop::Priced&) function sum(const shop::Priced&) src/checkout/till.cpp:14-16"
         ],
-        "incompleteBecause": [
-          {
-            "code": "unresolved_calls",
-            "detail": "1 call by bare name not bound by the resolver (alias, import or scope)"
-          }
-        ],
-        "possibleCallers": [
-          {
-            "file": "src/report/report.c",
-            "kind": "function",
-            "line": 9,
-            "name": "print(const struct report*)",
-            "sites": [
-              {
-                "kind": "call",
-                "line": 10
-              }
-            ]
-          }
-        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
         "tests": []
       }
     },
@@ -807,93 +717,39 @@ source: crates/semdiff-impact/tests/graph_golden.rs
     },
     "src/shop/cart.h::namespace::shop::Cart::total()const": {
       "depth 0": {
-        "complete": false,
+        "complete": true,
         "dependents": [
           "1 src/checkout/till.cpp::namespace::checkout::receipt(shop::Cart&) function receipt(shop::Cart&) src/checkout/till.cpp:5-8",
           "1 src/checkout/till.cpp::namespace::checkout::export_as(const shop::Cart*) function export_as(const shop::Cart*) src/checkout/till.cpp:10-12",
           "1 src/shop/cart.cpp::namespace::shop::Cart::label()const method Cart::label() const src/shop/cart.cpp:17-19",
           "1 src/checkout/till.cpp::namespace::checkout::sum(const shop::Priced&) function sum(const shop::Priced&) src/checkout/till.cpp:14-16"
         ],
-        "incompleteBecause": [
-          {
-            "code": "unresolved_calls",
-            "detail": "1 call by bare name not bound by the resolver (alias, import or scope)"
-          }
-        ],
-        "possibleCallers": [
-          {
-            "file": "src/report/report.c",
-            "kind": "function",
-            "line": 9,
-            "name": "print(const struct report*)",
-            "sites": [
-              {
-                "kind": "call",
-                "line": 10
-              }
-            ]
-          }
-        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
         "tests": []
       },
       "depth 1": {
-        "complete": false,
+        "complete": true,
         "dependents": [
           "1 src/checkout/till.cpp::namespace::checkout::receipt(shop::Cart&) function receipt(shop::Cart&) src/checkout/till.cpp:5-8",
           "1 src/checkout/till.cpp::namespace::checkout::export_as(const shop::Cart*) function export_as(const shop::Cart*) src/checkout/till.cpp:10-12",
           "1 src/shop/cart.cpp::namespace::shop::Cart::label()const method Cart::label() const src/shop/cart.cpp:17-19",
           "1 src/checkout/till.cpp::namespace::checkout::sum(const shop::Priced&) function sum(const shop::Priced&) src/checkout/till.cpp:14-16"
         ],
-        "incompleteBecause": [
-          {
-            "code": "unresolved_calls",
-            "detail": "1 call by bare name not bound by the resolver (alias, import or scope)"
-          }
-        ],
-        "possibleCallers": [
-          {
-            "file": "src/report/report.c",
-            "kind": "function",
-            "line": 9,
-            "name": "print(const struct report*)",
-            "sites": [
-              {
-                "kind": "call",
-                "line": 10
-              }
-            ]
-          }
-        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
         "tests": []
       },
       "depth 2": {
-        "complete": false,
+        "complete": true,
         "dependents": [
           "1 src/checkout/till.cpp::namespace::checkout::receipt(shop::Cart&) function receipt(shop::Cart&) src/checkout/till.cpp:5-8",
           "1 src/checkout/till.cpp::namespace::checkout::export_as(const shop::Cart*) function export_as(const shop::Cart*) src/checkout/till.cpp:10-12",
           "1 src/shop/cart.cpp::namespace::shop::Cart::label()const method Cart::label() const src/shop/cart.cpp:17-19",
           "1 src/checkout/till.cpp::namespace::checkout::sum(const shop::Priced&) function sum(const shop::Priced&) src/checkout/till.cpp:14-16"
         ],
-        "incompleteBecause": [
-          {
-            "code": "unresolved_calls",
-            "detail": "1 call by bare name not bound by the resolver (alias, import or scope)"
-          }
-        ],
-        "possibleCallers": [
-          {
-            "file": "src/report/report.c",
-            "kind": "function",
-            "line": 9,
-            "name": "print(const struct report*)",
-            "sites": [
-              {
-                "kind": "call",
-                "line": 10
-              }
-            ]
-          }
-        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
         "tests": []
       }
     },
@@ -1085,7 +941,7 @@ source: crates/semdiff-impact/tests/graph_golden.rs
         "incompleteBecause": [
           {
             "code": "unresolved_calls",
-            "detail": "3 call by bare name not bound by the resolver (alias, import or scope)"
+            "detail": "1 call by bare name not bound by the resolver (alias, import or scope)"
           },
           {
             "code": "untyped_member_calls",
@@ -1093,18 +949,6 @@ source: crates/semdiff-impact/tests/graph_golden.rs
           }
         ],
         "possibleCallers": [
-          {
-            "file": "src/shop/cart.cpp",
-            "kind": "method",
-            "line": 17,
-            "name": "shop.Cart::label() const",
-            "sites": [
-              {
-                "kind": "call",
-                "line": 18
-              }
-            ]
-          },
           {
             "file": "src/checkout/till.cpp",
             "kind": "function",
@@ -1114,18 +958,6 @@ source: crates/semdiff-impact/tests/graph_golden.rs
               {
                 "kind": "call",
                 "line": 11
-              }
-            ]
-          },
-          {
-            "file": "src/report/report.c",
-            "kind": "function",
-            "line": 9,
-            "name": "print(const struct report*)",
-            "sites": [
-              {
-                "kind": "call",
-                "line": 10
               }
             ]
           },
@@ -1152,7 +984,7 @@ source: crates/semdiff-impact/tests/graph_golden.rs
         "incompleteBecause": [
           {
             "code": "unresolved_calls",
-            "detail": "3 call by bare name not bound by the resolver (alias, import or scope)"
+            "detail": "1 call by bare name not bound by the resolver (alias, import or scope)"
           },
           {
             "code": "untyped_member_calls",
@@ -1160,18 +992,6 @@ source: crates/semdiff-impact/tests/graph_golden.rs
           }
         ],
         "possibleCallers": [
-          {
-            "file": "src/shop/cart.cpp",
-            "kind": "method",
-            "line": 17,
-            "name": "shop.Cart::label() const",
-            "sites": [
-              {
-                "kind": "call",
-                "line": 18
-              }
-            ]
-          },
           {
             "file": "src/checkout/till.cpp",
             "kind": "function",
@@ -1181,18 +1001,6 @@ source: crates/semdiff-impact/tests/graph_golden.rs
               {
                 "kind": "call",
                 "line": 11
-              }
-            ]
-          },
-          {
-            "file": "src/report/report.c",
-            "kind": "function",
-            "line": 9,
-            "name": "print(const struct report*)",
-            "sites": [
-              {
-                "kind": "call",
-                "line": 10
               }
             ]
           },
@@ -1219,7 +1027,7 @@ source: crates/semdiff-impact/tests/graph_golden.rs
         "incompleteBecause": [
           {
             "code": "unresolved_calls",
-            "detail": "3 call by bare name not bound by the resolver (alias, import or scope)"
+            "detail": "1 call by bare name not bound by the resolver (alias, import or scope)"
           },
           {
             "code": "untyped_member_calls",
@@ -1227,18 +1035,6 @@ source: crates/semdiff-impact/tests/graph_golden.rs
           }
         ],
         "possibleCallers": [
-          {
-            "file": "src/shop/cart.cpp",
-            "kind": "method",
-            "line": 17,
-            "name": "shop.Cart::label() const",
-            "sites": [
-              {
-                "kind": "call",
-                "line": 18
-              }
-            ]
-          },
           {
             "file": "src/checkout/till.cpp",
             "kind": "function",
@@ -1248,18 +1044,6 @@ source: crates/semdiff-impact/tests/graph_golden.rs
               {
                 "kind": "call",
                 "line": 11
-              }
-            ]
-          },
-          {
-            "file": "src/report/report.c",
-            "kind": "function",
-            "line": 9,
-            "name": "print(const struct report*)",
-            "sites": [
-              {
-                "kind": "call",
-                "line": 10
               }
             ]
           },
