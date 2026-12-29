@@ -1,0 +1,67 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "styles.css": [
+    {
+      "id": "styles.css::rule::.price",
+      "kind": "rule",
+      "name": ".price",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 1,
+      "startByte": 0,
+      "endByte": 18,
+      "structuralHash": "9355dc75c18655a6"
+    },
+    {
+      "id": "styles.css::rule::.tax",
+      "kind": "rule",
+      "name": ".tax",
+      "parent": null,
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 2,
+      "startByte": 19,
+      "endByte": 35,
+      "structuralHash": "d8c0947cc91e6f1f"
+    },
+    {
+      "id": "styles.css::rule::.cart",
+      "kind": "rule",
+      "name": ".cart",
+      "parent": null,
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 6,
+      "startByte": 37,
+      "endByte": 56,
+      "structuralHash": "86ac221af5e3d129"
+    },
+    {
+      "id": "styles.css::rule::.pack",
+      "kind": "rule",
+      "name": ".pack",
+      "parent": null,
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 10,
+      "startByte": 58,
+      "endByte": 77,
+      "structuralHash": "b72989deacd4bdbd"
+    },
+    {
+      "id": "styles.css::rule::.ship",
+      "kind": "rule",
+      "name": ".ship",
+      "parent": null,
+      "receiver": null,
+      "startLine": 12,
+      "endLine": 14,
+      "startByte": 79,
+      "endByte": 99,
+      "structuralHash": "d3e46d4061195d09"
+    }
+  ]
+}

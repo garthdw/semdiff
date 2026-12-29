@@ -340,6 +340,7 @@ snapshot_case!(css_selectors);
 snapshot_case!(css_duplicate_selectors);
 snapshot_case!(css_declaration_order);
 snapshot_case!(css_rule_order);
+snapshot_case!(css_one_line_rules_moved);
 snapshot_case!(css_move_into_media);
 snapshot_case!(css_formatting);
 snapshot_case!(css_comments);
