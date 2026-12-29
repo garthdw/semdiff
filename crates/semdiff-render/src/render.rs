@@ -18,7 +18,7 @@ use osc1717e::LineKind;
 
 use crate::render::align::{
     HunkFile, PlacedRow, RowRun, diff_rows, hunk_rows, mark_relined_end, moved_lines, moved_rows,
-    order_changed_rows, row_parts, row_position, row_run, unchanged_by_git,
+    order_changed_rows, row_parts, row_position, row_run, staged_run_rows, unchanged_by_git,
     unemphasise_mostly_changed, unemphasise_one_sided_runs, unemphasise_unmatched,
 };
 use crate::render::images::{Drawing, ImageMode, Picture};
@@ -2341,7 +2341,7 @@ impl<'a> Renderer<'a> {
             .iter()
             .flat_map(|segment| {
                 let (old_lines, new_lines) = &segment.lines;
-                diff_rows(
+                staged_run_rows(
                     old.run(old_lines.as_ref()),
                     new.run(new_lines.as_ref()),
                     &emphasis,
@@ -2792,7 +2792,7 @@ fn module_run_rows<'t>(
                 })
                 .collect(),
             RunKind::Blank => blank_rows(&segment.lines),
-            _ if has_token_change => diff_rows(old_run, new_run, &emphasis),
+            _ if has_token_change => staged_run_rows(old_run, new_run, &emphasis),
             _ => diff_rows(old_run, new_run, &Emphasis::Words),
         });
         // A declaration staged apart from its statement has no rows here.

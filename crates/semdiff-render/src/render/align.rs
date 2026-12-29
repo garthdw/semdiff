@@ -153,6 +153,29 @@ fn replace_run<'a>(
     replace_rows(old, new, emphasis)
 }
 
+/// The rows of lines that the stage plan pairs. Staging keeps the lines that
+/// both sides start with, also where the token diff pairs them with copies
+/// elsewhere.
+pub(super) fn staged_run_rows<'a>(
+    old: Run<'a, '_>,
+    new: Run<'a, '_>,
+    emphasis: &Emphasis,
+) -> Vec<Row<'a>> {
+    let kept = old
+        .lines
+        .iter()
+        .zip(new.lines)
+        .take_while(|(old, new)| old == new)
+        .count();
+    let mut rows: Vec<Row<'a>> = context_rows(old.slice(0..kept), new.slice(0..kept)).collect();
+    rows.extend(diff_rows(
+        old.slice(kept..old.lines.len()),
+        new.slice(kept..new.lines.len()),
+        emphasis,
+    ));
+    rows
+}
+
 pub(super) fn diff_rows<'a>(
     old: Run<'a, '_>,
     new: Run<'a, '_>,
