@@ -174,6 +174,30 @@ impl LanguagePlugin for Cpp {
     }
 }
 
+/// `total` of `Cart::total`, `operator int` of `Cart::operator int`.
+fn without_scope(name: &str) -> &str {
+    let mut depth = 0_usize;
+    let mut start = 0;
+    for (at, character) in name.char_indices() {
+        if depth == 0 && name.get(start..).is_some_and(is_operator) {
+            break;
+        }
+        match character {
+            '<' => depth += 1,
+            '>' => depth = depth.saturating_sub(1),
+            ':' if depth == 0 => start = at + 1,
+            _ => {}
+        }
+    }
+    name.get(start..).unwrap_or(name)
+}
+
+fn is_operator(name: &str) -> bool {
+    name.strip_prefix("operator").is_some_and(|rest| {
+        !rest.starts_with(|character: char| character.is_alphanumeric() || character == '_')
+    })
+}
+
 /// Whether `text` starts with a name in capitals, as macros have.
 fn starts_with_macro(text: &str) -> bool {
     let name = text
@@ -637,13 +661,29 @@ fn function(node: Node<'_>) -> Option<Found<'_>> {
     // `Cart::total` keeps its class in its name: that is declared elsewhere,
     // mostly in a header.
     let scope = spelled(leaves(name).take_while(|leaf| leaf.start_byte() < last.start_byte()));
-    let kind = if scope.is_empty() {
+    let class = if scope.is_empty() {
+        class_around(node)
+    } else {
+        Some(without_scope(Cpp.base_name(scope.trim_end_matches(':'))))
+    };
+    let kind = if class == Some(last.text()) {
+        "constructor"
+    } else if scope.is_empty() {
         "function"
     } else {
         "method"
     };
     text.insert_str(0, &scope);
     Some(declared(kind, Name::Composed { text, excluded }, node))
+}
+
+/// The name of the class whose member `node` is.
+fn class_around(node: Node<'_>) -> Option<&str> {
+    let class = std::iter::successors(node.parent(), |parent| parent.parent())
+        .find(|parent| parent.kind() == "field_declaration_list")?
+        .parent()?;
+    let name = class.child_by_field_name("name")?;
+    Some(without_scope(Cpp.base_name(name.text())))
 }
 
 /// The declarator of a function below the `*` and `&` of what it returns, and
@@ -872,7 +912,7 @@ using std::vector;
                 ("macro", "TWICE"),
                 ("namespace", "shop::billing"),
                 ("class", "Cart"),
-                ("method", "Cart(int)"),
+                ("constructor", "Cart(int)"),
                 ("method", "~Cart()"),
                 ("method", "total(const std::vector<Item>&, int) const"),
                 ("method", "operator+=(const Cart&)"),
@@ -911,7 +951,7 @@ Cart::operator int() const { return 1; }
             kinds_and_names(&extract(source)),
             [
                 ("namespace", "shop"),
-                ("method", "Cart::Cart(int)"),
+                ("constructor", "Cart::Cart(int)"),
                 ("method", "Cart::~Cart()"),
                 ("method", "shop::Cart::total() const"),
                 ("method", "Basket<T>::add(T)"),
