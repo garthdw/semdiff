@@ -3677,7 +3677,9 @@ replayed!(
         blank_line_added_above_swapped_statements, // #306
         body_wrapped_in_if, // #197
         bom_added,
+        call_deleted_below_reindented_const, // #197
         call_duplicated_above_const,
+        call_duplicated_and_reindented, // #1
         class_deleted_and_inner_const_moved, // #252
         class_members_reversed, // #199
         class_moved_above_const_and_if_added,
@@ -3695,6 +3697,7 @@ replayed!(
         const_moved_between_added_functions, // #208
         const_moved_from_deleted_ifs_into_next_if, // #197
         const_moved_into_if_beside_twin, // #305
+        const_moved_out_of_if_below_blank_line,
         const_reindented_and_twin_added, // #299
         const_swapped_with_if_holding_two_twins,
         const_twin_function_renamed_above,
