@@ -30,6 +30,7 @@ default = [
   "lang-swift",
   "lang-shell",
   "lang-csharp",
+  "lang-cpp",
   "lang-just",
   "lang-make",
 ]
@@ -48,11 +49,13 @@ lang-html = ["dep:semdiff-lang-html"]
 lang-swift = ["dep:semdiff-lang-swift"]
 lang-shell = ["dep:semdiff-lang-shell"]
 lang-csharp = ["dep:semdiff-lang-csharp"]
+lang-cpp = ["dep:semdiff-lang-cpp"]
 lang-just = ["dep:semdiff-lang-just"]
 lang-make = ["dep:semdiff-lang-make"]
 
 [dependencies]
 semdiff-lang-api.workspace = true
+semdiff-lang-cpp = { workspace = true, optional = true }
 semdiff-lang-csharp = { workspace = true, optional = true }
 semdiff-lang-css = { workspace = true, optional = true }
 semdiff-lang-ferric-content = { workspace = true, optional = true }

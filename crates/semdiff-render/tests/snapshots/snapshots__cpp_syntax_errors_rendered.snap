@@ -1,0 +1,15 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+stock.cpp · C++ · 2 entities
+
+── count(const char*) L1–3
+  int count(const char* name) {
+~     return counts[name]{+ - reserved[name]+};
+  }
+
+── has(const char*) L5–7 syntax error, line diff
+  bool has(const char* name) {
+~     return count(name[-)-] > 0;
+  }

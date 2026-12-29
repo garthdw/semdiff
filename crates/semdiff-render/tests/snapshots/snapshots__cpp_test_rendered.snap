@@ -1,0 +1,26 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+cart_test.cpp · C++ · 3 entities
+
+── CartTest.StartsEmpty L3–7
+  TEST(CartTest, StartsEmpty) {
+      Cart cart("Ada");
++     EXPECT_TRUE(cart.empty());
+      EXPECT_EQ(cart.total(), 0);
+  }
+
+── CartTest.HasAnOwner L9–11 added
++ TEST(CartTest, HasAnOwner) {
++     EXPECT_EQ(Cart("Ada").owner(), "Ada");
++ }
+
+── L13–19
+  TEST_CASE("adds items", "[cart]") {
+      Cart cart("Ada");
+      SECTION("once") {
+          cart.add(tea);
+~         REQUIRE(cart.total() == {+4+}[-3-]);
+      }
+  }

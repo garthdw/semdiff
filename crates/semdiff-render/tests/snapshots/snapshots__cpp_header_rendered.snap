@@ -1,0 +1,32 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+cart.h · C++ · 6 entities
+
+── module L1–6
+  #ifndef SHOP_CART_H
+  #define SHOP_CART_H
+  
++ #include <memory>
+  #include <string>
+  #include <vector>
+
+── L8
+~ #define SHOP_MAX_ITEMS {+20+}[-10-]
+
+── shop › Cart L14–26
+  ⋯ 5 unchanged lines
+  ── shop › Cart › add(const T&) → add(const T&, int) L19 renamed
+  ~     void add(const T& item{+, int quantity = 1+});
+  ⋯ 1 unchanged line
+  ── shop › Cart L21 added
+  +     bool empty() const { return items_.empty(); }
+  
+  private:
+      std::string owner_;
+~     std::vector<{+std::unique_ptr<+}T>{+>+} items_;
+  };
+
+── shop L28
+~ enum class Size { Small, {+Medium,+} Large };

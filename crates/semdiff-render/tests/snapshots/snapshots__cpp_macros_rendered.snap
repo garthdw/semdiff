@@ -1,0 +1,28 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+stock.h · C++ · 6 entities
+
+── stock_count(const char*, int) L5 added
++ SHOP_API int stock_count(const char *name, int shelf);
+
+── stock_count(const char*) → stock_reserved(const char*) L6 renamed
+~ SHOP_API int {+stock_reserved+}[-stock_count-](const char *name);
+
+── module L8
+~ #if {+SHOP_TRACE+}[-SHOP_DEBUG-]
+
+── Stock › reserved(int) const L19 added
+  public:
+  ⋯ 1 unchanged line
++     int reserved(int shelf) const;
+
+── Stock L20
+~     void clear(){+ noexcept+};
+
+── L23–26
+  #define STOCK_CHECK(shelf) \
+      do { \
+~         {+verify+}[-check-](shelf); \
+      } while (0)

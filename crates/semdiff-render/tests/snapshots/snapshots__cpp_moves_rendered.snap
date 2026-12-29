@@ -1,0 +1,13 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+stock.cpp · C++ · 2 entities
+
+  ↕ reserve(int)
+
+── reserve(int) moved L1 → L6, unchanged
+
+── shop › restock(int) → restock(int) moved L13 → L11, unchanged
+› int restock(int count) {
+  ⋯ 3 unchanged lines

@@ -125,7 +125,9 @@ fn parse_within<L: LanguagePlugin + ?Sized>(
 ) -> Option<Tree> {
     let mut parser = Parser::new();
     parser.set_language(language.grammar()).ok()?;
-    let bytes = source.as_bytes();
+    let text = language.grammar_text(source);
+    debug_assert_eq!(text.len(), source.len());
+    let bytes = text.as_bytes();
     let mut read = |offset, _| bytes.get(offset..).unwrap_or_default();
     let Some(budget) = budget else {
         return parser.parse_with_options(&mut read, old_tree, None);

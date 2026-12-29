@@ -87,6 +87,7 @@ schemars = "1.2.3"
 semdiff-core = { path = "crates/semdiff-core" }
 semdiff-impact = { path = "crates/semdiff-impact" }
 semdiff-lang-api = { path = "crates/semdiff-lang-api" }
+semdiff-lang-cpp = { path = "crates/semdiff-lang-cpp" }
 semdiff-lang-csharp = { path = "crates/semdiff-lang-csharp" }
 semdiff-lang-css = { path = "crates/semdiff-lang-css" }
 semdiff-lang-ferric-content = { path = "crates/semdiff-lang-ferric-content" }
@@ -121,7 +122,9 @@ tree-sitter-bash = "0.25"
 # casey/tree-sitter-just, repackaged: its own crate depends on a tree-sitter
 # runtime, and only one can be linked.
 arborium-just = "2.18"
+tree-sitter-c = "0.24"
 tree-sitter-c-sharp = "0.25"
+tree-sitter-cpp = "0.23"
 tree-sitter-css = "0.25"
 tree-sitter-ferric-content = { git = "https://github.com/garthdw/tree-sitter-ferric-content" }
 tree-sitter-go = "0.25"

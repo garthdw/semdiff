@@ -571,7 +571,13 @@ impl<'s> Extractor<'s> {
                     without_comments_below(self.source, trimmed(self.source, range), comments.line),
                 ),
                 (Style::Data, None) => self.with_trailing_comment(trimmed(self.source, range)),
-                (Style::Code, _) => range,
+                (Style::Code, Some(comments)) => {
+                    range.start
+                        ..self
+                            .line_comment_end(range.end, comments)
+                            .unwrap_or(range.end)
+                }
+                (Style::Code, None) => range,
             };
         let start = self.comments.map_or(range.start, |comments| {
             let start = comment_start(self.source, range.start, comments);
@@ -656,6 +662,16 @@ impl<'s> Extractor<'s> {
         self.entities.len() - 1
     }
 
+    /// Where the line comment behind an entity that ends at `end` stops
+    /// (`} // namespace shop`): it belongs to the entity, or a new entity's
+    /// last line would be a change of the enclosing one as well.
+    fn line_comment_end(&self, end: usize, comments: Comments) -> Option<usize> {
+        let line = self.source.get(end..)?.split('\n').next()?.trim_end();
+        line.trim_start()
+            .starts_with(comments.line)
+            .then_some(end + line.len())
+    }
+
     /// A comment after the entity on its own line belongs to it, or changing
     /// the comment would change the enclosing entity as well.
     fn with_trailing_comment(&self, range: Range<usize>) -> Range<usize> {
@@ -696,6 +712,24 @@ pub fn without_layout_spaces(text: &str, joints: &str) -> Option<String> {
         spaced.push(character);
     }
     Some(spaced)
+}
+
+/// `name` without the bracketed group that ends it, nested groups included:
+/// `Add` of `Add((int, int), Item)`.
+pub fn without_last_group(name: &str, open: char, close: char) -> Option<&str> {
+    if !name.ends_with(close) {
+        return None;
+    }
+    let mut depth = 0;
+    let (start, _) = name.char_indices().rev().find(|&(_, character)| {
+        if character == close {
+            depth += 1;
+        } else if character == open {
+            depth -= 1;
+        }
+        depth == 0
+    })?;
+    name.get(..start)
 }
 
 /// `range` without the comment lines that end it at its own indentation or

@@ -1,0 +1,80 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "stock.cpp",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "cpp",
+      "entities": [
+        {
+          "id": "stock.cpp::function::reserve(int)",
+          "kind": "function",
+          "change": "moved",
+          "renamed": false,
+          "moved": true,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "stock.cpp",
+            "reserve(int)"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 4,
+            "startByte": 0,
+            "endByte": 68
+          },
+          "newSpan": {
+            "startLine": 6,
+            "endLine": 9,
+            "startByte": 70,
+            "endByte": 138
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "stock.cpp::function::restock(int)",
+          "oldId": "stock.cpp::namespace::shop::restock(int)",
+          "kind": "function",
+          "change": "moved",
+          "renamed": false,
+          "moved": true,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "stock.cpp",
+            "restock(int)"
+          ],
+          "oldBreadcrumb": [
+            "stock.cpp",
+            "shop",
+            "restock(int)"
+          ],
+          "oldSpan": {
+            "startLine": 13,
+            "endLine": 16,
+            "startByte": 158,
+            "endByte": 226
+          },
+          "newSpan": {
+            "startLine": 11,
+            "endLine": 14,
+            "startByte": 140,
+            "endByte": 208
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

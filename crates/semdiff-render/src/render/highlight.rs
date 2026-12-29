@@ -95,7 +95,7 @@ pub(crate) fn highlight_file(
     let query = language.highlights_query()?;
     let mut parser = Parser::new();
     parser.set_language(language.grammar()).ok()?;
-    let tree = parser.parse(source, None)?;
+    let tree = parser.parse(language.grammar_text(source).as_bytes(), None)?;
 
     let mut raw = Vec::new();
     let mut cursor = QueryCursor::new();

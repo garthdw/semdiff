@@ -17,6 +17,7 @@ weight: 90
 | Lua | `lua` | `.lua` | by name |
 | Swift | `swift` | `.swift` | yes |
 | C# | `csharp` | `.cs` | yes |
+| C++ | `cpp` | `.cpp`, `.cc`, `.cxx`, `.c`, `.h`, `.hpp`, `.hh`, `.hxx`, `.ipp`, `.tpp`, `.inl` | no |
 | Shell | `shell` | `.sh`, `.bash` | by name |
 | Just | `just` | `justfile`, `.justfile`, `.just` | no |
 | Make | `make` | `Makefile`, `GNUmakefile`, `.mk`, `.mak`, `.make` | no |
@@ -29,7 +30,7 @@ weight: 90
 
 Use the name in the [config file](configuration.md#languages) and in [`.gitattributes`](configuration.md#choosing-a-files-language). Case doesn't matter in a whole file name, such as `Justfile`. Any other file appears as a plain line diff.
 
-In every language, comments directly above an entity belong to it. A blank line in between separates them.
+In every language, comments directly above an entity belong to it, unless a blank line separates them. In code, a line comment behind the entity's last line, such as `}  // namespace shop`, belongs to it too.
 
 ## TypeScript and JavaScript
 
@@ -99,6 +100,23 @@ C# has these limits:
 - All projects in the repository share their namespaces, and a `global using` applies to all of them. Two types with the same full name count as one.
 - semdiff doesn't infer the types of lambda parameters, or of `new(…)` passed as an argument. Calls on them show as possible consumers.
 - Code uses a namespace, an operator, an indexer or a finaliser without writing a name that semdiff can search for, so their answers are always incomplete.
+
+## C++
+
+- Namespaces, classes, structs, unions, enums, concepts, functions, methods, type aliases, macros with a value and variables outside functions are entities. A data member is a line of its class, and a local variable a line of its function.
+- A function's name includes the types of its parameters, such as `add(const Item&, int)`, so overloads are different functions. A change to a parameter's type is a rename.
+- A method defined outside its class keeps the class in its name, such as `Cart::total() const`.
+- A declaration without a body is an entity when it declares a function. A forward declaration of a type is a line of what's around it.
+- `template <…>` and `friend` belong to the declaration they start.
+- Each `#include`, `#if` and `#endif` is a line of its own, so an include guard doesn't make a header one change.
+- `TEST`, `TEST_F`, `TEST_P` and typed tests of GoogleTest, test cases of Boost, and `TEST_CASE` and `SCENARIO` of Catch2 and doctest are entities, named as `CartTest.Adds` or `adds items`.
+
+C++ has these limits:
+
+- semdiff doesn't find the consumers of C++ code.
+- semdiff reads C as C++. A C file that uses a word of C++ as a name, such as `class` or `new`, has syntax errors, and so has an Objective-C header.
+- The parser doesn't expand macros. semdiff looks past the common ones when their names are in capitals: `class SHOP_API Cart`, `SHOP_API int total();`, `Q_OBJECT` and other macros on a line of their own, and `extern "C"` inside `#ifdef __cplusplus`. Other macros that aren't valid C++ by themselves are syntax errors.
+- An `#if` whose branches open different braces is a syntax error.
 
 ## Shell
 
@@ -188,4 +206,4 @@ The parser doesn't know all of the newest syntax. semdiff accepts what it doesn'
 
 ## Cargo features
 
-Each parser is a Cargo feature, and all are on by default: `lang-typescript` (which includes JavaScript), `lang-rust`, `lang-go`, `lang-python`, `lang-lua`, `lang-swift`, `lang-csharp`, `lang-shell`, `lang-just`, `lang-make`, `lang-html`, `lang-json`, `lang-yaml`, `lang-toml`, `lang-css` and `lang-markdown`. [Installation](installation.md#install-with-cargo) shows how to build with fewer.
+Each parser is a Cargo feature, and all are on by default: `lang-typescript` (which includes JavaScript), `lang-rust`, `lang-go`, `lang-python`, `lang-lua`, `lang-swift`, `lang-csharp`, `lang-cpp`, `lang-shell`, `lang-just`, `lang-make`, `lang-html`, `lang-json`, `lang-yaml`, `lang-toml`, `lang-css` and `lang-markdown`. [Installation](installation.md#install-with-cargo) shows how to build with fewer.

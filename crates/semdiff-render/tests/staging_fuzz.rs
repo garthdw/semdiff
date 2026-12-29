@@ -3474,6 +3474,9 @@ replayed!(
         const_twins_swapped_with_block,
         consts_moved_above_interface,
         consts_reversed_below_function,
+        cpp_comment_after_added_namespace,
+        cpp_comment_after_added_struct,
+        csharp_comment_after_added_struct,
         csharp_directives_added_around_field,
         csharp_directives_deleted_around_file,
         csharp_directives_deleted_around_method,
@@ -3632,6 +3635,7 @@ replayed!(
         py_blank_line_added_after_method,
         reflow_row_other_unit,
         reflowed_line_split_across_units,
+        rust_comment_after_added_module,
         rust_attribute_above_doc_comment,
         rust_attributed_field_added,
         rust_brace_moved_off_condition,
@@ -3735,6 +3739,7 @@ replayed!(
         function_moved_below_last_and_blank_line,
         function_reindented_and_const_added_in_if, // #299
         function_renamed_to_namesake_of_inner_const, // #252
+        function_replaced_by_one_above_statement,
         if_deleted_below_swapped_statements, // #306
         if_moved_into_block_below,
         if_moved_to_added_function,

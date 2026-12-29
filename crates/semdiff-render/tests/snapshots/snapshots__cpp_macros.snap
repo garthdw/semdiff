@@ -1,0 +1,244 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "stock.h",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "cpp",
+      "entities": [
+        {
+          "id": "stock.h::module::imports",
+          "kind": "module",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "stock.h",
+            "module"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 13,
+            "startByte": 0,
+            "endByte": 158
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 14,
+            "startByte": 0,
+            "endByte": 216
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 89,
+                "endByte": 99,
+                "startLine": 7,
+                "startColumn": 4,
+                "endLine": 7,
+                "endColumn": 14
+              }
+            ],
+            "new": [
+              {
+                "startByte": 147,
+                "endByte": 157,
+                "startLine": 8,
+                "startColumn": 4,
+                "endLine": 8,
+                "endColumn": 14
+              }
+            ]
+          }
+        },
+        {
+          "id": "stock.h::function::stock_count(const char*,int)",
+          "kind": "function",
+          "change": "added",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "stock.h",
+            "stock_count(const char*, int)"
+          ],
+          "newSpan": {
+            "startLine": 5,
+            "endLine": 5,
+            "startByte": 40,
+            "endByte": 94
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "stock.h::function::stock_reserved(const char*)",
+          "oldId": "stock.h::function::stock_count(const char*)",
+          "kind": "function",
+          "change": "modified",
+          "renamed": true,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "stock.h",
+            "stock_reserved(const char*)"
+          ],
+          "oldBreadcrumb": [
+            "stock.h",
+            "stock_count(const char*)"
+          ],
+          "oldSpan": {
+            "startLine": 5,
+            "endLine": 5,
+            "startByte": 40,
+            "endByte": 83
+          },
+          "newSpan": {
+            "startLine": 6,
+            "endLine": 6,
+            "startByte": 95,
+            "endByte": 141
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 53,
+                "endByte": 64,
+                "startLine": 5,
+                "startColumn": 13,
+                "endLine": 5,
+                "endColumn": 24
+              }
+            ],
+            "new": [
+              {
+                "startByte": 108,
+                "endByte": 122,
+                "startLine": 6,
+                "startColumn": 13,
+                "endLine": 6,
+                "endColumn": 27
+              }
+            ]
+          }
+        },
+        {
+          "id": "stock.h::class::Stock::reserved(int)const",
+          "kind": "method",
+          "change": "added",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "stock.h",
+            "Stock",
+            "reserved(int) const"
+          ],
+          "newSpan": {
+            "startLine": 19,
+            "endLine": 19,
+            "startByte": 299,
+            "endByte": 329
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "stock.h::class::Stock::clear()",
+          "kind": "method",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "stock.h",
+            "Stock",
+            "clear()"
+          ],
+          "oldSpan": {
+            "startLine": 18,
+            "endLine": 18,
+            "startByte": 241,
+            "endByte": 254
+          },
+          "newSpan": {
+            "startLine": 20,
+            "endLine": 20,
+            "startByte": 334,
+            "endByte": 356
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 347,
+                "endByte": 355,
+                "startLine": 20,
+                "startColumn": 17,
+                "endLine": 20,
+                "endColumn": 25
+              }
+            ]
+          }
+        },
+        {
+          "id": "stock.h::macro::STOCK_CHECK",
+          "kind": "macro",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "stock.h",
+            "STOCK_CHECK"
+          ],
+          "oldSpan": {
+            "startLine": 21,
+            "endLine": 24,
+            "startByte": 259,
+            "endByte": 338
+          },
+          "newSpan": {
+            "startLine": 23,
+            "endLine": 26,
+            "startByte": 361,
+            "endByte": 441
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 307,
+                "endByte": 312,
+                "startLine": 23,
+                "startColumn": 8,
+                "endLine": 23,
+                "endColumn": 13
+              }
+            ],
+            "new": [
+              {
+                "startByte": 409,
+                "endByte": 415,
+                "startLine": 25,
+                "startColumn": 8,
+                "endLine": 25,
+                "endColumn": 14
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

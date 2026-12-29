@@ -1,0 +1,67 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "cart.cpp": [
+    {
+      "id": "cart.cpp::namespace::shop",
+      "kind": "namespace",
+      "name": "shop",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 26,
+      "startByte": 39,
+      "endByte": 459,
+      "structuralHash": "c54984c8c6add38e"
+    },
+    {
+      "id": "cart.cpp::namespace::shop::Cart::Cart(std::string)",
+      "kind": "method",
+      "name": "Cart::Cart(std::string)",
+      "parent": "cart.cpp::namespace::shop",
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 7,
+      "startByte": 57,
+      "endByte": 116,
+      "structuralHash": "4283d29fd75f04c9"
+    },
+    {
+      "id": "cart.cpp::namespace::shop::Cart::add(const Item&)",
+      "kind": "method",
+      "name": "Cart::add(const Item&)",
+      "parent": "cart.cpp::namespace::shop",
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 11,
+      "startByte": 118,
+      "endByte": 182,
+      "structuralHash": "2a9e4b6bf2c3246f"
+    },
+    {
+      "id": "cart.cpp::namespace::shop::Cart::total()const",
+      "kind": "method",
+      "name": "Cart::total() const",
+      "parent": "cart.cpp::namespace::shop",
+      "receiver": null,
+      "startLine": 13,
+      "endLine": 19,
+      "startByte": 184,
+      "endByte": 315,
+      "structuralHash": "26532b25dc778de0"
+    },
+    {
+      "id": "cart.cpp::namespace::shop::Cart::describe()const",
+      "kind": "method",
+      "name": "Cart::describe() const",
+      "parent": "cart.cpp::namespace::shop",
+      "receiver": null,
+      "startLine": 21,
+      "endLine": 24,
+      "startByte": 317,
+      "endByte": 437,
+      "structuralHash": "377f75f6b00729cf"
+    }
+  ]
+}

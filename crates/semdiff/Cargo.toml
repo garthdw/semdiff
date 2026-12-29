@@ -44,6 +44,7 @@ default = [
   "lang-swift",
   "lang-shell",
   "lang-csharp",
+  "lang-cpp",
   "lang-just",
   "lang-make",
 ]
@@ -62,6 +63,7 @@ lang-html = ["semdiff-languages/lang-html"]
 lang-swift = ["semdiff-languages/lang-swift"]
 lang-shell = ["semdiff-languages/lang-shell"]
 lang-csharp = ["semdiff-languages/lang-csharp"]
+lang-cpp = ["semdiff-languages/lang-cpp"]
 lang-just = ["semdiff-languages/lang-just"]
 lang-make = ["semdiff-languages/lang-make"]
 

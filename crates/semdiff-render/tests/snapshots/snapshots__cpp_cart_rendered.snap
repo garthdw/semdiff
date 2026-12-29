@@ -1,0 +1,36 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+cart.cpp · C++ · 5 entities
+
+  → shop › Cart::describe() const⇢Cart::summary() const
+
+── module L1–4
+  #include "cart.h"
+  
++ #include <algorithm>
+  #include <numeric>
+
+── shop › Cart::add(const Item&) → Cart::add(const Item&, int) L10–14 renamed
+~ void Cart::add(const Item& item{+, int quantity+}) {
++     for (int added = 0; added < quantity; ++added) {
+          items_.push_back(item);
++     }
+  }
+
+── shop L16–22
+  int Cart::total() const {
+      int sum = 0;
+      for (const auto& item : items_) {
+~         sum += item.price{+ * item.quantity+};
+      }
+      return sum;
+  }
+
+── shop › Cart::describe() const → Cart::summary() const L24–27 renamed, body unchanged
+
+── shop L29–31 added
++ bool Cart::empty() const {
++     return items_.empty();
++ }

@@ -81,11 +81,16 @@ pub fn reparse_tree<L: LanguagePlugin + ?Sized>(
     old_source: &str,
     source: &str,
 ) -> Option<Tree> {
-    let (old, new) = (Lines::new(old_source), Lines::new(source));
+    // What the grammar reads can change on a line that the edit leaves alone.
+    let (old_text, text) = (
+        language.grammar_text(old_source),
+        language.grammar_text(source),
+    );
+    let (old, new) = (Lines::new(&old_text), Lines::new(&text));
     let mut tree = old_tree.clone();
     // Each edit is applied after the ones before it, so it is placed in the
     // new text's coordinates; a hunk starts at a line start, column 0.
-    for hunk in line_diff(old_source, source).1.hunks() {
+    for hunk in line_diff(&old_text, &text).1.hunks() {
         let ((old_start, old_start_at), (old_end, old_end_at)) =
             (old.at(hunk.before.start), old.at(hunk.before.end));
         let ((start, start_at), (new_end, new_end_at)) =
