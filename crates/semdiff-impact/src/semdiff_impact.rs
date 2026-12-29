@@ -196,12 +196,52 @@ impl<Reach> ImpactItem<Reach> {
 }
 
 /// `file`, entity kind and the names from the entity's own id:
-/// `src/cart.ts::class::Cart::addItem`.
+/// `src/cart.ts::class::Cart::addItem`. A name can hold `::` itself, between
+/// brackets: `price(const std::string&)`.
 fn split_id(id: &str) -> (&str, &str, Vec<&str>) {
-    let mut parts = id.split("::");
+    let mut parts = id.splitn(3, "::");
     let file = parts.next().unwrap_or_default();
     let kind = parts.next().unwrap_or_default();
-    (file, kind, parts.collect())
+    let mut names = Vec::new();
+    let mut rest = parts.next();
+    while let Some(path) = rest {
+        let end = name_end(path);
+        names.push(path.get(..end).unwrap_or(path));
+        rest = path.get(end + "::".len()..);
+    }
+    (file, kind, names)
+}
+
+/// Where the first name of `path` ends: at the first `::` outside brackets.
+/// A bracket that nothing closes, as in `operator<(int)`, is part of the name.
+fn name_end(path: &str) -> usize {
+    let bytes = path.as_bytes();
+    let closing = |open_at: usize, open: u8, close: u8| {
+        let mut depth = 0_usize;
+        bytes
+            .iter()
+            .enumerate()
+            .skip(open_at)
+            .find_map(|(at, &byte)| {
+                if byte == open {
+                    depth += 1;
+                } else if byte == close {
+                    depth -= 1;
+                }
+                (depth == 0).then_some(at)
+            })
+    };
+    let mut at = 0;
+    while let Some(&byte) = bytes.get(at) {
+        let closed_at = match byte {
+            b':' if bytes.get(at + 1) == Some(&b':') => return at,
+            b'(' => closing(at, b'(', b')'),
+            b'<' => closing(at, b'<', b'>'),
+            _ => None,
+        };
+        at = closed_at.unwrap_or(at) + 1;
+    }
+    bytes.len()
 }
 
 fn target_of(id: &str, kind: &str, breadcrumb: Vec<String>) -> ImpactEntity {
@@ -487,9 +527,35 @@ mod tests {
 
     use anyhow::{Result, anyhow};
 
-    use super::{ImpactFailure, gathered, report_in};
+    use super::{ImpactFailure, gathered, report_in, split_id};
     use crate::repository::Repository;
     use semdiff_test_support::every_language;
+
+    #[test]
+    fn an_id_splits_only_outside_the_brackets_of_a_name() {
+        for (id, names) in [
+            ("a.ts::class::Cart::add", vec!["Cart", "add"]),
+            (
+                "a.cpp::namespace::shop::price(const std::string&,int)",
+                vec!["shop", "price(const std::string&,int)"],
+            ),
+            (
+                "a.cpp::struct::formatter<std::byte, Char>::format(T)const",
+                vec!["formatter<std::byte, Char>", "format(T)const"],
+            ),
+            (
+                "a.cpp::struct::Cart::operator<(const shop::Cart&)const",
+                vec!["Cart", "operator<(const shop::Cart&)const"],
+            ),
+            (
+                "a.rs::impl::From<fmt::Error> for Cart::from",
+                vec!["From<fmt::Error> for Cart", "from"],
+            ),
+            ("a.test.ts::test::fixes (a::adds", vec!["fixes (a", "adds"]),
+        ] {
+            assert_eq!(split_id(id).2, names, "{id}");
+        }
+    }
 
     #[test]
     fn a_failing_entity_is_skipped_with_its_error() -> Result<()> {
