@@ -77,7 +77,7 @@ source: crates/semdiff-core/tests/golden.rs
       "endLine": 7,
       "startByte": 55,
       "endByte": 138,
-      "structuralHash": "ff7e064550160a21"
+      "structuralHash": "8de6cd43a706716f"
     },
     {
       "id": "Sources/Shop/Cart.swift::class::Cart",
@@ -89,7 +89,7 @@ source: crates/semdiff-core/tests/golden.rs
       "endLine": 29,
       "startByte": 140,
       "endByte": 571,
-      "structuralHash": "cf72b39201f39a65"
+      "structuralHash": "d2e6667add8ea371"
     },
     {
       "id": "Sources/Shop/Cart.swift::class::Cart::prices",
@@ -125,7 +125,7 @@ source: crates/semdiff-core/tests/golden.rs
       "endLine": 16,
       "startByte": 231,
       "endByte": 330,
-      "structuralHash": "1e5ec3d9547f1558"
+      "structuralHash": "ef8e5d736c311a7f"
     },
     {
       "id": "Sources/Shop/Cart.swift::class::Cart::total()",
