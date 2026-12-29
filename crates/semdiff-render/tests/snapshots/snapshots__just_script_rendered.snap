@@ -1,0 +1,12 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+justfile · Just · 1 entity
+
+── L1–5
+  report:
+      #!/usr/bin/env python3
+      for item in items:
+          total += item.price
+~     [-    -]print(total)

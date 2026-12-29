@@ -412,6 +412,8 @@ mod tests {
             "css",
             "html",
             "shell",
+            "just",
+            "make",
         ] {
             let language = semdiff_languages::ALL.by_name(name);
             assert!(

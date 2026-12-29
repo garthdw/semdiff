@@ -201,14 +201,18 @@ pub struct Found<'t> {
     /// Where the span begins when that is before the node, which the hash
     /// does not cover (Rust's outer attributes, siblings of the item).
     pub start: Option<usize>,
-    /// Where the span ends when that is after the node, which the hash does
-    /// not cover (the `;` of a TypeScript test call or CommonJS export).
+    /// Where the span ends when that is not where the node does. The hash
+    /// covers no more than the node (not the `;` after a TypeScript test call
+    /// or CommonJS export), nor less: what lies past the end is `excluded`.
     pub end: Option<usize>,
     /// Kinds of the node's children that hold its nested entities.
     pub body_kinds: &'static [&'static str],
     /// Nodes that nest under the entity as well, when they are not the
     /// children of a body (a variable's initializer, a test's callback body).
     pub nested: Vec<SyntaxNode<'t>>,
+    /// Nodes inside the entity's own that nest beside it instead, because
+    /// they lie past its `end` (what stands below a Make rule).
+    pub siblings: Vec<SyntaxNode<'t>>,
 }
 
 impl<'t> Found<'t> {
@@ -228,6 +232,7 @@ impl<'t> Found<'t> {
             end: None,
             body_kinds,
             nested: Vec::new(),
+            siblings: Vec::new(),
         }
     }
 }
@@ -460,6 +465,7 @@ impl<'s> Extractor<'s> {
             let outer = found.outer.unwrap_or(node);
             let range =
                 found.start.unwrap_or(outer.start_byte())..found.end.unwrap_or(outer.end_byte());
+            let enclosing = parent;
             let (scope, parent, owner) =
                 match found.owner.map(|owner| (self.resolve_owner(&owner), owner)) {
                     Some((ResolvedOwner::Child(index), _)) => (None, Some(index), None),
@@ -494,6 +500,7 @@ impl<'s> Extractor<'s> {
                 pending.extend(body.named_children().map(|child| (child, Some(index))));
             }
             pending.extend(found.nested.into_iter().map(|child| (child, Some(index))));
+            pending.extend(found.siblings.into_iter().map(|node| (node, enclosing)));
             pending[before..].reverse();
         }
     }

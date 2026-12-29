@@ -1,0 +1,22 @@
+set dotenv-load
+currency := "EUR"
+export LOG := "info"
+alias p := price
+
+# Print the price of an item
+price item:
+    @cart price {{item}} --currency {{currency}}
+    echo "priced {{item}}"
+
+# Pack the order
+pack: price-all
+    mkdir -p out
+    cart pack --out out && \
+        echo packed
+
+[private]
+price-all:
+    cart price --all
+
+old-report:
+    cart report --legacy

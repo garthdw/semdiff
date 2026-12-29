@@ -1,0 +1,25 @@
+set dotenv-load
+set quiet
+currency := "USD"
+export LOG := "info"
+alias p := price
+
+# Print the price of an item
+price item quantity="1":
+    @cart price {{item}} --quantity {{quantity}} --currency {{currency}}
+    echo "priced {{item}}"
+
+# Pack the order
+pack: price-all (check "stock")
+    mkdir -p out
+    cart pack --out out --gift && \
+        echo packed
+    cart label out
+
+[private]
+price-everything:
+    cart price --all
+
+# Check a list
+check list:
+    cart check {{list}}

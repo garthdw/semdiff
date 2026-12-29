@@ -13,6 +13,10 @@ menu.cfg · Ferric content · 2 entities
   ⋯ 3 unchanged lines
 
 ── ui › Menu{} › Load moved L8 → L16, unchanged
+          children {
+  ⋯ 8 unchanged lines
+              Play {
+  ⋯ 3 unchanged lines
 ›             Load {
   ⋯ 3 unchanged lines
           }

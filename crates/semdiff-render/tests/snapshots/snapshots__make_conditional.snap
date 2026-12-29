@@ -1,0 +1,203 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Makefile",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "make",
+      "entities": [
+        {
+          "id": "Makefile::rule::all",
+          "kind": "rule",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "Makefile",
+            "all"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 2,
+            "startByte": 0,
+            "endByte": 17
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 2,
+            "startByte": 0,
+            "endByte": 23
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 17,
+                "endByte": 23,
+                "startLine": 2,
+                "startColumn": 7,
+                "endLine": 2,
+                "endColumn": 13
+              }
+            ]
+          }
+        },
+        {
+          "id": "Makefile::variable::LIBS#1",
+          "kind": "variable",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "Makefile",
+            "LIBS"
+          ],
+          "oldSpan": {
+            "startLine": 5,
+            "endLine": 5,
+            "startByte": 38,
+            "endByte": 49
+          },
+          "newSpan": {
+            "startLine": 5,
+            "endLine": 5,
+            "startByte": 44,
+            "endByte": 59
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 55,
+                "endByte": 59,
+                "startLine": 5,
+                "startColumn": 11,
+                "endLine": 5,
+                "endColumn": 15
+              }
+            ]
+          }
+        },
+        {
+          "id": "Makefile::rule::install",
+          "kind": "rule",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "Makefile",
+            "install"
+          ],
+          "oldSpan": {
+            "startLine": 6,
+            "endLine": 7,
+            "startByte": 50,
+            "endByte": 80
+          },
+          "newSpan": {
+            "startLine": 6,
+            "endLine": 8,
+            "startByte": 60,
+            "endByte": 100
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 92,
+                "endByte": 100,
+                "startLine": 8,
+                "startColumn": 1,
+                "endLine": 8,
+                "endColumn": 9
+              }
+            ]
+          }
+        },
+        {
+          "id": "Makefile::variable::LIBS#2",
+          "kind": "variable",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "Makefile",
+            "LIBS"
+          ],
+          "oldSpan": {
+            "startLine": 9,
+            "endLine": 9,
+            "startByte": 86,
+            "endByte": 92
+          },
+          "newSpan": {
+            "startLine": 10,
+            "endLine": 10,
+            "startByte": 106,
+            "endByte": 121
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 113,
+                "endByte": 121,
+                "startLine": 10,
+                "startColumn": 7,
+                "endLine": 10,
+                "endColumn": 15
+              }
+            ]
+          }
+        },
+        {
+          "id": "Makefile::rule::clean",
+          "kind": "rule",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "Makefile",
+            "clean"
+          ],
+          "oldSpan": {
+            "startLine": 12,
+            "endLine": 17,
+            "startByte": 100,
+            "endByte": 152
+          },
+          "newSpan": {
+            "startLine": 13,
+            "endLine": 18,
+            "startByte": 129,
+            "endByte": 188
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 161,
+                "endByte": 168,
+                "startLine": 15,
+                "startColumn": 11,
+                "endLine": 15,
+                "endColumn": 18
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

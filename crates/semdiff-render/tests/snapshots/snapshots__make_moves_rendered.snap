@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+shop.mk · Makefile · 3 entities
+
+── PRICE moved L1 → L2, unchanged
+  TAX = 2
+› PRICE = 1
+
+── ship moved L10 → L4, unchanged
+  PRICE = 1
++ 
+› ship:
+  ⋯ 1 unchanged line
+
+── L10–11
+  pack:
+~ 	./cart pack{+ --gift+}

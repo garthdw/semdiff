@@ -142,6 +142,7 @@ run_case() {
   git -C "$repo" init -q
   git -C "$repo" config user.name example
   git -C "$repo" config user.email example@example.invalid
+  git -C "$repo" config commit.gpgsign false
   checkout_side "$repo" "$name" before
   git -C "$repo" commit -q --allow-empty -m before
   checkout_side "$repo" "$name" after

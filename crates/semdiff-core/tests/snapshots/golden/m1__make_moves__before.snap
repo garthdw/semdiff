@@ -1,0 +1,67 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "shop.mk": [
+    {
+      "id": "shop.mk::variable::PRICE",
+      "kind": "variable",
+      "name": "PRICE",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 1,
+      "startByte": 0,
+      "endByte": 9,
+      "structuralHash": "7b182a21049b3ef9"
+    },
+    {
+      "id": "shop.mk::variable::TAX",
+      "kind": "variable",
+      "name": "TAX",
+      "parent": null,
+      "receiver": null,
+      "startLine": 2,
+      "endLine": 2,
+      "startByte": 10,
+      "endByte": 17,
+      "structuralHash": "8ee3227f345d78f6"
+    },
+    {
+      "id": "shop.mk::rule::price",
+      "kind": "rule",
+      "name": "price",
+      "parent": null,
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 5,
+      "startByte": 19,
+      "endByte": 39,
+      "structuralHash": "9f833e8b2fb372c8"
+    },
+    {
+      "id": "shop.mk::rule::pack",
+      "kind": "rule",
+      "name": "pack",
+      "parent": null,
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 8,
+      "startByte": 41,
+      "endByte": 59,
+      "structuralHash": "7001d36b94d1b2e0"
+    },
+    {
+      "id": "shop.mk::rule::ship",
+      "kind": "rule",
+      "name": "ship",
+      "parent": null,
+      "receiver": null,
+      "startLine": 10,
+      "endLine": 11,
+      "startByte": 61,
+      "endByte": 79,
+      "structuralHash": "ee430ce9b8417a71"
+    }
+  ]
+}

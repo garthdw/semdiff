@@ -16,8 +16,8 @@ pub(crate) mod attributes;
 
 /// The languages of a run, and how it picks each file's: by the
 /// `.gitattributes` of the repository its paths are relative to, else by
-/// extension. A disabled language is treated like any unsupported file: no
-/// entities, a line diff.
+/// file name or extension. A disabled language is treated like any unsupported
+/// file: no entities, a line diff.
 #[derive(Clone)]
 pub struct Languages {
     set: LanguageSet,
@@ -78,7 +78,7 @@ impl Languages {
     }
 
     /// These, by the attributes of the repository containing `directory`;
-    /// outside one, extensions alone choose.
+    /// outside one, paths alone choose.
     #[must_use]
     pub fn in_directory(&self, directory: &Path) -> Self {
         match open_repository(directory) {
@@ -89,7 +89,7 @@ impl Languages {
     }
 
     /// These, by the attributes of the working tree whose top is `root`; for
-    /// any other directory, extensions alone choose.
+    /// any other directory, paths alone choose.
     #[must_use]
     pub fn in_root(&self, root: &Path) -> Self {
         gix::open_opts(root, open_options())
@@ -134,7 +134,7 @@ impl Languages {
         self.attributes
             .as_ref()
             .and_then(|attributes| attributes.language_of(path))
-            .or_else(|| self.set.by_extension(path))
+            .or_else(|| self.set.by_path(path))
     }
 
     /// The enabled language of a file.
@@ -144,7 +144,7 @@ impl Languages {
     }
 
     /// Whether only the `#!` line of the file at `path` can name its
-    /// language: neither its attributes nor an extension do.
+    /// language: neither its attributes nor its path do.
     pub fn needs_hashbang(&self, path: &str) -> bool {
         has_no_extension(path) && self.lookup(path).is_none()
     }
@@ -275,6 +275,11 @@ mod tests {
             name("build", "#!/usr/bin/env LUA_PATH=x luajit\n"),
             Some("lua")
         );
+        assert_eq!(
+            name("shop", "#!/usr/bin/env just --justfile\n"),
+            Some("just")
+        );
+        assert_eq!(name("shop", "#!/usr/bin/make -f\n"), Some("make"));
         assert_eq!(name("setup", "#!/bin/zsh\n"), None);
         assert_eq!(name("notes", "# bash\n"), None);
         assert_eq!(name("bin/deploy.cgi", "#!/bin/bash\n"), None);
@@ -282,17 +287,38 @@ mod tests {
     }
 
     #[test]
-    fn names_and_extensions_are_unique_and_resolve_to_their_plugin() {
+    fn a_file_name_names_a_language_in_any_case_and_before_an_extension() {
+        let name = |path: &str| {
+            every_language()
+                .lookup(path)
+                .map(|language| language.info().name)
+        };
+        assert_eq!(name("justfile"), Some("just"));
+        assert_eq!(name("tools/Justfile"), Some("just"));
+        assert_eq!(name("tools/.justfile"), Some("just"));
+        assert_eq!(name("shop.just"), Some("just"));
+        assert_eq!(name("Makefile"), Some("make"));
+        assert_eq!(name("src/GNUmakefile"), Some("make"));
+        assert_eq!(name("rules.mk"), Some("make"));
+        assert_eq!(name("Makefile.md"), Some("markdown"));
+        assert_eq!(name("Makefile/notes"), None);
+        assert_eq!(name("my-justfile"), None);
+    }
+
+    #[test]
+    fn names_and_paths_are_unique_and_resolve_to_their_plugin() {
         let languages = every_language();
         let names = languages.names();
         for name in &names {
             assert_eq!(names.iter().filter(|other| *other == name).count(), 1);
             let plugin = languages.set.by_name(name).expect("by name");
-            for extension in plugin.info().extensions {
-                let found = languages
-                    .for_path(&format!("a.{extension}"))
-                    .expect("by path");
-                assert_eq!(found.info().name, *name, "{extension}");
+            let extensions = plugin.info().extensions.iter();
+            let paths = extensions
+                .map(|extension| format!("a.{extension}"))
+                .chain(plugin.info().file_names.iter().map(|&name| name.to_owned()));
+            for path in paths {
+                let found = languages.for_path(&path).expect("by path");
+                assert_eq!(found.info().name, *name, "{path}");
             }
         }
     }

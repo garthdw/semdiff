@@ -1,0 +1,43 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "Makefile": [
+    {
+      "id": "Makefile::variable::CC",
+      "kind": "variable",
+      "name": "CC",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 1,
+      "startByte": 0,
+      "endByte": 13,
+      "structuralHash": "43c5dbd27db71b03"
+    },
+    {
+      "id": "Makefile::rule::all",
+      "kind": "rule",
+      "name": "all",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 5,
+      "startByte": 15,
+      "endByte": 55,
+      "structuralHash": "ef91b4b507ea725e"
+    },
+    {
+      "id": "Makefile::rule::clean",
+      "kind": "rule",
+      "name": "clean",
+      "parent": null,
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 8,
+      "startByte": 57,
+      "endByte": 72,
+      "structuralHash": "24bd864fe8ac5cc8"
+    }
+  ]
+}

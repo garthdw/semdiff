@@ -285,9 +285,7 @@ fn a_twin_left_by_its_group_pairs_in_order() {
 }
 
 fn deleted_ids_that_survive(old: &str, new: &str) -> Vec<String> {
-    let typescript = semdiff_languages::ALL
-        .by_extension("a.ts")
-        .expect("TypeScript");
+    let typescript = semdiff_languages::ALL.by_path("a.ts").expect("TypeScript");
     let new_ids: Vec<String> = entities(typescript, "a.ts", new)
         .into_iter()
         .map(|entity| entity.id)

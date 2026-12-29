@@ -1,0 +1,14 @@
+.tax { top: 2; }
+.price { top: 1; }
+
+.ship {
+  left: 5;
+}
+
+.cart {
+  top: 3;
+}
+
+.pack {
+  top: 4;
+}
