@@ -73,6 +73,8 @@ pub(super) struct EntityTag<'a> {
     pub(super) units: &'a [ChangeUnit],
     /// A declaration inside a statement, staged with that statement.
     pub(super) inside_statement: bool,
+    /// The entity and unit that stage that statement, when it is only one.
+    pub(super) statement: Option<(&'a str, Option<usize>)>,
 }
 
 /// A line or unit number for a record. git counts lines in `u32` too, so it always fits.
@@ -168,8 +170,21 @@ impl Renderer<'_> {
             ..*tags
         };
         let line_records = self.line_records(tags, entity);
-        let header = self.stage_record(tags, header_unit.map(|unit| unit.index)) + &line_records;
+        let header =
+            self.heading_stage_record(tags, header_unit.map(|unit| unit.index)) + &line_records;
         (header, line_records)
+    }
+
+    /// The `s` record of an entity's heading, or of the row that stands for
+    /// all of it: a declaration inside a statement is staged with that one.
+    pub(super) fn heading_stage_record(&self, tags: &Tags, unit: Option<usize>) -> String {
+        tags.entity
+            .and_then(|entity| entity.statement)
+            .filter(|(owner, _)| tags.lines.is_none_or(|lines| !lines.refuses(owner)))
+            .map_or_else(
+                || self.stage_record(tags, unit),
+                |(owner, unit)| self.stage_record_of(owner, unit, tags.path),
+            )
     }
 
     /// The breadcrumb record and one `e` record per run of git's changed
@@ -338,6 +353,8 @@ impl Renderer<'_> {
                 let (owner, unit) = lines.blank_line_owner(side, line)?;
                 Some((owner.as_str(), *unit))
             })
+            // git can count another copy of the line as the changed one.
+            .or(entity.statement)
             .filter(|(owner, _)| !lines.refuses(owner))?;
         let unit = unit.filter(|_| entity.inside_statement);
         (owner != entity.id).then(|| self.stage_record_of(owner, unit, tags.path))

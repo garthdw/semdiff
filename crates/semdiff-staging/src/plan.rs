@@ -145,8 +145,8 @@ pub struct StagePlan {
     /// What a top-level declaration inside a statement stages: the module's
     /// edits of that statement.
     stages_edits: FastMap<String, FastSet<EditId>>,
-    /// The declarations inside a statement, which stage with it.
-    inside_statement: FastSet<String>,
+    /// The declarations inside a statement, which stage with it, and its edits.
+    inside_statement: FastMap<String, FastSet<EditId>>,
     /// The pairs (old and new entity) of the declarations that sit in one
     /// statement on the old side and another on the new side.
     moved_across: Vec<(usize, usize)>,
@@ -545,7 +545,7 @@ impl StagePlan {
             edits_of.entry(owner).or_default().push(edit);
         }
         let mut stages_edits: FastMap<String, FastSet<EditId>> = FastMap::default();
-        let mut inside_statement = FastSet::default();
+        let mut inside_statement: FastMap<String, FastSet<EditId>> = FastMap::default();
         let mut requires = Vec::new();
         let mut top_level_edits: FastSet<EditId> = FastSet::default();
         let mut top_level_spans = Vec::new();
@@ -594,7 +594,10 @@ impl StagePlan {
                 } else {
                     stages_with.insert(id.clone(), owner.clone());
                 }
-                inside_statement.insert(id);
+                inside_statement
+                    .entry(id)
+                    .or_default()
+                    .extend(&statement_edits);
             }
         }
         builder.requires.append(&mut requires);
@@ -1336,7 +1339,29 @@ impl StagePlan {
     }
 
     pub fn is_inside_statement(&self, entity: &str) -> bool {
-        self.inside_statement.contains(entity)
+        self.inside_statement.contains_key(entity)
+    }
+
+    /// The change unit, or the entity staged whole, that stages the statement
+    /// around the declaration `entity`. One that is in another statement on
+    /// each side can have two, and so has none.
+    pub fn statement_owner(&self, entity: &str) -> Option<(&str, Option<usize>)> {
+        let mut owners = self
+            .inside_statement
+            .get(entity)?
+            .iter()
+            .map(|&edit| self.owner_and_unit_of(edit));
+        let (owner, unit) = owners.next()??;
+        let is_whole = || {
+            self.container_of
+                .get(owner)
+                .and_then(|&index| self.containers.get(index))
+                .is_none_or(|container| container.units.is_empty())
+        };
+        (owners.all(|other| other == Some((owner, unit)))
+            && !self.is_inside_statement(owner)
+            && (unit.is_some() || is_whole()))
+        .then_some((owner, unit))
     }
 
     pub fn owns_edits(&self, entity: &str) -> bool {
@@ -1560,7 +1585,7 @@ impl StagePlan {
                 let mut brought = above.clone().skip(kept).peekable();
                 if brought.peek().is_some()
                     && let Some(stager) = self.owner_and_unit_of(edit).map(|(owner, unit)| {
-                        if unit.is_some() || !self.inside_statement.contains(owner) {
+                        if unit.is_some() || !self.is_inside_statement(owner) {
                             (owner, unit)
                         } else {
                             let text = tree.text_of(own);
