@@ -456,8 +456,8 @@ fn walk<'tree>(
         }
         "call_expression" => {
             if let Some(callee) = node.named_child(0).map(called) {
-                // The rest of an operator expression the call's parentheses
-                // follow is walked with the callee.
+                // The rest of an operator expression a trailing closure
+                // follows is walked with the callee.
                 let is_whole = node.named_child(0) == Some(callee);
                 match callee.kind() {
                     "simple_identifier" if starts_upper(callee.text()) => {
@@ -559,9 +559,9 @@ fn binds(node: Node, slot: Slot) -> bool {
     }
 }
 
-/// What a call's parentheses apply to: the grammar puts them after a whole
-/// operator expression (`a + b.c()` as `(a + b.c)()`), whose last operand is
-/// the callee.
+/// What a call applies to: the grammar puts a trailing closure after a whole
+/// operator expression (`a + b.map { c }` as `(a + b.map) { c }`), whose last
+/// operand is the callee.
 fn called(callee: Node<'_>) -> Node<'_> {
     let mut callee = callee;
     while let Some(operand) = callee.child_by_field_name("rhs") {
