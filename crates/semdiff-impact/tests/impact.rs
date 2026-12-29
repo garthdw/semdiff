@@ -363,6 +363,64 @@ fn csharp_consumers_reach_across_namespaces_and_partial_classes() -> Result<()> 
 }
 
 #[test]
+fn cpp_consumers_reach_a_definition_through_its_header() -> Result<()> {
+    let case = TestRepo::unstaged("cpp_consumers")?;
+    let format = consumers(&case, "src/shop/money.cpp::namespace::shop::format(int)", 1)?;
+    assert_eq!(
+        ids(&format.dependents),
+        BTreeSet::from([
+            "src/checkout/till.cpp::namespace::checkout::receipt(shop::Cart&)",
+            "src/shop/cart.cpp::namespace::shop::Cart::label()const",
+        ])
+    );
+    assert_eq!(
+        ids(&format.tests),
+        BTreeSet::from(["tests/cart_test.cpp::test::CartTest.Formats"])
+    );
+    assert!(
+        format.complete(),
+        "the other overload, the declarations and their calls are accounted for: {:?}",
+        format.possible_callers
+    );
+    let total = consumers(
+        &case,
+        "src/shop/cart.cpp::namespace::shop::Cart::total()const",
+        1,
+    )?;
+    assert_eq!(
+        ids(&total.dependents),
+        BTreeSet::from([
+            "src/checkout/till.cpp::namespace::checkout::export_as(const shop::Cart*)",
+            "src/checkout/till.cpp::namespace::checkout::receipt(shop::Cart&)",
+            "src/checkout/till.cpp::namespace::checkout::sum(const shop::Priced&)",
+            "src/shop/cart.cpp::namespace::shop::Cart::label()const",
+        ])
+    );
+    assert_eq!(
+        total
+            .possible_callers
+            .iter()
+            .map(|caller| caller.file.as_str())
+            .collect::<Vec<_>>(),
+        ["src/report/report.c"]
+    );
+    assert_eq!(
+        total.entity.breadcrumb,
+        ["src/shop/cart.cpp", "shop", "Cart::total() const"]
+    );
+    let unrelated = consumers(
+        &case,
+        "src/report/report.c::function::total(const struct report*)",
+        1,
+    )?;
+    assert_eq!(
+        ids(&unrelated.dependents),
+        BTreeSet::from(["src/report/report.c::function::print(const struct report*)"])
+    );
+    Ok(())
+}
+
+#[test]
 fn go_interface_method_calls_are_resolved_through_the_interface() -> Result<()> {
     let case = TestRepo::unstaged("go_consumers")?;
     let report = consumers(&case, "cart/cart.go::type::Cart::Total", 1)?;

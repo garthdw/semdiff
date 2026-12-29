@@ -1,0 +1,1411 @@
+---
+source: crates/semdiff-impact/tests/graph_golden.rs
+---
+{
+  "grep": {
+    "\\bCartTest\\.Formats\\b": [],
+    "\\bcheckout\\b": [
+      "src/checkout/till.cpp:3",
+      "src/checkout/till.cpp:18"
+    ]
+  },
+  "impacts": {
+    "src/checkout/till.cpp::namespace::checkout": {
+      "depth 0": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "not_checked",
+            "detail": "code uses `checkout` without a word the scan could look for"
+          }
+        ],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "not_checked",
+            "detail": "code uses `checkout` without a word the scan could look for"
+          }
+        ],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "not_checked",
+            "detail": "code uses `checkout` without a word the scan could look for"
+          }
+        ],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "src/checkout/till.cpp::namespace::checkout::export_as(const shop::Cart*)": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "src/checkout/till.cpp::namespace::checkout::receipt(shop::Cart&)": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "src/checkout/till.cpp::namespace::checkout::sum(const shop::Priced&)": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "src/report/report.c::function::print(const struct report*)": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "src/report/report.c::function::total(const struct report*)": {
+      "depth 0": {
+        "complete": false,
+        "dependents": [
+          "1 src/report/report.c::function::print(const struct report*) function print(const struct report*) src/report/report.c:9-11"
+        ],
+        "incompleteBecause": [
+          {
+            "code": "unresolved_calls",
+            "detail": "2 call by bare name not bound by the resolver (alias, import or scope)"
+          },
+          {
+            "code": "untyped_member_calls",
+            "detail": "2 member call with an untyped receiver (may be another class's member)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "src/checkout/till.cpp",
+            "kind": "function",
+            "line": 10,
+            "name": "checkout.export_as(const shop::Cart*)",
+            "sites": [
+              {
+                "kind": "call",
+                "line": 11
+              }
+            ]
+          },
+          {
+            "file": "src/shop/cart.cpp",
+            "kind": "method",
+            "line": 17,
+            "name": "shop.Cart::label() const",
+            "sites": [
+              {
+                "kind": "call",
+                "line": 18
+              }
+            ]
+          },
+          {
+            "file": "src/checkout/till.cpp",
+            "kind": "function",
+            "line": 5,
+            "name": "checkout.receipt(shop::Cart&)",
+            "sites": [
+              {
+                "kind": "member_call",
+                "line": 7
+              }
+            ]
+          },
+          {
+            "file": "src/checkout/till.cpp",
+            "kind": "function",
+            "line": 14,
+            "name": "checkout.sum(const shop::Priced&)",
+            "sites": [
+              {
+                "kind": "member_call",
+                "line": 15
+              }
+            ]
+          }
+        ],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": false,
+        "dependents": [
+          "1 src/report/report.c::function::print(const struct report*) function print(const struct report*) src/report/report.c:9-11"
+        ],
+        "incompleteBecause": [
+          {
+            "code": "unresolved_calls",
+            "detail": "2 call by bare name not bound by the resolver (alias, import or scope)"
+          },
+          {
+            "code": "untyped_member_calls",
+            "detail": "2 member call with an untyped receiver (may be another class's member)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "src/checkout/till.cpp",
+            "kind": "function",
+            "line": 10,
+            "name": "checkout.export_as(const shop::Cart*)",
+            "sites": [
+              {
+                "kind": "call",
+                "line": 11
+              }
+            ]
+          },
+          {
+            "file": "src/shop/cart.cpp",
+            "kind": "method",
+            "line": 17,
+            "name": "shop.Cart::label() const",
+            "sites": [
+              {
+                "kind": "call",
+                "line": 18
+              }
+            ]
+          },
+          {
+            "file": "src/checkout/till.cpp",
+            "kind": "function",
+            "line": 5,
+            "name": "checkout.receipt(shop::Cart&)",
+            "sites": [
+              {
+                "kind": "member_call",
+                "line": 7
+              }
+            ]
+          },
+          {
+            "file": "src/checkout/till.cpp",
+            "kind": "function",
+            "line": 14,
+            "name": "checkout.sum(const shop::Priced&)",
+            "sites": [
+              {
+                "kind": "member_call",
+                "line": 15
+              }
+            ]
+          }
+        ],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": false,
+        "dependents": [
+          "1 src/report/report.c::function::print(const struct report*) function print(const struct report*) src/report/report.c:9-11"
+        ],
+        "incompleteBecause": [
+          {
+            "code": "unresolved_calls",
+            "detail": "2 call by bare name not bound by the resolver (alias, import or scope)"
+          },
+          {
+            "code": "untyped_member_calls",
+            "detail": "2 member call with an untyped receiver (may be another class's member)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "src/checkout/till.cpp",
+            "kind": "function",
+            "line": 10,
+            "name": "checkout.export_as(const shop::Cart*)",
+            "sites": [
+              {
+                "kind": "call",
+                "line": 11
+              }
+            ]
+          },
+          {
+            "file": "src/shop/cart.cpp",
+            "kind": "method",
+            "line": 17,
+            "name": "shop.Cart::label() const",
+            "sites": [
+              {
+                "kind": "call",
+                "line": 18
+              }
+            ]
+          },
+          {
+            "file": "src/checkout/till.cpp",
+            "kind": "function",
+            "line": 5,
+            "name": "checkout.receipt(shop::Cart&)",
+            "sites": [
+              {
+                "kind": "member_call",
+                "line": 7
+              }
+            ]
+          },
+          {
+            "file": "src/checkout/till.cpp",
+            "kind": "function",
+            "line": 14,
+            "name": "checkout.sum(const shop::Priced&)",
+            "sites": [
+              {
+                "kind": "member_call",
+                "line": 15
+              }
+            ]
+          }
+        ],
+        "tests": []
+      }
+    },
+    "src/report/report.c::struct::report": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [
+          "1 src/report/report.c::function::total(const struct report*) function total(const struct report*) src/report/report.c:5-7",
+          "1 src/report/report.c::function::print(const struct report*) function print(const struct report*) src/report/report.c:9-11"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [
+          "1 src/report/report.c::function::total(const struct report*) function total(const struct report*) src/report/report.c:5-7",
+          "1 src/report/report.c::function::print(const struct report*) function print(const struct report*) src/report/report.c:9-11"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [
+          "1 src/report/report.c::function::total(const struct report*) function total(const struct report*) src/report/report.c:5-7",
+          "1 src/report/report.c::function::print(const struct report*) function print(const struct report*) src/report/report.c:9-11"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "src/shop/cart.cpp::namespace::shop": {
+      "depth 0": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "not_checked",
+            "detail": "code uses `shop` without a word the scan could look for"
+          }
+        ],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "not_checked",
+            "detail": "code uses `shop` without a word the scan could look for"
+          }
+        ],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "not_checked",
+            "detail": "code uses `shop` without a word the scan could look for"
+          }
+        ],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "src/shop/cart.cpp::namespace::shop::Cart::add(int,int)": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [
+          "1 src/checkout/till.cpp::namespace::checkout::receipt(shop::Cart&) function receipt(shop::Cart&) src/checkout/till.cpp:5-8"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [
+          "1 src/checkout/till.cpp::namespace::checkout::receipt(shop::Cart&) function receipt(shop::Cart&) src/checkout/till.cpp:5-8"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [
+          "1 src/checkout/till.cpp::namespace::checkout::receipt(shop::Cart&) function receipt(shop::Cart&) src/checkout/till.cpp:5-8"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "src/shop/cart.cpp::namespace::shop::Cart::label()const": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "src/shop/cart.cpp::namespace::shop::Cart::total()const": {
+      "depth 0": {
+        "complete": false,
+        "dependents": [
+          "1 src/checkout/till.cpp::namespace::checkout::receipt(shop::Cart&) function receipt(shop::Cart&) src/checkout/till.cpp:5-8",
+          "1 src/checkout/till.cpp::namespace::checkout::export_as(const shop::Cart*) function export_as(const shop::Cart*) src/checkout/till.cpp:10-12",
+          "1 src/shop/cart.cpp::namespace::shop::Cart::label()const method Cart::label() const src/shop/cart.cpp:17-19",
+          "1 src/checkout/till.cpp::namespace::checkout::sum(const shop::Priced&) function sum(const shop::Priced&) src/checkout/till.cpp:14-16"
+        ],
+        "incompleteBecause": [
+          {
+            "code": "unresolved_calls",
+            "detail": "1 call by bare name not bound by the resolver (alias, import or scope)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "src/report/report.c",
+            "kind": "function",
+            "line": 9,
+            "name": "print(const struct report*)",
+            "sites": [
+              {
+                "kind": "call",
+                "line": 10
+              }
+            ]
+          }
+        ],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": false,
+        "dependents": [
+          "1 src/checkout/till.cpp::namespace::checkout::receipt(shop::Cart&) function receipt(shop::Cart&) src/checkout/till.cpp:5-8",
+          "1 src/checkout/till.cpp::namespace::checkout::export_as(const shop::Cart*) function export_as(const shop::Cart*) src/checkout/till.cpp:10-12",
+          "1 src/shop/cart.cpp::namespace::shop::Cart::label()const method Cart::label() const src/shop/cart.cpp:17-19",
+          "1 src/checkout/till.cpp::namespace::checkout::sum(const shop::Priced&) function sum(const shop::Priced&) src/checkout/till.cpp:14-16"
+        ],
+        "incompleteBecause": [
+          {
+            "code": "unresolved_calls",
+            "detail": "1 call by bare name not bound by the resolver (alias, import or scope)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "src/report/report.c",
+            "kind": "function",
+            "line": 9,
+            "name": "print(const struct report*)",
+            "sites": [
+              {
+                "kind": "call",
+                "line": 10
+              }
+            ]
+          }
+        ],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": false,
+        "dependents": [
+          "1 src/checkout/till.cpp::namespace::checkout::receipt(shop::Cart&) function receipt(shop::Cart&) src/checkout/till.cpp:5-8",
+          "1 src/checkout/till.cpp::namespace::checkout::export_as(const shop::Cart*) function export_as(const shop::Cart*) src/checkout/till.cpp:10-12",
+          "1 src/shop/cart.cpp::namespace::shop::Cart::label()const method Cart::label() const src/shop/cart.cpp:17-19",
+          "1 src/checkout/till.cpp::namespace::checkout::sum(const shop::Priced&) function sum(const shop::Priced&) src/checkout/till.cpp:14-16"
+        ],
+        "incompleteBecause": [
+          {
+            "code": "unresolved_calls",
+            "detail": "1 call by bare name not bound by the resolver (alias, import or scope)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "src/report/report.c",
+            "kind": "function",
+            "line": 9,
+            "name": "print(const struct report*)",
+            "sites": [
+              {
+                "kind": "call",
+                "line": 10
+              }
+            ]
+          }
+        ],
+        "tests": []
+      }
+    },
+    "src/shop/cart.h::namespace::shop": {
+      "depth 0": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "not_checked",
+            "detail": "code uses `shop` without a word the scan could look for"
+          }
+        ],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "not_checked",
+            "detail": "code uses `shop` without a word the scan could look for"
+          }
+        ],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "not_checked",
+            "detail": "code uses `shop` without a word the scan could look for"
+          }
+        ],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "src/shop/cart.h::namespace::shop::Cart": {
+      "depth 0": {
+        "complete": false,
+        "dependents": [
+          "1 src/checkout/till.cpp::namespace::checkout::receipt(shop::Cart&) function receipt(shop::Cart&) src/checkout/till.cpp:5-8",
+          "1 src/checkout/till.cpp::namespace::checkout::export_as(const shop::Cart*) function export_as(const shop::Cart*) src/checkout/till.cpp:10-12"
+        ],
+        "incompleteBecause": [
+          {
+            "code": "value_refs",
+            "detail": "3 name used as a value (callback, registry, attribute access)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "src/shop/cart.cpp",
+            "kind": "method",
+            "line": 5,
+            "name": "shop.Cart::add(int, int)",
+            "sites": [
+              {
+                "kind": "value_ref",
+                "line": 5
+              }
+            ]
+          },
+          {
+            "file": "src/shop/cart.cpp",
+            "kind": "method",
+            "line": 9,
+            "name": "shop.Cart::total() const",
+            "sites": [
+              {
+                "kind": "value_ref",
+                "line": 9
+              }
+            ]
+          },
+          {
+            "file": "src/shop/cart.cpp",
+            "kind": "method",
+            "line": 17,
+            "name": "shop.Cart::label() const",
+            "sites": [
+              {
+                "kind": "value_ref",
+                "line": 17
+              }
+            ]
+          }
+        ],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": false,
+        "dependents": [
+          "1 src/checkout/till.cpp::namespace::checkout::receipt(shop::Cart&) function receipt(shop::Cart&) src/checkout/till.cpp:5-8",
+          "1 src/checkout/till.cpp::namespace::checkout::export_as(const shop::Cart*) function export_as(const shop::Cart*) src/checkout/till.cpp:10-12"
+        ],
+        "incompleteBecause": [
+          {
+            "code": "value_refs",
+            "detail": "3 name used as a value (callback, registry, attribute access)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "src/shop/cart.cpp",
+            "kind": "method",
+            "line": 5,
+            "name": "shop.Cart::add(int, int)",
+            "sites": [
+              {
+                "kind": "value_ref",
+                "line": 5
+              }
+            ]
+          },
+          {
+            "file": "src/shop/cart.cpp",
+            "kind": "method",
+            "line": 9,
+            "name": "shop.Cart::total() const",
+            "sites": [
+              {
+                "kind": "value_ref",
+                "line": 9
+              }
+            ]
+          },
+          {
+            "file": "src/shop/cart.cpp",
+            "kind": "method",
+            "line": 17,
+            "name": "shop.Cart::label() const",
+            "sites": [
+              {
+                "kind": "value_ref",
+                "line": 17
+              }
+            ]
+          }
+        ],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": false,
+        "dependents": [
+          "1 src/checkout/till.cpp::namespace::checkout::receipt(shop::Cart&) function receipt(shop::Cart&) src/checkout/till.cpp:5-8",
+          "1 src/checkout/till.cpp::namespace::checkout::export_as(const shop::Cart*) function export_as(const shop::Cart*) src/checkout/till.cpp:10-12"
+        ],
+        "incompleteBecause": [
+          {
+            "code": "value_refs",
+            "detail": "3 name used as a value (callback, registry, attribute access)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "src/shop/cart.cpp",
+            "kind": "method",
+            "line": 5,
+            "name": "shop.Cart::add(int, int)",
+            "sites": [
+              {
+                "kind": "value_ref",
+                "line": 5
+              }
+            ]
+          },
+          {
+            "file": "src/shop/cart.cpp",
+            "kind": "method",
+            "line": 9,
+            "name": "shop.Cart::total() const",
+            "sites": [
+              {
+                "kind": "value_ref",
+                "line": 9
+              }
+            ]
+          },
+          {
+            "file": "src/shop/cart.cpp",
+            "kind": "method",
+            "line": 17,
+            "name": "shop.Cart::label() const",
+            "sites": [
+              {
+                "kind": "value_ref",
+                "line": 17
+              }
+            ]
+          }
+        ],
+        "tests": []
+      }
+    },
+    "src/shop/cart.h::namespace::shop::Cart::add(int,int)": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [
+          "1 src/checkout/till.cpp::namespace::checkout::receipt(shop::Cart&) function receipt(shop::Cart&) src/checkout/till.cpp:5-8"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [
+          "1 src/checkout/till.cpp::namespace::checkout::receipt(shop::Cart&) function receipt(shop::Cart&) src/checkout/till.cpp:5-8"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [
+          "1 src/checkout/till.cpp::namespace::checkout::receipt(shop::Cart&) function receipt(shop::Cart&) src/checkout/till.cpp:5-8"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "src/shop/cart.h::namespace::shop::Cart::label()const": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "src/shop/cart.h::namespace::shop::Cart::total()const": {
+      "depth 0": {
+        "complete": false,
+        "dependents": [
+          "1 src/checkout/till.cpp::namespace::checkout::receipt(shop::Cart&) function receipt(shop::Cart&) src/checkout/till.cpp:5-8",
+          "1 src/checkout/till.cpp::namespace::checkout::export_as(const shop::Cart*) function export_as(const shop::Cart*) src/checkout/till.cpp:10-12",
+          "1 src/shop/cart.cpp::namespace::shop::Cart::label()const method Cart::label() const src/shop/cart.cpp:17-19",
+          "1 src/checkout/till.cpp::namespace::checkout::sum(const shop::Priced&) function sum(const shop::Priced&) src/checkout/till.cpp:14-16"
+        ],
+        "incompleteBecause": [
+          {
+            "code": "unresolved_calls",
+            "detail": "1 call by bare name not bound by the resolver (alias, import or scope)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "src/report/report.c",
+            "kind": "function",
+            "line": 9,
+            "name": "print(const struct report*)",
+            "sites": [
+              {
+                "kind": "call",
+                "line": 10
+              }
+            ]
+          }
+        ],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": false,
+        "dependents": [
+          "1 src/checkout/till.cpp::namespace::checkout::receipt(shop::Cart&) function receipt(shop::Cart&) src/checkout/till.cpp:5-8",
+          "1 src/checkout/till.cpp::namespace::checkout::export_as(const shop::Cart*) function export_as(const shop::Cart*) src/checkout/till.cpp:10-12",
+          "1 src/shop/cart.cpp::namespace::shop::Cart::label()const method Cart::label() const src/shop/cart.cpp:17-19",
+          "1 src/checkout/till.cpp::namespace::checkout::sum(const shop::Priced&) function sum(const shop::Priced&) src/checkout/till.cpp:14-16"
+        ],
+        "incompleteBecause": [
+          {
+            "code": "unresolved_calls",
+            "detail": "1 call by bare name not bound by the resolver (alias, import or scope)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "src/report/report.c",
+            "kind": "function",
+            "line": 9,
+            "name": "print(const struct report*)",
+            "sites": [
+              {
+                "kind": "call",
+                "line": 10
+              }
+            ]
+          }
+        ],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": false,
+        "dependents": [
+          "1 src/checkout/till.cpp::namespace::checkout::receipt(shop::Cart&) function receipt(shop::Cart&) src/checkout/till.cpp:5-8",
+          "1 src/checkout/till.cpp::namespace::checkout::export_as(const shop::Cart*) function export_as(const shop::Cart*) src/checkout/till.cpp:10-12",
+          "1 src/shop/cart.cpp::namespace::shop::Cart::label()const method Cart::label() const src/shop/cart.cpp:17-19",
+          "1 src/checkout/till.cpp::namespace::checkout::sum(const shop::Priced&) function sum(const shop::Priced&) src/checkout/till.cpp:14-16"
+        ],
+        "incompleteBecause": [
+          {
+            "code": "unresolved_calls",
+            "detail": "1 call by bare name not bound by the resolver (alias, import or scope)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "src/report/report.c",
+            "kind": "function",
+            "line": 9,
+            "name": "print(const struct report*)",
+            "sites": [
+              {
+                "kind": "call",
+                "line": 10
+              }
+            ]
+          }
+        ],
+        "tests": []
+      }
+    },
+    "src/shop/money.cpp::namespace::shop": {
+      "depth 0": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "not_checked",
+            "detail": "code uses `shop` without a word the scan could look for"
+          }
+        ],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "not_checked",
+            "detail": "code uses `shop` without a word the scan could look for"
+          }
+        ],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "not_checked",
+            "detail": "code uses `shop` without a word the scan could look for"
+          }
+        ],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "src/shop/money.cpp::namespace::shop::format(int)": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [
+          "1 src/checkout/till.cpp::namespace::checkout::receipt(shop::Cart&) function receipt(shop::Cart&) src/checkout/till.cpp:5-8",
+          "1 src/shop/cart.cpp::namespace::shop::Cart::label()const method Cart::label() const src/shop/cart.cpp:17-19"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "direct tests/cart_test.cpp::test::CartTest.Formats test CartTest.Formats tests/cart_test.cpp:5-7"
+        ]
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [
+          "1 src/checkout/till.cpp::namespace::checkout::receipt(shop::Cart&) function receipt(shop::Cart&) src/checkout/till.cpp:5-8",
+          "1 src/shop/cart.cpp::namespace::shop::Cart::label()const method Cart::label() const src/shop/cart.cpp:17-19"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "direct tests/cart_test.cpp::test::CartTest.Formats test CartTest.Formats tests/cart_test.cpp:5-7"
+        ]
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [
+          "1 src/checkout/till.cpp::namespace::checkout::receipt(shop::Cart&) function receipt(shop::Cart&) src/checkout/till.cpp:5-8",
+          "1 src/shop/cart.cpp::namespace::shop::Cart::label()const method Cart::label() const src/shop/cart.cpp:17-19"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "direct tests/cart_test.cpp::test::CartTest.Formats test CartTest.Formats tests/cart_test.cpp:5-7"
+        ]
+      }
+    },
+    "src/shop/money.cpp::namespace::shop::format(int,const std::string&)": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [
+          "1 src/checkout/till.cpp::namespace::checkout::export_as(const shop::Cart*) function export_as(const shop::Cart*) src/checkout/till.cpp:10-12"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [
+          "1 src/checkout/till.cpp::namespace::checkout::export_as(const shop::Cart*) function export_as(const shop::Cart*) src/checkout/till.cpp:10-12"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [
+          "1 src/checkout/till.cpp::namespace::checkout::export_as(const shop::Cart*) function export_as(const shop::Cart*) src/checkout/till.cpp:10-12"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "src/shop/money.h::namespace::shop": {
+      "depth 0": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "not_checked",
+            "detail": "code uses `shop` without a word the scan could look for"
+          }
+        ],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "not_checked",
+            "detail": "code uses `shop` without a word the scan could look for"
+          }
+        ],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "not_checked",
+            "detail": "code uses `shop` without a word the scan could look for"
+          }
+        ],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "src/shop/money.h::namespace::shop::Priced": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [
+          "1 src/checkout/till.cpp::namespace::checkout::sum(const shop::Priced&) function sum(const shop::Priced&) src/checkout/till.cpp:14-16",
+          "1 src/shop/cart.h::namespace::shop::Cart class Cart src/shop/cart.h:10-18",
+          "2 src/checkout/till.cpp::namespace::checkout::receipt(shop::Cart&) function receipt(shop::Cart&) src/checkout/till.cpp:5-8",
+          "2 src/checkout/till.cpp::namespace::checkout::export_as(const shop::Cart*) function export_as(const shop::Cart*) src/checkout/till.cpp:10-12"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [
+          "1 src/checkout/till.cpp::namespace::checkout::sum(const shop::Priced&) function sum(const shop::Priced&) src/checkout/till.cpp:14-16",
+          "1 src/shop/cart.h::namespace::shop::Cart class Cart src/shop/cart.h:10-18"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [
+          "1 src/checkout/till.cpp::namespace::checkout::sum(const shop::Priced&) function sum(const shop::Priced&) src/checkout/till.cpp:14-16",
+          "1 src/shop/cart.h::namespace::shop::Cart class Cart src/shop/cart.h:10-18",
+          "2 src/checkout/till.cpp::namespace::checkout::receipt(shop::Cart&) function receipt(shop::Cart&) src/checkout/till.cpp:5-8",
+          "2 src/checkout/till.cpp::namespace::checkout::export_as(const shop::Cart*) function export_as(const shop::Cart*) src/checkout/till.cpp:10-12"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "src/shop/money.h::namespace::shop::Priced::total()const": {
+      "depth 0": {
+        "complete": false,
+        "dependents": [
+          "1 src/checkout/till.cpp::namespace::checkout::sum(const shop::Priced&) function sum(const shop::Priced&) src/checkout/till.cpp:14-16"
+        ],
+        "incompleteBecause": [
+          {
+            "code": "unresolved_calls",
+            "detail": "3 call by bare name not bound by the resolver (alias, import or scope)"
+          },
+          {
+            "code": "untyped_member_calls",
+            "detail": "1 member call with an untyped receiver (may be another class's member)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "src/shop/cart.cpp",
+            "kind": "method",
+            "line": 17,
+            "name": "shop.Cart::label() const",
+            "sites": [
+              {
+                "kind": "call",
+                "line": 18
+              }
+            ]
+          },
+          {
+            "file": "src/checkout/till.cpp",
+            "kind": "function",
+            "line": 10,
+            "name": "checkout.export_as(const shop::Cart*)",
+            "sites": [
+              {
+                "kind": "call",
+                "line": 11
+              }
+            ]
+          },
+          {
+            "file": "src/report/report.c",
+            "kind": "function",
+            "line": 9,
+            "name": "print(const struct report*)",
+            "sites": [
+              {
+                "kind": "call",
+                "line": 10
+              }
+            ]
+          },
+          {
+            "file": "src/checkout/till.cpp",
+            "kind": "function",
+            "line": 5,
+            "name": "checkout.receipt(shop::Cart&)",
+            "sites": [
+              {
+                "kind": "member_call",
+                "line": 7
+              }
+            ]
+          }
+        ],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": false,
+        "dependents": [
+          "1 src/checkout/till.cpp::namespace::checkout::sum(const shop::Priced&) function sum(const shop::Priced&) src/checkout/till.cpp:14-16"
+        ],
+        "incompleteBecause": [
+          {
+            "code": "unresolved_calls",
+            "detail": "3 call by bare name not bound by the resolver (alias, import or scope)"
+          },
+          {
+            "code": "untyped_member_calls",
+            "detail": "1 member call with an untyped receiver (may be another class's member)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "src/shop/cart.cpp",
+            "kind": "method",
+            "line": 17,
+            "name": "shop.Cart::label() const",
+            "sites": [
+              {
+                "kind": "call",
+                "line": 18
+              }
+            ]
+          },
+          {
+            "file": "src/checkout/till.cpp",
+            "kind": "function",
+            "line": 10,
+            "name": "checkout.export_as(const shop::Cart*)",
+            "sites": [
+              {
+                "kind": "call",
+                "line": 11
+              }
+            ]
+          },
+          {
+            "file": "src/report/report.c",
+            "kind": "function",
+            "line": 9,
+            "name": "print(const struct report*)",
+            "sites": [
+              {
+                "kind": "call",
+                "line": 10
+              }
+            ]
+          },
+          {
+            "file": "src/checkout/till.cpp",
+            "kind": "function",
+            "line": 5,
+            "name": "checkout.receipt(shop::Cart&)",
+            "sites": [
+              {
+                "kind": "member_call",
+                "line": 7
+              }
+            ]
+          }
+        ],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": false,
+        "dependents": [
+          "1 src/checkout/till.cpp::namespace::checkout::sum(const shop::Priced&) function sum(const shop::Priced&) src/checkout/till.cpp:14-16"
+        ],
+        "incompleteBecause": [
+          {
+            "code": "unresolved_calls",
+            "detail": "3 call by bare name not bound by the resolver (alias, import or scope)"
+          },
+          {
+            "code": "untyped_member_calls",
+            "detail": "1 member call with an untyped receiver (may be another class's member)"
+          }
+        ],
+        "possibleCallers": [
+          {
+            "file": "src/shop/cart.cpp",
+            "kind": "method",
+            "line": 17,
+            "name": "shop.Cart::label() const",
+            "sites": [
+              {
+                "kind": "call",
+                "line": 18
+              }
+            ]
+          },
+          {
+            "file": "src/checkout/till.cpp",
+            "kind": "function",
+            "line": 10,
+            "name": "checkout.export_as(const shop::Cart*)",
+            "sites": [
+              {
+                "kind": "call",
+                "line": 11
+              }
+            ]
+          },
+          {
+            "file": "src/report/report.c",
+            "kind": "function",
+            "line": 9,
+            "name": "print(const struct report*)",
+            "sites": [
+              {
+                "kind": "call",
+                "line": 10
+              }
+            ]
+          },
+          {
+            "file": "src/checkout/till.cpp",
+            "kind": "function",
+            "line": 5,
+            "name": "checkout.receipt(shop::Cart&)",
+            "sites": [
+              {
+                "kind": "member_call",
+                "line": 7
+              }
+            ]
+          }
+        ],
+        "tests": []
+      }
+    },
+    "src/shop/money.h::namespace::shop::Priced::~Priced()": {
+      "depth 0": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "not_checked",
+            "detail": "code uses `~Priced()` without a word the scan could look for"
+          }
+        ],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "not_checked",
+            "detail": "code uses `~Priced()` without a word the scan could look for"
+          }
+        ],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": false,
+        "dependents": [],
+        "incompleteBecause": [
+          {
+            "code": "not_checked",
+            "detail": "code uses `~Priced()` without a word the scan could look for"
+          }
+        ],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "src/shop/money.h::namespace::shop::format(int)": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [
+          "1 src/checkout/till.cpp::namespace::checkout::receipt(shop::Cart&) function receipt(shop::Cart&) src/checkout/till.cpp:5-8",
+          "1 src/shop/cart.cpp::namespace::shop::Cart::label()const method Cart::label() const src/shop/cart.cpp:17-19"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "direct tests/cart_test.cpp::test::CartTest.Formats test CartTest.Formats tests/cart_test.cpp:5-7"
+        ]
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [
+          "1 src/checkout/till.cpp::namespace::checkout::receipt(shop::Cart&) function receipt(shop::Cart&) src/checkout/till.cpp:5-8",
+          "1 src/shop/cart.cpp::namespace::shop::Cart::label()const method Cart::label() const src/shop/cart.cpp:17-19"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "direct tests/cart_test.cpp::test::CartTest.Formats test CartTest.Formats tests/cart_test.cpp:5-7"
+        ]
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [
+          "1 src/checkout/till.cpp::namespace::checkout::receipt(shop::Cart&) function receipt(shop::Cart&) src/checkout/till.cpp:5-8",
+          "1 src/shop/cart.cpp::namespace::shop::Cart::label()const method Cart::label() const src/shop/cart.cpp:17-19"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": [
+          "direct tests/cart_test.cpp::test::CartTest.Formats test CartTest.Formats tests/cart_test.cpp:5-7"
+        ]
+      }
+    },
+    "src/shop/money.h::namespace::shop::format(int,const std::string&)": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [
+          "1 src/checkout/till.cpp::namespace::checkout::export_as(const shop::Cart*) function export_as(const shop::Cart*) src/checkout/till.cpp:10-12"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [
+          "1 src/checkout/till.cpp::namespace::checkout::export_as(const shop::Cart*) function export_as(const shop::Cart*) src/checkout/till.cpp:10-12"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [
+          "1 src/checkout/till.cpp::namespace::checkout::export_as(const shop::Cart*) function export_as(const shop::Cart*) src/checkout/till.cpp:10-12"
+        ],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    },
+    "tests/cart_test.cpp::test::CartTest.Formats": {
+      "depth 0": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 1": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      },
+      "depth 2": {
+        "complete": true,
+        "dependents": [],
+        "incompleteBecause": [],
+        "possibleCallers": [],
+        "tests": []
+      }
+    }
+  }
+}

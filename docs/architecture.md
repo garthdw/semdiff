@@ -110,6 +110,8 @@ A name that holds a signature, such as Swift's `add(item:count:)`, is also found
 
 In a language of namespaces, an import opens a namespace and names no file. `graph.rs` then indexes declarations by their full path, `Shop.Billing.Cart`, and looks a name up from the innermost type or namespace outwards, then in what the file opens. Project files can open namespaces for the files below them, so the plugin reads them as manifests.
 
+C++ uses the same index, but a file sees only what it includes. `graph.rs` follows the includes of each file and drops the declarations that they don't reach. A prototype it does reach brings in the definition. A method defined outside its class counts as a member of that class.
+
 Never linking by a shared name alone means some real uses have no edge. `completeness.rs` covers the gap: it scans for every mention of the base name, and reports the ones that no edge explains as possible callers. An answer is either complete or says what is missing.
 
 `semdiff_impact.rs` combines the two into a report. For a deleted entity, which those files no longer have, it matches by name instead.

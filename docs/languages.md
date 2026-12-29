@@ -17,7 +17,7 @@ weight: 90
 | Lua | `lua` | `.lua` | by name |
 | Swift | `swift` | `.swift` | yes |
 | C# | `csharp` | `.cs` | yes |
-| C++ | `cpp` | `.cpp`, `.cc`, `.cxx`, `.c`, `.h`, `.hpp`, `.hh`, `.hxx`, `.ipp`, `.tpp`, `.inl` | no |
+| C++ | `cpp` | `.cpp`, `.cc`, `.cxx`, `.c`, `.h`, `.hpp`, `.hh`, `.hxx`, `.ipp`, `.tpp`, `.inl` | yes |
 | Shell | `shell` | `.sh`, `.bash` | by name |
 | Just | `just` | `justfile`, `.justfile`, `.just` | no |
 | Make | `make` | `Makefile`, `GNUmakefile`, `.mk`, `.mak`, `.make` | no |
@@ -110,10 +110,17 @@ C# has these limits:
 - `template <…>` and `friend` belong to the declaration they start.
 - Each `#include`, `#if` and `#endif` is a line of its own, so an include guard doesn't make a header one change.
 - `TEST`, `TEST_F`, `TEST_P` and typed tests of GoogleTest, test cases of Boost, and `TEST_CASE` and `SCENARIO` of Catch2 and doctest are entities, named as `CartTest.Adds` or `adds items`.
+- A name means what its file reaches through `#include`, directly or through other headers. semdiff looks it up in the classes and namespaces around it, then in the namespaces that a `using` opens.
+- A use of a function declared in a header is a consumer of the declaration and of the definition, even though the file doesn't include the definition.
+- A call is a consumer of the overloads that take its number of arguments. When none does, such as a call that leaves out a default, it's a consumer of every overload.
+- A call through a base class is a consumer of the methods that override it.
+- A file that includes nothing, such as an `.inl`, sees what the files that include it see.
 
 C++ has these limits:
 
-- semdiff doesn't find the consumers of C++ code.
+- semdiff doesn't read include paths from the build. It finds `#include "shop/cart.h"` next to the file, or as the end of a path in the repository. When several files fit, or none does, uses of what it declares show as possible consumers.
+- semdiff doesn't work out the type of an iterator, a lambda parameter, or what a container returns, such as `carts.front()`. Calls on them show as possible consumers. So do names in the value of a macro.
+- semdiff finds the members of an `inline namespace` only by their full name.
 - semdiff reads C as C++. A C file that uses a word of C++ as a name, such as `class` or `new`, has syntax errors, and so has an Objective-C header.
 - The parser doesn't expand macros. semdiff looks past the common ones when their names are in capitals: `class SHOP_API Cart`, `SHOP_API int total();`, `Q_OBJECT` and other macros on a line of their own, and `extern "C"` inside `#ifdef __cplusplus`. Other macros that aren't valid C++ by themselves are syntax errors.
 - An `#if` whose branches open different braces is a syntax error.

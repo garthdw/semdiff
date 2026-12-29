@@ -4,7 +4,9 @@ use std::sync::LazyLock;
 
 use tree_sitter::{Language as Grammar, Query};
 
-use semdiff_lang_api::extract::{Entity, Extractor, Found, Name, without_last_group};
+use semdiff_lang_api::extract::{
+    Entity, Extractor, Found, Name, parameter_count, without_last_group,
+};
 use semdiff_lang_api::syntax::{Syntax, SyntaxNode as Node};
 use semdiff_lang_api::tokens::LeafKind;
 use semdiff_lang_api::{
@@ -259,19 +261,7 @@ impl LanguageGraph for CSharp {
     }
 
     fn parameter_count(&self, name: &str) -> Option<usize> {
-        let head = without_last_group(name, '(', ')')?;
-        let parameters = name.get(head.len() + 1..name.len() - 1)?;
-        let mut depth = 0_usize;
-        let mut count = usize::from(!parameters.is_empty());
-        for character in parameters.chars() {
-            match character {
-                '<' | '(' | '[' => depth += 1,
-                '>' | ')' | ']' => depth = depth.saturating_sub(1),
-                ',' if depth == 0 => count += 1,
-                _ => {}
-            }
-        }
-        Some(count)
+        parameter_count(name)
     }
 
     fn mentioned<'n>(&self, kind: &str, name: &'n str) -> Mentioned<'n> {

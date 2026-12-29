@@ -96,6 +96,9 @@ struct Parsed {
     module_files: Vec<(String, String)>,
     /// Each with the entity that stands for it.
     exports: Vec<(Export, Option<usize>)>,
+    includes: Vec<String>,
+    /// See `References::forward_declared`.
+    forward_declared: Vec<String>,
     declared_name: Option<String>,
     /// Its entities among the graph's.
     range: Range<usize>,
@@ -272,6 +275,23 @@ impl Graph {
                     .into_iter()
                     .filter_map(|element| Some((at(element.offset)?, element))),
             );
+            types.defined_apart.extend(
+                found
+                    .defined_apart
+                    .into_iter()
+                    .filter_map(|(offset, path)| Some((at(offset)?, path))),
+            );
+            types
+                .prototypes
+                .extend(found.prototypes.into_iter().filter_map(at));
+            types
+                .file_local
+                .extend(found.file_local.into_iter().filter_map(at));
+            for (offset, name) in found.also_named {
+                if let Some(entity) = at(offset) {
+                    types.also_named.entry(entity).or_default().push(name);
+                }
+            }
             parsed.push(Parsed {
                 path: (*path).clone(),
                 language,
@@ -292,6 +312,8 @@ impl Graph {
                         (export, holder)
                     })
                     .collect(),
+                includes: found.includes,
+                forward_declared: found.forward_declared,
                 declared_name,
                 range: first..nodes.len(),
                 extents,
@@ -640,6 +662,16 @@ struct Memo<'a> {
     inferred: FastMap<usize, Vec<Holder<'a>>>,
     /// The module a spelling loads, by file and spelling.
     loaded: FastMap<(&'a str, &'a str), Option<&'a str>>,
+    /// What the file last asked about sees.
+    seen: Option<(&'a str, Seen<'a>)>,
+}
+
+/// What a file sees in a language where that is what it includes.
+#[derive(Default)]
+struct Seen<'a> {
+    files: HashSet<&'a str>,
+    /// The types those files only say exist.
+    forward_declared: HashSet<&'a str>,
 }
 
 /// One worker's resolving: the resolver and what it has found out so far.
@@ -663,6 +695,11 @@ struct Resolver<'a> {
     nodes: &'a [Node],
     index: &'a FileIndex<'a>,
     files: FastMap<&'a str, FileState<'a>>,
+    /// The files that include each file.
+    includers: FastMap<&'a str, Vec<&'a str>>,
+    /// The entity each entity is declared in, or is a member of when it is
+    /// defined apart from its type.
+    parents: Vec<Option<usize>>,
     keys: &'a Keys,
     types: &'a Types,
     /// Entities of no parent and no receiver that declare their name, by
@@ -791,6 +828,24 @@ struct Types {
     underlying: HashMap<usize, String>,
     /// The type elements, by the interface each is in.
     type_elements: Vec<(usize, TypeElement)>,
+    /// Entities declared outside of the type, as a path, they are members of.
+    defined_apart: BTreeMap<usize, String>,
+    /// The functions and variables defined by another entity.
+    prototypes: HashSet<usize>,
+    /// The entities no other file can declare and use.
+    file_local: HashSet<usize>,
+    /// Other names for an entity, where it is declared.
+    also_named: HashMap<usize, Vec<String>>,
+}
+
+impl Types {
+    fn other_names(&self, entity: usize) -> impl Iterator<Item = &str> {
+        self.also_named
+            .get(&entity)
+            .into_iter()
+            .flatten()
+            .map(String::as_str)
+    }
 }
 
 /// The types a type element of a Go constraint admits.
@@ -903,6 +958,9 @@ struct FileState<'a> {
     imports: FileImports<'a>,
     opened: Opened<'a>,
     names: &'a Names,
+    /// The files it includes, of those in the tree.
+    includes: Vec<&'a str>,
+    forward_declared: &'a [String],
 }
 
 impl FileState<'_> {
@@ -1111,12 +1169,25 @@ impl<'a> Resolver<'a> {
         index: &'a FileIndex<'a>,
     ) -> Self {
         let opened = opened_everywhere(parsed, index);
+        let included = map_in_parallel(parsed, |file| {
+            file.includes
+                .iter()
+                .filter_map(|spelled| index.find_file(&file.path, std::slice::from_ref(spelled)))
+                .collect::<Vec<_>>()
+        });
+        let mut includers: FastMap<&str, Vec<&str>> = FastMap::default();
+        for (file, included) in parsed.iter().zip(&included) {
+            for included in included {
+                includers.entry(included).or_default().push(&file.path);
+            }
+        }
         let mut resolver = Self {
             nodes,
             index,
             files: parsed
                 .iter()
-                .filter_map(|file| {
+                .zip(included)
+                .filter_map(|(file, includes)| {
                     let scope = index.get(&file.path)?;
                     let state = FileState {
                         language: file.language,
@@ -1124,10 +1195,14 @@ impl<'a> Resolver<'a> {
                         imports: FileImports::default(),
                         opened: opened_in(file, opened.get(scope), index),
                         names: &file.names,
+                        includes,
+                        forward_declared: &file.forward_declared,
                     };
                     Some((file.path.as_str(), state))
                 })
                 .collect(),
+            includers,
+            parents: nodes.iter().map(|node| node.parent).collect(),
             keys,
             types,
             top_level: FastMap::default(),
@@ -1167,11 +1242,11 @@ impl<'a> Resolver<'a> {
             let Some(state) = resolver.files.get(node.file.as_str()) else {
                 continue;
             };
-            if state.is_namespace(node) {
+            if state.is_namespace(node) || types.defined_apart.contains_key(&position) {
                 continue;
             }
             let scope = state.scope;
-            for name in state.names_of(node) {
+            for name in state.names_of(node).chain(types.other_names(position)) {
                 match (node.parent, &node.receiver) {
                     (None, None) if alias_holders.contains(&position) => {}
                     (None, None) => resolver
@@ -1219,19 +1294,14 @@ impl<'a> Resolver<'a> {
                 Some((owner, resolver.declaring_type(file, path, *offset)?))
             })
             .collect();
-        for (position, node) in nodes.iter().enumerate() {
-            if let Some((scope, key)) = resolver.member_of(position)
-                && let Some(state) = resolver.files.get(node.file.as_str())
+        for position in 0..nodes.len() {
+            if !types.defined_apart.contains_key(&position)
+                && let Some((scope, key)) = resolver.member_of(position)
             {
-                for name in state.names_of(node) {
-                    resolver
-                        .members
-                        .entry((scope, key, name))
-                        .or_default()
-                        .push(position);
-                }
+                resolver.add_member(scope, key, position);
             }
         }
+        resolver.add_defined_apart();
         resolver.add_extensions();
         for field in &types.fields {
             if let Some((scope, key)) = resolver.owner_of(field.owner) {
@@ -1309,13 +1379,114 @@ impl<'a> Resolver<'a> {
         }
     }
 
+    /// Adds an entity to the members of the owner `key`, or to what is
+    /// declared in none, where the key is empty: that of an owner without a
+    /// name (a C++ anonymous namespace).
+    fn add_member(&mut self, scope: &'a str, key: &'a str, member: usize) {
+        let Some(node) = self.nodes.get(member) else {
+            return;
+        };
+        let Some(state) = self.files.get(node.file.as_str()) else {
+            return;
+        };
+        for name in state.names_of(node).chain(self.types.other_names(member)) {
+            let members = if key.is_empty() {
+                self.top_level.entry((scope, name)).or_default()
+            } else {
+                self.members.entry((scope, key, name)).or_default()
+            };
+            members.push(member);
+        }
+    }
+
+    /// Makes what is defined apart from its type a member of it. The types go
+    /// first, as others can be members of those.
+    fn add_defined_apart(&mut self) {
+        let known = self.types;
+        let (types, others): (Vec<_>, Vec<_>) =
+            known.defined_apart.iter().partition(|&(&entity, _)| {
+                self.nodes
+                    .get(entity)
+                    .is_some_and(|node| self.is_kind_of(node, |rules| rules.owner_kinds))
+            });
+        for apart in [types, others] {
+            let mut session = Session::new(self);
+            let owners: Vec<_> = apart
+                .into_iter()
+                .map(|(&entity, path)| {
+                    let mut owners = self.entities_at(entity, path, true);
+                    session.keep_seen(entity, &mut owners);
+                    (entity, path, owners.first().copied())
+                })
+                .collect();
+            for (entity, path, owner) in owners {
+                if let Some(parent) = self.parents.get_mut(entity)
+                    && owner.is_some()
+                {
+                    *parent = owner;
+                }
+                if let Some((scope, key)) = owner.and_then(|owner| self.owner_of(owner)) {
+                    self.add_member(scope, key, entity);
+                } else {
+                    // A function of a namespace: `int shop::round(int n)`.
+                    let scope = self
+                        .nodes
+                        .get(entity)
+                        .map_or("", |node| self.scope(&node.file));
+                    self.add_member(scope, path, entity);
+                }
+            }
+        }
+    }
+
+    /// What `file` sees: the files it includes, directly or through others.
+    /// One that includes nothing is read as part of those that include it.
+    fn seen_by(&self, file: &'a str) -> Seen<'a> {
+        let mut seen = Seen::default();
+        let mut pending = vec![file];
+        if self
+            .files
+            .get(file)
+            .is_some_and(|state| state.includes.is_empty())
+        {
+            pending.extend(self.includers.get(file).into_iter().flatten());
+        }
+        while let Some(file) = pending.pop() {
+            if seen.files.insert(file)
+                && let Some(state) = self.files.get(file)
+            {
+                pending.extend(&state.includes);
+                seen.forward_declared
+                    .extend(state.forward_declared.iter().map(String::as_str));
+            }
+        }
+        seen
+    }
+
+    /// Whether `definition` can be what `prototype` declares: they are
+    /// members of the same owner, or of none, with as many parameters.
+    fn defines(&self, definition: usize, prototype: usize) -> bool {
+        let parameters = |entity: usize| {
+            let node = self.nodes.get(entity)?;
+            let language = self.files.get(node.file.as_str())?.language;
+            language.parameter_count(&node.name)
+        };
+        self.types.prototypes.contains(&prototype)
+            && !self.types.file_local.contains(&prototype)
+            && !self.types.file_local.contains(&definition)
+            && self.member_of(definition) == self.member_of(prototype)
+            && parameters(definition) == parameters(prototype)
+    }
+
     fn resolve_supertypes(&self) -> (Vec<(usize, usize)>, Tiers<'a>, HashSet<Holder<'a>>) {
         let mut session = Session::new(self);
         let mut supertypes = Vec::new();
         let mut bases: Lineages<'a> = FastMap::default();
         for (subtype, implements) in &self.types.implements {
             let named = if self.has_namespaces(*subtype) {
-                self.entities_at(*subtype, &implements.supertype, true)
+                let mut named = self.entities_at(*subtype, &implements.supertype, true);
+                session.keep_seen(*subtype, &mut named);
+                named
             } else {
                 session.entities_named(*subtype, &implements.supertype, implements.offset)
             };
@@ -1591,8 +1762,8 @@ impl<'a> Resolver<'a> {
     /// type (Go), the type of its package.
     fn owner(&self, position: usize) -> Option<usize> {
         let node = self.nodes.get(position)?;
-        if node.parent.is_some() {
-            return node.parent;
+        if let Some(parent) = self.parent(position) {
+            return Some(parent);
         }
         let receiver = node.receiver.as_deref()?;
         let kinds = self
@@ -1612,11 +1783,12 @@ impl<'a> Resolver<'a> {
             })
     }
 
+    fn parent(&self, index: usize) -> Option<usize> {
+        *self.parents.get(index)?
+    }
+
     fn ancestors(&self, index: usize) -> impl Iterator<Item = usize> {
-        std::iter::successors(
-            self.nodes.get(index).and_then(|node| node.parent),
-            |&parent| self.nodes.get(parent).and_then(|node| node.parent),
-        )
+        std::iter::successors(self.parent(index), |&parent| self.parent(parent))
     }
 
     /// Whether `inner` is declared in `outer` and `outer` holds members (a
@@ -1651,7 +1823,7 @@ impl<'a> Resolver<'a> {
         if let Some(key) = self.keys.receiver.get(entity)?.as_deref() {
             return Some((self.scope(&node.file), key));
         }
-        let parent = node.parent?;
+        let parent = self.parent(entity)?;
         self.is_kind_of(self.nodes.get(parent)?, |rules| rules.owner_kinds)
             .then(|| self.owner_of(parent))?
     }
@@ -1793,6 +1965,12 @@ impl<'a> Resolver<'a> {
     /// The holders an entity stands for: itself when it is a type, and the
     /// type of its value.
     fn entity_holders(&self, entity: usize) -> Vec<Holder<'a>> {
+        self.holders_past(entity, &mut Vec::new())
+    }
+
+    /// `entity_holders`, without what the values and aliases in `followed`
+    /// lead to: they can lead in a circle (`typedef struct cart cart;`).
+    fn holders_past(&self, entity: usize, followed: &mut Vec<usize>) -> Vec<Holder<'a>> {
         let Some(node) = self.nodes.get(entity) else {
             return Vec::new();
         };
@@ -1802,8 +1980,11 @@ impl<'a> Resolver<'a> {
         {
             holders.push(Holder::Type(scope, Cow::Borrowed(key)));
         }
-        if let Some(spelled) = self.types.holds.get(&entity) {
-            holders.extend(self.type_holders(entity, spelled, 0));
+        if let Some(spelled) = self.types.holds.get(&entity)
+            && !followed.contains(&entity)
+        {
+            followed.push(entity);
+            holders.extend(self.spelled_holders(entity, spelled, 0, followed));
         }
         holders
     }
@@ -1811,11 +1992,22 @@ impl<'a> Resolver<'a> {
     /// The owners the type `spelled` names where `from` is: as spelled, or
     /// through the imports of its file or the modules of the tree.
     fn type_holders(&self, from: usize, spelled: &str, offset: usize) -> Vec<Holder<'a>> {
+        self.spelled_holders(from, spelled, offset, &mut Vec::new())
+    }
+
+    /// `type_holders`, without what those in `followed` lead to.
+    fn spelled_holders(
+        &self,
+        from: usize,
+        spelled: &str,
+        offset: usize,
+        followed: &mut Vec<usize>,
+    ) -> Vec<Holder<'a>> {
         // An array of a type is a holder of its own, whose members are not
         // the type's; its elements are.
         if let Some(element) = spelled.strip_suffix("[]") {
             return self
-                .type_holders(from, element, offset)
+                .spelled_holders(from, element, offset, followed)
                 .into_iter()
                 .filter_map(|holder| match holder {
                     Holder::Type(scope, key) => {
@@ -1831,9 +2023,11 @@ impl<'a> Resolver<'a> {
         let scope = self.scope(file);
         if self.has_namespaces(from) {
             let declared: Vec<_> = self
-                .entities_at(from, spelled, true)
+                .entities_past(from, spelled, true, followed)
                 .into_iter()
-                .flat_map(|entity| self.entity_holders(entity))
+                // `typedef struct cart cart;` names the other `cart`.
+                .filter(|&entity| entity != from)
+                .flat_map(|entity| self.holders_past(entity, followed))
                 .collect();
             if !declared.is_empty() {
                 return declared;
@@ -1975,10 +2169,24 @@ impl<'a> Resolver<'a> {
     /// What the whole `path` names where `from` is, in a language of
     /// namespaces.
     fn entities_at(&self, from: usize, path: &str, types_only: bool) -> Vec<usize> {
+        self.entities_past(from, path, types_only, &mut Vec::new())
+    }
+
+    /// `entities_at`, without what those in `followed` lead to.
+    fn entities_past(
+        &self,
+        from: usize,
+        path: &str,
+        types_only: bool,
+        followed: &mut Vec<usize>,
+    ) -> Vec<usize> {
         let (mut found, rest) = self.found_outward(from, path, types_only);
         for name in rest.split('.').filter(|name| !name.is_empty()) {
             let mut hits = Hits::default();
-            for holder in found.iter().flat_map(|&entity| self.entity_holders(entity)) {
+            for holder in found
+                .iter()
+                .flat_map(|&entity| self.holders_past(entity, followed))
+            {
                 self.members(&holder, name, &mut hits, 0);
             }
             found = hits.entities;
@@ -2020,6 +2228,16 @@ impl<'a> Resolver<'a> {
                     Holder::Module(..) | Holder::Promise(_) | Holder::Super(..) => Vec::new(),
                 };
                 return (element, Vec::new());
+            }
+            Step::Pointee => {
+                let pointee = match holder {
+                    Holder::Type(scope, key) => {
+                        let element = key.strip_suffix("[]").map(ToOwned::to_owned);
+                        Holder::Type(scope, element.map_or_else(|| key.clone(), Cow::Owned))
+                    }
+                    other => other.clone(),
+                };
+                return (vec![pointee], Vec::new());
             }
             // Awaiting what is no promise leaves it as it is.
             Step::Awaited => {
@@ -2661,7 +2879,7 @@ impl<'a> Resolver<'a> {
         // initialises a value of its own type only.
         let mut members_of_parent: HashMap<usize, Vec<usize>> = HashMap::new();
         for (index, node) in self.nodes.iter().enumerate() {
-            if let Some(parent) = node.parent
+            if let Some(parent) = self.parent(index)
                 && !self.files.get(node.file.as_str()).is_some_and(|state| {
                     state
                         .language
@@ -2712,6 +2930,47 @@ impl<'a> Deref for Session<'_, 'a> {
 }
 
 impl<'a> Session<'_, 'a> {
+    /// Of `entities`, which the file of `from` names, keeps those it can mean:
+    /// what it sees, and what defines a function or a variable that it sees
+    /// declared or is of a type that it is told exists.
+    fn keep_seen(&mut self, from: usize, entities: &mut Vec<usize>) {
+        let resolver = self.resolver;
+        let nodes = resolver.nodes;
+        let Some(file) = nodes.get(from).map(|node| node.file.as_str()) else {
+            return;
+        };
+        let file_of = |entity: usize| nodes.get(entity).map_or("", |node| node.file.as_str());
+        if entities.iter().all(|&entity| file_of(entity) == file)
+            || !resolver
+                .files
+                .get(file)
+                .is_some_and(|state| state.language.rules().sees_included_only)
+        {
+            return;
+        }
+        let seen = match &mut self.memo.seen {
+            Some((of, seen)) if *of == file => &*seen,
+            stale => &stale.insert((file, resolver.seen_by(file))).1,
+        };
+        let visible: Vec<usize> = entities
+            .iter()
+            .copied()
+            .filter(|&entity| seen.files.contains(file_of(entity)))
+            .collect();
+        let is_only = entities.len() == 1;
+        entities.retain(|&entity| {
+            seen.files.contains(file_of(entity))
+                || visible
+                    .iter()
+                    .any(|&prototype| resolver.defines(entity, prototype))
+                || is_only
+                    && nodes.get(entity).is_some_and(|node| {
+                        seen.forward_declared.contains(node.name.as_str())
+                            && resolver.is_kind_of(node, |rules| rules.owner_kinds)
+                    })
+        });
+    }
+
     /// The types the functions `callees` return: as declared, else the one
     /// their `return`s agree on.
     fn returned_holders(&mut self, callees: &[usize]) -> Vec<Holder<'a>> {
@@ -2806,6 +3065,14 @@ impl<'a> Session<'_, 'a> {
                 self.through(from, start, steps, offset, name, false, found);
             }
         }
+        self.keep_seen(from, found);
+        found.retain(|&entity| {
+            self.nodes.get(entity).is_some_and(|node| {
+                self.files
+                    .get(node.file.as_str())
+                    .is_some_and(|state| !state.is_namespace(node))
+            })
+        });
         if let UsedAs::Call(arguments) = reference.used_as {
             self.keep_taking(arguments, found);
         }
@@ -2945,6 +3212,13 @@ impl<'a> Session<'_, 'a> {
     ) -> (Vec<Holder<'a>>, Vec<usize>) {
         if self.has_namespaces(from) {
             let (used, rest) = self.found_outward(from, path, false);
+            // A field that is no entity.
+            if used.is_empty()
+                && let Some((scope, key)) = self.own_type(from)
+            {
+                let own = vec![Holder::Type(scope, Cow::Borrowed(key))];
+                return (self.fields_below(own, path), used);
+            }
             let holders = used
                 .iter()
                 .flat_map(|&entity| self.entity_holders(entity))
@@ -3032,14 +3306,15 @@ impl<'a> Session<'_, 'a> {
                 self.through(from, start, [], offset, name, true, &mut found);
             }
         }
+        self.keep_seen(from, &mut found);
         self.memo.callees.insert(key, found.clone());
         found
     }
 
     /// What a field or the result of a method of the first of `holders` that
-    /// has it leads to, or what each of them leaves when awaited.
+    /// has it leads to, or what each of them leaves when awaited or points to.
     fn step(&mut self, holders: &[Holder<'a>], step: Step<&'a str>) -> Vec<Holder<'a>> {
-        let mut awaited = Vec::new();
+        let mut each = Vec::new();
         for holder in holders {
             let key = (holder.clone(), step);
             let next = if let Some(known) = self.memo.steps.get(&key) {
@@ -3050,13 +3325,13 @@ impl<'a> Session<'_, 'a> {
                 self.memo.steps.insert(key, next.clone());
                 next
             };
-            if step == Step::Awaited {
-                awaited.extend(next);
+            if matches!(step, Step::Awaited | Step::Pointee) {
+                each.extend(next);
             } else if !next.is_empty() {
                 return next;
             }
         }
-        awaited
+        each
     }
 }
 

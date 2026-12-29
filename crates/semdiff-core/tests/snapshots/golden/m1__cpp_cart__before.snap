@@ -17,7 +17,7 @@ source: crates/semdiff-core/tests/golden.rs
     },
     {
       "id": "cart.cpp::namespace::shop::Cart::Cart(std::string)",
-      "kind": "method",
+      "kind": "constructor",
       "name": "Cart::Cart(std::string)",
       "parent": "cart.cpp::namespace::shop",
       "receiver": null,
