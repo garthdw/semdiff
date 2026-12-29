@@ -26,6 +26,9 @@ pub struct LanguageInfo {
     pub label: &'static str,
     /// File extensions, without the dot.
     pub extensions: &'static [&'static str],
+    /// The names, in any case, of files that are of this language whatever
+    /// their extension (`Makefile`).
+    pub file_names: &'static [&'static str],
     /// The programs that run a script of this language, as the `#!` line of
     /// a file without an extension names them, without a version (`python`
     /// for `python3`).
@@ -94,6 +97,7 @@ impl LanguageInfo {
             name,
             label,
             extensions,
+            file_names: &[],
             interpreters: &[],
             comments: Comments::DEFAULT,
             module_name: "module",
@@ -138,7 +142,7 @@ pub trait LanguagePlugin: Sync {
         None
     }
 
-    /// The language a file of this one's extensions is written in when its
+    /// The language a file that this one's path names is written in when its
     /// text says so (Flow in a JavaScript file); `None` keeps this one.
     fn dialect(&self, _source: &str) -> Option<Language> {
         None

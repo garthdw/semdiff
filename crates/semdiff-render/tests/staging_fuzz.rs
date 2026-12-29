@@ -1753,7 +1753,7 @@ fn mutation() -> impl Strategy<Value = Mutation> {
 }
 
 fn parse(name: &str, text: &str) -> Option<tree_sitter::Tree> {
-    let language = semdiff_languages::ALL.by_extension(name)?;
+    let language = semdiff_languages::ALL.by_path(name)?;
     let mut parser = tree_sitter::Parser::new();
     parser.set_language(language.grammar()).ok()?;
     parser.parse(text, None)

@@ -184,7 +184,7 @@ mod tests {
             ),
         ];
         for (path, old, new) in cases {
-            let language = semdiff_languages::ALL.by_extension(path).expect("language");
+            let language = semdiff_languages::ALL.by_path(path).expect("language");
             let old_tree = parse_tree(language, old).expect("old tree");
             let fresh = parse_tree(language, &new).expect("fresh tree");
             let reparsed = reparse_tree(language, &old_tree, old, &new).expect("reparsed tree");
@@ -218,9 +218,7 @@ mod tests {
 
     #[test]
     fn a_parse_over_its_budget_gives_no_tree() {
-        let language = semdiff_languages::ALL
-            .by_extension("a.rs")
-            .expect("language");
+        let language = semdiff_languages::ALL.by_path("a.rs").expect("language");
         let old = "fn a() {\n    b(1, 2, 3);\n}\n".repeat(50);
         let new = old.replace("b(1", "b(4");
         let old_tree = parse_tree(language, &old).expect("old tree");
