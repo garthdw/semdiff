@@ -725,6 +725,24 @@ pub fn without_last_group(name: &str, open: char, close: char) -> Option<&str> {
     name.get(..start)
 }
 
+/// How many parameters the group that ends `signature` lists: 2 for
+/// `Add((int, int), Item)`.
+pub fn parameter_count(signature: &str) -> Option<usize> {
+    let head = without_last_group(signature, '(', ')')?;
+    let parameters = signature.get(head.len() + 1..signature.len() - 1)?;
+    let mut depth = 0_usize;
+    let mut count = usize::from(!parameters.is_empty());
+    for character in parameters.chars() {
+        match character {
+            '<' | '(' | '[' => depth += 1,
+            '>' | ')' | ']' => depth = depth.saturating_sub(1),
+            ',' if depth == 0 => count += 1,
+            _ => {}
+        }
+    }
+    Some(count)
+}
+
 /// `range` without the comment lines that end it at its own indentation or
 /// less: tree-sitter-yaml puts the comment above a key in the entry before.
 pub fn without_comments_below(
