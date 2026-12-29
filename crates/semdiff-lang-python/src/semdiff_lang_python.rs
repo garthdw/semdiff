@@ -8,9 +8,9 @@ use semdiff_lang_api::syntax::{Syntax, SyntaxNode as Node};
 use semdiff_lang_api::tokens::LeafKind;
 use semdiff_lang_api::{
     Body, Chain, ChainSyntax, Comments, Export, FileIndex, GraphRules, Implements, Import,
-    LanguageGraph, LanguageInfo, LanguagePlugin, Locals, Qualifier, References, Visit, bind_local,
-    chain, directory_of, dotted_path as shared_path, is_async, relative, returned_values,
-    same_line, statements, walk_scoped,
+    LanguageGraph, LanguageInfo, LanguagePlugin, Locals, Qualifier, References, Visit, chain,
+    directory_of, dotted_path as shared_path, is_async, relative, returned_values, same_line,
+    statements, walk_scoped,
 };
 
 pub static PLUGINS: &[&dyn LanguagePlugin] = &[&Python];
@@ -211,7 +211,7 @@ fn binds(node: Node, parent: Option<Node>) -> bool {
 fn target_names<'s>(target: Node<'s>, names: &mut Locals<'s>) {
     match target.kind() {
         "identifier" => {
-            bind_local(names, target.text(), None, 0);
+            names.bind(target, None, 0);
         }
         "pattern_list"
         | "tuple_pattern"
@@ -233,10 +233,18 @@ fn target_names<'s>(target: Node<'s>, names: &mut Locals<'s>) {
 
 /// Names a function binds, not those of the functions in it: parameters,
 /// assignment targets, loop and comprehension variables, `with` and `except`
-/// aliases, walrus targets.
+/// aliases, walrus targets. What it declares `global` or `nonlocal` is bound
+/// outside of it.
 fn bound_names<'s>(function: Node<'s>, names: &mut Locals<'s>) {
+    let mut outer = Vec::new();
     for node in function.named_descendants_without(|node| FUNCTIONS.contains(&node.kind())) {
+        if matches!(node.kind(), "global_statement" | "nonlocal_statement") {
+            outer.extend(node.named_children().map(Node::text));
+        }
         bind_names(node, names);
+    }
+    for name in outer {
+        names.unbind(name);
     }
 }
 
@@ -309,7 +317,7 @@ fn bind_class<'s>(node: Node<'s>, names: &mut Locals<'s>) {
         .map(Chain::typed)
         .or_else(|| chain(node.child_by_field_name("right")?, &CHAIN));
     if let (Some(name), Some(value)) = (name.filter(|name| name.kind() == "identifier"), value) {
-        bind_local(names, name.text(), Some(value), 0);
+        names.bind(name, Some(value), 0);
     }
 }
 

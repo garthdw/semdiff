@@ -12,8 +12,8 @@ use semdiff_lang_api::syntax::{Syntax, SyntaxNode as Node, is_comment};
 use semdiff_lang_api::{
     Body, CargoManifest, Chain, ChainSyntax, Export, Field, FileIndex, GraphRules, Implements,
     Import, LanguageGraph, LanguageInfo, LanguagePlugin, Locals, Manifest, ManifestDetails,
-    Qualifier, References, Slot, TestCandidate, Visit, ancestors, bind_local, chain, directory_of,
-    is_async, join, statements, unwrap_generic, walk_scoped,
+    Qualifier, References, Slot, TestCandidate, Visit, ancestors, chain, directory_of, is_async,
+    join, statements, unwrap_generic, walk_scoped,
 };
 
 pub static PLUGINS: &[&dyn LanguagePlugin] = &[&Rust];
@@ -555,7 +555,7 @@ const CHAIN: ChainSyntax = ChainSyntax {
 
 fn bind_identifiers<'s>(pattern: Node<'s>, from: usize, bound: &mut Locals<'s>) {
     if pattern.kind() == "identifier" {
-        bind_local(bound, pattern.text(), None, from);
+        bound.bind(pattern, None, from);
     }
     for child in pattern.named_children() {
         let is_path = child.kind() == "scoped_identifier"
@@ -578,7 +578,7 @@ fn bind_pattern<'s>(
         Some(pattern)
     };
     match name.filter(|name| name.kind() == "identifier") {
-        Some(name) => bind_local(bound, name.text(), declared, from),
+        Some(name) => bound.bind(name, declared, from),
         None => bind_identifiers(pattern, from, bound),
     }
 }

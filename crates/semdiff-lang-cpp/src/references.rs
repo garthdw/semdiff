@@ -3,7 +3,7 @@
 use semdiff_lang_api::syntax::{Syntax, SyntaxNode as Node};
 use semdiff_lang_api::{
     Chain, Field, Implements, Import, Locals, Qualifier, References, Slot, Start, Step, UsedAs,
-    Visit, bind_local, returned_values, walk_scoped,
+    Visit, returned_values, walk_scoped,
 };
 
 use super::{declared_function, inner_declarator, is_declared_outside_functions};
@@ -760,7 +760,7 @@ fn bind_locals<'s>(scope: Node<'s>, bound: &mut Locals<'s>) {
                 .child_by_field_name("name")
                 .or_else(|| parameter.named_children().last());
             if let Some(name) = name {
-                bind_local(bound, name.text(), None, 0);
+                bound.bind(name, None, 0);
             }
         } else {
             bind_names(parameter, bound);
@@ -778,6 +778,13 @@ fn bind_names<'s>(node: Node<'s>, bound: &mut Locals<'s>) {
         | "variadic_parameter_declaration" => {}
         _ => return,
     }
+    // `extern int total;` is the `total` of the whole program.
+    let is_extern = node
+        .children()
+        .any(|child| child.kind() == "storage_class_specifier" && child.text() == "extern");
+    if is_extern {
+        return;
+    }
     let Some(declared) = node.child_by_field_name("type") else {
         return;
     };
@@ -794,7 +801,7 @@ fn bind_names<'s>(node: Node<'s>, bound: &mut Locals<'s>) {
                 .filter(|node| node.kind() == "structured_binding_declarator")
                 .flat_map(Node::named_children)
             {
-                bind_local(bound, name.text(), None, name.start_byte());
+                bound.bind(name, None, name.start_byte());
             }
             continue;
         };
@@ -810,6 +817,6 @@ fn bind_names<'s>(node: Node<'s>, bound: &mut Locals<'s>) {
                 .or_else(|| node.child_by_field_name("value"))
                 .and_then(chain_of)
         };
-        bind_local(bound, name.text(), value, name.start_byte());
+        bound.bind(name, value, name.start_byte());
     }
 }

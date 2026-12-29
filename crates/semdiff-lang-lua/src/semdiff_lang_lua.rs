@@ -7,7 +7,7 @@ use semdiff_lang_api::syntax::{Syntax, SyntaxNode as Node};
 use semdiff_lang_api::tokens::LeafKind;
 use semdiff_lang_api::{
     Body, Chain, Comments, FileIndex, GraphRules, Import, LanguageGraph, LanguageInfo,
-    LanguagePlugin, Locals, Qualifier, References, Start, Step, TestCandidate, Visit, bind_local,
+    LanguagePlugin, Locals, Qualifier, References, Start, Step, TestCandidate, Visit,
     returned_values, same_line, statements, walk_scoped,
 };
 
@@ -157,9 +157,7 @@ impl LanguageGraph for Lua {
                 bound_names(function, locals);
                 // `function T:m` declares `self`, unless a local of its own does.
                 if is_method(function) {
-                    locals
-                        .entry("self")
-                        .or_insert((Some(Chain::from(Start::Own)), 0));
+                    locals.bind_implicit("self", Chain::from(Start::Own));
                 }
             },
             |function, _| {
@@ -258,7 +256,7 @@ fn bound_names<'s>(function: Node<'s>, names: &mut Locals<'s>) {
             "parameters" => (Some(node), 0, None),
             "for_numeric_clause" => {
                 if let Some(name) = node.child_by_field_name("name") {
-                    bind_local(names, name.text(), None, 0);
+                    names.bind(name, None, 0);
                 }
                 (None, 0, None)
             }
@@ -273,6 +271,12 @@ fn bound_names<'s>(function: Node<'s>, names: &mut Locals<'s>) {
             },
             _ => (None, 0, None),
         };
+        // `local total = total()` calls the `total` around it.
+        let from = if node.kind() == "variable_declaration" {
+            node.end_byte()
+        } else {
+            0
+        };
         if let Some(variables) = variables {
             let values: Vec<Node> =
                 values.map_or_default(|values| values.named_children().collect());
@@ -283,7 +287,7 @@ fn bound_names<'s>(function: Node<'s>, names: &mut Locals<'s>) {
                 .skip(imports)
             {
                 let value = values.get(index).and_then(|&value| value_chain(value));
-                bind_local(names, name.text(), value, 0);
+                names.bind(name, value, from);
             }
         }
     }

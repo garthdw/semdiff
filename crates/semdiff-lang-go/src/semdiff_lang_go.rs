@@ -8,8 +8,7 @@ use semdiff_lang_api::syntax::{Syntax, SyntaxNode as Node};
 use semdiff_lang_api::{
     Chain, ChainSyntax, Field, FileIndex, GraphRules, Import, LanguageGraph, LanguageInfo,
     LanguagePlugin, Locals, Manifest, Qualifier, References, Slot, Spec, Step, TestCandidate,
-    TypeElement, Visit, bind_local, chain, directory_of, is_braced, join, statements_through,
-    walk_scoped,
+    TypeElement, Visit, chain, directory_of, is_braced, join, statements_through, walk_scoped,
 };
 
 pub static PLUGINS: &[&dyn LanguagePlugin] = &[&Go];
@@ -232,6 +231,11 @@ fn bind_names<'s>(node: Node<'s>, bound: &mut Locals<'s>) {
     let value_at = |values: Option<Node>, index: usize| {
         value_of(values?.named_child(u32::try_from(index).ok()?)?)
     };
+    // `total := total()` calls the `total` around it.
+    let from = match node.kind() {
+        "var_spec" | "const_spec" | "short_var_declaration" | "range_clause" => node.end_byte(),
+        _ => 0,
+    };
     match node.kind() {
         "parameter_declaration" | "variadic_parameter_declaration" | "var_spec" | "const_spec" => {
             let declared = node
@@ -242,7 +246,7 @@ fn bind_names<'s>(node: Node<'s>, bound: &mut Locals<'s>) {
                 let value = declared
                     .clone()
                     .or_else(|| value_at(node.child_by_field_name("value"), index));
-                bind_local(bound, name.text(), value, 0);
+                bound.bind(name, value, from);
             }
         }
         "short_var_declaration" | "range_clause" => {
@@ -263,7 +267,7 @@ fn bind_names<'s>(node: Node<'s>, bound: &mut Locals<'s>) {
                     } else {
                         value_at(values, index)
                     };
-                    bind_local(bound, name.text(), value, 0);
+                    bound.bind(name, value, from);
                 }
             }
         }

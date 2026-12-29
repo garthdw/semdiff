@@ -10,7 +10,7 @@ use semdiff_lang_api::tokens::LeafKind;
 use semdiff_lang_api::{
     Chain, Comments, FileIndex, GraphRules, Implements, LanguageGraph, LanguageInfo,
     LanguagePlugin, Locals, Manifest, Qualifier, References, Slot, Start, Step, TestCandidate,
-    Visit, bind_local, directory_of, join, statements_through, walk_scoped,
+    Visit, directory_of, join, statements_through, walk_scoped,
 };
 
 pub static PLUGINS: &[&dyn LanguagePlugin] = &[&Swift];
@@ -711,7 +711,7 @@ fn bind_names<'s>(node: Node<'s>, bound: &mut Locals<'s>) {
                 let declared = names
                     .next()
                     .map(|declared| Chain::typed(type_path(declared)));
-                bind_local(bound, name.text(), declared, 0);
+                bound.bind(name, declared, 0);
             }
         }
         "property_declaration" => {
@@ -720,11 +720,11 @@ fn bind_names<'s>(node: Node<'s>, bound: &mut Locals<'s>) {
                 .or_else(|| chain_of(node.child_by_field_name("value")?));
             if let Some(pattern) = node.child_by_field_name("name") {
                 let mut names = pattern_names(pattern);
-                if let [name] = names.as_slice() {
-                    bind_local(bound, name.text(), value, 0);
+                if let &[name] = names.as_slice() {
+                    bound.bind(name, value, 0);
                 } else {
                     for name in names.drain(..) {
-                        bind_local(bound, name.text(), None, 0);
+                        bound.bind(name, None, 0);
                     }
                 }
             }
@@ -738,13 +738,13 @@ fn bind_names<'s>(node: Node<'s>, bound: &mut Locals<'s>) {
                 let names = pattern_names(item);
                 let only = names.len() == 1;
                 for name in names {
-                    bind_local(bound, name.text(), element.clone().filter(|_| only), 0);
+                    bound.bind(name, element.clone().filter(|_| only), 0);
                 }
             }
         }
         _ => {
             for name in node.children_by_field_name("bound_identifier") {
-                bind_local(bound, name.text(), None, 0);
+                bound.bind(name, None, 0);
             }
         }
     }

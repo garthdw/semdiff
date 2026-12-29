@@ -827,41 +827,57 @@ impl<'a> FileIndex<'a> {
     }
 }
 
-/// The names a function binds, with the value of each when it is told and the
-/// offset from which each holds.
-pub type Locals<'s> = HashMap<&'s str, (Option<Chain>, usize)>;
-
-/// Binds `name` for the uses from the offset `from` on (a `let` binds after
-/// its own value), with its value if one is known and none is yet.
-pub fn bind_local<'s>(
-    locals: &mut Locals<'s>,
-    name: &'s str,
-    declared: Option<Chain>,
-    from: usize,
-) {
-    let slot = locals.entry(name).or_insert((None, from));
-    if slot.0.is_none() {
-        slot.0 = declared;
-    }
-    slot.1 = slot.1.min(from);
+/// The names a function binds.
+#[derive(Default)]
+pub struct Locals<'s> {
+    /// The value of each, when it is told, and the offset from which it holds.
+    names: HashMap<&'s str, (Option<Chain>, usize)>,
+    /// Where they are bound.
+    sites: HashSet<usize>,
 }
 
-/// Whether `name` is a local at `offset`.
-fn is_local(locals: &Locals, name: &str, offset: usize) -> bool {
-    locals.get(name).is_some_and(|(_, from)| *from <= offset)
+impl<'s> Locals<'s> {
+    /// Binds `name` for the uses from the offset `from` on (a `let` binds
+    /// after its own value), with its value if one is known and none is yet.
+    pub fn bind(&mut self, name: SyntaxNode<'s>, declared: Option<Chain>, from: usize) {
+        self.sites.insert(name.start_byte());
+        let slot = self.names.entry(name.text()).or_insert((None, from));
+        if slot.0.is_none() {
+            slot.0 = declared;
+        }
+        slot.1 = slot.1.min(from);
+    }
+
+    /// Binds a name that is not spelled where it is bound, unless one that is
+    /// has it.
+    pub fn bind_implicit(&mut self, name: &'s str, value: Chain) {
+        self.names.entry(name).or_insert((Some(value), 0));
+    }
+
+    /// Takes back what binds `name`, which is declared to be another's.
+    pub fn unbind(&mut self, name: &str) {
+        self.names.remove(name);
+    }
+
+    /// Whether `name` is a local at `offset`.
+    fn has(&self, name: &str, offset: usize) -> bool {
+        self.names
+            .get(name)
+            .is_some_and(|(_, from)| *from <= offset || self.sites.contains(&offset))
+    }
 }
 
 /// What the local `name` stands for at `offset`: its value, with a start that
 /// names another local replaced by that one's. `None` when it is a local of no
 /// known value, or when the locals lead into each other.
 fn local_value(name: &str, locals: &Locals, offset: usize, depth: usize) -> Option<Chain> {
-    let (declared, _) = locals.get(name).filter(|(_, from)| *from <= offset)?;
+    let (declared, _) = locals.names.get(name).filter(|(_, from)| *from <= offset)?;
     let declared = declared.clone()?;
     let Start::Named(root) = &declared.start else {
         return Some(declared);
     };
     let root = root.split('.').next().unwrap_or_default();
-    if !is_local(locals, root, offset) {
+    if !locals.has(root, offset) {
         return Some(declared);
     }
     let mut value = local_value(root, locals, offset, depth.checked_sub(1)?)?;
@@ -877,7 +893,7 @@ fn resolve_chain(mut chain: Chain, locals: &Locals, offset: usize) -> Option<Cha
     };
     let mut segments = path.split('.');
     let root = segments.next().unwrap_or_default();
-    if !is_local(locals, root, offset) {
+    if !locals.has(root, offset) {
         return Some(chain);
     }
     let mut resolved = local_value(root, locals, offset, 3)?;
@@ -897,9 +913,7 @@ pub fn resolve_locals(found: &mut References, start: usize, locals: &Locals) {
         .extend(uses.into_iter().filter_map(|mut reference| {
             let offset = reference.offset;
             match reference.qualifier {
-                Qualifier::None => {
-                    (!is_local(locals, &reference.name, offset)).then_some(reference)
-                }
+                Qualifier::None => (!locals.has(&reference.name, offset)).then_some(reference),
                 Qualifier::Path(_) => Some(reference),
                 Qualifier::Chain(chain) => {
                     reference.qualifier = Qualifier::Chain(resolve_chain(chain, locals, offset)?);
@@ -1203,7 +1217,7 @@ pub fn walk_scoped<'s, Context: Clone>(
             }
             Step::Leave(visit, start) => {
                 let function = visit.0;
-                let mut locals = Locals::new();
+                let mut locals = Locals::default();
                 bind(visit, &mut locals);
                 resolve_locals(found, start, &locals);
                 let resolved = returned(function, &locals).and_then(|(name, values)| {

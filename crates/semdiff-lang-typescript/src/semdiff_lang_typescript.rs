@@ -14,9 +14,9 @@ use semdiff_lang_api::syntax::{Syntax, SyntaxNode as Node};
 use semdiff_lang_api::{
     Body, Chain, ChainSyntax, Export, Field, FileIndex, GraphRules, Implements, Import, Language,
     LanguageGraph, LanguageInfo, LanguagePlugin, Locals, Manifest, ManifestDetails, Package,
-    PathMap, Qualifier, References, Slot, Start, Step, Visit, ancestors, bind_local, chain,
-    directory_of, dotted_path, is_async, is_braced, join, relative, returned_values, statements,
-    unwrap_generic, walk_scoped,
+    PathMap, Qualifier, References, Slot, Start, Step, Visit, ancestors, chain, directory_of,
+    dotted_path, is_async, is_braced, join, relative, returned_values, statements, unwrap_generic,
+    walk_scoped,
 };
 
 pub static PLUGINS: &[&dyn LanguagePlugin] = &[&TYPESCRIPT, &TSX, &JAVASCRIPT, &FLOW];
@@ -1900,7 +1900,7 @@ fn parameter_properties(constructor: Node) -> Vec<Node> {
 fn bind_pattern<'s>(pattern: Node<'s>, locals: &mut Locals<'s>, declared: Option<Chain>) {
     match pattern.kind() {
         "identifier" | "shorthand_property_identifier_pattern" => {
-            bind_local(locals, pattern.text(), declared, 0);
+            locals.bind(pattern, declared, 0);
         }
         "assignment_pattern" | "object_assignment_pattern" => {
             bind_field(pattern, "left", locals, declared);
