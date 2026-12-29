@@ -691,6 +691,24 @@ pub fn without_layout_spaces(text: &str, joints: &str) -> Option<String> {
     Some(spaced)
 }
 
+/// `name` without the bracketed group that ends it, nested groups included:
+/// `Add` of `Add((int, int), Item)`.
+pub fn without_last_group(name: &str, open: char, close: char) -> Option<&str> {
+    if !name.ends_with(close) {
+        return None;
+    }
+    let mut depth = 0;
+    let (start, _) = name.char_indices().rev().find(|&(_, character)| {
+        if character == close {
+            depth += 1;
+        } else if character == open {
+            depth -= 1;
+        }
+        depth == 0
+    })?;
+    name.get(..start)
+}
+
 /// `range` without the comment lines that end it at its own indentation or
 /// less: tree-sitter-yaml puts the comment above a key in the entry before.
 pub fn without_comments_below(

@@ -4,7 +4,7 @@ use std::sync::LazyLock;
 
 use tree_sitter::{Language as Grammar, Query};
 
-use semdiff_lang_api::extract::{Entity, Extractor, Found, Name};
+use semdiff_lang_api::extract::{Entity, Extractor, Found, Name, without_last_group};
 use semdiff_lang_api::syntax::{Syntax, SyntaxNode as Node};
 use semdiff_lang_api::tokens::LeafKind;
 use semdiff_lang_api::{
@@ -313,24 +313,6 @@ fn csharp_statements(container: Node) -> Vec<(Range<usize>, u16)> {
             (start..range.start + directive.len(), kind)
         })
         .collect()
-}
-
-/// `name` without the bracketed group that ends it, nested groups included:
-/// `Add` of `Add((int, int), Item)`.
-fn without_last_group(name: &str, open: char, close: char) -> Option<&str> {
-    if !name.ends_with(close) {
-        return None;
-    }
-    let mut depth = 0;
-    let (start, _) = name.char_indices().rev().find(|&(_, character)| {
-        if character == close {
-            depth += 1;
-        } else if character == open {
-            depth -= 1;
-        }
-        depth == 0
-    })?;
-    name.get(..start)
 }
 
 /// What each `<Using Include="Shop" />` of a project file opens.
