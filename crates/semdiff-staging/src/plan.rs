@@ -1675,7 +1675,7 @@ mod tests {
     use crate::parsed::parse;
 
     fn plan_for(path: &str, old: &str, new: &str) -> (String, StagePlan) {
-        let language = semdiff_languages::ALL.by_extension(path).expect("language");
+        let language = semdiff_languages::ALL.by_path(path).expect("language");
         let parse_side = |source: &str| {
             let tree = parse_tree(language, source).expect("tree");
             parse(path.to_owned(), Arc::from(source), language, tree).expect("parsed")

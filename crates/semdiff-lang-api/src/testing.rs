@@ -91,7 +91,7 @@ fn collect_sources(languages: LanguageSet, directory: &Path, found: &mut Vec<Pat
         let path = entry.expect("fixture entry").path();
         if path.is_dir() {
             collect_sources(languages, &path, found);
-        } else if languages.by_extension(&path.to_string_lossy()).is_some() {
+        } else if languages.by_path(&path.to_string_lossy()).is_some() {
             found.push(path);
         }
     }

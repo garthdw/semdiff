@@ -275,7 +275,7 @@ fn assert_matches_tree_sitter(name: &str, source: &str) -> Syntax {
 #[test]
 fn text_outside_every_child_node_counts_in_the_hash() {
     let hash = |source: &str| {
-        let language = ALL.by_extension("a.py").expect("Python");
+        let language = ALL.by_path("a.py").expect("Python");
         let tree = parse_tree(language, source).expect("parse");
         Syntax::new(tree, source, language.grammar())
             .root()
@@ -289,7 +289,7 @@ fn text_outside_every_child_node_counts_in_the_hash() {
 fn the_shape_of_a_name_does_not_count_in_the_hash() {
     let hash = |name: &str| {
         let source = format!("impl {name} {{ fn f() {{}} }}");
-        let language = ALL.by_extension("a.rs").expect("Rust");
+        let language = ALL.by_path("a.rs").expect("Rust");
         let tree = parse_tree(language, &source).expect("parse");
         let named = 5..5 + name.len();
         Syntax::new(tree, source.as_str(), language.grammar())

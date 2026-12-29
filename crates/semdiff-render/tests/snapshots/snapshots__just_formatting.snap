@@ -1,0 +1,118 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "justfile",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "just",
+      "entities": [
+        {
+          "id": "justfile::module::imports",
+          "kind": "module",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "justfile",
+            "top level"
+          ],
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "justfile::variable::region",
+          "kind": "variable",
+          "change": "formattingOnly",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": true,
+          "breadcrumb": [
+            "justfile",
+            "region"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 1,
+            "startByte": 0,
+            "endByte": 14
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 1,
+            "startByte": 0,
+            "endByte": 20
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "justfile::recipe::price",
+          "kind": "recipe",
+          "change": "formattingOnly",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": true,
+          "breadcrumb": [
+            "justfile",
+            "price"
+          ],
+          "oldSpan": {
+            "startLine": 2,
+            "endLine": 4,
+            "startByte": 15,
+            "endByte": 67
+          },
+          "newSpan": {
+            "startLine": 3,
+            "endLine": 6,
+            "startByte": 22,
+            "endByte": 85
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "justfile::recipe::report",
+          "kind": "recipe",
+          "change": "formattingOnly",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": true,
+          "breadcrumb": [
+            "justfile",
+            "report"
+          ],
+          "oldSpan": {
+            "startLine": 6,
+            "endLine": 9,
+            "startByte": 69,
+            "endByte": 138
+          },
+          "newSpan": {
+            "startLine": 8,
+            "endLine": 11,
+            "startByte": 87,
+            "endByte": 162
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

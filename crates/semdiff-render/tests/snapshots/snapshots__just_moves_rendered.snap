@@ -1,0 +1,13 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+cart.just · Just · 2 entities
+
+  ↕ ship
+
+── ship moved L7 → L1, unchanged
+
+── L7–8
+  pack:
+~     cart pack{+ --gift+}

@@ -1,0 +1,40 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+Makefile · Makefile · 8 entities
+
+── L1
+~ CC := {+clang+}[-gcc-]
+
+── L2–4
+  CFLAGS += -O2 \
+~ 	-Wall{+ \+}
++ 	-Wextra
+
+── L7
+~ .PHONY: all clean {+check+}
+
+── L9–13
+  # Build the cart
+~ all: cart.o price.o {+stock.o+}
+  	@echo "building"
+  	$(CC) $(CFLAGS) -o cart $^
++ 	strip cart
+
+── L15–16
+  %.o: %.c
+~ 	$(CC) -c $<{+ -o $@+}
+
+── package → bundle L18–19 renamed
+~ {+bundle+}[-package-]: all
+  	tar czf cart.tgz cart
+
+── L19–20 deleted
+- old-report:
+- 	./cart --legacy
+
+── L21–23 added
++ # Check the cart
++ check: all
++ 	./cart --check

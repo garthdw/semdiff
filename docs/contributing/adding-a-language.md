@@ -18,7 +18,7 @@ A language is a crate that implements the `LanguagePlugin` trait of `crates/semd
 
 1. Add the grammar to `[workspace.dependencies]` in the root `Cargo.toml`.
 2. Create `crates/semdiff-lang-<name>` with a `Cargo.toml` like that of another language, and add the crate to `[workspace.dependencies]`.
-3. In its source file, write a unit struct that implements `LanguagePlugin`, and list it in `PLUGINS`. The required methods give the grammar, the entities and a `LanguageInfo` with the name, label and extensions. The rest have defaults that suit a language with braces.
+3. In its source file, write a unit struct that implements `LanguagePlugin`, and list it in `PLUGINS`. The required methods give the grammar, the entities and a `LanguageInfo` with the name, label and extensions. For files known by their whole name, such as `Makefile`, set `file_names` too. The rest have defaults that suit a language with braces.
 4. If other code can use the entities of the language, implement `LanguageGraph` too, and return it from `graph`. A configuration format has none.
 5. In `crates/semdiff-languages/Cargo.toml`, add the crate as an optional dependency and the feature `lang-<name> = ["dep:semdiff-lang-<name>"]`, and list it in `default`. Add its `PLUGINS` to `ALL` in the source file, behind the feature.
 6. In `crates/semdiff/Cargo.toml`, add `lang-<name> = ["semdiff-languages/lang-<name>"]`, and list it in `default`.

@@ -1,0 +1,31 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "justfile": [
+    {
+      "id": "justfile::recipe::price",
+      "kind": "recipe",
+      "name": "price",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 2,
+      "startByte": 0,
+      "endByte": 33,
+      "structuralHash": "61fe36b4674ddd1f"
+    },
+    {
+      "id": "justfile::recipe::pack",
+      "kind": "recipe",
+      "name": "pack",
+      "parent": null,
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 5,
+      "startByte": 35,
+      "endByte": 61,
+      "structuralHash": "6401035d30013119"
+    }
+  ]
+}
