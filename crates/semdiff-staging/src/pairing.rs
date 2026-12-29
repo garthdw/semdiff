@@ -281,10 +281,7 @@ fn pairing_kind(kind: &str) -> &str {
 
 /// Pairs the entities of one file across its two sides. Ids are not
 /// enough: they embed the file path, which changes when the file is renamed.
-///
-/// With `has_errors` (a side has syntax errors) a parent change is not a move:
-/// error recovery can lift members out of their class.
-fn pair_entities(old: &Parsed, new: &Parsed, has_errors: bool) -> Vec<Pair> {
+fn pair_entities(old: &Parsed, new: &Parsed) -> Vec<Pair> {
     let old_side = candidates(old);
     let new_side = candidates(new);
     let (all_old, all_new): (Vec<_>, Vec<_>) =
@@ -316,14 +313,6 @@ fn pair_entities(old: &Parsed, new: &Parsed, has_errors: bool) -> Vec<Pair> {
         }
     };
     unpair_members_of_unpaired_containers(&old.entities, &new.entities, &mut pairs);
-    pairs.sort_by_key(|pair| pair.new);
-    mark_moves(
-        &old.entities,
-        &new.entities,
-        &mut pairs,
-        has_errors,
-        new.language.info().wraps_entities,
-    );
     pairs
 }
 
@@ -953,9 +942,16 @@ pub fn kept_indices<T: Hash + Eq + Ord>(
 
 /// Moved = reparented, or out of order among siblings. Order is judged with a
 /// longest common subsequence over all matched siblings (changed ones
-/// included), so only the minimum set is flagged. `wraps`: an entity on one
-/// side only is no parent, but a wrapper around what it holds.
-fn mark_moves(old: &[Entity], new: &[Entity], pairs: &mut [Pair], has_errors: bool, wraps: bool) {
+/// included), so only the minimum set is flagged. With `has_errors` (a side has
+/// syntax errors) a parent change is not a move: error recovery can lift
+/// members out of their class.
+fn mark_moves(old: &Parsed, new: &Parsed, pairs: &mut [Pair], has_errors: bool) {
+    let info = new.language.info();
+    let has_errors = has_errors && !info.is_data;
+    // An entity on one side only is no parent then, but a wrapper around what
+    // it holds.
+    let wraps = info.wraps_entities;
+    let (old, new) = (&old.entities, &new.entities);
     let mut old_of_new: Vec<Option<usize>> = vec![None; new.len()];
     for pair in pairs.iter() {
         if let Some(slot) = old_of_new.get_mut(pair.new) {
@@ -1135,13 +1131,16 @@ fn receiver_kept(
 }
 
 /// Pairs the entities of a file in the way its language needs. `has_errors`:
-/// see `pair_entities`.
+/// see `mark_moves`.
 pub fn pair_file(old: &Parsed, new: &Parsed, has_errors: bool) -> Vec<Pair> {
-    if new.language.info().is_data {
+    let mut pairs = if new.language.info().is_data {
         pair_nested_entities(old, new)
     } else {
-        pair_entities(old, new, has_errors)
-    }
+        pair_entities(old, new)
+    };
+    pairs.sort_by_key(|pair| pair.new);
+    mark_moves(old, new, &mut pairs, has_errors);
+    pairs
 }
 
 /// Pairs the entities of a nested data file (JSON, YAML, Markdown): top-down,
@@ -1178,9 +1177,6 @@ fn pair_nested_entities(old: &Parsed, new: &Parsed) -> Vec<Pair> {
         work.extend(found.iter().map(|pair| (Some(pair.old), Some(pair.new))));
         pairs.extend(found);
     }
-    pairs.sort_by_key(|pair| pair.new);
-    let wraps = new.language.info().wraps_entities;
-    mark_moves(&old.entities, &new.entities, &mut pairs, false, wraps);
     pairs
 }
 
