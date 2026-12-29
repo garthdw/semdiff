@@ -3718,6 +3718,7 @@ replayed!(
         function_moved_below_last_and_blank_line,
         function_reindented_and_const_added_in_if, // #299
         function_renamed_to_namesake_of_inner_const, // #252
+        function_replaced_by_one_above_statement,
         functions_reversed_and_one_filled, // #218
         if_deleted_below_swapped_statements, // #306
         if_moved_into_block_below,
