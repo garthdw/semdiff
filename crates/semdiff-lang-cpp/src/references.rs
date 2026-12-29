@@ -2,8 +2,8 @@
 
 use semdiff_lang_api::syntax::{Syntax, SyntaxNode as Node};
 use semdiff_lang_api::{
-    Chain, Field, Implements, Import, Locals, Qualifier, References, Slot, Start, Step, UsedAs,
-    Visit, bind_local, returned_values, walk_scoped,
+    Chain, Field, Implements, Import, Locals, Qualifier, References, Scoping, Slot, Start, Step,
+    UsedAs, Visit, returned_values, walk_scoped,
 };
 
 use super::{declared_function, inner_declarator, is_declared_outside_functions};
@@ -19,6 +19,40 @@ const SCOPES: &[&str] = &[
 const FUNCTIONS: &[&str] = &["function_definition", "lambda_expression"];
 
 const CLASSES: &[&str] = &["class_specifier", "struct_specifier", "union_specifier"];
+
+const SCOPING: Scoping = Scoping {
+    within: &[
+        "parameter_list",
+        "parameter_declaration",
+        "optional_parameter_declaration",
+        "variadic_parameter_declaration",
+        "variadic_declarator",
+        "pointer_declarator",
+        "reference_declarator",
+        "array_declarator",
+        "function_declarator",
+        "abstract_function_declarator",
+        "structured_binding_declarator",
+        "init_declarator",
+        "declaration",
+        "condition_clause",
+        "template_parameter_list",
+        "type_parameter_declaration",
+        "optional_type_parameter_declaration",
+        "variadic_type_parameter_declaration",
+    ],
+    blocks: &["compound_statement", "case_statement"],
+    parts: &[
+        ("for_range_loop", "body"),
+        ("for_statement", "body"),
+        ("if_statement", "consequence"),
+        ("while_statement", "body"),
+    ],
+    closed: &[
+        ("function_declarator", "declaration"),
+        ("function_declarator", "init_declarator"),
+    ],
+};
 
 /// The templates of the standard library that hold or point to values of
 /// their first argument.
@@ -58,6 +92,7 @@ pub fn find(syntax: &Syntax) -> References {
         (syntax.root(), Slot::default()),
         &mut found,
         SCOPES,
+        &SCOPING,
         walk,
         |(scope, _), bound| bind_locals(scope, bound),
         |function, _| {
@@ -760,7 +795,7 @@ fn bind_locals<'s>(scope: Node<'s>, bound: &mut Locals<'s>) {
                 .child_by_field_name("name")
                 .or_else(|| parameter.named_children().last());
             if let Some(name) = name {
-                bind_local(bound, name.text(), None, 0);
+                bound.bind(name, None, 0);
             }
         } else {
             bind_names(parameter, bound);
@@ -778,6 +813,13 @@ fn bind_names<'s>(node: Node<'s>, bound: &mut Locals<'s>) {
         | "variadic_parameter_declaration" => {}
         _ => return,
     }
+    // `extern int total;` is the `total` of the whole program.
+    let is_extern = node
+        .children()
+        .any(|child| child.kind() == "storage_class_specifier" && child.text() == "extern");
+    if is_extern {
+        return;
+    }
     let Some(declared) = node.child_by_field_name("type") else {
         return;
     };
@@ -794,7 +836,7 @@ fn bind_names<'s>(node: Node<'s>, bound: &mut Locals<'s>) {
                 .filter(|node| node.kind() == "structured_binding_declarator")
                 .flat_map(Node::named_children)
             {
-                bind_local(bound, name.text(), None, name.start_byte());
+                bound.bind(name, None, name.start_byte());
             }
             continue;
         };
@@ -810,6 +852,6 @@ fn bind_names<'s>(node: Node<'s>, bound: &mut Locals<'s>) {
                 .or_else(|| node.child_by_field_name("value"))
                 .and_then(chain_of)
         };
-        bind_local(bound, name.text(), value, name.start_byte());
+        bound.bind(name, value, name.start_byte());
     }
 }

@@ -5705,3 +5705,64 @@ fn the_values_of_a_c_enum_without_a_name_are_not_the_class_around_it() {
         ["a.cpp::function::next()", "a.cpp::function::is_open(int)"]
     );
 }
+
+#[test]
+fn a_local_that_takes_the_name_of_what_it_is_given_uses_it() {
+    for (file, source, used, user) in [
+        (
+            "a.go",
+            "package a\n\nfunc total() int { return 1 }\n\nfunc run() int {\n\ttotal := total()\n\treturn total\n}\n",
+            "a.go::function::total",
+            "run",
+        ),
+        (
+            "c.go",
+            "package c\n\nfunc items() []int { return nil }\n\nfunc run() {\n\tfor _, items := range items() {\n\t\tprintln(items)\n\t}\n}\n",
+            "c.go::function::items",
+            "run",
+        ),
+        (
+            "a.lua",
+            "local function total() return 1 end\nlocal function run()\n  local total = total()\n  return total\nend\n",
+            "a.lua::function::total",
+            "run",
+        ),
+    ] {
+        let graph = graph_of(&[(file, source)]);
+        assert!(calls(&graph, used, user), "{file}");
+    }
+}
+
+#[test]
+fn a_name_declared_to_be_of_the_whole_program_is_no_local() {
+    let graph = graph_of(&[
+        (
+            "a.c",
+            "int total = 1;\nint run(void) {\n    extern int total;\n    return total;\n}\nint walk(void) {\n    int total = 2;\n    return total;\n}\n",
+        ),
+        (
+            "a.py",
+            "def total():\n    return 1\n\n\ndef run():\n    global total\n    print(total())\n    total = None\n\n\ndef walk():\n    total = 2\n    return total\n",
+        ),
+    ]);
+    assert_eq!(
+        dependents(&graph, "a.c::variable::total"),
+        ["a.c::function::run()"]
+    );
+    assert_eq!(
+        dependents(&graph, "a.py::function::total"),
+        ["a.py::function::run"]
+    );
+}
+
+#[test]
+fn a_constant_in_a_rust_pattern_is_a_use_of_it() {
+    let graph = graph_of(&[(
+        "a.rs",
+        "const MAX: u32 = 3;\nfn run(count: u32) -> u32 {\n    match count {\n        MAX => 0,\n        other => other,\n    }\n}\nfn walk(count: Option<u32>) -> bool {\n    matches!(count, None) || if let Some(MAX) = count { true } else { false }\n}\n",
+    )]);
+    assert_eq!(
+        dependents(&graph, "a.rs::constant::MAX"),
+        ["a.rs::function::run", "a.rs::function::walk"]
+    );
+}

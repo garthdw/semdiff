@@ -12,7 +12,7 @@ use semdiff_lang_api::tokens::LeafKind;
 use semdiff_lang_api::{
     Body, Chain, Comments, Export, Field, GraphRules, Implements, Import, LanguageGraph,
     LanguageInfo, LanguagePlugin, Locals, Manifest, ManifestDetails, Mentioned, OpenedOwner,
-    Qualifier, References, Slot, Start, Step, TestCandidate, UsedAs, Visit, bind_local, is_braced,
+    Qualifier, References, Scoping, Slot, Start, Step, TestCandidate, UsedAs, Visit, is_braced,
     signature_key, statements, walk_scoped,
 };
 
@@ -197,6 +197,7 @@ impl LanguageGraph for CSharp {
             (syntax.root(), Slot::default()),
             &mut found,
             FUNCTIONS,
+            &SCOPING,
             walk,
             |(function, _), bound| bind_locals(function, bound),
             |_, _| None,
@@ -1217,10 +1218,32 @@ fn chain_of(node: Node) -> Option<Chain> {
     Some(steps.fold(Chain::from(start), Chain::then))
 }
 
+const SCOPING: Scoping = Scoping {
+    within: &[
+        "parameter_list",
+        "bracketed_parameter_list",
+        "parameter",
+        "type_parameter_list",
+        "type_parameter",
+        "variable_declarator",
+        "variable_declaration",
+        "local_declaration_statement",
+        "catch_declaration",
+    ],
+    blocks: &["block", "switch_section"],
+    parts: &[
+        ("foreach_statement", "body"),
+        ("for_statement", "body"),
+        ("using_statement", "body"),
+        ("catch_clause", "body"),
+    ],
+    closed: &[],
+};
+
 /// The names `function` binds, not those of the functions in it.
 fn bind_locals<'s>(function: Node<'s>, bound: &mut Locals<'s>) {
     for (name, declared) in parameters_of(function) {
-        bind_local(bound, name.text(), typed(declared), 0);
+        bound.bind(name, typed(declared), 0);
     }
     for parameter in function
         .named_children()
@@ -1228,7 +1251,7 @@ fn bind_locals<'s>(function: Node<'s>, bound: &mut Locals<'s>) {
         .flat_map(Node::named_children)
         .filter_map(|parameter| parameter.child_by_field_name("name"))
     {
-        bind_local(bound, parameter.text(), None, 0);
+        bound.bind(parameter, None, 0);
     }
     // The fields of a type are no locals.
     if TYPE_DECLARATIONS.contains(&function.kind()) || function.kind() == "extension_declaration" {
@@ -1248,7 +1271,7 @@ fn typed(declared: Option<Node>) -> Option<Chain> {
 fn bind_names<'s>(node: Node<'s>, bound: &mut Locals<'s>) {
     let declared = || typed(node.child_by_field_name("type"));
     match node.kind() {
-        "implicit_parameter" => bind_local(bound, node.text(), None, 0),
+        "implicit_parameter" => bound.bind(node, None, 0),
         "variable_declaration" => {
             for declarator in node
                 .named_children()
@@ -1259,7 +1282,7 @@ fn bind_names<'s>(node: Node<'s>, bound: &mut Locals<'s>) {
                         let value = declarator.named_children().last()?;
                         (value != name).then(|| chain_of(value))?
                     });
-                    bind_local(bound, name.text(), value, 0);
+                    bound.bind(name, value, 0);
                 }
             }
         }
@@ -1272,7 +1295,7 @@ fn bind_names<'s>(node: Node<'s>, bound: &mut Locals<'s>) {
                     let collection = chain_of(node.child_by_field_name("right")?)?;
                     Some(collection.then(Step::Element))
                 });
-                bind_local(bound, name.text(), element, 0);
+                bound.bind(name, element, 0);
             }
         }
         "declaration_pattern"
@@ -1288,7 +1311,7 @@ fn bind_names<'s>(node: Node<'s>, bound: &mut Locals<'s>) {
         | "var_pattern"
         | "parenthesized_variable_designation" => {
             for name in node.children_by_field_name("name") {
-                bind_local(bound, name.text(), declared(), 0);
+                bound.bind(name, declared(), 0);
             }
         }
         _ => {}

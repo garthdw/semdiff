@@ -491,27 +491,11 @@ source: crates/semdiff-impact/tests/graph_golden.rs
         ],
         "incompleteBecause": [
           {
-            "code": "unresolved_calls",
-            "detail": "1 call by bare name not bound by the resolver (alias, import or scope)"
-          },
-          {
             "code": "untyped_member_calls",
             "detail": "2 member call with an untyped receiver (may be another class's member)"
           }
         ],
         "possibleCallers": [
-          {
-            "file": "src/Shop/Cart.cs",
-            "kind": "method",
-            "line": 12,
-            "name": "Shop.Cart.Label()",
-            "sites": [
-              {
-                "kind": "call",
-                "line": 12
-              }
-            ]
-          },
           {
             "file": "src/Checkout/Checkout.cs",
             "kind": "method",
@@ -546,27 +530,11 @@ source: crates/semdiff-impact/tests/graph_golden.rs
         ],
         "incompleteBecause": [
           {
-            "code": "unresolved_calls",
-            "detail": "1 call by bare name not bound by the resolver (alias, import or scope)"
-          },
-          {
             "code": "untyped_member_calls",
             "detail": "2 member call with an untyped receiver (may be another class's member)"
           }
         ],
         "possibleCallers": [
-          {
-            "file": "src/Shop/Cart.cs",
-            "kind": "method",
-            "line": 12,
-            "name": "Shop.Cart.Label()",
-            "sites": [
-              {
-                "kind": "call",
-                "line": 12
-              }
-            ]
-          },
           {
             "file": "src/Checkout/Checkout.cs",
             "kind": "method",
@@ -601,27 +569,11 @@ source: crates/semdiff-impact/tests/graph_golden.rs
         ],
         "incompleteBecause": [
           {
-            "code": "unresolved_calls",
-            "detail": "1 call by bare name not bound by the resolver (alias, import or scope)"
-          },
-          {
             "code": "untyped_member_calls",
             "detail": "2 member call with an untyped receiver (may be another class's member)"
           }
         ],
         "possibleCallers": [
-          {
-            "file": "src/Shop/Cart.cs",
-            "kind": "method",
-            "line": 12,
-            "name": "Shop.Cart.Label()",
-            "sites": [
-              {
-                "kind": "call",
-                "line": 12
-              }
-            ]
-          },
           {
             "file": "src/Checkout/Checkout.cs",
             "kind": "method",

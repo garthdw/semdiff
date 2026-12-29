@@ -514,7 +514,13 @@ impl Built {
             containing.truncate(MAX_SCANNED_FILES);
         }
         let mentions: Vec<_> = map_in_parallel(&containing, |candidate| {
-            let mut mentions = scan_file(candidate, self.source(candidate), name, languages);
+            let mut mentions = scan_file(
+                candidate,
+                self.source(candidate),
+                name,
+                languages,
+                |offset| self.graph.is_known_elsewhere(definition, candidate, offset),
+            );
             self.mark_declarations(&mut mentions, name, languages);
             mentions
         })
@@ -527,7 +533,8 @@ impl Built {
         })
         .collect();
         let alias_mentions = alias_hop(&mentions, name, |alias, scope| {
-            scan_file(scope, self.source(scope), alias, languages)
+            // An alias can be a local.
+            scan_file(scope, self.source(scope), alias, languages, |_| false)
         });
         assess(
             &target,
@@ -629,14 +636,10 @@ mod tests {
             .collect()
     }
 
-    #[test]
-    fn the_declaration_of_another_entity_of_the_name_is_no_possible_caller() -> Result<()> {
+    /// The lines, by file, that possibly call entity `id` of `files`.
+    fn possible_lines(files: &[(&str, &str)], id: &str) -> Result<Vec<String>> {
         let directory = TempDir::new()?;
-        for (file, source) in [
-            ("a.rs", "pub struct Total(u32);\n"),
-            ("b.rs", "/// A sum.\npub struct Total(u64);\n"),
-            ("c.rs", "pub struct Total(Box<Total>);\n"),
-        ] {
+        for (file, source) in files {
             fs::write(directory.path().join(file), source)?;
         }
         let status = Command::new("git")
@@ -650,15 +653,178 @@ mod tests {
             .status()?;
         ensure!(status.success(), "git init failed");
         let impact = Repository::open(&every_language(), directory.path())
-            .impact("a.rs::struct::Total", 1)?
-            .context("not found")?;
-        let possible: Vec<_> = impact
+            .impact(id, 1)?
+            .with_context(|| format!("no {id}"))?;
+        let mut lines: Vec<_> = impact
             .verdict
             .possible_callers
             .iter()
-            .map(|caller| caller.file.as_str())
+            .flat_map(|caller| {
+                caller
+                    .sites
+                    .iter()
+                    .map(|site| format!("{}:{}", caller.file, site.line))
+            })
             .collect();
-        assert_eq!(possible, ["c.rs"]);
+        lines.sort();
+        Ok(lines)
+    }
+
+    #[test]
+    fn a_local_of_the_name_is_no_possible_caller() -> Result<()> {
+        for (target, id, file, source) in [
+            (
+                ("a.go", "package a\n\nfunc Total() {}\nfunc total() {}\n"),
+                "a.go::function::total",
+                "b.go",
+                "package b\n\nfunc run(total int) int {\n\treturn total\n}\nfunc walk() {\n\ttotal := 1\n\tprintln(total)\n\tfor _, total := range all {\n\t\tprintln(total)\n\t}\n}\n",
+            ),
+            (
+                ("a.py", "def total():\n    pass\n"),
+                "a.py::function::total",
+                "b.py",
+                "def run(total, more=1):\n    return total\n\n\ndef walk():\n    total = 1\n    print(total)\n    for total in range(3):\n        print(total)\n",
+            ),
+            (
+                ("a.ts", "export function total() {}\n"),
+                "a.ts::function::total",
+                "b.ts",
+                "export function run(total: number) {\n  return total;\n}\nexport function walk() {\n  const total = 1;\n  use(total);\n}\nexport const f = (total: number) => total;\n",
+            ),
+            (
+                ("a.rs", "pub fn total() {}\n"),
+                "a.rs::function::total",
+                "b.rs",
+                "fn run(total: u32) -> u32 {\n    total\n}\nfn walk(x: Option<u32>) {\n    if let Some(total) = x {\n        use_it(total);\n    }\n    let total = 1;\n    use_it(total);\n    let f = |total| total + 1;\n}\n",
+            ),
+            (
+                ("A.cs", "class A { static void total() {} }\n"),
+                "A.cs::class::A::total()",
+                "B.cs",
+                "class B {\n    int Run(int total) {\n        return total;\n    }\n    void Walk() {\n        var total = 1;\n        Use(total);\n        foreach (var total in all) { Use(total); }\n    }\n}\n",
+            ),
+            (
+                ("a.c", "void total(void) {}\n"),
+                "a.c::function::total()",
+                "b.c",
+                "int run(int total) {\n    return total;\n}\nvoid walk(void) {\n    int total = 1;\n    use(total);\n    for (int total = 0; total < 3; total++) use(total);\n}\n",
+            ),
+            (
+                ("a.swift", "func total() {}\n"),
+                "a.swift::function::total()",
+                "b.swift",
+                "func run(total: Int) -> Int {\n    return total\n}\nfunc walk() {\n    let total = 1\n    use(total)\n}\n",
+            ),
+        ] {
+            assert_eq!(
+                possible_lines(&[target, (file, source)], id)?,
+                Vec::<String>::new(),
+                "{file}"
+            );
+        }
+        Ok(())
+    }
+
+    /// What only looks like a local, or may be the entity after all.
+    #[test]
+    fn a_use_where_no_local_surely_holds_is_a_possible_caller() -> Result<()> {
+        for (target, id, file, source, lines) in [
+            (
+                ("a.go", "package a\n\nfunc total() {}\n"),
+                "a.go::function::total",
+                "b.go",
+                "package b\n\nfunc run() {\n\tif x {\n\t\ttotal := 1\n\t\tprintln(total)\n\t}\n\ttotal()\n}\n",
+                vec!["b.go:8"],
+            ),
+            (
+                ("a.py", "def total():\n    pass\n"),
+                "a.py::function::total",
+                "b.py",
+                "def run():\n    x = [total for total in all]\n    total()\n\n\ndef walk():\n    class Cart:\n        total = 1\n\n        def go(self):\n            total()\n",
+                vec!["b.py:11", "b.py:2", "b.py:3", "b.py:8"],
+            ),
+            (
+                ("a.ts", "export class Cart { total() {} }\n"),
+                "a.ts::class::Cart::total",
+                "b.ts",
+                "export function run(cart: any) {\n  const { total } = cart;\n  return total;\n}\nexport function walk() {\n  { const total = 1; }\n  total();\n}\n",
+                vec!["b.ts:2", "b.ts:7"],
+            ),
+            (
+                ("a.c", "void total(void) {}\n"),
+                "a.c::function::total()",
+                "b.c",
+                "void run(void) {\n    int apply(int total);\n    total();\n    int total(void);\n    total();\n}\n",
+                vec!["b.c:2", "b.c:3", "b.c:4", "b.c:5"],
+            ),
+        ] {
+            assert_eq!(
+                possible_lines(&[target, (file, source)], id)?,
+                lines,
+                "{file}"
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_use_of_another_entity_of_the_name_is_no_possible_caller() -> Result<()> {
+        let files = [
+            ("a.py", "def total():\n    pass\n"),
+            (
+                "b.py",
+                "def total():\n    pass\n\n\ndef run():\n    total()\n    cart.total()\n",
+            ),
+            (
+                "c.py",
+                "try:\n    from a import total\nexcept ImportError:\n    from b import total\n\n\ndef run():\n    total()\n",
+            ),
+        ];
+        assert_eq!(
+            possible_lines(&files, "a.py::function::total")?,
+            ["b.py:7", "c.py:8"],
+            "a member of an unknown value, and a name of two imports"
+        );
+        Ok(())
+    }
+
+    /// The file that includes a header can define its macros first.
+    #[test]
+    fn a_use_of_a_macro_can_be_of_any_definition() -> Result<()> {
+        let files = [
+            (
+                "cart.h",
+                "#include \"base.h\"\n#ifndef LIMIT\n#define LIMIT 1\n#endif\ninline int limit() { return LIMIT; }\n",
+            ),
+            ("base.h", "#pragma once\n"),
+            ("a.cpp", "#define LIMIT 2\n#include \"cart.h\"\n"),
+        ];
+        let lines = possible_lines(&files, "a.cpp::macro::LIMIT")?;
+        assert!(lines.contains(&"cart.h:5".to_owned()), "{lines:?}");
+        Ok(())
+    }
+
+    #[test]
+    fn the_uses_of_an_entity_in_a_function_are_not_a_local_s() -> Result<()> {
+        let files = [(
+            "a.go",
+            "package a\n\nfunc run() int {\n\tvar total = 1\n\treturn total\n}\n",
+        )];
+        assert_eq!(
+            possible_lines(&files, "a.go::function::run::total")?,
+            ["a.go:5"]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn the_declaration_of_another_entity_of_the_name_is_no_possible_caller() -> Result<()> {
+        let files = [
+            ("a.rs", "pub struct Total(u32);\n"),
+            ("b.rs", "/// A sum.\npub struct Total(u64);\n"),
+            ("c.rs", "pub struct Total(Box<Total>);\n"),
+        ];
+        assert_eq!(possible_lines(&files, "a.rs::struct::Total")?, ["c.rs:1"]);
         Ok(())
     }
 

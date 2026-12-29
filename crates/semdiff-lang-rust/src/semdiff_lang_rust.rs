@@ -12,8 +12,8 @@ use semdiff_lang_api::syntax::{Syntax, SyntaxNode as Node, is_comment};
 use semdiff_lang_api::{
     Body, CargoManifest, Chain, ChainSyntax, Export, Field, FileIndex, GraphRules, Implements,
     Import, LanguageGraph, LanguageInfo, LanguagePlugin, Locals, Manifest, ManifestDetails,
-    Qualifier, References, Slot, TestCandidate, Visit, ancestors, bind_local, chain, directory_of,
-    is_async, join, statements, unwrap_generic, walk_scoped,
+    Qualifier, References, Scoping, Slot, TestCandidate, UsedAs, Visit, ancestors, chain,
+    directory_of, is_async, join, statements, unwrap_generic, walk_scoped,
 };
 
 pub static PLUGINS: &[&dyn LanguagePlugin] = &[&Rust];
@@ -135,6 +135,7 @@ impl LanguageGraph for Rust {
             (syntax.root(), Context::default()),
             &mut found,
             &["function_item"],
+            &SCOPING,
             walk,
             |(function, context), bound| {
                 let context = context.inside(function);
@@ -553,9 +554,45 @@ const CHAIN: ChainSyntax = ChainSyntax {
     loads: None,
 };
 
+const SCOPING: Scoping = Scoping {
+    within: &[
+        "parameters",
+        "parameter",
+        "let_declaration",
+        "let_condition",
+        "let_chain",
+        "mut_pattern",
+        "ref_pattern",
+        "reference_pattern",
+        "captured_pattern",
+        "tuple_pattern",
+        "tuple_struct_pattern",
+        "struct_pattern",
+        "field_pattern",
+        "slice_pattern",
+        "match_pattern",
+        "closure_parameters",
+    ],
+    blocks: &["block"],
+    parts: &[
+        ("for_expression", "body"),
+        ("if_expression", "consequence"),
+        ("while_expression", "body"),
+        ("match_arm", "value"),
+        ("closure_expression", "body"),
+    ],
+    closed: &[],
+};
+
+/// Whether a name in a pattern is that of a constant, which it compares with,
+/// not a name it binds. Only the case tells the two apart.
+fn is_constant(name: Node) -> bool {
+    name.text().starts_with(char::is_uppercase)
+}
+
 fn bind_identifiers<'s>(pattern: Node<'s>, from: usize, bound: &mut Locals<'s>) {
-    if pattern.kind() == "identifier" {
-        bind_local(bound, pattern.text(), None, from);
+    if pattern.kind() == "identifier" && !is_constant(pattern) {
+        bound.bind(pattern, None, from);
     }
     for child in pattern.named_children() {
         let is_path = child.kind() == "scoped_identifier"
@@ -578,7 +615,7 @@ fn bind_pattern<'s>(
         Some(pattern)
     };
     match name.filter(|name| name.kind() == "identifier") {
-        Some(name) => bind_local(bound, name.text(), declared, from),
+        Some(name) => bound.bind(name, declared, from),
         None => bind_identifiers(pattern, from, bound),
     }
 }
@@ -672,6 +709,29 @@ impl<'tree> Context<'tree> {
                 outer: self.items,
             })),
             ..self
+        }
+    }
+}
+
+/// Whether the identifier `node` in `slot` stands for a value, not for a
+/// member, a part of a path or what a declaration introduces.
+fn is_value(node: Node, slot: Slot) -> bool {
+    match slot.parent {
+        // The tokens of a macro have no structure: `cart.total`, `cart::total`.
+        "token_tree" => node
+            .prev_sibling()
+            .is_none_or(|before| !matches!(before.text(), "." | "::")),
+        parent => {
+            !parent.ends_with("_item")
+                && !parent.starts_with("use_")
+                && !matches!(
+                    parent,
+                    "scoped_use_list"
+                        | "enum_variant"
+                        | "macro_definition"
+                        | "macro_invocation"
+                        | "attribute"
+                )
         }
     }
 }
@@ -887,8 +947,16 @@ fn walk<'tree>(
                 "arguments" => true,
                 _ => false,
             };
-            if in_call_position {
+            let in_pattern = context.slot.parent.ends_with("_pattern");
+            if in_call_position || in_pattern && is_constant(node) {
                 found.push(node.start_byte(), node.text(), Qualifier::None);
+            } else if is_value(node, context.slot) {
+                found.push_as(
+                    node.start_byte(),
+                    node.text(),
+                    Qualifier::None,
+                    UsedAs::Value,
+                );
             }
         }
         "type_identifier" if !binds(context.slot) => {
@@ -907,7 +975,16 @@ fn walk<'tree>(
                     found.push(node.start_byte(), field.text(), Qualifier::Chain(chained));
                 }
                 // A bare name in front is no use of its own.
-                if matches!(value.kind(), "self" | "identifier") {
+                if value.kind() == "identifier" {
+                    found.push_as(
+                        value.start_byte(),
+                        value.text(),
+                        Qualifier::None,
+                        UsedAs::Value,
+                    );
+                    return;
+                }
+                if value.kind() == "self" {
                     return;
                 }
             }

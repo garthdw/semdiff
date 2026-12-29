@@ -52,6 +52,18 @@ pub struct Node {
     pub is_spec: bool,
 }
 
+/// Where a file uses a name that is known to be no other entity's of that
+/// name, by sorted byte offset.
+#[derive(Default)]
+struct KnownNames {
+    /// A local, bound or used.
+    locals: Vec<usize>,
+    /// An entity the name alone leads to.
+    entities: Vec<usize>,
+    /// See `GraphRules::owner_kinds`.
+    owner_kinds: &'static [&'static str],
+}
+
 pub struct Graph {
     /// By file, then in document order.
     nodes: Vec<Node>,
@@ -73,6 +85,8 @@ pub struct Graph {
     /// callers through `super` still reach none of them, since the receiver
     /// is theirs.
     recursive: Vec<usize>,
+    /// What is known of the names in each file.
+    known_names: HashMap<String, KnownNames>,
     tree_reads: BTreeMap<String, Option<u64>>,
 }
 
@@ -82,6 +96,8 @@ struct Edges {
     dispatchers: Vec<Vec<usize>>,
     statics: Vec<Vec<usize>>,
     recursive: Vec<usize>,
+    /// See `KnownNames::entities`, by file.
+    known: Vec<(String, Vec<usize>)>,
 }
 
 /// What a file contributes, until every file's entities are known.
@@ -104,6 +120,8 @@ struct Parsed {
     range: Range<usize>,
     extents: Extents,
     references: Vec<Reference<Name>>,
+    /// See `References::locals`.
+    locals: Vec<usize>,
     /// The names of its references and of what its functions return.
     names: Names,
 }
@@ -318,6 +336,7 @@ impl Graph {
                 range: first..nodes.len(),
                 extents,
                 references: found.references,
+                locals: found.locals,
                 names,
             });
         }
@@ -341,7 +360,9 @@ impl Graph {
             dispatchers,
             statics,
             recursive,
+            known,
         } = resolver.dependents(&parsed);
+        let mut known: HashMap<String, Vec<usize>> = known.into_iter().collect();
         let owners: Vec<_> = (0..nodes.len())
             .map(|index| resolver.owner(index))
             .collect();
@@ -349,6 +370,17 @@ impl Graph {
             node.owner = owner;
         }
         let tree_reads = files.into_tree_reads();
+        let known_names = parsed
+            .iter_mut()
+            .map(|file| {
+                let names = KnownNames {
+                    locals: std::mem::take(&mut file.locals),
+                    entities: known.remove(&file.path).unwrap_or_default(),
+                    owner_kinds: file.language.rules().owner_kinds,
+                };
+                (file.path.clone(), names)
+            })
+            .collect();
         let files = parsed
             .into_iter()
             .map(|file| (file.path, file.range))
@@ -365,6 +397,7 @@ impl Graph {
             dispatchers,
             statics,
             recursive,
+            known_names,
             tree_reads,
         }
     }
@@ -391,6 +424,22 @@ impl Graph {
 
     pub fn entity(&self, id: &str) -> Option<&Node> {
         self.nodes.get(*self.by_id.get(id)?)
+    }
+
+    /// Whether the name at `offset` of `file` is known to be a local's, or of
+    /// an entity it alone leads to: no use of `node`, unless that is one of
+    /// its dependents.
+    pub(crate) fn is_known_elsewhere(&self, node: &Node, file: &str, offset: usize) -> bool {
+        let Some(known) = self.known_names.get(file) else {
+            return false;
+        };
+        // The uses of an entity declared in a function look like a local's.
+        let can_be_local = node.file == file
+            && self
+                .parent(node)
+                .is_some_and(|parent| !known.owner_kinds.contains(&parent.kind.as_str()));
+        known.entities.binary_search(&offset).is_ok()
+            || !can_be_local && known.locals.binary_search(&offset).is_ok()
     }
 
     pub fn parent(&self, node: &Node) -> Option<&Node> {
@@ -2490,6 +2539,18 @@ impl<'a> Resolver<'a> {
         }
     }
 
+    /// Whether `file` gets `name` from one place only: with two imports of it,
+    /// or an import and a declaration, only one of which can hold at a time,
+    /// what the name leads to is not all it can mean.
+    fn has_one_source(&self, file: &str, name: &str) -> bool {
+        let Some(state) = self.files.get(file) else {
+            return false;
+        };
+        let imports = state.imports.names.get(name).map_or(0, Vec::len)
+            + state.imports.modules.get(name).map_or(0, Vec::len);
+        imports == 0 || imports == 1 && !self.top_level.contains_key(&(state.scope, name))
+    }
+
     /// What `name` names in the functions around `from`, else among the
     /// file's top-level symbols. Whether anything declares it.
     fn in_file(&self, from: usize, scope: &str, name: &str, found: &mut Vec<usize>) -> bool {
@@ -2780,6 +2841,11 @@ impl<'a> Resolver<'a> {
     fn dependents(&self, parsed: &'a [Parsed]) -> Edges {
         let mut dependents = vec![BTreeSet::new(); self.nodes.len()];
         let mut dispatchers = vec![BTreeSet::new(); self.nodes.len()];
+        let can_use = |from: usize, target: usize| {
+            target != from
+                && !self.contains_owner(from, target)
+                && !self.contains_owner(target, from)
+        };
         let links = |from: usize,
                      targets: &[usize],
                      is_static: bool,
@@ -2788,11 +2854,7 @@ impl<'a> Resolver<'a> {
                 targets
                     .iter()
                     .copied()
-                    .filter(|&target| {
-                        target != from
-                            && !self.contains_owner(from, target)
-                            && !self.contains_owner(target, from)
-                    })
+                    .filter(|&target| can_use(from, target))
                     .map(|target| (target, from, is_static)),
             );
         };
@@ -2819,7 +2881,9 @@ impl<'a> Resolver<'a> {
             let mut found = Vec::new();
             let mut edges = Vec::new();
             let mut recursive = Vec::new();
+            let mut known = Vec::new();
             for file in *chunk {
+                let mut known_here = Vec::new();
                 for reference in &file.references {
                     let Some(from) = file.extents.holder(reference.offset) else {
                         continue;
@@ -2843,11 +2907,34 @@ impl<'a> Resolver<'a> {
                         Qualifier::Chain(Chain { start: Start::Super(_), steps }) if steps.is_empty()
                     ) && file.language.rules().lexical_super;
                     links(from, &found, is_static, &mut edges);
+                    let name = file.names.get(reference.name);
+                    if matches!(reference.qualifier, Qualifier::None)
+                        && file.language.rules().resolves_calls
+                        && !found.is_empty()
+                        && found.iter().all(|&target| {
+                            can_use(from, target)
+                                && self.nodes.get(target).is_some_and(|node| {
+                                    !self.is_kind_of(node, |rules| rules.redefined_kinds)
+                                })
+                        })
+                        && self.has_one_source(&file.path, name)
+                    {
+                        known_here.push(reference.offset);
+                    }
                 }
+                known_here.sort_unstable();
+                known.push((file.path.clone(), known_here));
             }
-            (edges, recursive)
+            (edges, recursive, known)
         });
-        let (resolved, recursive): (Vec<_>, Vec<_>) = resolved.into_iter().unzip();
+        let mut known = Vec::new();
+        let (resolved, recursive): (Vec<_>, Vec<_>) = resolved
+            .into_iter()
+            .map(|(edges, recursive, known_here)| {
+                known.extend(known_here);
+                (edges, recursive)
+            })
+            .unzip();
         let mut recursive: Vec<usize> = recursive.into_iter().flatten().collect();
         recursive.sort_unstable();
         recursive.dedup();
@@ -2917,6 +3004,7 @@ impl<'a> Resolver<'a> {
             dispatchers: listed(dispatchers),
             statics: listed(statics),
             recursive,
+            known,
         }
     }
 }

@@ -45,6 +45,8 @@ A heading without counts has no consumers, or the counts are not ready yet.
 
 The source alone doesn't explain every use. Code can pass a function as a value, call it on an object of unknown type, or look it up by a string. semdiff doesn't guess. It lists each such place as possible.
 
+A mention that surely means something else isn't listed: a local variable or a parameter with the same name, or a plain name that leads to another entity. A member such as `cart.total` on an object of unknown type is always listed.
+
 When an answer has no possible consumers, semdiff found every mention of the name and accounted for it. Two limits remain:
 
 - Code outside the repository is invisible to semdiff.

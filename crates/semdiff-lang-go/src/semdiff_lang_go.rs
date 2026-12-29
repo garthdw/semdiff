@@ -7,8 +7,8 @@ use semdiff_lang_api::extract::{Entity, Extractor, Found, Owner, Scope};
 use semdiff_lang_api::syntax::{Syntax, SyntaxNode as Node};
 use semdiff_lang_api::{
     Chain, ChainSyntax, Field, FileIndex, GraphRules, Import, LanguageGraph, LanguageInfo,
-    LanguagePlugin, Locals, Manifest, Qualifier, References, Slot, Spec, Step, TestCandidate,
-    TypeElement, Visit, bind_local, chain, directory_of, is_braced, join, statements_through,
+    LanguagePlugin, Locals, Manifest, Qualifier, References, Scoping, Slot, Spec, Step,
+    TestCandidate, TypeElement, Visit, chain, directory_of, is_braced, join, statements_through,
     walk_scoped,
 };
 
@@ -111,6 +111,7 @@ impl LanguageGraph for Go {
             (syntax.root(), (Slot::default(), Role::default())),
             &mut found,
             &["function_declaration", "method_declaration", "func_literal"],
+            &SCOPING,
             walk,
             |(function, _), bound| bind_locals(function, bound),
             |_, _| None,
@@ -219,6 +220,26 @@ fn value_of(value: Node) -> Option<Chain> {
         .or_else(|| chain(value, &CHAIN))
 }
 
+const SCOPING: Scoping = Scoping {
+    within: &[
+        "parameter_list",
+        "parameter_declaration",
+        "variadic_parameter_declaration",
+        "expression_list",
+        "short_var_declaration",
+        "var_declaration",
+        "var_spec_list",
+        "var_spec",
+        "const_declaration",
+        "const_spec",
+        "range_clause",
+        "for_clause",
+    ],
+    blocks: &["block", "statement_list"],
+    parts: &[("for_statement", "body"), ("if_statement", "consequence")],
+    closed: &[],
+};
+
 /// The names parameters, `:=`, `var`, `const` and `range` bind in `node`,
 /// not those of the function literals in it.
 fn bind_locals<'s>(function: Node<'s>, bound: &mut Locals<'s>) {
@@ -232,6 +253,11 @@ fn bind_names<'s>(node: Node<'s>, bound: &mut Locals<'s>) {
     let value_at = |values: Option<Node>, index: usize| {
         value_of(values?.named_child(u32::try_from(index).ok()?)?)
     };
+    // `total := total()` calls the `total` around it.
+    let from = match node.kind() {
+        "var_spec" | "const_spec" | "short_var_declaration" | "range_clause" => node.end_byte(),
+        _ => 0,
+    };
     match node.kind() {
         "parameter_declaration" | "variadic_parameter_declaration" | "var_spec" | "const_spec" => {
             let declared = node
@@ -242,7 +268,7 @@ fn bind_names<'s>(node: Node<'s>, bound: &mut Locals<'s>) {
                 let value = declared
                     .clone()
                     .or_else(|| value_at(node.child_by_field_name("value"), index));
-                bind_local(bound, name.text(), value, 0);
+                bound.bind(name, value, from);
             }
         }
         "short_var_declaration" | "range_clause" => {
@@ -263,7 +289,7 @@ fn bind_names<'s>(node: Node<'s>, bound: &mut Locals<'s>) {
                     } else {
                         value_at(values, index)
                     };
-                    bind_local(bound, name.text(), value, 0);
+                    bound.bind(name, value, from);
                 }
             }
         }

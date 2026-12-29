@@ -8,7 +8,7 @@ use semdiff_lang_api::syntax::{Syntax, SyntaxNode as Node};
 use semdiff_lang_api::tokens::LeafKind;
 use semdiff_lang_api::{
     Body, Chain, ChainSyntax, Comments, Export, FileIndex, GraphRules, Implements, Import,
-    LanguageGraph, LanguageInfo, LanguagePlugin, Locals, Qualifier, References, Visit, bind_local,
+    LanguageGraph, LanguageInfo, LanguagePlugin, Locals, Qualifier, References, Scoping, Visit,
     chain, directory_of, dotted_path as shared_path, is_async, relative, returned_values,
     same_line, statements, walk_scoped,
 };
@@ -147,6 +147,7 @@ impl LanguageGraph for Python {
             (syntax.root(), None),
             &mut found,
             FUNCTIONS,
+            &SCOPING,
             walk,
             |(function, _), locals| bound_names(function, locals),
             |function, _| {
@@ -211,7 +212,7 @@ fn binds(node: Node, parent: Option<Node>) -> bool {
 fn target_names<'s>(target: Node<'s>, names: &mut Locals<'s>) {
     match target.kind() {
         "identifier" => {
-            bind_local(names, target.text(), None, 0);
+            names.bind(target, None, 0);
         }
         "pattern_list"
         | "tuple_pattern"
@@ -233,10 +234,18 @@ fn target_names<'s>(target: Node<'s>, names: &mut Locals<'s>) {
 
 /// Names a function binds, not those of the functions in it: parameters,
 /// assignment targets, loop and comprehension variables, `with` and `except`
-/// aliases, walrus targets.
+/// aliases, walrus targets. What it declares `global` or `nonlocal` is bound
+/// outside of it.
 fn bound_names<'s>(function: Node<'s>, names: &mut Locals<'s>) {
+    let mut outer = Vec::new();
     for node in function.named_descendants_without(|node| FUNCTIONS.contains(&node.kind())) {
+        if matches!(node.kind(), "global_statement" | "nonlocal_statement") {
+            outer.extend(node.named_children().map(Node::text));
+        }
         bind_names(node, names);
+    }
+    for name in outer {
+        names.unbind(name);
     }
 }
 
@@ -309,11 +318,35 @@ fn bind_class<'s>(node: Node<'s>, names: &mut Locals<'s>) {
         .map(Chain::typed)
         .or_else(|| chain(node.child_by_field_name("right")?, &CHAIN));
     if let (Some(name), Some(value)) = (name.filter(|name| name.kind() == "identifier"), value) {
-        bind_local(names, name.text(), Some(value), 0);
+        names.bind(name, Some(value), 0);
     }
 }
 
 const FUNCTIONS: &[&str] = &["function_definition", "lambda"];
+
+const SCOPING: Scoping = Scoping {
+    within: &[
+        "parameters",
+        "lambda_parameters",
+        "default_parameter",
+        "typed_default_parameter",
+        "typed_parameter",
+        "list_splat_pattern",
+        "dictionary_splat_pattern",
+        "pattern_list",
+        "tuple_pattern",
+        "list_pattern",
+        "assignment",
+        "expression_statement",
+        "as_pattern_target",
+        "as_pattern",
+        "with_item",
+        "with_clause",
+    ],
+    blocks: &["block"],
+    parts: &[("for_statement", "body"), ("with_statement", "body")],
+    closed: &[("block", "class_definition")],
+};
 
 /// What a name is bound in.
 const SCOPES: &[&str] = &["module", "function_definition", "class_definition"];

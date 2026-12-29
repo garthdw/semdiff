@@ -396,13 +396,10 @@ fn cpp_consumers_reach_a_definition_through_its_header() -> Result<()> {
             "src/shop/cart.cpp::namespace::shop::Cart::label()const",
         ])
     );
-    assert_eq!(
-        total
-            .possible_callers
-            .iter()
-            .map(|caller| caller.file.as_str())
-            .collect::<Vec<_>>(),
-        ["src/report/report.c"]
+    assert!(
+        total.complete(),
+        "the other program's `total` and its call are accounted for: {:?}",
+        total.possible_callers
     );
     assert_eq!(
         total.entity.breadcrumb,

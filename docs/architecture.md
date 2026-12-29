@@ -112,7 +112,7 @@ In a language of namespaces, an import opens a namespace and names no file. `gra
 
 C++ uses the same index, but a file sees only what it includes. `graph.rs` follows the includes of each file and drops the declarations that they don't reach. A prototype it does reach brings in the definition. A method defined outside its class counts as a member of that class.
 
-Never linking by a shared name alone means some real uses have no edge. `completeness.rs` covers the gap: it scans for every mention of the base name, and reports the ones that no edge explains as possible callers. An answer is either complete or says what is missing.
+Never linking by a shared name alone means some real uses have no edge. `completeness.rs` covers the gap: it scans for every mention of the base name, and reports the ones that no edge explains as possible callers. It leaves out those the graph knows to mean something else. The first are locals: each language lists in a `Scoping` the syntax in which a name it binds surely holds, and any other use of the name stays possible. The second are bare names that lead to another entity, unless the file has the name from two places. An answer is either complete or says what is missing.
 
 `semdiff_impact.rs` combines the two into a report. For a deleted entity, which those files no longer have, it matches by name instead.
 

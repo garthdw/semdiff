@@ -32,6 +32,8 @@ pub enum UsedAs {
     Call(usize),
     /// A type, in a language of namespaces.
     Type,
+    /// A value that links no entities; only a local is looked for.
+    Value,
 }
 
 impl<N> Reference<N> {
@@ -303,6 +305,9 @@ pub struct References<N = String> {
     /// Other names for the entity holding the offset, where it is declared
     /// (the values of a C `enum`).
     pub also_named: Vec<(usize, String)>,
+    /// Where a name is surely a local's, bound or used: no entity's, though
+    /// it may have the name of one.
+    pub locals: Vec<usize>,
 }
 
 /// A type element of an interface, by an offset in the interface: a type
@@ -411,6 +416,7 @@ impl<N> References<N> {
             prototypes,
             file_local,
             also_named,
+            locals,
         } = self;
         let references = references
             .into_iter()
@@ -449,6 +455,7 @@ impl<N> References<N> {
             prototypes,
             file_local,
             also_named,
+            locals,
         }
     }
 }
@@ -488,6 +495,9 @@ pub struct GraphRules {
     /// Whether a file sees only the names of the files it includes, directly
     /// or through others, in a language of namespaces.
     pub sees_included_only: bool,
+    /// Kinds whose name can mean another definition than the one the graph
+    /// finds, as the files around it decide (C macros).
+    pub redefined_kinds: &'static [&'static str],
     /// Whether the graph finds every caller of an entity. When it does not
     /// (Lua calls from module-level code), the report is incomplete and the
     /// places that mention the name are possible callers.
@@ -520,6 +530,7 @@ impl GraphRules {
         structural_interfaces: false,
         namespace_kind: None,
         sees_included_only: false,
+        redefined_kinds: &[],
         resolves_calls: true,
         lexical_super: false,
         constructor_kinds: &[],
@@ -827,41 +838,110 @@ impl<'a> FileIndex<'a> {
     }
 }
 
-/// The names a function binds, with the value of each when it is told and the
-/// offset from which each holds.
-pub type Locals<'s> = HashMap<&'s str, (Option<Chain>, usize)>;
-
-/// Binds `name` for the uses from the offset `from` on (a `let` binds after
-/// its own value), with its value if one is known and none is yet.
-pub fn bind_local<'s>(
-    locals: &mut Locals<'s>,
-    name: &'s str,
-    declared: Option<Chain>,
-    from: usize,
-) {
-    let slot = locals.entry(name).or_insert((None, from));
-    if slot.0.is_none() {
-        slot.0 = declared;
-    }
-    slot.1 = slot.1.min(from);
+/// Where the names that a language's functions bind hold, by node kind. What
+/// these don't list, a name is not sure to hold in.
+pub struct Scoping {
+    /// What can stand between a name and the statement or the function that
+    /// binds it: patterns, declarators and lists of parameters.
+    pub within: &'static [&'static str],
+    /// Lists of statements: a name holds after its statement.
+    pub blocks: &'static [&'static str],
+    /// The statements that bind names for a part of them, with its field.
+    pub parts: &'static [(&'static str, &'static str)],
+    /// Kinds, with the parent's, that names in them hold nowhere outside of.
+    pub closed: &'static [(&'static str, &'static str)],
 }
 
-/// Whether `name` is a local at `offset`.
-fn is_local(locals: &Locals, name: &str, offset: usize) -> bool {
-    locals.get(name).is_some_and(|(_, from)| *from <= offset)
+impl Scoping {
+    /// Where the local bound at `name` surely holds. `functions` hold their
+    /// parameters.
+    fn extent(&self, name: SyntaxNode<'_>, functions: &[&str]) -> Option<Range<usize>> {
+        let is_closed = |node: SyntaxNode<'_>, parent: SyntaxNode<'_>| {
+            self.closed.contains(&(node.kind(), parent.kind()))
+        };
+        let mut node = name;
+        loop {
+            let parent = node.parent()?;
+            let kind = parent.kind();
+            if is_closed(node, parent) {
+                return None;
+            }
+            if self.blocks.contains(&kind) {
+                let is_open = parent
+                    .parent()
+                    .is_none_or(|outer| !is_closed(parent, outer));
+                return is_open.then(|| node.end_byte()..parent.end_byte());
+            }
+            if functions.contains(&kind) {
+                return Some(node.end_byte()..parent.end_byte());
+            }
+            if let Some((_, part)) = self.parts.iter().find(|(whole, _)| *whole == kind) {
+                // `for (int i = 0; i < n; i++)`: `i` holds in all that follows.
+                return if node.field_name() == Some("initializer") {
+                    Some(node.end_byte()..parent.end_byte())
+                } else {
+                    Some(parent.child_by_field_name(part)?.byte_range())
+                };
+            }
+            if !self.within.contains(&kind) {
+                return None;
+            }
+            node = parent;
+        }
+    }
+}
+
+/// The names a function binds.
+#[derive(Default)]
+pub struct Locals<'s> {
+    /// The value of each, when it is told, and the offset from which it holds.
+    names: HashMap<&'s str, (Option<Chain>, usize)>,
+    /// Where they are bound.
+    sites: HashMap<usize, SyntaxNode<'s>>,
+}
+
+impl<'s> Locals<'s> {
+    /// Binds `name` for the uses from the offset `from` on (a `let` binds
+    /// after its own value), with its value if one is known and none is yet.
+    pub fn bind(&mut self, name: SyntaxNode<'s>, declared: Option<Chain>, from: usize) {
+        self.sites.insert(name.start_byte(), name);
+        let slot = self.names.entry(name.text()).or_insert((None, from));
+        if slot.0.is_none() {
+            slot.0 = declared;
+        }
+        slot.1 = slot.1.min(from);
+    }
+
+    /// Binds a name that is not spelled where it is bound, unless one that is
+    /// has it.
+    pub fn bind_implicit(&mut self, name: &'s str, value: Chain) {
+        self.names.entry(name).or_insert((Some(value), 0));
+    }
+
+    /// Takes back what binds `name`, which is declared to be another's.
+    pub fn unbind(&mut self, name: &str) {
+        self.names.remove(name);
+    }
+
+    /// Whether `name` is a local at `offset`.
+    fn has(&self, name: &str, offset: usize) -> bool {
+        self.names
+            .get(name)
+            .is_some_and(|(_, from)| *from <= offset || self.sites.contains_key(&offset))
+    }
 }
 
 /// What the local `name` stands for at `offset`: its value, with a start that
 /// names another local replaced by that one's. `None` when it is a local of no
 /// known value, or when the locals lead into each other.
 fn local_value(name: &str, locals: &Locals, offset: usize, depth: usize) -> Option<Chain> {
-    let (declared, _) = locals.get(name).filter(|(_, from)| *from <= offset)?;
+    let (declared, _) = locals.names.get(name).filter(|(_, from)| *from <= offset)?;
     let declared = declared.clone()?;
     let Start::Named(root) = &declared.start else {
         return Some(declared);
     };
     let root = root.split('.').next().unwrap_or_default();
-    if !is_local(locals, root, offset) {
+    if !locals.has(root, offset) {
         return Some(declared);
     }
     let mut value = local_value(root, locals, offset, depth.checked_sub(1)?)?;
@@ -877,7 +957,7 @@ fn resolve_chain(mut chain: Chain, locals: &Locals, offset: usize) -> Option<Cha
     };
     let mut segments = path.split('.');
     let root = segments.next().unwrap_or_default();
-    if !is_local(locals, root, offset) {
+    if !locals.has(root, offset) {
         return Some(chain);
     }
     let mut resolved = local_value(root, locals, offset, 3)?;
@@ -889,17 +969,46 @@ fn resolve_chain(mut chain: Chain, locals: &Locals, offset: usize) -> Option<Cha
 }
 
 /// Of the uses since `start`, drops those that name a local of no known
-/// value, and replaces a local by its value at the start of a chain.
-pub fn resolve_locals(found: &mut References, start: usize, locals: &Locals) {
+/// value, and replaces a local by its value at the start of a chain. Lists
+/// where a name is surely one of `locals`.
+fn resolve_locals(
+    found: &mut References,
+    start: usize,
+    locals: &Locals,
+    scoping: &Scoping,
+    functions: &[&str],
+) {
+    let mut extents: HashMap<&str, Vec<Range<usize>>> = HashMap::new();
+    for (&offset, &site) in &locals.sites {
+        if locals.names.contains_key(site.text())
+            && let Some(extent) = scoping.extent(site, functions)
+        {
+            extents.entry(site.text()).or_default().push(extent);
+            // `const { total } = cart` reads a member of that name.
+            if !site.kind().starts_with("shorthand_") {
+                found.locals.push(offset);
+            }
+        }
+    }
     let uses = found.references.split_off(start);
+    found.locals.extend(
+        uses.iter()
+            .filter(|reference| matches!(reference.qualifier, Qualifier::None))
+            .filter(|reference| {
+                extents.get(reference.name.as_str()).is_some_and(|extents| {
+                    extents
+                        .iter()
+                        .any(|extent| extent.contains(&reference.offset))
+                })
+            })
+            .map(|reference| reference.offset),
+    );
     found
         .references
         .extend(uses.into_iter().filter_map(|mut reference| {
             let offset = reference.offset;
             match reference.qualifier {
-                Qualifier::None => {
-                    (!is_local(locals, &reference.name, offset)).then_some(reference)
-                }
+                Qualifier::None => (!locals.has(&reference.name, offset)).then_some(reference),
                 Qualifier::Path(_) => Some(reference),
                 Qualifier::Chain(chain) => {
                     reference.qualifier = Qualifier::Chain(resolve_chain(chain, locals, offset)?);
@@ -1173,7 +1282,8 @@ pub type Visit<'s, Context> = (SyntaxNode<'s>, Context);
 /// Walks the tree below `root` in document order: `walk` takes in one node and
 /// pushes the children to walk next, with where each is. Once all below a node
 /// of `functions` is walked, the uses found there are resolved against the
-/// names `bind` collects for it, and so is what `returned` lists for it.
+/// names `bind` collects for it, which hold as `scoping` says, and so is what
+/// `returned` lists for it.
 ///
 /// A loop with a stack of its own, not recursion: a chain of operators nests
 /// deeper than a worker thread's stack has room for.
@@ -1181,6 +1291,7 @@ pub fn walk_scoped<'s, Context: Clone>(
     root: Visit<'s, Context>,
     found: &mut References,
     functions: &[&str],
+    scoping: &Scoping,
     mut walk: impl FnMut(Visit<'s, Context>, &mut References, &mut Vec<Visit<'s, Context>>),
     mut bind: impl FnMut(Visit<'s, Context>, &mut Locals<'s>),
     mut returned: impl FnMut(SyntaxNode<'s>, &Locals<'s>) -> Option<(usize, Vec<(usize, Chain)>)>,
@@ -1203,9 +1314,9 @@ pub fn walk_scoped<'s, Context: Clone>(
             }
             Step::Leave(visit, start) => {
                 let function = visit.0;
-                let mut locals = Locals::new();
+                let mut locals = Locals::default();
                 bind(visit, &mut locals);
-                resolve_locals(found, start, &locals);
+                resolve_locals(found, start, &locals, scoping, functions);
                 let resolved = returned(function, &locals).and_then(|(name, values)| {
                     let values = values
                         .into_iter()
@@ -1219,6 +1330,11 @@ pub fn walk_scoped<'s, Context: Clone>(
             }
         }
     }
+    found
+        .references
+        .retain(|reference| reference.used_as != UsedAs::Value);
+    found.locals.sort_unstable();
+    found.locals.dedup();
 }
 
 #[cfg(test)]
