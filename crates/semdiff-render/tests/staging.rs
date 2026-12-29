@@ -1679,6 +1679,7 @@ per_fixture! {
     csharp_test: 8, 3;
     csharp_syntax_errors: 0, 0;
     csharp_async_argument: 3, 1;
+    css_one_line_rules_moved: 2, 2;
     tsx_attrs: 1, 1;
     flow_cart: 3, 3;
     tsx_wrap: 1, 1;

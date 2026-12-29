@@ -2936,12 +2936,24 @@ fn opener_rows<'a>(
     // unchanged as one that git keeps.
     let old_of = |new: usize| {
         let lines = tags.lines?;
-        lines.old_of(new).or_else(|| {
-            let text = text_line(new_text, new).filter(|_| lines.is_stray(None, Some(new)))?;
-            (1..=old_text.len()).find(|&old| {
-                text_line(old_text, old) == Some(text) && lines.is_stray(Some(old), None)
+        lines
+            .old_of(new)
+            .or_else(|| {
+                let text = text_line(new_text, new).filter(|_| lines.is_stray(None, Some(new)))?;
+                (1..=old_text.len()).find(|&old| {
+                    text_line(old_text, old) == Some(text) && lines.is_stray(Some(old), None)
+                })
             })
-        })
+            // One of another entity that moved has a row in that one's block.
+            .or_else(|| {
+                let (old_span, new_span) = entities
+                    .iter()
+                    .filter(|other| other.change == ChangeKind::Moved)
+                    .filter_map(|other| other.old_span.as_ref().zip(other.new_span.as_ref()))
+                    .find(|(_, new_span)| new_span.lines().contains(&new))?;
+                let old = old_span.start_line + (new - new_span.start_line);
+                (text_line(old_text, old) == text_line(new_text, new)).then_some(old)
+            })
     };
     let indent = |text: &str| text.len() - text.trim_start().len();
     let member_indent = text_line(new_text, span.start_line).map_or(0, indent);
