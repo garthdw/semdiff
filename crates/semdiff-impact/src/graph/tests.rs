@@ -5479,3 +5479,229 @@ fn a_graph_lists_the_entities_of_a_file() {
     assert_eq!(names("b.py"), ["c"]);
     assert!(names("c.py").is_empty());
 }
+
+const CART_H: &str = "#pragma once\n#include <vector>\n#include \"item.h\"\nnamespace shop {\nclass Cart {\npublic:\n    explicit Cart(int id);\n    void add(const Item& item);\n    void add(const Item& item, int count);\n    int total() const;\n    int size() const { return total(); }\n    static Cart* make();\nprivate:\n    std::vector<Item> items_;\n};\nint round(int amount);\n}\n";
+const ITEM_H: &str = "#pragma once\nnamespace shop {\nstruct Item {\n    int price() const { return cents; }\n    int cents;\n};\n}\n";
+const CART_CPP: &str = "#include \"cart.h\"\nnamespace shop {\nnamespace {\nint tax(int amount) { return amount; }\n}\nCart::Cart(int id) {}\nvoid Cart::add(const Item& item) { items_.push_back(item); }\nvoid Cart::add(const Item& item, int count) { add(item); }\nint Cart::total() const {\n    int sum = 0;\n    for (const auto& item : items_) sum += item.price();\n    return round(tax(sum));\n}\nCart* Cart::make() { return new Cart(1); }\n}\nint shop::round(int amount) { return amount; }\n";
+
+#[test]
+fn cpp_callers_reach_the_declaration_and_the_definition() {
+    let graph = graph_of(&[
+        ("src/cart.h", CART_H),
+        ("src/item.h", ITEM_H),
+        ("src/cart.cpp", CART_CPP),
+        (
+            "app/main.cpp",
+            "#include \"cart.h\"\n#include <memory>\nusing namespace shop;\nint run(const Cart& cart) { return cart.total(); }\nint walk(Cart* cart) { return cart->total(); }\nint own(std::unique_ptr<shop::Cart> cart) { return (*cart).total() + cart->size(); }\nint built() { Cart cart(1); return cart.total(); }\nint made() { auto cart = Cart::make(); return cart->total(); }\nint many(const std::vector<Cart*>& carts) { return carts[0]->total(); }\nint shared() { return std::make_shared<Cart>(2)->total(); }\nint rounded() { return shop::round(1); }\n",
+        ),
+    ]);
+    let callers = [
+        "app/main.cpp::function::run(const Cart&)",
+        "app/main.cpp::function::walk(Cart*)",
+        "app/main.cpp::function::own(std::unique_ptr<shop::Cart>)",
+        "app/main.cpp::function::built()",
+        "app/main.cpp::function::made()",
+        "app/main.cpp::function::many(const std::vector<Cart*>&)",
+        "app/main.cpp::function::shared()",
+        "src/cart.h::namespace::shop::Cart::size()const",
+    ];
+    assert_eq!(
+        dependents(&graph, "src/cart.h::namespace::shop::Cart::total()const"),
+        callers
+    );
+    assert_eq!(
+        dependents(&graph, "src/cart.cpp::namespace::shop::Cart::total()const"),
+        callers
+    );
+    let total = "src/cart.cpp::namespace::shop::Cart::total()const";
+    for used in [
+        "src/item.h::namespace::shop::Item::price()const",
+        "src/cart.h::namespace::shop::round(int)",
+        "src/cart.cpp::method::shop::round(int)",
+        "src/cart.cpp::namespace::shop::(anonymous namespace)::tax(int)",
+    ] {
+        assert!(
+            dependents(&graph, used).contains(&total.to_owned()),
+            "{used}"
+        );
+    }
+    assert_eq!(
+        dependents(&graph, "src/cart.h::namespace::shop::Cart::Cart(int)"),
+        [
+            "app/main.cpp::function::built()",
+            "app/main.cpp::function::shared()",
+            "src/cart.cpp::namespace::shop::Cart::make()",
+        ]
+    );
+    assert_eq!(
+        dependents(
+            &graph,
+            "src/cart.h::namespace::shop::Cart::add(const Item&)"
+        ),
+        ["src/cart.cpp::namespace::shop::Cart::add(const Item&,int)"]
+    );
+}
+
+#[test]
+fn a_cpp_name_means_only_what_the_file_includes() {
+    let graph = graph_of(&[
+        ("a.h", "int parse(int text);\nextern int limit;\n"),
+        (
+            "a.c",
+            "#include \"a.h\"\nint limit = 3;\nstatic int next(void) { return 1; }\nint parse(int text) { return next(); }\n",
+        ),
+        (
+            "b.c",
+            "static int next(void) { return 2; }\nstatic int parse(int text) { return next(); }\nint run(void) { return parse(1); }\n",
+        ),
+        (
+            "c.c",
+            "#include \"a.h\"\nint walk(void) { return parse(limit); }\nint stray(void) { return next(); }\n",
+        ),
+        ("d.c", "int lost(void) { return parse(1); }\n"),
+        (
+            "e.c",
+            "int parse(int text);\nint found(void) { return parse(1); }\n",
+        ),
+    ]);
+    assert_eq!(
+        dependents(&graph, "a.c::function::parse(int)"),
+        ["c.c::function::walk()", "e.c::function::found()"]
+    );
+    assert_eq!(
+        dependents(&graph, "b.c::function::parse(int)"),
+        ["b.c::function::run()"]
+    );
+    assert_eq!(
+        dependents(&graph, "a.c::function::next()"),
+        ["a.c::function::parse(int)"]
+    );
+    assert_eq!(
+        dependents(&graph, "a.c::variable::limit"),
+        ["c.c::function::walk()"]
+    );
+}
+
+#[test]
+fn cpp_overrides_are_reached_through_their_base() {
+    let graph = graph_of(&[
+        (
+            "shape.h",
+            "#pragma once\nstruct Shape {\n    virtual int area() const = 0;\n    int twice() const { return area() * 2; }\n};\nstruct Square : public Shape {\n    int area() const override;\n    int side;\n};\n",
+        ),
+        (
+            "shape.cpp",
+            "#include \"shape.h\"\nint Square::area() const { return side; }\n",
+        ),
+        (
+            "main.cpp",
+            "#include \"shape.h\"\nint run(const Shape& shape) { return shape.area(); }\nint walk(Square square) { return square.twice(); }\n",
+        ),
+    ]);
+    assert_eq!(
+        dispatchers(&graph, "shape.cpp::method::Square::area()const"),
+        ["shape.h::struct::Shape::area()const"]
+    );
+    assert!(calls(
+        &graph,
+        "shape.h::struct::Shape::area()const",
+        "run(const Shape&)"
+    ));
+    assert!(calls(
+        &graph,
+        "shape.h::struct::Shape::twice()const",
+        "walk(Square)"
+    ));
+}
+
+#[test]
+fn c_types_are_found_by_their_tag_their_alias_and_their_values() {
+    let graph = graph_of(&[
+        (
+            "cart.h",
+            "#ifndef CART_H\n#define CART_H\n#define CART_MAX 10\ntypedef struct cart { int total; } cart_t;\ntypedef struct { int cents; } money_t;\nenum state { OPEN, CLOSED };\ntypedef struct cart *cart_ref;\nstruct hidden;\n#endif\n",
+        ),
+        ("hidden.h", "struct hidden { int secret; };\n"),
+        (
+            "main.c",
+            "#include \"cart.h\"\nint a(struct cart *cart) { return cart->total; }\nint b(cart_t cart) { return cart.total; }\nint c(void) { return CLOSED; }\nint d(void) { return CART_MAX; }\nint e(money_t money) { return money.cents; }\nint f(cart_ref cart) { return cart->total; }\nint g(struct hidden *hidden) { return 1; }\n",
+        ),
+    ]);
+    let named = |id: &str| -> Vec<String> {
+        dependents(&graph, id)
+            .into_iter()
+            .filter_map(|id| Some(id.rsplit_once("::")?.1.chars().take(1).collect()))
+            .collect()
+    };
+    assert_eq!(named("cart.h::struct::cart"), ["c", "a", "b", "f"]);
+    assert_eq!(named("cart.h::enum::state"), ["c"]);
+    assert_eq!(named("cart.h::macro::CART_MAX"), ["d"]);
+    assert_eq!(named("cart.h::struct::money_t"), ["e"]);
+    assert_eq!(named("hidden.h::struct::hidden"), ["g"]);
+}
+
+#[test]
+fn a_cpp_class_can_be_defined_apart_from_the_one_around_it() {
+    let graph = graph_of(&[
+        (
+            "cart.h",
+            "#pragma once\nnamespace shop {\nclass Cart {\npublic:\n    void load();\n    template <typename T> T as();\nprivate:\n    struct Impl;\n    Impl* impl_;\n};\n}\n#include \"cart.inl\"\n",
+        ),
+        (
+            "cart.inl",
+            "namespace shop {\ntemplate <typename T> T Cart::as() { load(); return T(); }\n}\n",
+        ),
+        (
+            "cart.cpp",
+            "#include \"cart.h\"\nusing namespace shop;\nnamespace shop {\nstruct Cart::Impl {\n    void read();\n    int rows;\n};\nvoid Cart::Impl::read() { rows = 1; }\nvoid Cart::load() { impl_->read(); }\n}\n",
+        ),
+    ]);
+    assert_eq!(
+        dependents(&graph, "cart.cpp::namespace::shop::Cart::Impl::read()#2"),
+        ["cart.cpp::namespace::shop::Cart::load()"]
+    );
+    assert_eq!(
+        dependents(&graph, "cart.cpp::namespace::shop::Cart::load()"),
+        ["cart.inl::namespace::shop::Cart::as()"]
+    );
+}
+
+#[test]
+fn naming_what_is_in_a_nested_namespace_is_no_use_of_it() {
+    let graph = graph_of(&[(
+        "a.cpp",
+        "namespace shop {\nnamespace detail {\nint tax(int amount) { return amount; }\n}\nint total() { return detail::tax(1); }\n}\n",
+    )]);
+    assert!(calls(
+        &graph,
+        "a.cpp::namespace::shop::detail::tax(int)",
+        "total()"
+    ));
+    assert!(dependents(&graph, "a.cpp::namespace::shop::detail").is_empty());
+}
+
+#[test]
+fn c_aliases_that_lead_to_themselves_end() {
+    let graph = graph_of(&[(
+        "cart.c",
+        "typedef struct cart cart;\nstruct cart { int total; };\ntypedef there here;\ntypedef here there;\nusing loop = loop::next;\nint turn(loop *loop) { return loop->total; }\nint run(cart *cart) { return cart->total; }\nint walk(here *here) { return here->total; }\n",
+    )]);
+    assert!(calls(&graph, "cart.c::struct::cart", "run(cart*)"));
+    assert!(!calls(&graph, "cart.c::struct::cart", "walk(here*)"));
+}
+
+#[test]
+fn the_values_of_a_c_enum_without_a_name_are_not_the_class_around_it() {
+    let graph = graph_of(&[(
+        "a.cpp",
+        "class Buffer {\npublic:\n    enum { size = 8 };\n};\ntypedef enum { OPEN, CLOSED } state;\nint size = 3;\nint run() { return size; }\nint walk() { return Buffer::size; }\nstate next() { return CLOSED; }\nint is_open(int now) { return now == OPEN; }\n",
+    )]);
+    assert_eq!(
+        dependents(&graph, "a.cpp::class::Buffer"),
+        ["a.cpp::function::walk()"]
+    );
+    assert_eq!(
+        dependents(&graph, "a.cpp::enum::state"),
+        ["a.cpp::function::next()", "a.cpp::function::is_open(int)"]
+    );
+}

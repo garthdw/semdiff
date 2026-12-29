@@ -113,6 +113,9 @@ pub enum Step<N = String> {
     Call(N),
     /// An element of an array or a slice.
     Element,
+    /// What a pointer, which is an array too, points to; what is none is left
+    /// as it is.
+    Pointee,
     /// What awaiting a promise or a future leaves.
     Awaited,
 }
@@ -143,6 +146,7 @@ impl<N> Step<N> {
             Self::Field(name) => Step::Field(change(name)),
             Self::Call(name) => Step::Call(change(name)),
             Self::Element => Step::Element,
+            Self::Pointee => Step::Pointee,
             Self::Awaited => Step::Awaited,
         }
     }
@@ -283,6 +287,22 @@ pub struct References<N = String> {
     pub underlying: Vec<(usize, String)>,
     /// The type elements of interfaces (Go's `Circle`, `~int | Square`).
     pub type_elements: Vec<TypeElement>,
+    /// The files whose text is part of this one, as spelled (C's `#include`).
+    pub includes: Vec<String>,
+    /// The types this file only says exist (C++ `class Cart;`).
+    pub forward_declared: Vec<String>,
+    /// The type, as a path, that an entity declared outside of it is a member
+    /// of (C++ `int Cart::total() { … }`), by an offset in the entity.
+    pub defined_apart: Vec<(usize, String)>,
+    /// Functions and variables whose definition is another entity, mostly of
+    /// another file, by an offset in each.
+    pub prototypes: Vec<usize>,
+    /// Entities that no other file can use by including one that declares
+    /// them (C's `static`), by an offset in each.
+    pub file_local: Vec<usize>,
+    /// Other names for the entity holding the offset, where it is declared
+    /// (the values of a C `enum`).
+    pub also_named: Vec<(usize, String)>,
 }
 
 /// A type element of an interface, by an offset in the interface: a type
@@ -385,6 +405,12 @@ impl<N> References<N> {
             interfaces,
             underlying,
             type_elements,
+            includes,
+            forward_declared,
+            defined_apart,
+            prototypes,
+            file_local,
+            also_named,
         } = self;
         let references = references
             .into_iter()
@@ -417,6 +443,12 @@ impl<N> References<N> {
             interfaces,
             underlying,
             type_elements,
+            includes,
+            forward_declared,
+            defined_apart,
+            prototypes,
+            file_local,
+            also_named,
         }
     }
 }
@@ -453,6 +485,9 @@ pub struct GraphRules {
     /// spells an owner, a glob or alias that is exported holds in every file,
     /// and what several files declare under one path is one owner.
     pub namespace_kind: Option<&'static str>,
+    /// Whether a file sees only the names of the files it includes, directly
+    /// or through others, in a language of namespaces.
+    pub sees_included_only: bool,
     /// Whether the graph finds every caller of an entity. When it does not
     /// (Lua calls from module-level code), the report is incomplete and the
     /// places that mention the name are possible callers.
@@ -484,6 +519,7 @@ impl GraphRules {
         exports_by_receiver: false,
         structural_interfaces: false,
         namespace_kind: None,
+        sees_included_only: false,
         resolves_calls: true,
         lexical_super: false,
         constructor_kinds: &[],

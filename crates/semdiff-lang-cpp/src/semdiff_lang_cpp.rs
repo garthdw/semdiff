@@ -1,13 +1,20 @@
+mod references;
+
 use std::borrow::Cow;
 use std::ops::Range;
 use std::sync::LazyLock;
 
 use tree_sitter::{Language as Grammar, Query, Tree};
 
-use semdiff_lang_api::extract::{Entity, Extractor, Found, Name, without_last_group};
+use semdiff_lang_api::extract::{
+    Entity, Extractor, Found, Name, parameter_count, without_last_group,
+};
 use semdiff_lang_api::syntax::{Syntax, SyntaxNode as Node, is_comment};
 use semdiff_lang_api::tokens::{Tokens, code_leaves};
-use semdiff_lang_api::{Body, Comments, LanguageInfo, LanguagePlugin};
+use semdiff_lang_api::{
+    Body, Comments, GraphRules, LanguageGraph, LanguageInfo, LanguagePlugin, Mentioned, References,
+    TestCandidate,
+};
 
 pub static PLUGINS: &[&dyn LanguagePlugin] = &[&Cpp];
 
@@ -26,6 +33,20 @@ static HIGHLIGHTS: LazyLock<Option<Query>> = LazyLock::new(|| {
 
 /// Entity kinds whose functions are methods.
 const TYPES: &[&str] = &["class", "struct", "union"];
+
+/// The kinds whose members are reached through them: types, and what groups
+/// them.
+const OWNERS: &[&str] = &[
+    "namespace",
+    "class",
+    "struct",
+    "union",
+    "enum",
+    "type",
+    "concept",
+];
+
+const ANONYMOUS_NAMESPACE: &str = "(anonymous namespace)";
 
 /// The macros of `GoogleTest` and Boost.Test that take names and a body, which
 /// parse as a function without a return type.
@@ -64,9 +85,21 @@ static INFO: LanguageInfo = LanguageInfo {
     )
 };
 
+static RULES: GraphRules = GraphRules {
+    namespace_kind: Some("namespace"),
+    sees_included_only: true,
+    constructor_kinds: &["class", "struct", "union", "type"],
+    owner_kinds: OWNERS,
+    ..GraphRules::DEFAULT
+};
+
 impl LanguagePlugin for Cpp {
     fn info(&self) -> &LanguageInfo {
         &INFO
+    }
+
+    fn graph(&self) -> Option<&dyn LanguageGraph> {
+        Some(self)
     }
 
     fn grammar(&self) -> &'static Grammar {
@@ -174,6 +207,79 @@ impl LanguagePlugin for Cpp {
     }
 }
 
+impl LanguageGraph for Cpp {
+    fn rules(&self) -> &GraphRules {
+        &RULES
+    }
+
+    fn references(&self, syntax: &Syntax) -> References {
+        references::find(syntax)
+    }
+
+    /// Includes say what a file shares, not its path.
+    fn scope_of<'p>(&self, _path: &'p str) -> &'p str {
+        "namespaces of C++"
+    }
+
+    /// `shop.Cart` of what is in `Cart<int>` in `shop`. The names of an
+    /// anonymous namespace are those of what is around it.
+    fn owner_key(&self, path: &[&str]) -> String {
+        let named: Vec<String> = path
+            .iter()
+            .filter(|name| **name != ANONYMOUS_NAMESPACE)
+            .map(|name| self.base_name(name).replace("::", "."))
+            .collect();
+        named.join(".")
+    }
+
+    /// A call spells no types, and a member defined apart from its class is
+    /// called without it. A constructor is kept apart from its type, which
+    /// has the same name.
+    fn names_in_uses<'n>(&self, kind: &str, name: &'n str) -> Vec<&'n str> {
+        let base = without_scope(self.base_name(name));
+        match kind {
+            "constructor" => constructor_key(name).into_iter().collect(),
+            "variable" | "type" if name.contains(", ") => name.split(", ").collect(),
+            _ => (base != name).then_some(base).into_iter().collect(),
+        }
+    }
+
+    fn parameter_count(&self, name: &str) -> Option<usize> {
+        let signature = name.get(..=name.rfind(')')?)?;
+        // A function of a variable number of arguments takes any.
+        (!signature.contains("..."))
+            .then(|| parameter_count(signature))
+            .flatten()
+    }
+
+    fn mentioned<'n>(&self, kind: &str, name: &'n str) -> Mentioned<'n> {
+        let base = without_scope(self.base_name(name));
+        match kind {
+            "namespace" => Mentioned::Unnamed,
+            "variable" | "type" if name.contains(", ") => Mentioned::Unnamed,
+            "constructor" => Mentioned::Called(base),
+            _ if base.starts_with("operator") || base.starts_with('~') => Mentioned::Unnamed,
+            _ => Mentioned::Anywhere(base),
+        }
+    }
+
+    /// `#include`, `using namespace shop;`, `namespace shop {` and `class
+    /// Cart;`; not `using Basket = Cart;`, which uses `Cart`.
+    fn is_import_line(&self, line: &str) -> bool {
+        let words: Vec<&str> = line.split_whitespace().collect();
+        match words[..] {
+            ["using", ..] => !line.contains('='),
+            ["namespace", ..] => true,
+            ["class" | "struct" | "union" | "enum", name] => name.ends_with(';'),
+            _ => line.starts_with("#include"),
+        }
+    }
+
+    fn is_test(&self, candidate: &TestCandidate) -> bool {
+        candidate.kind == "test"
+    }
+}
+
 /// `total` of `Cart::total`, `operator int` of `Cart::operator int`.
 fn without_scope(name: &str) -> &str {
     let mut depth = 0_usize;
@@ -196,6 +302,13 @@ fn is_operator(name: &str) -> bool {
     name.strip_prefix("operator").is_some_and(|rest| {
         !rest.starts_with(|character: char| character.is_alphanumeric() || character == '_')
     })
+}
+
+/// `Cart(` of the constructor `Cart::Cart(int)`.
+fn constructor_key(name: &str) -> Option<&str> {
+    let base = Cpp.base_name(name);
+    let start = base.len() - without_scope(base).len();
+    name.get(start..=base.len())
 }
 
 /// Whether `text` starts with a name in capitals, as macros have.
@@ -466,7 +579,7 @@ fn cpp_entity(node: Node<'_>) -> Option<Found<'_>> {
         "namespace_definition" => {
             let name = node.child_by_field_name("name").map_or_else(
                 || Name::Composed {
-                    text: "(anonymous namespace)".to_owned(),
+                    text: ANONYMOUS_NAMESPACE.to_owned(),
                     excluded: Vec::new(),
                 },
                 Name::from,

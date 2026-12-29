@@ -1,0 +1,331 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "src/checkout/till.cpp": [
+    {
+      "id": "src/checkout/till.cpp::namespace::checkout",
+      "kind": "namespace",
+      "name": "checkout",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 18,
+      "startByte": 27,
+      "endByte": 334,
+      "structuralHash": "1658d71e632be6a3"
+    },
+    {
+      "id": "src/checkout/till.cpp::namespace::checkout::receipt(shop::Cart&)",
+      "kind": "function",
+      "name": "receipt(shop::Cart&)",
+      "parent": "src/checkout/till.cpp::namespace::checkout",
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 8,
+      "startByte": 49,
+      "endByte": 146,
+      "structuralHash": "7a87eb46993a40b3"
+    },
+    {
+      "id": "src/checkout/till.cpp::namespace::checkout::export_as(const shop::Cart*)",
+      "kind": "function",
+      "name": "export_as(const shop::Cart*)",
+      "parent": "src/checkout/till.cpp::namespace::checkout",
+      "receiver": null,
+      "startLine": 10,
+      "endLine": 12,
+      "startByte": 148,
+      "endByte": 244,
+      "structuralHash": "441bd45e857d7d8f"
+    },
+    {
+      "id": "src/checkout/till.cpp::namespace::checkout::sum(const shop::Priced&)",
+      "kind": "function",
+      "name": "sum(const shop::Priced&)",
+      "parent": "src/checkout/till.cpp::namespace::checkout",
+      "receiver": null,
+      "startLine": 14,
+      "endLine": 16,
+      "startByte": 246,
+      "endByte": 308,
+      "structuralHash": "407afe354d013d4b"
+    }
+  ],
+  "src/report/report.c": [
+    {
+      "id": "src/report/report.c::struct::report",
+      "kind": "struct",
+      "name": "report",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 3,
+      "startByte": 0,
+      "endByte": 32,
+      "structuralHash": "897332964e3a81fe"
+    },
+    {
+      "id": "src/report/report.c::function::total(const struct report*)",
+      "kind": "function",
+      "name": "total(const struct report*)",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 7,
+      "startByte": 34,
+      "endByte": 108,
+      "structuralHash": "ec53e4253a583f12"
+    },
+    {
+      "id": "src/report/report.c::function::print(const struct report*)",
+      "kind": "function",
+      "name": "print(const struct report*)",
+      "parent": null,
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 11,
+      "startByte": 110,
+      "endByte": 178,
+      "structuralHash": "7b2caddc2a0a25b0"
+    }
+  ],
+  "src/shop/cart.cpp": [
+    {
+      "id": "src/shop/cart.cpp::namespace::shop",
+      "kind": "namespace",
+      "name": "shop",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 21,
+      "startByte": 19,
+      "endByte": 344,
+      "structuralHash": "ad2c847464239168"
+    },
+    {
+      "id": "src/shop/cart.cpp::namespace::shop::Cart::add(int,int)",
+      "kind": "method",
+      "name": "Cart::add(int, int)",
+      "parent": "src/shop/cart.cpp::namespace::shop",
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 7,
+      "startByte": 37,
+      "endByte": 115,
+      "structuralHash": "b06af3c32e948a30"
+    },
+    {
+      "id": "src/shop/cart.cpp::namespace::shop::Cart::total()const",
+      "kind": "method",
+      "name": "Cart::total() const",
+      "parent": "src/shop/cart.cpp::namespace::shop",
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 15,
+      "startByte": 117,
+      "endByte": 257,
+      "structuralHash": "76519537db6ade42"
+    },
+    {
+      "id": "src/shop/cart.cpp::namespace::shop::Cart::label()const",
+      "kind": "method",
+      "name": "Cart::label() const",
+      "parent": "src/shop/cart.cpp::namespace::shop",
+      "receiver": null,
+      "startLine": 17,
+      "endLine": 19,
+      "startByte": 259,
+      "endByte": 322,
+      "structuralHash": "a468562d80184c87"
+    }
+  ],
+  "src/shop/cart.h": [
+    {
+      "id": "src/shop/cart.h::namespace::shop",
+      "kind": "namespace",
+      "name": "shop",
+      "parent": null,
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 20,
+      "startByte": 71,
+      "endByte": 293,
+      "structuralHash": "19532f17da07b247"
+    },
+    {
+      "id": "src/shop/cart.h::namespace::shop::Cart",
+      "kind": "class",
+      "name": "Cart",
+      "parent": "src/shop/cart.h::namespace::shop",
+      "receiver": null,
+      "startLine": 10,
+      "endLine": 18,
+      "startByte": 89,
+      "endByte": 271,
+      "structuralHash": "66800f0ac2cac7d0"
+    },
+    {
+      "id": "src/shop/cart.h::namespace::shop::Cart::add(int,int)",
+      "kind": "method",
+      "name": "add(int, int)",
+      "parent": "src/shop/cart.h::namespace::shop::Cart",
+      "receiver": null,
+      "startLine": 12,
+      "endLine": 12,
+      "startByte": 130,
+      "endByte": 165,
+      "structuralHash": "68ddd3e2461a762d"
+    },
+    {
+      "id": "src/shop/cart.h::namespace::shop::Cart::total()const",
+      "kind": "method",
+      "name": "total() const",
+      "parent": "src/shop/cart.h::namespace::shop::Cart",
+      "receiver": null,
+      "startLine": 13,
+      "endLine": 13,
+      "startByte": 170,
+      "endByte": 197,
+      "structuralHash": "8b4321527b22d24d"
+    },
+    {
+      "id": "src/shop/cart.h::namespace::shop::Cart::label()const",
+      "kind": "method",
+      "name": "label() const",
+      "parent": "src/shop/cart.h::namespace::shop::Cart",
+      "receiver": null,
+      "startLine": 14,
+      "endLine": 14,
+      "startByte": 202,
+      "endByte": 228,
+      "structuralHash": "a205ee5ce2d07f25"
+    }
+  ],
+  "src/shop/money.cpp": [
+    {
+      "id": "src/shop/money.cpp::namespace::shop",
+      "kind": "namespace",
+      "name": "shop",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 13,
+      "startByte": 20,
+      "endByte": 254,
+      "structuralHash": "0f8ade977e4cd70b"
+    },
+    {
+      "id": "src/shop/money.cpp::namespace::shop::format(int)",
+      "kind": "function",
+      "name": "format(int)",
+      "parent": "src/shop/money.cpp::namespace::shop",
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 7,
+      "startByte": 38,
+      "endByte": 115,
+      "structuralHash": "211f8baee74980e9"
+    },
+    {
+      "id": "src/shop/money.cpp::namespace::shop::format(int,const std::string&)",
+      "kind": "function",
+      "name": "format(int, const std::string&)",
+      "parent": "src/shop/money.cpp::namespace::shop",
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 11,
+      "startByte": 117,
+      "endByte": 232,
+      "structuralHash": "0650e963eed276c1"
+    }
+  ],
+  "src/shop/money.h": [
+    {
+      "id": "src/shop/money.h::namespace::shop",
+      "kind": "namespace",
+      "name": "shop",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 16,
+      "startByte": 33,
+      "endByte": 260,
+      "structuralHash": "776477ace893fca9"
+    },
+    {
+      "id": "src/shop/money.h::namespace::shop::Priced",
+      "kind": "class",
+      "name": "Priced",
+      "parent": "src/shop/money.h::namespace::shop",
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 11,
+      "startByte": 51,
+      "endByte": 144,
+      "structuralHash": "145989d1ee9e1e2d"
+    },
+    {
+      "id": "src/shop/money.h::namespace::shop::Priced::~Priced()",
+      "kind": "method",
+      "name": "~Priced()",
+      "parent": "src/shop/money.h::namespace::shop::Priced",
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 9,
+      "startByte": 78,
+      "endByte": 106,
+      "structuralHash": "f1959a1c3206b9c1"
+    },
+    {
+      "id": "src/shop/money.h::namespace::shop::Priced::total()const",
+      "kind": "method",
+      "name": "total() const",
+      "parent": "src/shop/money.h::namespace::shop::Priced",
+      "receiver": null,
+      "startLine": 10,
+      "endLine": 10,
+      "startByte": 111,
+      "endByte": 141,
+      "structuralHash": "1470f60c3f48cac6"
+    },
+    {
+      "id": "src/shop/money.h::namespace::shop::format(int)",
+      "kind": "function",
+      "name": "format(int)",
+      "parent": "src/shop/money.h::namespace::shop",
+      "receiver": null,
+      "startLine": 13,
+      "endLine": 13,
+      "startByte": 146,
+      "endByte": 177,
+      "structuralHash": "ccfcf2c817cf1a34"
+    },
+    {
+      "id": "src/shop/money.h::namespace::shop::format(int,const std::string&)",
+      "kind": "function",
+      "name": "format(int, const std::string&)",
+      "parent": "src/shop/money.h::namespace::shop",
+      "receiver": null,
+      "startLine": 14,
+      "endLine": 14,
+      "startByte": 178,
+      "endByte": 238,
+      "structuralHash": "3bbbba320f85a7cf"
+    }
+  ],
+  "tests/cart_test.cpp": [
+    {
+      "id": "tests/cart_test.cpp::test::CartTest.Formats",
+      "kind": "test",
+      "name": "CartTest.Formats",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 7,
+      "startByte": 57,
+      "endByte": 124,
+      "structuralHash": "2b9bc0ce7c0a2d95"
+    }
+  ]
+}
