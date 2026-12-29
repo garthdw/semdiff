@@ -111,7 +111,7 @@ for side in before after; do
     cp "$attributes" "$repo/.gitattributes"
     git -C "$repo" add .gitattributes
   fi
-  git -C "$repo" -c user.name=screenshot -c user.email=screenshot@localhost commit -q --allow-empty -m before
+  git -C "$repo" -c user.name=screenshot -c user.email=screenshot@localhost -c commit.gpgsign=false commit -q --allow-empty -m before
   cp "$new_file" "$repo/$name"
   {
     "$root/scripts/poorgit-config" "$work/$side/semdiff"
