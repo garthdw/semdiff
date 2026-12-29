@@ -3510,6 +3510,7 @@ replayed!(
         html_columns_swapped,
         if_deleted_above_emptied_if,
         if_deleted_beside_swapped_functions,
+        if_duplicated_and_inner_ifs_swapped,
         if_edited_beside_added_twin,
         if_edited_beside_added_twin_sharing_words,
         if_holding_twin_moved_below_const,
