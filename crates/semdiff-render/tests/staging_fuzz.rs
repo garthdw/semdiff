@@ -31,7 +31,7 @@ use proptest::test_runner::TestCaseError;
 use semdiff_core::StageDirection::{Stage, Unstage};
 use semdiff_core::{
     FileChange, Languages, ParsedSide, PatchRequest, Report, StageDirection, StagingFile,
-    StagingWarning, diff_contents, diff_contents_reusing, parse_contents, patch_contents,
+    StagingWarning, ThirdVersion, diff_contents, diff_half, parse_contents, patch_contents,
     staging_contents,
 };
 use semdiff_lang_api::extract::LineIndex;
@@ -101,8 +101,9 @@ thread_local! {
     static FIXED_SIDES: RefCell<Vec<FixedSide>> = const { RefCell::new(Vec::new()) };
 }
 
-/// Runs `check` with `texts` of the file at `path` parsed at most once.
-fn with_fixed_sides<T>(path: &str, texts: &[&str], check: impl FnOnce() -> T) -> T {
+/// Runs `check` with `texts`, the file at `path` in `HEAD` and in the working
+/// tree, parsed at most once.
+fn with_fixed_sides<T>(path: &str, texts: [&str; 2], check: impl FnOnce() -> T) -> T {
     FIXED_SIDES.set(
         texts
             .iter()
@@ -129,10 +130,24 @@ fn file_change(path: &str, old: &str, new: &str) -> FileChange {
                     .as_ref()
             })
             .collect();
-        diff_contents_reusing(
+        // `HEAD` and the working tree, while `old` or `new` is the index.
+        let third_version = match fixed.as_slice() {
+            [head, worktree] if head.path == path => {
+                if new == worktree.text && old != head.text {
+                    Some(ThirdVersion::Head(head.text.clone()))
+                } else if old == head.text && new != worktree.text {
+                    Some(ThirdVersion::Worktree(worktree.text.clone()))
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        };
+        diff_half(
             &languages(),
             Some((path.to_owned(), old.as_bytes().to_vec())),
             Some((path.to_owned(), new.as_bytes().to_vec())),
+            Box::new(|| third_version),
             &parsed,
         )
     })
@@ -940,10 +955,12 @@ fn failure_kinds(path: &str, old: &str, new: &str) -> Result<BTreeSet<FailureKin
     let mut kinds = BTreeSet::new();
     for choices in fixed_choices().take(16) {
         let choices = choices?;
-        without_git(|| {
-            check(path, old, new, &choices, &mut |scope, error| {
-                kinds.insert(failure_kind(scope, &error));
-                Ok(())
+        with_fixed_sides(path, [old, new], || {
+            without_git(|| {
+                check(path, old, new, &choices, &mut |scope, error| {
+                    kinds.insert(failure_kind(scope, &error));
+                    Ok(())
+                })
             })
         })?;
     }
@@ -1042,7 +1059,7 @@ fn run(
     choices: &Choices,
 ) -> Result<(), TestCaseError> {
     prop_assume!(old != new);
-    with_fixed_sides(path, &[old, new], || {
+    with_fixed_sides(path, [old, new], || {
         applied_by_git(|| {
             check(path, old, new, choices, &mut |scope, error| {
                 known.pass(scope, error)
@@ -2397,6 +2414,10 @@ fn named_by_rows(rendered: &str) -> BTreeSet<(String, Option<usize>)> {
 
 /// The checks of one replayed file, by name, each with its own verdict.
 fn replay_checks(path: &str, old: &str, new: &str) -> Vec<(&'static str, Result<()>)> {
+    with_fixed_sides(path, [old, new], || replay_checks_of(path, old, new))
+}
+
+fn replay_checks_of(path: &str, old: &str, new: &str) -> Vec<(&'static str, Result<()>)> {
     let report = report(path, old, new);
     let file = &report.files[0];
     let rendered = render(&report, &plain());
@@ -2625,7 +2646,7 @@ fn replay_verdicts(case: &ReplayCase) -> Verdicts {
 fn checked_pair(languages: &Languages, name: &str, old: &str, new: &str) -> Verdicts {
     std::panic::catch_unwind(AssertUnwindSafe(|| {
         let earlier = LANGUAGES.replace(languages.clone());
-        let checks = with_fixed_sides(name, &[old, new], || replay_checks(name, old, new));
+        let checks = replay_checks(name, old, new);
         LANGUAGES.set(earlier);
         checks
             .into_iter()
@@ -3417,6 +3438,7 @@ replayed!(
         class_deleted_and_method_beside_code_moved,
         class_deleted_and_methods_around_code_moved,
         class_deleted_and_methods_swapped,
+        class_members_reversed,
         class_moved_and_member_reindented,
         class_moved_below_added_comment,
         class_moved_below_import_and_function,
@@ -3431,6 +3453,7 @@ replayed!(
         comment_gets_added_neighbour_below,
         commented_class_deleted_above_comment,
         commented_class_moved_above_const,
+        commented_class_swapped_with_const,
         commented_const_deleted_above_twin_comment,
         commented_enum_duplicated_and_indented,
         commented_function_deleted_above_comment,
@@ -3505,6 +3528,7 @@ replayed!(
         function_replaced_by_namesake_of_inner_const,
         function_rewritten_under_kept_comment_without_final_newline,
         function_swapped_with_if_holding_namesake,
+        functions_reversed_and_one_filled,
         go_item_added_on_shared_line,
         go_local_var_in_block_added,
         go_one_line_body_expanded,
@@ -3692,12 +3716,10 @@ replayed!(
         call_duplicated_above_const,
         call_duplicated_and_reindented, // #1
         class_deleted_and_inner_const_moved, // #252
-        class_members_reversed, // #199
         class_moved_above_const_and_if_added,
         class_renamed_and_new_one_takes_its_name, // #302
         classes_swapped_and_method_deleted_and_filled,
         classes_swapped_below_blank_line, // #201
-        commented_class_swapped_with_const,
         const_added_to_function_swapped_with_namesake,
         const_deleted_from_function_swapped_with_namesake,
         const_indented_and_twin_deleted, // #207
@@ -3716,7 +3738,6 @@ replayed!(
         function_moved_below_last_and_blank_line,
         function_reindented_and_const_added_in_if, // #299
         function_renamed_to_namesake_of_inner_const, // #252
-        functions_reversed_and_one_filled, // #218
         if_deleted_below_swapped_statements, // #306
         if_moved_into_block_below,
         if_moved_to_added_function,
@@ -3745,7 +3766,7 @@ replayed!(
     ],
 );
 
-/// `diff_contents_reusing` gives what `diff_contents` gives: the report, its
+/// `diff_half` gives what `diff_contents` gives: the report, its
 /// rendering, the staging entities and every entity's patch, also when the
 /// parsed side is reused.
 fn ensure_same_as_full_diff(languages: &Languages, path: &str, old: &str, new: &str) -> Result<()> {
@@ -3781,15 +3802,16 @@ fn ensure_same_as_full_diff(languages: &Languages, path: &str, old: &str, new: &
         new_parsed.iter().chain([&parsed]).collect(),
     ];
     for (round, reused) in reuses.iter().chain(reuses.iter()).enumerate() {
-        let against = outputs(diff_contents_reusing(
+        let against = outputs(diff_half(
             languages,
             side(old),
             side(new),
+            Box::new(|| None),
             reused,
         ))?;
         ensure!(
             full == against,
-            "{path}: diff_contents_reusing differs (round {round})\n--- full\n{full}\n--- reusing\n{against}"
+            "{path}: diff_half differs (round {round})\n--- full\n{full}\n--- reusing\n{against}"
         );
     }
     Ok(())

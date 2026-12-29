@@ -15,7 +15,7 @@ use anyhow::{Context, Result, bail};
 use semdiff_lang_api::extract::{Span, StructuralHash, is_id_inside};
 
 pub use diff::{ParsedSide, reads_contents};
-pub use git::DiffSource;
+pub use git::{DiffSource, ReadThirdVersion, ThirdVersion};
 pub use languages::attributes::attribute_files;
 pub use languages::{Languages, UnknownLanguage};
 use model::SCHEMA_VERSION;
@@ -90,28 +90,28 @@ pub fn diff_contents(
     )
 }
 
-/// `text` at `path`, parsed once for `diff_contents_reusing`; `None` when
+/// `text` at `path`, parsed once for `diff_half`; `None` when
 /// semdiff wouldn't parse it.
 #[doc(hidden)]
 pub fn parse_contents(languages: &Languages, path: &str, text: &str) -> Option<ParsedSide> {
     diff::parse_once(languages, path, text)
 }
 
-/// `diff_contents`, taking either side from `parsed` (made by
-/// `parse_contents`) when one of them is that text at that path, instead
-/// of parsing it again.
-#[doc(hidden)]
-pub fn diff_contents_reusing(
+/// `diff_contents` for what may be one half of a partly staged file, whose
+/// `third_version` it reads when needed. Takes a side from `parsed` (made by `parse_contents`) when
+/// one of them is that text at that path, instead of parsing it again.
+pub fn diff_half(
     languages: &Languages,
     old: Option<(String, Vec<u8>)>,
     new: Option<(String, Vec<u8>)>,
+    third_version: ReadThirdVersion,
     parsed: &[&ParsedSide],
 ) -> FileChange {
-    diff::diff_file_against(
-        git::FileInput::from_contents(languages.clone(), old, new),
-        true,
-        parsed,
-    )
+    let input = git::FileInput {
+        third_version,
+        ..git::FileInput::from_contents(languages.clone(), old, new)
+    };
+    diff::diff_file_against(input, true, parsed)
 }
 
 /// The changes of `source` in the repository containing `directory`, whose

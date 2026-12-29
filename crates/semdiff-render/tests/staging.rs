@@ -575,6 +575,73 @@ fn unstaging_every_entity_of_a_staged_rename_restores_head() -> Result<()> {
     Ok(())
 }
 
+/// Which of several siblings moved is as `HEAD` and the working tree tell it,
+/// also once some of the file is staged, and the pager says the same.
+#[test]
+fn staging_an_entity_leaves_the_others_as_they_were() -> Result<()> {
+    let path = "example.ts";
+    for case in [
+        "class_members_reversed",
+        "functions_reversed_and_one_filled",
+    ] {
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/fixtures/replay")
+            .join(case);
+        let (old, new) = (
+            fs::read(fixture.join("old.ts"))?,
+            fs::read(fixture.join("new.ts"))?,
+        );
+        let changed_repo = || -> Result<TestRepo> {
+            let test_repo = TestRepo::new()?;
+            let write = |text| fs::write(test_repo.path().join(path), text);
+            write(&old)?;
+            test_repo.commit("before")?;
+            write(&new)?;
+            Ok(test_repo)
+        };
+        let ids = |repo: &Path, staged: bool| -> Result<Vec<String>> {
+            Ok(entities(repo, staged, &[])?
+                .files
+                .into_iter()
+                .flat_map(|file| file.entities)
+                .map(|entity| entity.id)
+                .collect())
+        };
+        let all = ids(changed_repo()?.path(), false)?;
+        ensure!(all.len() > 1, "{case} lists {all:?}");
+        for id in &all {
+            let test_repo = changed_repo()?;
+            let repo = test_repo.path();
+            stage(repo, &request(id, &[], Stage), &[])?;
+            let others: Vec<_> = all.iter().filter(|other| *other != id).cloned().collect();
+            for (staged, arguments, source, expected) in [
+                (false, &["diff"][..], DiffSource::WorkingTreeVsIndex, others),
+                (
+                    true,
+                    &["diff", "--cached"],
+                    DiffSource::Staged(None),
+                    vec![id.clone()],
+                ),
+            ] {
+                let listed = ids(repo, staged)?;
+                ensure!(
+                    listed == expected,
+                    "{case}, {id} staged: {arguments:?} lists {listed:?}, not {expected:?}"
+                );
+                let options = RenderOptions::default();
+                let direct = render(&diff(repo, &source, &[])?, &options);
+                let paged =
+                    render_patch_stream(&every_language(), repo, &git(repo, arguments)?, &options);
+                ensure!(
+                    paged == direct,
+                    "{case}, {id} staged: {arguments:?}\n--- pager\n{paged}\n--- direct\n{direct}"
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Paths git quotes still give a patch git accepts.
 #[test]
 fn patches_for_paths_with_spaces_and_unicode_apply() -> Result<()> {

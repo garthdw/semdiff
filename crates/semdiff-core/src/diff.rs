@@ -5,7 +5,7 @@ use std::thread;
 
 use tree_sitter::Tree;
 
-use crate::git::{FileContent, FileInput, ImageSource};
+use crate::git::{FileContent, FileInput, ImageSource, ThirdVersion};
 use crate::images;
 use crate::languages::Languages;
 use crate::model::{
@@ -20,7 +20,8 @@ use semdiff_lang_api::{FastMap, FastSet};
 use semdiff_staging::StagePlan;
 use semdiff_staging::line_diff::reparse_tree;
 use semdiff_staging::pairing::{
-    Pair, SIMILARITY_THRESHOLD, kept_indices, kept_lines, pair_file, rename_deleted_twins, words,
+    Pair, SIMILARITY_THRESHOLD, kept_indices, kept_lines, mark_moves, pair_file,
+    rename_deleted_twins, words,
 };
 use semdiff_staging::parsed::{Parsed, parse};
 use semdiff_staging::token_diff::{SideTokens, TokenDiff, diff_tokens};
@@ -361,6 +362,7 @@ fn pair_sides(
         old_mode,
         new_mode,
         languages,
+        third_version,
     } = input;
     // A side's text (`None` when there is none to diff) and its image bytes.
     let split = |path: Option<&str>, content: Option<FileContent>| match content {
@@ -496,12 +498,16 @@ fn pair_sides(
         .any(|parsed| !parsed.errors.is_empty());
     let pairs = match (&mut old, &mut new) {
         (Some(old), Some(new)) => {
-            let pairs = pair_file(old, new, parse_errors);
+            let mut pairs = pair_file(old, new, parse_errors);
             if language.info().wraps_entities && dissolve_wrappers(old, new, &pairs) {
-                pair_file(old, new, parse_errors)
-            } else {
-                pairs
+                pairs = pair_file(old, new, parse_errors);
             }
+            if pairs.iter().any(|pair| pair.moved)
+                && let Some(third_version) = third_version()
+            {
+                mark_moves_of_half(old, new, &mut pairs, parse_errors, third_version);
+            }
+            pairs
         }
         _ => Vec::new(),
     };
@@ -521,6 +527,43 @@ fn pair_sides(
             unchanged,
         }),
     )
+}
+
+/// Marks the moves of one half of a partly staged file again: of siblings that
+/// changed places, the one that moved is the one that moved from `HEAD` to the
+/// working tree. Lines alone can tell it otherwise for each half, as staging
+/// other entities shifts them.
+fn mark_moves_of_half(
+    old: &Parsed,
+    new: &Parsed,
+    pairs: &mut [Pair],
+    parse_errors: bool,
+    third_version: ThirdVersion,
+) {
+    let (text, is_staged_half) = match third_version {
+        ThirdVersion::Head(text) => (text, false),
+        ThirdVersion::Worktree(text) => (text, true),
+    };
+    let Some(third) = parse_tree(new.language, &text)
+        .and_then(|tree| parse(new.path.clone(), Arc::from(text), new.language, tree))
+    else {
+        return;
+    };
+    let has_errors = parse_errors || !third.errors.is_empty();
+    let from_head_to_worktree = if is_staged_half {
+        pair_file(old, &third, has_errors)
+    } else {
+        pair_file(&third, new, has_errors)
+    };
+    let shared = |pair: &Pair| if is_staged_half { pair.old } else { pair.new };
+    let stayed: FastSet<usize> = from_head_to_worktree
+        .iter()
+        .filter(|pair| !pair.moved)
+        .map(shared)
+        .collect();
+    mark_moves(old, new, pairs, parse_errors, |pair| {
+        stayed.contains(&shared(pair))
+    });
 }
 
 /// Which pairs are unchanged (`is_unchanged`), once the leaves of the

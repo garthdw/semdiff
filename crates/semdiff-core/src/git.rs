@@ -89,7 +89,6 @@ fn or_head(revision: &str) -> String {
 
 /// Both sides of one changed path. `None` means the file does not exist on
 /// that side.
-#[derive(Debug)]
 pub struct FileInput {
     pub status: FileStatus,
     pub old_path: Option<String>,
@@ -100,6 +99,58 @@ pub struct FileInput {
     pub old_mode: Option<u32>,
     pub new_mode: Option<u32>,
     pub languages: Languages,
+    pub third_version: ReadThirdVersion,
+}
+
+/// Reads the third version once a diff needs it, as most have no use for one.
+pub type ReadThirdVersion = Box<dyn FnOnce() -> Option<ThirdVersion> + Send>;
+
+/// The version of a partly staged file that one half of its change leaves out:
+/// that of `HEAD` for the unstaged half, of the working tree for the staged one.
+#[derive(Debug)]
+pub enum ThirdVersion {
+    Head(String),
+    Worktree(String),
+}
+
+impl ThirdVersion {
+    /// `None` when `old` to `new`, each a path and which blobs are that side, is
+    /// not one half of a partly staged file, or its third version can't be read
+    /// as text: it only settles which of several entities moved.
+    pub fn read(
+        repo: &Repository,
+        (old_path, is_old): (&BStr, impl Fn(ObjectId) -> bool),
+        (new_path, is_new): (&BStr, impl Fn(ObjectId) -> bool),
+    ) -> Option<Self> {
+        let index = repo.index_or_empty().ok()?;
+        let is_in_index = |path: &BStr, is_side: &dyn Fn(ObjectId) -> bool| {
+            index
+                .entry_by_path(path)
+                .is_some_and(|entry| is_side(entry.id))
+        };
+        let is_staged_half = is_in_index(new_path, &is_new);
+        if !is_staged_half && !is_in_index(old_path, &is_old) {
+            return None;
+        }
+        let head = repo
+            .find_tree(head_tree(repo).ok()?)
+            .ok()?
+            .lookup_entry_by_path(gix::path::from_bstr(old_path).ok()?)
+            .ok()??;
+        // The other half is empty when `HEAD` has what is in the index.
+        if is_staged_half != is_old(head.object_id()) {
+            return None;
+        }
+        if is_staged_half {
+            let path = gix::path::from_bstr(new_path).ok()?;
+            let file = repo.workdir()?.join(&path);
+            let bytes = WorktreeReader::new(repo).ok()?.read(&path, &file).ok()?;
+            String::from_utf8(bytes).ok().map(Self::Worktree)
+        } else {
+            let bytes = head.object().ok()?.detach().data;
+            String::from_utf8(bytes).ok().map(Self::Head)
+        }
+    }
 }
 
 impl FileInput {
@@ -137,6 +188,7 @@ impl FileInput {
             old_mode: None,
             new_mode: None,
             languages,
+            third_version: Box::new(|| None),
         }
     }
 
@@ -835,6 +887,17 @@ pub(crate) fn read_changes_in(
             let mode_of =
                 |side: &Option<(BString, SideEntry)>| Some(side.as_ref()?.1.mode.value().into());
             let path_of = |side: &Option<(BString, SideEntry)>| Some(side.as_ref()?.0.to_string());
+            let sides = old.clone().zip(new.clone());
+            let repository = Arc::clone(&shared);
+            let read_third_version = move || {
+                let (old, new) = sides?;
+                let is_side = |side: SideEntry| move |id: ObjectId| side.id == Some(id);
+                ThirdVersion::read(
+                    &repository.to_thread_local(),
+                    (old.0.as_ref(), is_side(old.1)),
+                    (new.0.as_ref(), is_side(new.1)),
+                )
+            };
             Ok(FileInput {
                 status,
                 old_path: path_of(&old),
@@ -853,6 +916,7 @@ pub(crate) fn read_changes_in(
                     })
                     .transpose()?,
                 languages: languages.clone(),
+                third_version: Box::new(read_third_version),
             })
         })
         .collect::<Result<_>>()?;

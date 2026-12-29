@@ -10,7 +10,7 @@ use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::thread;
 
 use anyhow::{Context, Result, ensure};
-use gix::{Repository, ThreadSafeRepository};
+use gix::{ObjectId, Repository, ThreadSafeRepository};
 use serde::Deserialize;
 
 use crate::render::align::{Hunk, HunkFile, HunkLine, Origin};
@@ -21,7 +21,7 @@ use semdiff_core::git::open::open_repository;
 use semdiff_core::model::FileStatus;
 use semdiff_core::parallel::worker_limit;
 use semdiff_core::report::FileChange;
-use semdiff_core::{Languages, diff_contents, reads_contents};
+use semdiff_core::{Languages, ThirdVersion, diff_half, reads_contents};
 
 /// One call of `GIT_EXTERNAL_DIFF`: `path old-file old-hex old-mode new-file
 /// new-hex new-mode`, plus `new-path rename-metadata` for a rename. A side
@@ -390,10 +390,26 @@ fn render_section(
         return Some(Piece::Hunks(hunk_file(sides)));
     }
     if let Some((old, new)) = blobs {
-        let change = diff_contents(
+        let is_blob = |id| {
+            let prefix = gix::hash::Prefix::from_hex(id).ok();
+            move |blob: ObjectId| prefix.is_some_and(|prefix| prefix.cmp_oid(&blob).is_eq())
+        };
+        let (is_old, is_new) = (is_blob(old_id), is_blob(new_id));
+        let paths = (old_path.clone(), new_path.clone());
+        let repository = repository.map(|repository| repository.clone().into_sync());
+        let read_third_version = move || {
+            ThirdVersion::read(
+                &repository?.to_thread_local(),
+                (paths.0.as_str().into(), is_old),
+                (paths.1.as_str().into(), is_new),
+            )
+        };
+        let change = diff_half(
             languages,
             old.map(|bytes| (old_path, bytes)),
             new.map(|bytes| (new_path, bytes)),
+            Box::new(read_third_version),
+            &[],
         );
         return Some(Piece::File(Box::new(change)));
     }
