@@ -6,7 +6,7 @@
   <label><code>changed_lines</code> <select name="changed_lines"><option selected>removed-first</option><option>added-first</option></select></label>
   <fieldset>
     <legend><code>[colors]</code></legend>
-    {{- range slice "removed_foreground" "removed_background" "removed_emphasis" "added_foreground" "added_background" "added_emphasis" "moved_foreground" "renamed_foreground" }}
+    {{- range slice "removed_foreground" "removed_background" "removed_emphasis" "added_foreground" "added_background" "added_emphasis" "mixed_foreground" "moved_foreground" "renamed_foreground" }}
     <label><input type="color" name="{{ . }}"> <code>{{ . }}</code></label>
     {{- end }}
   </fieldset>

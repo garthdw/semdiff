@@ -12,7 +12,7 @@ expression: "render(&range_report(case)?, &options).replace('\\x1b', \"␛\")"
 
 ␛[2m──␛[0m␛[2m L4–6␛[0m
 ␛[38;2;152;224;152m~␛[39m export function formatPrice(cents: number␛[38;2;152;224;152m, currency = "$"␛[39m): string {␛[0m
-␛[39m~   return ␛[38;2;152;224;152mcurrency␛[38;2;255;153;153;9m"$"␛[39;29m + (cents / 100).toFixed(2);␛[0m
+␛[38;2;255;158;87m~␛[39m   return ␛[38;2;152;224;152mcurrency␛[38;2;255;153;153;9m"$"␛[39;29m + (cents / 100).toFixed(2);␛[0m
 ␛[2m  }␛[0m
 
 ␛[2m──␛[0m␛[2m L8–10 deleted␛[0m
@@ -24,13 +24,13 @@ expression: "render(&range_report(case)?, &options).replace('\\x1b', \"␛\")"
 
 ␛[2m── ␛[0m␛[1mCart␛[0m␛[2m L15–22␛[0m
 ␛[38;2;152;224;152m~␛[39m   addItem(item: Item␛[38;2;152;224;152m, quantity = 1␛[39m): void {␛[0m
-␛[39m~     if (␛[38;2;255;153;153;9mitem.␛[39;29mquantity␛[39m <= 0) {␛[0m
+␛[38;2;255;153;153m~␛[39m     if (␛[38;2;255;153;153;9mitem.␛[39;29mquantity␛[39m <= 0) {␛[0m
 ␛[38;2;255;153;153m-       throw new Error("invalid quantity");␛[0m
 ␛[38;2;152;224;152m+       warn("invalid quantity for " + item.name);␛[0m
 ␛[38;2;152;224;152m+       return;␛[0m
 ␛[2m      }␛[0m
 ␛[38;2;152;224;152m~␛[39m     this.items.push(␛[38;2;152;224;152m{ ...␛[39mitem␛[38;2;152;224;152m, quantity }␛[39m);␛[0m
-␛[39m~     log("added "␛[38;2;255;153;153;9m + item.name␛[39;29m);␛[0m
+␛[38;2;255;153;153m~␛[39m     log("added "␛[38;2;255;153;153;9m + item.name␛[39;29m);␛[0m
 ␛[2m    }␛[0m
 
 ␛[2m── ␛[0m␛[1mCart › removeItem → deleteItem␛[0m␛[2m L24–26␛[0m␛[38;2;86;182;194m renamed, body unchanged␛[0m

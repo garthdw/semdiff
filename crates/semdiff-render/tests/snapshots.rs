@@ -6,7 +6,7 @@ use anyhow::{Context, Result};
 use git2::DiffFormat;
 use semdiff_core::{DiffSource, FileStatus, Report, diff_contents, staging_contents};
 use semdiff_render::{
-    Collapse, Colors, ExternalDiff, Icons, ImageMode, RenderOptions, Rgb, Theme, render,
+    Collapse, Colors, ExternalDiff, Icons, ImageMode, RenderOptions, Rgb, SyntaxMode, Theme, render,
 };
 use semdiff_test_support::{TestRepo, every_language, fixture, fixture_files, git, strip_colors};
 use tempfile::TempDir;
@@ -776,6 +776,57 @@ fn colour_overrides_replace_the_theme_colours() -> Result<()> {
     assert!(text.contains("\x1b[38;2;1;2;3m›"), "moved to");
     assert!(text.contains("\x1b[38;2;4;5;6m renamed"), "renamed header");
     Ok(())
+}
+
+#[test]
+fn the_marker_of_an_edited_line_says_whether_it_gained_or_lost_text() {
+    let (gained, lost, mixed) = (Rgb(1, 2, 3), Rgb(4, 5, 6), Rgb(7, 8, 9));
+    let cases = [
+        ("call(first);\n", "call(first, second);\n", gained),
+        ("call(first, second);\n", "call(first);\n", lost),
+        ("call(first, second);\n", "call(first, third);\n", mixed),
+        // Two lines joined into one.
+        (
+            "call(first,\n  second, third);\n",
+            "call(first, third);\n",
+            lost,
+        ),
+    ];
+    let modes = [
+        SyntaxMode::Off,
+        SyntaxMode::Added,
+        SyntaxMode::All,
+        SyntaxMode::Faded,
+    ];
+    for (old, new, Rgb(red, green, blue)) in cases {
+        for syntax in modes {
+            for emphasis in [true, false] {
+                let options = RenderOptions {
+                    color: true,
+                    syntax,
+                    emphasis,
+                    colors: Colors {
+                        added_foreground: Some(gained),
+                        removed_foreground: Some(lost),
+                        mixed_foreground: Some(mixed),
+                        ..Colors::default()
+                    },
+                    ..plain()
+                };
+                let side = |text: &str| Some(("call.ts".to_owned(), text.as_bytes().to_vec()));
+                let report = Report {
+                    schema_version: 1,
+                    files: vec![diff_contents(&every_language(), side(old), side(new))],
+                    unmerged: Vec::new(),
+                };
+                let text = render(&report, &options);
+                assert!(
+                    text.contains(&format!("\x1b[38;2;{red};{green};{blue}m~")),
+                    "{old:?} to {new:?}, {syntax:?}, emphasis {emphasis}: {text:?}"
+                );
+            }
+        }
+    }
 }
 
 #[test]

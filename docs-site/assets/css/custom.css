@@ -12,6 +12,7 @@
   --sd-removed-emphasis: #ffa0a0;
   --sd-added-foreground: #146428;
   --sd-added-emphasis: #96dca0;
+  --sd-mixed-foreground: #bc4c00;
   --sd-moved-foreground: #9a6700;
   --sd-renamed-foreground: #0e7490;
 }
@@ -22,6 +23,7 @@
   --sd-removed-emphasis: #a3303c;
   --sd-added-foreground: #98e098;
   --sd-added-emphasis: #2e8b4a;
+  --sd-mixed-foreground: #ff9e57;
   --sd-moved-foreground: #e5c07b;
   --sd-renamed-foreground: #56b6c2;
 }
@@ -67,6 +69,7 @@
 
 .semdiff .sd-removed-foreground { color: var(--sd-removed-foreground); }
 .semdiff .sd-added-foreground { color: var(--sd-added-foreground); }
+.semdiff .sd-mixed-foreground { color: var(--sd-mixed-foreground); }
 .semdiff .sd-moved-foreground { color: var(--sd-moved-foreground); }
 .semdiff .sd-renamed-foreground { color: var(--sd-renamed-foreground); }
 .semdiff .sd-removed-background { background: var(--sd-removed-background); }

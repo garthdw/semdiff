@@ -419,6 +419,8 @@ The same works in reverse. When an element loses an attribute and then fits on o
 | Red background with a line through it | Removed text. |
 | Green line | An added line, or one that only gained text. |
 | Red line | A removed line. |
+| Red `~` | A line that only lost text. |
+| Orange `~` | A line that both lost and gained text. |
 | Amber | A move. |
 | Cyan | A new name. |
 | Grey | Context, line numbers and formatting. |

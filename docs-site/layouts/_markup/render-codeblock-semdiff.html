@@ -17,9 +17,10 @@
     {{- $row = $row | replaceRE `(→ .*?)(   |$)` `<span class="sd-renamed">$1</span>$2` -}}
     {{- $row | replaceRE `(≡ .*?)(   |$)` `<span class="sd-dim">$1</span>$2` | safeHTML -}}
   {{- else if hasPrefix $row "~ " -}}
-    {{- $class := "sd-mixed" -}}
-    {{- if not (in $row "[-") }}{{ $class = "sd-added" }}{{ end -}}
-    <span class="{{ $class }}">{{ $row | replaceRE `\{\+(.*?)\+\}` `<ins>$1</ins>` | replaceRE `\[-(.*?)-\]` `<del>$1</del>` | safeHTML }}</span>
+    {{- $marker := "sd-mixed-foreground" -}}
+    {{- $rest := "" -}}
+    {{- if not (in $row "[-") }}{{ $marker = "sd-added" }}{{ $rest = "sd-added" }}{{ else if not (in $row "{+") }}{{ $marker = "sd-removed" }}{{ end -}}
+    <span class="{{ $marker }}">~</span><span class="{{ $rest }}">{{ substr $row 1 | replaceRE `\{\+(.*?)\+\}` `<ins>$1</ins>` | replaceRE `\[-(.*?)-\]` `<del>$1</del>` | safeHTML }}</span>
   {{- else if findRE `^[^ ].* · ` $row 1 -}}
     {{- $row | replaceRE `^(.*?)( · .*)$` `<b>$1</b><span class="sd-dim">$2</span>` | safeHTML -}}
   {{- else -}}

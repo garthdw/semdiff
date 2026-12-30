@@ -158,7 +158,8 @@ fn overridden(default: Cow<'static, str>, color: Option<Rgb>, selector: u8) -> C
 }
 
 /// Replacements for the theme's colours: the foreground tints a whole line,
-/// the emphasis is the background of changed tokens. Moved lines and the
+/// the emphasis is the background of changed tokens. The marker of a line that
+/// both lost and gained text takes the mixed foreground. Moved lines and the
 /// change words of a moved or renamed entity's header take the moved and
 /// renamed foregrounds.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, JsonSchema)]
@@ -170,6 +171,7 @@ pub struct Colors {
     pub added_foreground: Option<Rgb>,
     pub added_background: Option<Rgb>,
     pub added_emphasis: Option<Rgb>,
+    pub mixed_foreground: Option<Rgb>,
     pub moved_foreground: Option<Rgb>,
     pub renamed_foreground: Option<Rgb>,
 }
@@ -231,13 +233,14 @@ impl Tint {
     }
 }
 
-/// A line that only lost tokens keeps the terminal's own colour, so that
-/// its struck-through removals are the only colour on it.
+/// The text of a line that only lost tokens keeps the terminal's own colour,
+/// so that only its marker and struck-through removals have one.
 pub(super) const LOST_FOREGROUND: &str = DEFAULT_FOREGROUND;
 
 struct Tints {
     removed: Tint,
     added: Tint,
+    mixed: Cow<'static, str>,
     moved: Cow<'static, str>,
     renamed: Cow<'static, str>,
 }
@@ -252,6 +255,8 @@ pub(super) struct SyntaxBackgrounds {
 pub(super) struct Palette {
     pub(super) removed: Tint,
     pub(super) added: Tint,
+    /// The marker of a line that both lost and gained text.
+    pub(super) mixed: Cow<'static, str>,
     /// A moved block's lines: faint where it was, full where it is, with the
     /// removed and added emphasis for punctuation a closer changed.
     pub(super) moved_from: Tint,
@@ -319,6 +324,7 @@ impl Palette {
             },
             removed,
             added,
+            mixed: overridden(base.mixed, colors.mixed_foreground, 3),
             moved,
             renamed: overridden(base.renamed, colors.renamed_foreground, 3),
             syntax_bg,
@@ -358,6 +364,7 @@ const DARK: Tints = Tints {
         foreground: Cow::Borrowed("38;2;152;224;152"),
         emphasis: Cow::Borrowed("48;2;46;139;74"),
     },
+    mixed: Cow::Borrowed("38;2;255;158;87"),
     moved: Cow::Borrowed("38;2;229;192;123"),
     renamed: Cow::Borrowed("38;2;86;182;194"),
 };
@@ -371,6 +378,7 @@ const LIGHT: Tints = Tints {
         foreground: Cow::Borrowed("38;2;20;100;40"),
         emphasis: Cow::Borrowed("48;2;150;220;160"),
     },
+    mixed: Cow::Borrowed("38;2;188;76;0"),
     moved: Cow::Borrowed("38;2;154;103;0"),
     renamed: Cow::Borrowed("38;2;14;116;144"),
 };

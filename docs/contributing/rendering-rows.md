@@ -149,12 +149,13 @@ semdiff compares code by token. It compares text inside strings, comments, docst
 
 | Part | Dark theme | Light theme |
 |------|------------|-------------|
-| `-` row | `#ff9999` | `#961820` |
+| `-` row, and the `~` of a row that only lost text | `#ff9999` | `#961820` |
 | Removed text | background `#a3303c` | background `#ffa0a0` |
 | `+` row, and a `~` row that only gained text | `#98e098` | `#146428` |
 | Added text | background `#2e8b4a` | background `#96dca0` |
+| `~` of a row that both lost and gained text | `#ff9e57` | `#bc4c00` |
 
-- A `~` row that lost text keeps the terminal's own text colour. Its removed text has a line through it, in red.
+- After its `~`, a row that lost text keeps the terminal's own text colour. Its removed text has a line through it, in red.
 - `›` rows are amber, and `‹` rows a fainter amber.
 - With `emphasis = false`, marked text takes the colour of its row instead of a background, and the rest of the row keeps the terminal's colour. Marked whitespace keeps its background, as it has no text to colour.
 
