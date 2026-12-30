@@ -49,7 +49,7 @@ The new line of a `d` record is the place in the new file where the line would b
 
 An `e` record stands for changes that the row covers together, such as `24-26`. Ranges count from 1 and include their last line. Either range can be empty.
 
-- A `~` row covers its old and its new line.
+- A `~` row covers its old and its new line. It leaves one out when git's diff doesn't change it, or when another entity stages it, such as the function that a changed constant moved out of.
 - An unmarked row covers all the old lines that its new line joins.
 - A heading covers every changed line of its entity. Whole-added and whole-deleted entities use their own line range (minus separately shown members). A moved entity uses its old and its new range in the same way, also where git's diff leaves a line of the move unchanged. A member that leaves a class that moves too has its own ranges, and the class leaves them out. A moved entity also leaves out a line that a change unit of another entity edits, such as one that gains trailing spaces. An entity with only a new layout uses both of its ranges when git's diff has code on one side only. Other entities use one record per run of changes in git's diff.
 - No row covers a line that git's diff changes and staging doesn't. When a class moves below a function, git can show the function as moved above the class instead. semdiff shows one of the two as moved, and the other one as unchanged.
