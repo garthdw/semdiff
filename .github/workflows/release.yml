@@ -43,6 +43,9 @@ jobs:
         env:
           # Rust's own minimum. Zig's default is newer and shuts out older Macs.
           MACOSX_DEPLOYMENT_TARGET: "11.0"
+          # zig defines NDEBUG in optimised builds, which the scanner of the
+          # Just grammar refuses. Other builds don't define it either.
+          CFLAGS: -UNDEBUG
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
