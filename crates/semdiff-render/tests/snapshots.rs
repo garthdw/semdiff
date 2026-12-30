@@ -350,6 +350,7 @@ snapshot_case!(md_prose);
 snapshot_case!(md_headings);
 snapshot_case!(md_code_block);
 snapshot_case!(md_front_matter);
+snapshot_case!(md_table_cell);
 snapshot_case!(ts_reindent);
 snapshot_case!(html_attrs);
 snapshot_case!(html_inline_tags);
@@ -3673,6 +3674,16 @@ fn indentation_after_a_line_continuation_is_layout() {
         "fn f() -> &'static str {\n    \"foo \\\n         bar\"\n}\n",
     );
     assert!(text.contains("formatting only"), "{text}");
+}
+
+#[test]
+fn a_word_changed_in_a_syntax_error_is_not_formatting() {
+    let text = rendered_edit(
+        "t.md",
+        "- one\n\n    <b>\n    <i>two</i>\n\n    three\n",
+        "- one\n\n    <b>\n    <i>four</i>\n\n    three\n",
+    );
+    assert_rows(&text, &["~     <i>{+four+}[-two-]</i>"]);
 }
 
 #[test]

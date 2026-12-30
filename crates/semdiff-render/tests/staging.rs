@@ -1880,6 +1880,7 @@ per_fixture! {
     md_headings: 3, 2;
     md_code_block: 3, 1;
     md_front_matter: 2, 1;
+    md_table_cell: 1, 1;
     unit_hazards: 3, 1;
     unsupported: 0, 0;
     scoped_line_diff: 0, 0;

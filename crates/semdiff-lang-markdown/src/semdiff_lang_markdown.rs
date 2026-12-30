@@ -107,6 +107,8 @@ impl DataRules for Markdown {
                 | "minus_metadata"
                 | "plus_metadata"
                 | "info_string"
+                // Its only children are its punctuation: the grammar hides its words.
+                | "pipe_table_cell"
         )
     }
 
@@ -203,6 +205,25 @@ mod tests {
         assert_eq!(
             tokens(&Markdown, "Hello, *big* world\n"),
             ["Hello", ",", "*", "big", "*", "world"]
+        );
+    }
+
+    #[test]
+    fn a_table_cell_with_punctuation_keeps_its_words() {
+        assert_eq!(
+            tokens(&Markdown, "| a |\n|---|\n| `hit`, or \\| miss. |\n"),
+            [
+                "|", "a", "|", "|", "-", "-", "-", "|", "|", "`", "hit", "`", ",", "or", "\\", "|",
+                "miss", ".", "|"
+            ]
+        );
+    }
+
+    #[test]
+    fn text_in_a_syntax_error_keeps_its_words() {
+        assert_eq!(
+            tokens(&Markdown, "- one\n\n    <b>\n    <i>two</i>\n\n    three\n").concat(),
+            "-one<b><i>two</i>three"
         );
     }
 }

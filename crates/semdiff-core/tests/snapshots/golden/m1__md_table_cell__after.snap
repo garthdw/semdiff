@@ -1,0 +1,31 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "README.md": [
+    {
+      "id": "README.md::section::Shop",
+      "kind": "section",
+      "name": "Shop",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 9,
+      "startByte": 0,
+      "endByte": 224,
+      "structuralHash": "5dbd387c75e1b707"
+    },
+    {
+      "id": "README.md::section::Shop::Events",
+      "kind": "section",
+      "name": "Events",
+      "parent": "README.md::section::Shop",
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 9,
+      "startByte": 8,
+      "endByte": 224,
+      "structuralHash": "61618a06ba372989"
+    }
+  ]
+}
