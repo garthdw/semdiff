@@ -3635,6 +3635,7 @@ replayed!(
         py_blank_line_added_after_method,
         reflow_row_other_unit,
         reflowed_line_split_across_units,
+        rust_comment_added_above_edited_one_line_function,
         rust_comment_after_added_module,
         rust_attribute_above_doc_comment,
         rust_attributed_field_added,
