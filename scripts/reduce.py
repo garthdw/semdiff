@@ -108,14 +108,19 @@ def without(old, new, pair, deleted):
     )
 
 
+def lines_of(path):
+    """The lines with their own endings: `read_text` turns a CRLF into an LF."""
+    return path.read_bytes().decode().splitlines(keepends=True)
+
+
 class Case:
     def __init__(self, directory, name, scratch):
         olds = list(directory.glob("old.*"))
         if len(olds) != 1:
             sys.exit(f"expected one old.<ext> in {directory}")
         self.extension = olds[0].name.removeprefix("old.")
-        self.old = olds[0].read_text().splitlines(keepends=True)
-        self.new = (directory / f"new.{self.extension}").read_text().splitlines(keepends=True)
+        self.old = lines_of(olds[0])
+        self.new = lines_of(directory / f"new.{self.extension}")
         self.name = name or f"case.{self.extension}"
         self.scratch = scratch
 

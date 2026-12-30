@@ -469,35 +469,39 @@ impl Renderer<'_> {
             } => (change, old, new),
         };
         // The old line of an entity that left one deleted around it goes with
-        // that one.
-        let own = |side: Side, line: Option<usize>| {
-            line.filter(|&line| {
-                tags.whole
-                    || tags.lines.zip(tags.entity).is_none_or(|(lines, entity)| {
-                        entity.inside_statement || !lines.is_holders(side, line, entity.id)
-                    })
+        // that one. A declaration inside a statement is staged by an entity
+        // around it too, and has only the lines that the same one stages.
+        let own = |side: Side, line: usize| {
+            tags.lines.zip(tags.entity).is_none_or(|(lines, entity)| {
+                let owner = |old, new| lines.row_owner(old, new).map(|(owner, _)| owner);
+                !lines.is_holders(side, line, entity.id)
+                    || entity.inside_statement
+                        && owner(old, new)
+                            == owner(side.pick(Some(line), None), side.pick(None, Some(line)))
             })
         };
-        let (old, new) = (own(Side::Old, old), own(Side::New, new));
-        // A row that semdiff's own line diff makes a change but git's does not
+        // A line that semdiff's own line diff makes a change but git's does not
         // (the line-diff fallback of a broken entity) has no identity to state;
         // a whole-added/deleted entity or a change unit states every one of its lines.
-        if !tags.whole
-            && unit.is_none()
-            && !tags.lines.is_none_or(|lines| lines.is_changed(old, new))
-        {
-            return String::new();
-        }
+        let changed = |side: Side, line: usize| {
+            unit.is_some()
+                || tags.lines.is_none_or(|lines| {
+                    lines.is_changed(side.pick(Some(line), None), side.pick(None, Some(line)))
+                })
+        };
+        let stated = |side: Side, line: Option<usize>| {
+            line.filter(|&line| tags.whole || own(side, line) && changed(side, line))
+        };
+        let (old, new) = (stated(Side::Old, old), stated(Side::New, new));
         match (change, old, new) {
-            (Change::Removed, Some(old), _) | (Change::Gained | Change::Lost, Some(old), None) => {
+            (Change::Removed, Some(old), _) => {
                 let position = tags.lines.map_or(old, |lines| lines.new_position(old));
                 self.diff_line(LineKind::Deleted, Some(position), Some(old), path)
             }
-            (Change::Added, _, Some(new)) | (Change::Gained | Change::Lost, None, Some(new)) => {
-                self.diff_line(LineKind::Added, Some(new), None, path)
-            }
-            (Change::Gained | Change::Lost, Some(old), Some(new)) => {
-                self.span(&(new..new + 1), &(old..old + 1), path)
+            (Change::Added, _, Some(new)) => self.diff_line(LineKind::Added, Some(new), None, path),
+            (Change::Gained | Change::Lost, old, new) if old.or(new).is_some() => {
+                let range = |line: Option<usize>| line.map_or(0..0, |line| line..line + 1);
+                self.span(&range(new), &range(old), path)
             }
             _ => String::new(),
         }

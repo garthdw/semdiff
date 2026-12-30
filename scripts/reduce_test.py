@@ -45,5 +45,14 @@ def test_deleting_a_shared_block_takes_it_from_both_sides():
     )
 
 
+def test_a_case_keeps_its_line_endings(tmp_path):
+    (tmp_path / "old.js").write_bytes(b"a();\r\nb();\n")
+    (tmp_path / "new.js").write_bytes(b"a();\r\n\r\nb();\n")
+    case = reduce.Case(tmp_path, None, tmp_path)
+    written = case.written(case.old, case.new)
+    assert (written / "old.js").read_bytes() == b"a();\r\nb();\n"
+    assert (written / "new.js").read_bytes() == b"a();\r\n\r\nb();\n"
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main(["-q", "-p", "no:cacheprovider", __file__]))

@@ -3515,6 +3515,7 @@ replayed!(
         function_and_statement_deleted_between_blank_lines,
         function_appended_after_last_line_without_newline,
         function_became_method,
+        function_became_method_and_parameter_renamed,
         function_became_method_below_added_one,
         function_became_method_with_wrapped_call,
         function_body_added_beside_swapped_functions,
@@ -3529,6 +3530,8 @@ replayed!(
         function_rewritten_under_kept_comment_without_final_newline,
         function_swapped_with_if_holding_namesake,
         functions_reversed_and_one_filled,
+        go_const_with_edited_value_moved_to_function,
+        go_edited_const_moved_to_function,
         go_item_added_on_shared_line,
         go_local_var_in_block_added,
         go_one_line_body_expanded,
@@ -3553,6 +3556,7 @@ replayed!(
         if_moved_below_type_and_import,
         if_moved_into_emptied_class,
         if_moved_into_sibling_if,
+        if_moved_to_added_function,
         if_twin_deleted_and_parameter_added,
         ifs_swapped_above_twin_in_function,
         import_and_call_swapped_around_const,
@@ -3571,6 +3575,7 @@ replayed!(
         interface_moved_past_twin,
         interface_twins_swapped_above_deleted_one,
         interfaces_reversed_with_twin,
+        js_blank_line_added_above_crlf_one,
         js_comment_swaps_with_statement,
         js_module_statement_block_changed,
         json_array_emptied_beside_twin,
@@ -3736,14 +3741,12 @@ replayed!(
         empty_if_added_above_twin_holding_const,
         field_moved_beside_its_twin,
         function_became_class_with_namesake_method, // #249
-        function_became_method_and_parameter_renamed,
         function_moved_below_last_and_blank_line,
         function_reindented_and_const_added_in_if, // #299
         function_renamed_to_namesake_of_inner_const, // #252
         function_replaced_by_one_above_statement,
         if_deleted_below_swapped_statements, // #306
         if_moved_into_block_below,
-        if_moved_to_added_function,
         if_with_const_moved_below_twin_ifs,
         indented_class_swapped_and_method_deleted, // #247
         interface_moved_above_function_and_documented,
