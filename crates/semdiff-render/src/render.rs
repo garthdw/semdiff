@@ -33,8 +33,8 @@ use crate::render::style::{
     BOLD, ChangedLines, Collapse, Colors, DIM, Icons, Palette, SyntaxMode, Theme,
 };
 use crate::render::window::{
-    HunkBlocks, Inside, changed_inside, enclose_in_blocks, encloses, hunk_scopes, member_labels,
-    window,
+    HunkBlocks, Inside, changed_inside, enclose_in_blocks, encloses, held_members, hunk_scopes,
+    member_labels, window,
 };
 use semdiff_core::file_lines::{FileLines, RelinedEnd, contains_line, text_lines};
 use semdiff_core::images::format_of;
@@ -688,11 +688,23 @@ impl<'a> Renderer<'a> {
                 entity.id == module || tags.lines.is_none_or(|lines| !lines.refuses(&entity.id))
             })
             .map(|plan| plan.change_units(&entity.id));
+        let statement = plan.and_then(|plan| plan.statement_owner(&entity.id));
+        let apart = plan.zip(statement).and_then(|(plan, (statement, _))| {
+            Side::BOTH.into_iter().find(|&side| {
+                side.pick(&entity.old_span, &entity.new_span)
+                    .as_ref()
+                    .and_then(|span| plan.owner_at(side, span.start_byte))
+                    .is_some_and(|owner| owner != entity.id && owner != statement)
+            })
+        });
+        let held = plan.map_or_default(|plan| held_members(plan, entity, &file.entities));
         let staged = units.as_deref().map(|units| EntityTag {
             id: &entity.id,
             units,
             inside_statement: plan.is_some_and(|plan| plan.is_inside_statement(&entity.id)),
-            statement: plan.and_then(|plan| plan.statement_owner(&entity.id)),
+            statement,
+            apart,
+            held: &held,
         });
         let tags = Tags {
             // The module's rows are its units in both views.
@@ -1139,6 +1151,8 @@ impl<'a> Renderer<'a> {
                     units: &[],
                     inside_statement: false,
                     statement: None,
+                    apart: None,
+                    held: &[],
                 }),
                 whole: false,
                 ..view.tags

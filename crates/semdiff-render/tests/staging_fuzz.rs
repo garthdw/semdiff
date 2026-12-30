@@ -3438,6 +3438,7 @@ replayed!(
         branch_turned_into_else_if_context,
         call_deleted_below_reindented_const,
         class_added_with_moved_method_beside_code,
+        class_deleted_and_inner_const_moved,
         class_deleted_and_method_beside_code_moved,
         class_deleted_and_methods_around_code_moved,
         class_deleted_and_methods_swapped,
@@ -3472,6 +3473,7 @@ replayed!(
         const_deleted_from_function_swapped_with_namesake,
         const_deleted_from_nested_if_and_twin_if_moved,
         const_duplicated_and_condition_edited,
+        const_moved_above_if_and_its_twin_edited,
         const_moved_below_new_import,
         const_moved_from_deleted_ifs_into_next_if,
         const_reindented_and_twin_added,
@@ -3501,6 +3503,7 @@ replayed!(
         deleted_class_member_moved_and_member_deleted,
         deleted_object_method_moved_into_class,
         deleted_object_method_pairs_added_interface,
+        describe_callee_changed_below_deleted_import,
         doc_comment_moved_onto_reindented_enum,
         doc_comment_opener_deleted_after_function,
         doc_comment_opener_deleted_with_functions,
@@ -3534,6 +3537,7 @@ replayed!(
         function_moved_between_blocks_only,
         function_moved_into_added_class,
         function_renamed_and_inner_const_deleted,
+        function_renamed_to_namesake_of_inner_const,
         function_replaced_by_namesake_of_inner_const,
         function_rewritten_under_kept_comment_without_final_newline,
         function_swapped_with_if_holding_namesake,
@@ -3586,6 +3590,7 @@ replayed!(
         js_blank_line_added_above_crlf_one,
         js_comment_swaps_with_statement,
         js_module_statement_block_changed,
+        js_test_call_added_around_kept_line,
         json_array_emptied_beside_twin,
         json_blank_line_lead_after_added_property,
         json_closer_slid_by_git,
@@ -3737,14 +3742,12 @@ replayed!(
         bom_added,
         call_duplicated_above_const,
         call_duplicated_and_reindented, // #1
-        class_deleted_and_inner_const_moved, // #252
         class_moved_above_const_and_if_added,
         class_renamed_and_new_one_takes_its_name, // #302
         classes_swapped_and_method_deleted_and_filled,
         classes_swapped_below_blank_line, // #201
         const_added_to_function_swapped_with_namesake,
         const_indented_and_twin_deleted, // #207
-        const_moved_above_if_and_its_twin_edited,
         const_moved_between_added_functions, // #208
         const_moved_into_if_beside_twin, // #305
         const_moved_out_of_if_below_blank_line,
@@ -3756,7 +3759,6 @@ replayed!(
         function_became_class_with_namesake_method, // #249
         function_moved_below_last_and_blank_line,
         function_reindented_and_const_added_in_if, // #299
-        function_renamed_to_namesake_of_inner_const, // #252
         function_replaced_by_one_above_statement,
         if_deleted_below_swapped_statements, // #306
         if_moved_into_block_below,
