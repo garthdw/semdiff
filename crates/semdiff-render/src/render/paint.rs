@@ -68,6 +68,20 @@ impl Renderer<'_> {
         }
     }
 
+    /// The colour of the `~` of a line drawn from `pieces`. A joined line can
+    /// have pieces of one side only.
+    fn replaced_marker_foreground(&self, pieces: &[Piece]) -> &str {
+        let lost = pieces
+            .iter()
+            .any(|piece| matches!(piece, Piece::Removed(_)));
+        let gained = pieces.iter().any(|piece| matches!(piece, Piece::Added(_)));
+        match (lost, gained) {
+            (true, true) => &self.palette.mixed,
+            (true, false) => &self.palette.removed.foreground,
+            (false, _) => &self.palette.added.foreground,
+        }
+    }
+
     /// Neutral tint, like a loss-only line: neither colour dominates.
     fn replaced(&self, before: &str, pieces: &[Piece]) -> String {
         if !self.options.color {
@@ -83,7 +97,8 @@ impl Renderer<'_> {
         }
         let palette = &self.palette;
         let rest = palette.spanned_foreground(LOST_FOREGROUND);
-        let mut line = format!("\x1b[{rest}m~ {before}");
+        let marker_foreground = self.replaced_marker_foreground(pieces);
+        let mut line = format!("\x1b[{marker_foreground}m~\x1b[{rest}m {before}");
         let mut struck = false;
         // A foreground cannot show whitespace, so a span of it has its
         // background either way, which the next piece then clears.
@@ -183,10 +198,21 @@ impl Renderer<'_> {
         }
         body.push_str(text.get(cursor..).unwrap_or_default());
         match foregrounds {
-            Some((line, rest)) if painted && rest != line => {
-                format!("\x1b[{line}m{marker}\x1b[{rest}m {body}\x1b[0m")
+            Some((line, rest)) => {
+                let marker_foreground = if change == Change::Lost && !moved {
+                    &tint.foreground
+                } else {
+                    line
+                };
+                let body_foreground = if painted { rest } else { line };
+                if marker_foreground == body_foreground {
+                    format!("\x1b[{line}m{marker} {body}\x1b[0m")
+                } else {
+                    format!(
+                        "\x1b[{marker_foreground}m{marker}\x1b[{body_foreground}m {body}\x1b[0m"
+                    )
+                }
             }
-            Some((line, _)) => format!("\x1b[{line}m{marker} {body}\x1b[0m"),
             None => format!("{marker} {body}"),
         }
     }
@@ -324,7 +350,7 @@ impl Renderer<'_> {
                 &*self.palette.syntax_bg.added_token,
             ),
             Change::Lost => (
-                LOST_FOREGROUND,
+                &*self.palette.removed.foreground,
                 None,
                 &*self.palette.syntax_bg.removed_token,
             ),
@@ -455,12 +481,14 @@ impl Renderer<'_> {
         highlights: Option<(&FileHighlights, usize)>,
     ) -> String {
         let marker = change.marker();
-        let (marker_fg, tint) = match change {
-            Change::Gained => (&*self.palette.added.foreground, &self.palette.added),
-            Change::Lost => (LOST_FOREGROUND, &self.palette.removed),
+        let tint = match change {
+            Change::Gained => &self.palette.added,
+            Change::Lost => &self.palette.removed,
             Change::Added | Change::Removed => unreachable!(),
         };
-        let mut line = format!("\x1b[{marker_fg}m{marker}\x1b[{DIM};{DEFAULT_FOREGROUND}m ");
+        let marker_foreground = &tint.foreground;
+        let mut line =
+            format!("\x1b[{marker_foreground}m{marker}\x1b[{DIM};{DEFAULT_FOREGROUND}m ");
         if text.is_empty() {
             line.push_str("\x1b[0m");
             return line;
@@ -628,10 +656,11 @@ impl Renderer<'_> {
 
         let dim = self.options.syntax == SyntaxMode::Faded;
         let span_bg = !dim;
+        let marker_foreground = self.replaced_marker_foreground(pieces);
         let mut line = if dim {
-            format!("\x1b[{DIM};{DEFAULT_FOREGROUND}m~ ")
+            format!("\x1b[{marker_foreground}m~\x1b[{DIM};{DEFAULT_FOREGROUND}m ")
         } else {
-            format!("\x1b[{DEFAULT_FOREGROUND}m~ ")
+            format!("\x1b[{marker_foreground}m~\x1b[{DEFAULT_FOREGROUND}m ")
         };
         let mut active_fg: Option<Highlight> = None;
 

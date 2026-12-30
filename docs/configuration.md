@@ -112,12 +112,13 @@ Each setting in the `[colors]` table replaces one of the theme's colours, writte
 
 | Setting | Dark theme | Applies to |
 |---------|------------|------------|
-| `removed_foreground` | `#ff9999` | Text of removed lines. |
+| `removed_foreground` | `#ff9999` | Text of removed lines, and the `~` of a line that only lost text. |
 | `removed_background` | `#8b1c1c` | Background of removed lines (with `syntax = "all"`). |
 | `removed_emphasis` | `#a3303c` | Background of removed words. |
 | `added_foreground` | `#98e098` | Text of added lines. |
 | `added_background` | `#2b5637` | Background of added lines (with `syntax = "all"`). |
 | `added_emphasis` | `#2e8b4a` | Background of added words. |
+| `mixed_foreground` | `#ff9e57` | The `~` of a line that both lost and gained text. |
 | `moved_foreground` | `#e5c07b` | Moved lines, and the heading of a moved entity. |
 | `renamed_foreground` | `#56b6c2` | The heading of a renamed entity. |
 
@@ -161,6 +162,7 @@ This is the file that `semdiff config init` writes:
 # added_foreground = "#98e098"
 # added_background = "#2b5637"     # background of added lines (with syntax = "all")
 # added_emphasis = "#2e8b4a"
+# mixed_foreground = "#ff9e57"     # `~` of a line that both lost and gained text
 # moved_foreground = "#e5c07b"     # moved lines; header words of a move
 # renamed_foreground = "#56b6c2"   # header words of a rename
 

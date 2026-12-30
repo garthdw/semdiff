@@ -29,7 +29,7 @@ SETTINGS = {
     f"#0000{number:02x}": f"{side}_{part}"
     for number, (side, part) in enumerate(
         [*itertools.product(["removed", "added"], ["foreground", "background", "emphasis"]),
-         ("moved", "foreground"), ("renamed", "foreground")], start=1)
+         ("mixed", "foreground"), ("moved", "foreground"), ("renamed", "foreground")], start=1)
 }
 # `Highlight::sgr` for the dark theme in crates/semdiff-render/src/render/highlight.rs.
 SYNTAX = {

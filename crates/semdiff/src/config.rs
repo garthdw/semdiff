@@ -51,6 +51,7 @@ impl Config {
 # added_foreground = "#98e098"
 # added_background = "#2b5637"     # background of added lines (with syntax = "all")
 # added_emphasis = "#2e8b4a"
+# mixed_foreground = "#ff9e57"     # `~` of a line that both lost and gained text
 # moved_foreground = "#e5c07b"     # moved lines; header words of a move
 # renamed_foreground = "#56b6c2"   # header words of a rename
 

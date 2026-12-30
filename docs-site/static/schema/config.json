@@ -33,7 +33,7 @@
     },
     "Colors": {
       "additionalProperties": false,
-      "description": "Replacements for the theme's colours: the foreground tints a whole line,\nthe emphasis is the background of changed tokens. Moved lines and the\nchange words of a moved or renamed entity's header take the moved and\nrenamed foregrounds.",
+      "description": "Replacements for the theme's colours: the foreground tints a whole line,\nthe emphasis is the background of changed tokens. The marker of a line that\nboth lost and gained text takes the mixed foreground. Moved lines and the\nchange words of a moved or renamed entity's header take the moved and\nrenamed foregrounds.",
       "properties": {
         "added_background": {
           "anyOf": [
@@ -56,6 +56,16 @@
           ]
         },
         "added_foreground": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Rgb"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mixed_foreground": {
           "anyOf": [
             {
               "$ref": "#/$defs/Rgb"
