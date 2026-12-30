@@ -218,13 +218,13 @@ impl SideTree {
     }
 
     /// Where the line that `shape`'s head ends on starts, when its first
-    /// item starts right where the head ends.
+    /// item starts on that line too.
     pub(super) fn shared_line_start(&self, shape: &Shape) -> Option<usize> {
         let head_end = shape.head.end;
         shape
             .items
             .first()
-            .filter(|item| item.core.start == head_end)?;
+            .filter(|item| same_line(self.text(), head_end, item.core.start))?;
         Some(
             self.text_of(&(0..head_end))
                 .rfind('\n')
