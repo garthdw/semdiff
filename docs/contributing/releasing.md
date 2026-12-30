@@ -29,4 +29,12 @@ Publishing a GitHub release starts the `release` workflow. It builds the binarie
 - the binaries under `prebuilt/semdiff-<target>/`
 - `THIRD-PARTY-LICENSES`, which `scripts/third-party-licenses` writes
 
+To build a binary as the workflow does, install zig and `cargo-zigbuild`, add the target with `rustup target add`, and run:
+
+```sh
+CFLAGS=-UNDEBUG cargo zigbuild --release --locked --bin=semdiff --target=x86_64-unknown-linux-musl
+```
+
+Zig defines `NDEBUG` in optimised builds, and the parser for Just doesn't compile with it. The steps are in `.github/workflows/build.yml`. CI also runs them, for one Linux target, when a dependency or a workflow changes.
+
 Each archive contains the licences of the code in the binary. A dependency with a new licence stops the script until you add that licence to `accepted` in `about.toml`.
