@@ -1793,6 +1793,13 @@ per_fixture! {
     make_formatting: 8, 3;
     make_conditional: 7, 5;
     make_syntax_errors: 0, 0;
+    wgsl_light: 16, 7;
+    wgsl_moves: 1, 1;
+    wgsl_formatting: 5, 2;
+    wgsl_wrap: 2, 1;
+    wgsl_preprocessor: 9, 3;
+    wgsl_syntax_errors: 0, 0;
+    wesl_imports: 7, 3;
     tsx_attrs: 1, 1;
     flow_cart: 3, 3;
     tsx_wrap: 1, 1;

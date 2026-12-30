@@ -33,6 +33,7 @@ default = [
   "lang-cpp",
   "lang-just",
   "lang-make",
+  "lang-wgsl",
 ]
 lang-typescript = ["dep:semdiff-lang-typescript"]
 lang-rust = ["dep:semdiff-lang-rust"]
@@ -52,6 +53,7 @@ lang-csharp = ["dep:semdiff-lang-csharp"]
 lang-cpp = ["dep:semdiff-lang-cpp"]
 lang-just = ["dep:semdiff-lang-just"]
 lang-make = ["dep:semdiff-lang-make"]
+lang-wgsl = ["dep:semdiff-lang-wgsl"]
 
 [dependencies]
 semdiff-lang-api.workspace = true
@@ -72,6 +74,7 @@ semdiff-lang-shell = { workspace = true, optional = true }
 semdiff-lang-swift = { workspace = true, optional = true }
 semdiff-lang-toml = { workspace = true, optional = true }
 semdiff-lang-typescript = { workspace = true, optional = true }
+semdiff-lang-wgsl = { workspace = true, optional = true }
 semdiff-lang-yaml = { workspace = true, optional = true }
 
 [build-dependencies]

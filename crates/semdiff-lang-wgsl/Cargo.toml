@@ -1,0 +1,19 @@
+[package]
+name = "semdiff-lang-wgsl"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "semdiff's plugin for WGSL and WESL"
+
+[lib]
+path = "src/semdiff_lang_wgsl.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+semdiff-lang-api.workspace = true
+tree-sitter.workspace = true
+tree-sitter-wesl.workspace = true

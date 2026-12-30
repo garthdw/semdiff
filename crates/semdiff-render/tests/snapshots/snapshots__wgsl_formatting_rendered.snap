@@ -1,0 +1,10 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+shaders/quad.wgsl · WGSL · 2 entities
+
+  ≡ Vertex   ≡ quad
+
+── Vertex L1–4 formatting only
+── quad L6–15 formatting only

@@ -1,0 +1,17 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+shaders/fog.wgsl · WGSL · 2 entities
+
+── L1–4 syntax error, line diff
+  fn density(depth: f32) -> f32 {
+-     return exp(-depth * 0.1);
++     let scaled = depth * ;
++     return exp(-scaled);
+  }
+
+── L6–8
+  fn blend(color: vec3<f32>, fog: vec3<f32>, depth: f32) -> vec3<f32> {
+~     return mix(fog, color, {+saturate(+}density(depth)){+)+};
+  }

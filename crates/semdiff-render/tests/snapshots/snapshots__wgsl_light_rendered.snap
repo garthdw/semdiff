@@ -1,0 +1,45 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+shaders/light.wgsl · WGSL · 7 entities
+
+  → luminance⇢brightness
+
+── L1
+~ const MAX_LIGHTS: u32 = {+8u+}[-4u-];
+
+── L5–9
+  struct Light {
+      position: vec3<f32>,
+~     {+@align(16)+} color: vec3<f32>,
++     range: f32,
+  }
+
+── L11
+~ @group(0) @binding(0) var<{+storage, read+}[-uniform-]> lights: array<Light, MAX_LIGHTS>;
+
+── L14–17
+  /// How much of a light reaches a point.
+~ fn falloff(distance: f32{+, range: f32+}) -> f32 {
+~     return {+saturate(+}1.0{+ - distance / range)+} / (distance * distance);
+  }
+
+── luminance → brightness L24–26 renamed, body unchanged
+
+── shade L28–37
+  ⋯ 2 unchanged lines
+      var sum = vec3<f32>(0.0);
+      for (var i = 0u; i < MAX_LIGHTS; i++) {
+          let to_light = lights[i].position - position;
++         let facing = max(dot(normal, normalize(to_light)), 0.0);
+~         sum += lights[i].color * {+facing *+} falloff(length(to_light){+, lights[i].range+});
+      }
+      return vec4<f32>(tone_map(sum), 1.0);
+  }
+
+── clear L39–42 added
++ @compute @workgroup_size(8, 8)
++ fn clear(@builtin(global_invocation_id) id: vec3<u32>) {
++     textureStore(target_image, id.xy, vec4<f32>(0.0));
++ }

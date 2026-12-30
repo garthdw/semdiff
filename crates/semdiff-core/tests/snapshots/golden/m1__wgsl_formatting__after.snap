@@ -1,0 +1,31 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "shaders/quad.wgsl": [
+    {
+      "id": "shaders/quad.wgsl::struct::Vertex",
+      "kind": "struct",
+      "name": "Vertex",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 4,
+      "startByte": 0,
+      "endByte": 92,
+      "structuralHash": "71a30cbdbd431cf1"
+    },
+    {
+      "id": "shaders/quad.wgsl::function::quad",
+      "kind": "function",
+      "name": "quad",
+      "parent": null,
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 15,
+      "startByte": 94,
+      "endByte": 317,
+      "structuralHash": "02574dfd5dfd495d"
+    }
+  ]
+}

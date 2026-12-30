@@ -1,0 +1,93 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "shaders/fog.wgsl",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "parseErrors": true,
+      "language": "wgsl",
+      "entities": [
+        {
+          "id": "shaders/fog.wgsl::function::density",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "parseError": true,
+          "breadcrumb": [
+            "shaders/fog.wgsl",
+            "density"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 3,
+            "startByte": 0,
+            "endByte": 63
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 4,
+            "startByte": 0,
+            "endByte": 85
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "shaders/fog.wgsl::function::blend",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "shaders/fog.wgsl",
+            "blend"
+          ],
+          "oldSpan": {
+            "startLine": 5,
+            "endLine": 7,
+            "startByte": 65,
+            "endByte": 180
+          },
+          "newSpan": {
+            "startLine": 6,
+            "endLine": 8,
+            "startByte": 87,
+            "endByte": 212
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 184,
+                "endByte": 193,
+                "startLine": 7,
+                "startColumn": 27,
+                "endLine": 7,
+                "endColumn": 36
+              },
+              {
+                "startByte": 208,
+                "endByte": 209,
+                "startLine": 7,
+                "startColumn": 51,
+                "endLine": 7,
+                "endColumn": 52
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

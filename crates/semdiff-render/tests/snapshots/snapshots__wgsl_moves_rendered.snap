@@ -1,0 +1,9 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+shaders/noise.wgsl · WGSL · 1 entity
+
+  ↕ stripes
+
+── stripes moved L9 → L1, unchanged

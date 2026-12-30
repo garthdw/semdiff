@@ -18,6 +18,7 @@ weight: 90
 | Swift | `swift` | `.swift` | yes |
 | C# | `csharp` | `.cs` | yes |
 | C++ | `cpp` | `.cpp`, `.cc`, `.cxx`, `.c`, `.h`, `.hpp`, `.hh`, `.hxx`, `.ipp`, `.tpp`, `.inl` | yes |
+| WGSL | `wgsl` | `.wgsl`, `.wesl` | no |
 | Shell | `shell` | `.sh`, `.bash` | by name |
 | Just | `just` | `justfile`, `.justfile`, `.just` | no |
 | Make | `make` | `Makefile`, `GNUmakefile`, `.mk`, `.mak`, `.make` | no |
@@ -125,6 +126,18 @@ C++ has these limits:
 - The parser doesn't expand macros. semdiff looks past the common ones when their names are in capitals: `class SHOP_API Cart`, `SHOP_API int total();`, `Q_OBJECT` and other macros on a line of their own, and `extern "C"` inside `#ifdef __cplusplus`. Other macros that aren't valid C++ by themselves are syntax errors.
 - An `#if` whose branches open different braces is a syntax error.
 
+## WGSL
+
+- Functions, structs, type aliases, constants, overrides and module variables, such as `var<uniform>`, are entities. A member is a line of its struct, and a local variable a line of its function.
+- Attributes such as `@fragment` and `@group(0)` belong to the declaration or statement they start.
+- Imports, directives such as `enable f16;`, and `const_assert` appear under `module`.
+- semdiff reads the extensions of [WESL](https://wesl-lang.dev), such as `import` and `@if`, and the preprocessor lines of Bevy, such as `#import` and `#ifdef`. Declarations in every branch are entities. When two have the same name, semdiff matches them by content first, then by order.
+
+WGSL has these limits:
+
+- semdiff doesn't look for consumers, because the program that loads a shader decides which files belong together.
+- Placeholders that a program fills in, such as `{{type}}`, and the strings of `debugPrintf` are syntax errors.
+
 ## Shell
 
 - Functions are entities, written either as `build() { … }` or as `function build { … }`.
@@ -213,4 +226,4 @@ The parser doesn't know all of the newest syntax. semdiff accepts what it doesn'
 
 ## Cargo features
 
-Each parser is a Cargo feature, and all are on by default: `lang-typescript` (which includes JavaScript), `lang-rust`, `lang-go`, `lang-python`, `lang-lua`, `lang-swift`, `lang-csharp`, `lang-cpp`, `lang-shell`, `lang-just`, `lang-make`, `lang-html`, `lang-json`, `lang-yaml`, `lang-toml`, `lang-css` and `lang-markdown`. [Installation](installation.md#install-with-cargo) shows how to build with fewer.
+Each parser is a Cargo feature, and all are on by default: `lang-typescript` (which includes JavaScript), `lang-rust`, `lang-go`, `lang-python`, `lang-lua`, `lang-swift`, `lang-csharp`, `lang-cpp`, `lang-wgsl`, `lang-shell`, `lang-just`, `lang-make`, `lang-html`, `lang-json`, `lang-yaml`, `lang-toml`, `lang-css` and `lang-markdown`. [Installation](installation.md#install-with-cargo) shows how to build with fewer.

@@ -1,0 +1,74 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "shaders/quad.wgsl",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "wgsl",
+      "entities": [
+        {
+          "id": "shaders/quad.wgsl::struct::Vertex",
+          "kind": "struct",
+          "change": "formattingOnly",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": true,
+          "breadcrumb": [
+            "shaders/quad.wgsl",
+            "Vertex"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 1,
+            "startByte": 0,
+            "endByte": 84
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 4,
+            "startByte": 0,
+            "endByte": 92
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "shaders/quad.wgsl::function::quad",
+          "kind": "function",
+          "change": "formattingOnly",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": true,
+          "breadcrumb": [
+            "shaders/quad.wgsl",
+            "quad"
+          ],
+          "oldSpan": {
+            "startLine": 3,
+            "endLine": 6,
+            "startByte": 86,
+            "endByte": 281
+          },
+          "newSpan": {
+            "startLine": 6,
+            "endLine": 15,
+            "startByte": 94,
+            "endByte": 317
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

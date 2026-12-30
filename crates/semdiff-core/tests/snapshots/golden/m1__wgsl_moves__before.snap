@@ -1,0 +1,43 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "shaders/noise.wgsl": [
+    {
+      "id": "shaders/noise.wgsl::function::hash",
+      "kind": "function",
+      "name": "hash",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 3,
+      "startByte": 0,
+      "endByte": 111,
+      "structuralHash": "c2087bb63418aadd"
+    },
+    {
+      "id": "shaders/noise.wgsl::function::fade",
+      "kind": "function",
+      "name": "fade",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 7,
+      "startByte": 113,
+      "endByte": 175,
+      "structuralHash": "c2f6dd8bc5027ce3"
+    },
+    {
+      "id": "shaders/noise.wgsl::function::stripes",
+      "kind": "function",
+      "name": "stripes",
+      "parent": null,
+      "receiver": null,
+      "startLine": 9,
+      "endLine": 11,
+      "startByte": 177,
+      "endByte": 238,
+      "structuralHash": "343b4cabe1672e09"
+    }
+  ]
+}

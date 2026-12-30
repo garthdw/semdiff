@@ -1,0 +1,154 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "shaders/water.wesl",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "wgsl",
+      "entities": [
+        {
+          "id": "shaders/water.wesl::module::imports",
+          "kind": "module",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "shaders/water.wesl",
+            "module"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 2,
+            "startByte": 0,
+            "endByte": 67
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 2,
+            "startByte": 0,
+            "endByte": 75
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 23,
+                "endByte": 24,
+                "startLine": 1,
+                "startColumn": 23,
+                "endLine": 1,
+                "endColumn": 24
+              },
+              {
+                "startByte": 28,
+                "endByte": 35,
+                "startLine": 1,
+                "startColumn": 28,
+                "endLine": 1,
+                "endColumn": 35
+              }
+            ]
+          }
+        },
+        {
+          "id": "shaders/water.wesl::constant::WAVE_HEIGHT",
+          "kind": "constant",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "shaders/water.wesl",
+            "WAVE_HEIGHT"
+          ],
+          "oldSpan": {
+            "startLine": 4,
+            "endLine": 5,
+            "startByte": 69,
+            "endByte": 104
+          },
+          "newSpan": {
+            "startLine": 4,
+            "endLine": 5,
+            "startByte": 77,
+            "endByte": 112
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 100,
+                "endByte": 103,
+                "startLine": 5,
+                "startColumn": 20,
+                "endLine": 5,
+                "endColumn": 23
+              }
+            ],
+            "new": [
+              {
+                "startByte": 108,
+                "endByte": 111,
+                "startLine": 5,
+                "startColumn": 20,
+                "endLine": 5,
+                "endColumn": 23
+              }
+            ]
+          }
+        },
+        {
+          "id": "shaders/water.wesl::function::water",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "shaders/water.wesl",
+            "water"
+          ],
+          "oldSpan": {
+            "startLine": 7,
+            "endLine": 11,
+            "startByte": 106,
+            "endByte": 224
+          },
+          "newSpan": {
+            "startLine": 7,
+            "endLine": 11,
+            "startByte": 114,
+            "endByte": 258
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 172,
+                "endByte": 188,
+                "startLine": 8,
+                "startColumn": 27,
+                "endLine": 8,
+                "endColumn": 43
+              },
+              {
+                "startByte": 203,
+                "endByte": 211,
+                "startLine": 9,
+                "startColumn": 13,
+                "endLine": 9,
+                "endColumn": 21
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

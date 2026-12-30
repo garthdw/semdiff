@@ -414,6 +414,7 @@ mod tests {
             "shell",
             "just",
             "make",
+            "wgsl",
         ] {
             let language = semdiff_languages::ALL.by_name(name);
             assert!(

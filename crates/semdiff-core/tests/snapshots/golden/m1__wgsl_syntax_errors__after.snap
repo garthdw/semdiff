@@ -1,0 +1,31 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "shaders/fog.wgsl": [
+    {
+      "id": "shaders/fog.wgsl::function::density",
+      "kind": "function",
+      "name": "density",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 4,
+      "startByte": 0,
+      "endByte": 85,
+      "structuralHash": "9b7b5d45c5ff113a"
+    },
+    {
+      "id": "shaders/fog.wgsl::function::blend",
+      "kind": "function",
+      "name": "blend",
+      "parent": null,
+      "receiver": null,
+      "startLine": 6,
+      "endLine": 8,
+      "startByte": 87,
+      "endByte": 212,
+      "structuralHash": "6f3e2f519d78ce8d"
+    }
+  ]
+}
