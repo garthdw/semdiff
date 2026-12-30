@@ -20,6 +20,7 @@ jobs:
       code: ${{ steps.diff.outputs.code }}
       docs: ${{ steps.diff.outputs.docs }}
       plugin: ${{ steps.diff.outputs.plugin }}
+      build: ${{ steps.diff.outputs.build }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -39,6 +40,9 @@ jobs:
             fi
             if changed .claude-plugin plugins scripts/check-plugin-version .github; then
               echo plugin=true
+            fi
+            if changed Cargo.toml Cargo.lock rust-toolchain.toml ':(glob)crates/*/Cargo.toml' crates/tree-sitter .github; then
+              echo build=true
             fi
           } | tee -a "$GITHUB_OUTPUT"
 
@@ -107,3 +111,12 @@ jobs:
         with:
           tool: cargo-about@0.9.3
       - run: scripts/third-party-licenses
+
+  # Without this, a dependency that zig can't build first fails at a release.
+  release-build:
+    needs: changes
+    if: needs.changes.outputs.build == 'true'
+    uses: ./.github/workflows/build.yml
+    with:
+      target: x86_64-unknown-linux-musl
+      runner: ubuntu-latest
