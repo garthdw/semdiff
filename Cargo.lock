@@ -2559,6 +2559,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "semdiff-lang-wgsl"
+version = "0.4.2"
+dependencies = [
+ "semdiff-lang-api",
+ "tree-sitter",
+ "tree-sitter-wesl",
+]
+
+[[package]]
 name = "semdiff-lang-yaml"
 version = "0.4.2"
 dependencies = [
@@ -2590,6 +2599,7 @@ dependencies = [
  "semdiff-lang-swift",
  "semdiff-lang-toml",
  "semdiff-lang-typescript",
+ "semdiff-lang-wgsl",
  "semdiff-lang-yaml",
  "semdiff-source-id",
  "tree-sitter",
@@ -3186,6 +3196,15 @@ name = "tree-sitter-typescript"
 version = "0.23.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6c5f76ed8d947a75cc446d5fccd8b602ebf0cde64ccf2ffa434d873d7a575eff"
+dependencies = [
+ "cc",
+ "tree-sitter-language",
+]
+
+[[package]]
+name = "tree-sitter-wesl"
+version = "0.1.0"
+source = "git+https://github.com/garthdw/tree-sitter-wesl?tag=v0.1.0-semdiff.1#b4e6bbffc8cd0ba80dec1023da877f79e083dd74"
 dependencies = [
  "cc",
  "tree-sitter-language",

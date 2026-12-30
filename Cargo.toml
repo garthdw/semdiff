@@ -104,6 +104,7 @@ semdiff-lang-shell = { path = "crates/semdiff-lang-shell" }
 semdiff-lang-swift = { path = "crates/semdiff-lang-swift" }
 semdiff-lang-toml = { path = "crates/semdiff-lang-toml" }
 semdiff-lang-typescript = { path = "crates/semdiff-lang-typescript" }
+semdiff-lang-wgsl = { path = "crates/semdiff-lang-wgsl" }
 semdiff-lang-yaml = { path = "crates/semdiff-lang-yaml" }
 semdiff-languages = { path = "crates/semdiff-languages", default-features = false }
 semdiff-render = { path = "crates/semdiff-render" }
@@ -142,6 +143,9 @@ tree-sitter-rust = "0.24"
 tree-sitter-swift = "0.7"
 tree-sitter-toml-ng = "0.7"
 tree-sitter-typescript = "0.23"
+# Upstream's 0.1.0 takes the rest of a file after `**/` as a comment, and aborts
+# the process on a long template that is never closed; the fork fixes both.
+tree-sitter-wesl = { git = "https://github.com/garthdw/tree-sitter-wesl", tag = "v0.1.0-semdiff.1" }
 tree-sitter-yaml = "0.7"
 xxhash-rust = { version = "0.8", features = ["xxh3"] }
 foldhash = "0.2"

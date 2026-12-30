@@ -45,6 +45,8 @@ pub static ALL: LanguageSet = LanguageSet::new(
         semdiff_lang_just::PLUGINS,
         #[cfg(feature = "lang-make")]
         semdiff_lang_make::PLUGINS,
+        #[cfg(feature = "lang-wgsl")]
+        semdiff_lang_wgsl::PLUGINS,
     ],
     env!("SEMDIFF_LANGUAGES_ID"),
 );

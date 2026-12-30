@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "shaders/shadow.wgsl": [
+    {
+      "id": "shaders/shadow.wgsl::function::shadow",
+      "kind": "function",
+      "name": "shadow",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 7,
+      "startByte": 0,
+      "endByte": 239,
+      "structuralHash": "c6f0ffc0a6774cb7"
+    }
+  ]
+}

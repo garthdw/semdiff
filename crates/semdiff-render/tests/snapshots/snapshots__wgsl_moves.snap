@@ -1,0 +1,46 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "shaders/noise.wgsl",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "wgsl",
+      "entities": [
+        {
+          "id": "shaders/noise.wgsl::function::stripes",
+          "kind": "function",
+          "change": "moved",
+          "renamed": false,
+          "moved": true,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "shaders/noise.wgsl",
+            "stripes"
+          ],
+          "oldSpan": {
+            "startLine": 9,
+            "endLine": 11,
+            "startByte": 177,
+            "endByte": 238
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 3,
+            "startByte": 0,
+            "endByte": 61
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

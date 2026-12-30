@@ -1,0 +1,334 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "shaders/light.wgsl",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "wgsl",
+      "entities": [
+        {
+          "id": "shaders/light.wgsl::constant::MAX_LIGHTS",
+          "kind": "constant",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "shaders/light.wgsl",
+            "MAX_LIGHTS"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 1,
+            "startByte": 0,
+            "endByte": 27
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 1,
+            "startByte": 0,
+            "endByte": 27
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 24,
+                "endByte": 26,
+                "startLine": 1,
+                "startColumn": 24,
+                "endLine": 1,
+                "endColumn": 26
+              }
+            ],
+            "new": [
+              {
+                "startByte": 24,
+                "endByte": 26,
+                "startLine": 1,
+                "startColumn": 24,
+                "endLine": 1,
+                "endColumn": 26
+              }
+            ]
+          }
+        },
+        {
+          "id": "shaders/light.wgsl::struct::Light",
+          "kind": "struct",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "shaders/light.wgsl",
+            "Light"
+          ],
+          "oldSpan": {
+            "startLine": 5,
+            "endLine": 8,
+            "startByte": 60,
+            "endByte": 123
+          },
+          "newSpan": {
+            "startLine": 5,
+            "endLine": 9,
+            "startByte": 60,
+            "endByte": 150
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 104,
+                "endByte": 114,
+                "startLine": 7,
+                "startColumn": 4,
+                "endLine": 7,
+                "endColumn": 14
+              },
+              {
+                "startByte": 137,
+                "endByte": 148,
+                "startLine": 8,
+                "startColumn": 4,
+                "endLine": 8,
+                "endColumn": 15
+              }
+            ]
+          }
+        },
+        {
+          "id": "shaders/light.wgsl::variable::lights",
+          "kind": "variable",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "shaders/light.wgsl",
+            "lights"
+          ],
+          "oldSpan": {
+            "startLine": 10,
+            "endLine": 10,
+            "startByte": 125,
+            "endByte": 193
+          },
+          "newSpan": {
+            "startLine": 11,
+            "endLine": 11,
+            "startByte": 152,
+            "endByte": 226
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 151,
+                "endByte": 158,
+                "startLine": 10,
+                "startColumn": 26,
+                "endLine": 10,
+                "endColumn": 33
+              }
+            ],
+            "new": [
+              {
+                "startByte": 178,
+                "endByte": 191,
+                "startLine": 11,
+                "startColumn": 26,
+                "endLine": 11,
+                "endColumn": 39
+              }
+            ]
+          }
+        },
+        {
+          "id": "shaders/light.wgsl::function::falloff",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "shaders/light.wgsl",
+            "falloff"
+          ],
+          "oldSpan": {
+            "startLine": 13,
+            "endLine": 16,
+            "startByte": 250,
+            "endByte": 367
+          },
+          "newSpan": {
+            "startLine": 14,
+            "endLine": 17,
+            "startByte": 283,
+            "endByte": 441
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 348,
+                "endByte": 360,
+                "startLine": 15,
+                "startColumn": 24,
+                "endLine": 15,
+                "endColumn": 36
+              },
+              {
+                "startByte": 382,
+                "endByte": 391,
+                "startLine": 16,
+                "startColumn": 11,
+                "endLine": 16,
+                "endColumn": 20
+              },
+              {
+                "startByte": 395,
+                "endByte": 414,
+                "startLine": 16,
+                "startColumn": 24,
+                "endLine": 16,
+                "endColumn": 43
+              }
+            ]
+          }
+        },
+        {
+          "id": "shaders/light.wgsl::function::brightness",
+          "oldId": "shaders/light.wgsl::function::luminance",
+          "kind": "function",
+          "change": "renamed",
+          "renamed": true,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "shaders/light.wgsl",
+            "brightness"
+          ],
+          "oldBreadcrumb": [
+            "shaders/light.wgsl",
+            "luminance"
+          ],
+          "oldSpan": {
+            "startLine": 23,
+            "endLine": 25,
+            "startByte": 499,
+            "endByte": 598
+          },
+          "newSpan": {
+            "startLine": 24,
+            "endLine": 26,
+            "startByte": 573,
+            "endByte": 673
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 502,
+                "endByte": 511,
+                "startLine": 23,
+                "startColumn": 3,
+                "endLine": 23,
+                "endColumn": 12
+              }
+            ],
+            "new": [
+              {
+                "startByte": 576,
+                "endByte": 586,
+                "startLine": 24,
+                "startColumn": 3,
+                "endLine": 24,
+                "endColumn": 13
+              }
+            ]
+          }
+        },
+        {
+          "id": "shaders/light.wgsl::function::shade",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "shaders/light.wgsl",
+            "shade"
+          ],
+          "oldSpan": {
+            "startLine": 27,
+            "endLine": 35,
+            "startByte": 600,
+            "endByte": 950
+          },
+          "newSpan": {
+            "startLine": 28,
+            "endLine": 37,
+            "startByte": 675,
+            "endByte": 1116
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 924,
+                "endByte": 980,
+                "startLine": 33,
+                "startColumn": 8,
+                "endLine": 33,
+                "endColumn": 64
+              },
+              {
+                "startByte": 1014,
+                "endByte": 1022,
+                "startLine": 34,
+                "startColumn": 33,
+                "endLine": 34,
+                "endColumn": 41
+              },
+              {
+                "startByte": 1047,
+                "endByte": 1064,
+                "startLine": 34,
+                "startColumn": 66,
+                "endLine": 34,
+                "endColumn": 83
+              }
+            ]
+          }
+        },
+        {
+          "id": "shaders/light.wgsl::function::clear",
+          "kind": "function",
+          "change": "added",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "shaders/light.wgsl",
+            "clear"
+          ],
+          "newSpan": {
+            "startLine": 39,
+            "endLine": 42,
+            "startByte": 1118,
+            "endByte": 1262
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

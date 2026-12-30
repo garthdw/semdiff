@@ -1,0 +1,31 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "shaders/sky.wgsl": [
+    {
+      "id": "shaders/sky.wgsl::constant::STAR_COUNT",
+      "kind": "constant",
+      "name": "STAR_COUNT",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 5,
+      "startByte": 63,
+      "endByte": 92,
+      "structuralHash": "5037a210f25d8c03"
+    },
+    {
+      "id": "shaders/sky.wgsl::function::sky",
+      "kind": "function",
+      "name": "sky",
+      "parent": null,
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 14,
+      "startByte": 101,
+      "endByte": 266,
+      "structuralHash": "4315bc1bd9e252e5"
+    }
+  ]
+}

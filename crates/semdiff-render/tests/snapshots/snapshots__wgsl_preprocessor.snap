@@ -1,0 +1,146 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "shaders/sky.wgsl",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "wgsl",
+      "entities": [
+        {
+          "id": "shaders/sky.wgsl::module::imports",
+          "kind": "module",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "shaders/sky.wgsl",
+            "module"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 6,
+            "startByte": 0,
+            "endByte": 99
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 7,
+            "startByte": 0,
+            "endByte": 117
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 49,
+                "endByte": 66,
+                "startLine": 3,
+                "startColumn": 0,
+                "endLine": 3,
+                "endColumn": 17
+              }
+            ]
+          }
+        },
+        {
+          "id": "shaders/sky.wgsl::constant::STAR_COUNT",
+          "kind": "constant",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "shaders/sky.wgsl",
+            "STAR_COUNT"
+          ],
+          "oldSpan": {
+            "startLine": 5,
+            "endLine": 5,
+            "startByte": 63,
+            "endByte": 92
+          },
+          "newSpan": {
+            "startLine": 6,
+            "endLine": 6,
+            "startByte": 81,
+            "endByte": 110
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 87,
+                "endByte": 91,
+                "startLine": 5,
+                "startColumn": 24,
+                "endLine": 5,
+                "endColumn": 28
+              }
+            ],
+            "new": [
+              {
+                "startByte": 105,
+                "endByte": 109,
+                "startLine": 6,
+                "startColumn": 24,
+                "endLine": 6,
+                "endColumn": 28
+              }
+            ]
+          }
+        },
+        {
+          "id": "shaders/sky.wgsl::function::sky",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "shaders/sky.wgsl",
+            "sky"
+          ],
+          "oldSpan": {
+            "startLine": 8,
+            "endLine": 14,
+            "startByte": 101,
+            "endByte": 266
+          },
+          "newSpan": {
+            "startLine": 9,
+            "endLine": 18,
+            "startByte": 119,
+            "endByte": 341
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 257,
+                "endByte": 266,
+                "startLine": 12,
+                "startColumn": 30,
+                "endLine": 12,
+                "endColumn": 39
+              },
+              {
+                "startByte": 268,
+                "endByte": 314,
+                "startLine": 13,
+                "startColumn": 0,
+                "endLine": 15,
+                "endColumn": 28
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+shaders/water.wesl · WGSL · 3 entities
+
+── module L1–2
+~ import package::noise::{+{+}fade{+, hash}+};
+  import package::light::{Light, shade};
+
+── WAVE_HEIGHT L4–5
+  @if(WAVES)
+~ const WAVE_HEIGHT = {+0.3+}[-0.2-];
+
+── L7–11
+  fn water(uv: vec2f) -> vec4f {
+~     let depth = fade(uv.y){+ + hash(uv) * 0.1+};
+~     @if(FOAM{+ && WAVES+}) return vec4f(1.0);
+      return shade(depth);
+  }

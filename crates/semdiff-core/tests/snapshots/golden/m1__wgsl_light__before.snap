@@ -1,0 +1,115 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "shaders/light.wgsl": [
+    {
+      "id": "shaders/light.wgsl::constant::MAX_LIGHTS",
+      "kind": "constant",
+      "name": "MAX_LIGHTS",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 1,
+      "startByte": 0,
+      "endByte": 27,
+      "structuralHash": "cb95536e4a096fd1"
+    },
+    {
+      "id": "shaders/light.wgsl::constant::exposure",
+      "kind": "constant",
+      "name": "exposure",
+      "parent": null,
+      "receiver": null,
+      "startLine": 3,
+      "endLine": 3,
+      "startByte": 29,
+      "endByte": 58,
+      "structuralHash": "7cd32c8fbefa4af5"
+    },
+    {
+      "id": "shaders/light.wgsl::struct::Light",
+      "kind": "struct",
+      "name": "Light",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 8,
+      "startByte": 60,
+      "endByte": 123,
+      "structuralHash": "0b095046b279f4a2"
+    },
+    {
+      "id": "shaders/light.wgsl::variable::lights",
+      "kind": "variable",
+      "name": "lights",
+      "parent": null,
+      "receiver": null,
+      "startLine": 10,
+      "endLine": 10,
+      "startByte": 125,
+      "endByte": 193,
+      "structuralHash": "cfaf5c7c8861d9c8"
+    },
+    {
+      "id": "shaders/light.wgsl::variable::shadow_map",
+      "kind": "variable",
+      "name": "shadow_map",
+      "parent": null,
+      "receiver": null,
+      "startLine": 11,
+      "endLine": 11,
+      "startByte": 194,
+      "endByte": 248,
+      "structuralHash": "3fd52195df521381"
+    },
+    {
+      "id": "shaders/light.wgsl::function::falloff",
+      "kind": "function",
+      "name": "falloff",
+      "parent": null,
+      "receiver": null,
+      "startLine": 13,
+      "endLine": 16,
+      "startByte": 250,
+      "endByte": 367,
+      "structuralHash": "67beb159e4e4462c"
+    },
+    {
+      "id": "shaders/light.wgsl::function::tone_map",
+      "kind": "function",
+      "name": "tone_map",
+      "parent": null,
+      "receiver": null,
+      "startLine": 18,
+      "endLine": 21,
+      "startByte": 369,
+      "endByte": 497,
+      "structuralHash": "169971efa713f4bf"
+    },
+    {
+      "id": "shaders/light.wgsl::function::luminance",
+      "kind": "function",
+      "name": "luminance",
+      "parent": null,
+      "receiver": null,
+      "startLine": 23,
+      "endLine": 25,
+      "startByte": 499,
+      "endByte": 598,
+      "structuralHash": "54ebd8266a19784e"
+    },
+    {
+      "id": "shaders/light.wgsl::function::shade",
+      "kind": "function",
+      "name": "shade",
+      "parent": null,
+      "receiver": null,
+      "startLine": 27,
+      "endLine": 35,
+      "startByte": 600,
+      "endByte": 950,
+      "structuralHash": "d629b53fb5b8be68"
+    }
+  ]
+}

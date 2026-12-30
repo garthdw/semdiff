@@ -1,0 +1,63 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "shaders/shadow.wgsl",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "wgsl",
+      "entities": [
+        {
+          "id": "shaders/shadow.wgsl::function::shadow",
+          "kind": "function",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "shaders/shadow.wgsl",
+            "shadow"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 7,
+            "startByte": 0,
+            "endByte": 239
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 9,
+            "startByte": 0,
+            "endByte": 325
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 97,
+                "endByte": 164,
+                "startLine": 3,
+                "startColumn": 4,
+                "endLine": 3,
+                "endColumn": 71
+              },
+              {
+                "startByte": 292,
+                "endByte": 293,
+                "startLine": 6,
+                "startColumn": 4,
+                "endLine": 6,
+                "endColumn": 5
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

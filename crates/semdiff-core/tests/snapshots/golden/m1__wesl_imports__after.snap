@@ -1,0 +1,31 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "shaders/water.wesl": [
+    {
+      "id": "shaders/water.wesl::constant::WAVE_HEIGHT",
+      "kind": "constant",
+      "name": "WAVE_HEIGHT",
+      "parent": null,
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 5,
+      "startByte": 77,
+      "endByte": 112,
+      "structuralHash": "da73bffaae6ed1a7"
+    },
+    {
+      "id": "shaders/water.wesl::function::water",
+      "kind": "function",
+      "name": "water",
+      "parent": null,
+      "receiver": null,
+      "startLine": 7,
+      "endLine": 11,
+      "startByte": 114,
+      "endByte": 258,
+      "structuralHash": "f716ce656ac598a3"
+    }
+  ]
+}
