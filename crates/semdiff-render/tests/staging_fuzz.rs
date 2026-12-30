@@ -832,6 +832,9 @@ fn check_shown<'a>(
                     .filter_map(|line| old_lines.get(line.checked_sub(1)?))
                     .any(|line| line.trim_start() == text.trim_start())
     };
+    // A line that this entity's rows take out of one place and the rows of an
+    // entity staged along put in another stays in the patch's text.
+    let put_back = |side: Side, text: &String| side.pick(&along.1, &along.0).contains(text);
     let unexplained = |side: Side, shown: &[String], changed: &[String]| {
         let (shared, others) = (shared.get(side), shared.get(side.other()));
         let patched = patched.get(side);
@@ -844,7 +847,10 @@ fn check_shown<'a>(
             && shown.iter().any(|text| {
                 let mixed =
                     shared.contains(text) && patched.iter().any(|line| is_mix(line, text, others));
-                !changed.contains(text) && !context_only.contains(text) && !mixed
+                !changed.contains(text)
+                    && !context_only.contains(text)
+                    && !mixed
+                    && !put_back(side, text)
             }))
     };
     ensure!(
@@ -3463,6 +3469,7 @@ replayed!(
         commonjs_methods_edited,
         comment_beside_const_edited,
         commonjs_object_added,
+        const_deleted_from_function_swapped_with_namesake,
         const_deleted_from_nested_if_and_twin_if_moved,
         const_duplicated_and_condition_edited,
         const_moved_below_new_import,
@@ -3471,6 +3478,7 @@ replayed!(
         const_replaced_by_twin_below,
         const_swapped_with_call,
         const_swapped_with_if_holding_twin,
+        const_swapped_with_if_holding_two_twins,
         const_twins_swapped_with_block,
         consts_moved_above_interface,
         consts_reversed_below_function,
@@ -3601,8 +3609,12 @@ replayed!(
         md_blank_line_paired_below_quote,
         md_blank_line_slid_past_item,
         md_heading_added_above_first,
+        md_heading_added_above_paragraph,
         md_item_added_below_blank_line,
         md_paragraph_deleted_above_grown_list,
+        md_paragraph_replaced_by_heading,
+        md_subheading_added_above_divider,
+        md_subheading_splits_section,
         member_moved_into_one_line_class,
         member_moved_out_of_one_line_class,
         method_became_function,
@@ -3612,6 +3624,7 @@ replayed!(
         method_moved_out_of_emptied_object,
         method_moved_to_class_below,
         method_replaced_by_one_above_sibling,
+        methods_moved_to_next_class,
         moved_call_arguments_interleave_units,
         moved_statement_reindented_beside_duplicate,
         multiline_string_edit,
@@ -3730,13 +3743,11 @@ replayed!(
         classes_swapped_and_method_deleted_and_filled,
         classes_swapped_below_blank_line, // #201
         const_added_to_function_swapped_with_namesake,
-        const_deleted_from_function_swapped_with_namesake,
         const_indented_and_twin_deleted, // #207
         const_moved_above_if_and_its_twin_edited,
         const_moved_between_added_functions, // #208
         const_moved_into_if_beside_twin, // #305
         const_moved_out_of_if_below_blank_line,
-        const_swapped_with_if_holding_two_twins,
         const_twin_function_renamed_above,
         crlf_became_lf,
         edited_const_swapped_with_if_twin, // #305
@@ -3759,10 +3770,9 @@ replayed!(
         make_assignment_twins_in_moved_conditionals, // #305
         make_conditionals_deleted_around_twins, // #207
         md_list_item_added_before_first,
-        md_subheading_splits_section,
+        md_subheadings_added_above_last_paragraph, // #385
         method_between_code_on_its_lines_moved, // #254
         method_moved_to_renamed_class,
-        methods_moved_to_next_class, // #220
         methods_sharing_a_line_moved, // #253
         object_tail_row_without_unit,
         one_line_class_moved_and_method_renamed, // #302

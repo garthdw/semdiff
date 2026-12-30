@@ -281,6 +281,7 @@ impl Builder<'_> {
         if self.old.language.info().tag_kinds.is_none() {
             self.tie_moves(owner, &mut parts, &mut units);
         }
+        self.tie_kept_statements(owner, &parts);
         if let Some(header) = own_header {
             let lines = (self.old.frame_lines(&old), self.new.frame_lines(&new));
             self.tie_reflowed_frame(owner, header, &mut parts, &mut units, lines);
@@ -650,6 +651,53 @@ impl Builder<'_> {
             unit.moved |= moves
                 .iter()
                 .any(|[(_, old), (_, new)]| [*old, *new].contains(&unit.edit));
+        }
+    }
+
+    /// A statement that git's diff keeps, in the text of an entity that is on
+    /// one side only (a paragraph that got a heading above it): one of the
+    /// two changes alone would leave the statement twice or not at all.
+    fn tie_kept_statements(&mut self, owner: &str, parts: &[Part]) {
+        let mut statements = Vec::new();
+        let mut entities = Vec::new();
+        for piece in region_pieces_of(parts) {
+            let (side, range, edit) = match piece {
+                Piece::Statement {
+                    old: Some(range),
+                    new: None,
+                    edit,
+                } => (Side::Old, range, *edit),
+                Piece::Statement {
+                    old: None,
+                    new: Some(range),
+                    edit,
+                } => (Side::New, range, *edit),
+                _ => continue,
+            };
+            let Some(lines) = self.tree(side).lines(std::slice::from_ref(range)) else {
+                continue;
+            };
+            let is_own = self.owners.get(edit).is_some_and(|other| other == owner);
+            if is_own {
+                statements.push((side, lines, edit));
+            } else {
+                entities.push((side, lines, edit));
+            }
+        }
+        for (side, lines, statement) in statements {
+            for (_, other_lines, entity) in entities.iter().filter(|(other, ..)| *other != side) {
+                let is_kept = (lines.start_line..=lines.end_line).all(|line| {
+                    self.line_changes()
+                        .other_of_unchanged(side, line)
+                        .is_some_and(|other| {
+                            (other_lines.start_line..=other_lines.end_line).contains(&other)
+                        })
+                });
+                if is_kept {
+                    self.requires
+                        .extend([(statement, *entity), (*entity, statement)]);
+                }
+            }
         }
     }
 
