@@ -121,6 +121,18 @@ pub fn trimmed(source: &str, range: Range<usize>) -> Range<usize> {
     range.start..range.start + text.trim_end().len()
 }
 
+/// Where the line that `end` is on ends, in front of its line break, when only
+/// spaces are left of it; else `end`.
+pub fn past_trailing_spaces(source: &str, end: usize) -> usize {
+    let text = source.get(end..).unwrap_or_default();
+    let rest = text.trim_start_matches([' ', '\t']);
+    if rest.is_empty() || rest.starts_with(['\r', '\n']) {
+        end + text.len() - rest.len()
+    } else {
+        end
+    }
+}
+
 /// Hash of the words of `text`: equal for values that differ only in layout.
 pub fn words_hash(text: &str) -> String {
     let mut hasher = DefaultHasher::new();

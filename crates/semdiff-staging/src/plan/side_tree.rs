@@ -10,7 +10,7 @@ use anyhow::{Context, Result, bail};
 use crate::model::LineRange;
 use crate::parsed::Parsed;
 use semdiff_lang_api::FastMap;
-use semdiff_lang_api::extract::{Entity, trimmed};
+use semdiff_lang_api::extract::{Entity, past_trailing_spaces, trimmed};
 use semdiff_lang_api::syntax::{SyntaxNode, is_comment};
 use semdiff_lang_api::tokens::LeafKind;
 use semdiff_lang_api::{Body, Language, identifier_kind_ids, same_line};
@@ -645,10 +645,12 @@ impl SideTree {
         // The file's first lines are its items' leads, not a head. Prose
         // (Markdown) keeps each line break in front of the item after it.
         let owns_line_break = !self.language.info().is_prose;
-        let head_end = if owns_line_break && (is_entity || body.head_end > 0) {
+        let head_end = if !is_entity && body.head_end == 0 {
+            0
+        } else if owns_line_break {
             self.line_end(body.head_end, span.end)
         } else {
-            body.head_end
+            past_trailing_spaces(self.text(), body.head_end)
         };
         let starts: Vec<usize> = found.iter().map(|(core, _)| core.start).collect();
         let entries = self
@@ -676,7 +678,7 @@ impl SideTree {
                 _ if owns_line_break => {
                     self.line_end(self.separator_end(core.end, next_start), next_start)
                 }
-                _ => core.end,
+                _ => past_trailing_spaces(self.text(), core.end),
             };
             if let Some(entry) = entry {
                 list.items.insert(previous_end, entry.clone());

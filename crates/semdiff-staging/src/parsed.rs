@@ -10,7 +10,7 @@ use crate::token_diff::{SideTokens, merge_ranges};
 use semdiff_lang_api::Language;
 use semdiff_lang_api::data_formats::Layout;
 use semdiff_lang_api::extract::Span;
-use semdiff_lang_api::extract::{Entity, LineIndex, scope, trimmed};
+use semdiff_lang_api::extract::{Entity, LineIndex, past_trailing_spaces, scope, trimmed};
 use semdiff_lang_api::syntax::Syntax;
 use semdiff_lang_api::tokens::{Deferred, Leaf, Tokens, leaf_range, with_deferred};
 use semdiff_lang_api::{FastMap, FastSet};
@@ -117,7 +117,13 @@ impl Parsed {
         if self.language.info().is_data {
             // A YAML entry whose value is a block ends past its line break;
             // the line break is its slot's, as for every other entry.
-            return trimmed(self.syntax.source(), span);
+            span = trimmed(self.syntax.source(), span);
+            if self.language.info().is_prose {
+                // The spaces that end a line of prose are the line's: two of
+                // them break it.
+                span.end = past_trailing_spaces(self.syntax.source(), span.end);
+            }
+            return span;
         }
         let Some(mut node) = self
             .syntax

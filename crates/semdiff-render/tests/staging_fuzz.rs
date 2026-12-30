@@ -3601,6 +3601,8 @@ replayed!(
         md_blank_line_paired_below_quote,
         md_blank_line_slid_past_item,
         md_heading_added_above_first,
+        md_item_added_below_blank_line,
+        md_paragraph_deleted_above_grown_list,
         member_moved_into_one_line_class,
         member_moved_out_of_one_line_class,
         method_became_function,
