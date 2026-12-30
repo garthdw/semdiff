@@ -218,4 +218,12 @@ mod tests {
             ]
         );
     }
+
+    #[test]
+    fn text_in_a_syntax_error_keeps_its_words() {
+        assert_eq!(
+            tokens(&Markdown, "- one\n\n    <b>\n    <i>two</i>\n\n    three\n").concat(),
+            "-one<b><i>two</i>three"
+        );
+    }
 }

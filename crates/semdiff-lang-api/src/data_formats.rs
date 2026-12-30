@@ -142,6 +142,8 @@ pub fn leaves_of<R: DataRules + ?Sized>(rules: &R, syntax: &Syntax) -> Tokens {
 enum Step<'s> {
     /// Walk the node, which is (part of) a name or not.
     Walk(SyntaxNode<'s>, bool),
+    /// Text of a syntax error that lies in none of its children.
+    ErrorText(Range<usize>),
     /// Leave a node: whether what is around it is inline.
     Leave(bool),
 }
@@ -158,6 +160,17 @@ impl<R: DataRules + ?Sized> Collector<'_, R> {
                     self.inline = outer;
                     continue;
                 }
+                Step::ErrorText(range) => {
+                    push_words(
+                        &mut self.leaves,
+                        root.source(),
+                        &self.lines,
+                        range,
+                        false,
+                        Spaces::Layout,
+                    );
+                    continue;
+                }
             };
             if node.is_missing() || node.is_error() && !self.rules.is_opaque(node) {
                 self.errors.push(node.byte_range());
@@ -170,10 +183,17 @@ impl<R: DataRules + ?Sized> Collector<'_, R> {
             pending.push(Step::Leave(self.inline));
             self.inline |= self.rules.is_inline_value(node);
             let before = pending.len();
-            pending.extend(
-                node.children()
-                    .map(|child| Step::Walk(child, is_name || Some(child.id()) == name)),
-            );
+            let mut covered = node.start_byte();
+            for child in node.children() {
+                if node.is_error() && covered < child.start_byte() {
+                    pending.push(Step::ErrorText(covered..child.start_byte()));
+                }
+                covered = child.end_byte();
+                pending.push(Step::Walk(child, is_name || Some(child.id()) == name));
+            }
+            if node.is_error() && covered < node.end_byte() {
+                pending.push(Step::ErrorText(covered..node.end_byte()));
+            }
             pending[before..].reverse();
         }
     }

@@ -3677,6 +3677,16 @@ fn indentation_after_a_line_continuation_is_layout() {
 }
 
 #[test]
+fn a_word_changed_in_a_syntax_error_is_not_formatting() {
+    let text = rendered_edit(
+        "t.md",
+        "- one\n\n    <b>\n    <i>two</i>\n\n    three\n",
+        "- one\n\n    <b>\n    <i>four</i>\n\n    three\n",
+    );
+    assert_rows(&text, &["~     <i>{+four+}[-two-]</i>"]);
+}
+
+#[test]
 fn spaces_inside_a_data_string_are_its_value() {
     let text = rendered_edit(
         "t.json",
