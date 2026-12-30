@@ -350,6 +350,7 @@ snapshot_case!(md_prose);
 snapshot_case!(md_headings);
 snapshot_case!(md_code_block);
 snapshot_case!(md_front_matter);
+snapshot_case!(md_table_cell);
 snapshot_case!(ts_reindent);
 snapshot_case!(html_attrs);
 snapshot_case!(html_inline_tags);

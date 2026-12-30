@@ -1,0 +1,13 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+README.md · Markdown · 1 entity
+
+── Shop › Events L3–9
+  ⋯ 2 unchanged lines
+  | Event | Sent when |
+  |-------|-----------|
+  | `added` | An item goes into the cart. |
+~ | `emptied` | The shopper clears the cart{+ or signs out+}, or the order is paid. |
+  | `expired` | The cart is a week old. |
