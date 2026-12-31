@@ -260,8 +260,9 @@ pub struct References<N = String> {
     /// The modules whose file the source names (Rust's `#[path = "..."]`),
     /// each with that file's path from the directory of this one.
     pub module_files: Vec<(String, String)>,
-    /// The names this module offers that it does not declare under that name.
-    pub exports: Vec<Export>,
+    /// The names this module offers that it does not declare under that name,
+    /// each by the offset of what says so.
+    pub exports: Vec<(usize, Export)>,
     /// The type, as a path, whose members the owner holding the offset
     /// declares, where the owner's name does not spell it (a Rust impl).
     pub owner_types: Vec<(usize, String)>,
@@ -469,6 +470,15 @@ pub fn signature_key(name: &str) -> Option<&str> {
     name.get(..=at).filter(|key| key.len() < name.len())
 }
 
+/// The scope that a path is relative to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Anchor {
+    /// The one it is written in (Rust `self`).
+    Here,
+    /// The one around that (Rust `super`).
+    Outer,
+}
+
 /// How a language's modules and imports behave.
 #[derive(Clone, Copy)]
 pub struct GraphRules {
@@ -479,6 +489,10 @@ pub struct GraphRules {
     /// brings in both when a module and a symbol share a name. The path of a
     /// module can go through what other modules re-export.
     pub submodules_first: bool,
+    /// Kinds of entity that are a scope of their own, as a file is: what is
+    /// declared in one is found through it, and paths start from it (a Rust
+    /// inline module).
+    pub scope_kinds: &'static [&'static str],
     /// `export *` offers the default export too.
     pub star_exports_default: bool,
     /// An imported module offers the functions stored in a table (entities
@@ -526,6 +540,7 @@ impl GraphRules {
     pub const DEFAULT: Self = Self {
         imports_submodules: true,
         submodules_first: false,
+        scope_kinds: &[],
         star_exports_default: true,
         exports_by_receiver: false,
         structural_interfaces: false,

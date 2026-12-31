@@ -422,12 +422,13 @@ fn walk<'s>(
                     .iter()
                     .filter(|import| import.within.is_none())
                     .filter_map(|import| {
-                        Some(Export::Alias {
+                        let alias = Export::Alias {
                             name: import.local.clone()?,
                             module: Some(import.module.clone()),
                             member: Some(import.member.clone()?),
                             offset: None,
-                        })
+                        };
+                        Some((node.start_byte(), alias))
                     }),
             );
             if let Some(module) = node.child_by_field_name("module_name")
@@ -435,9 +436,10 @@ fn walk<'s>(
                     .named_children()
                     .any(|child| child.kind() == "wildcard_import")
             {
-                found.exports.push(Export::All {
+                let all = Export::All {
                     module: module.text().to_owned(),
-                });
+                };
+                found.exports.push((node.start_byte(), all));
             }
             found.imports.extend(brought);
             return;

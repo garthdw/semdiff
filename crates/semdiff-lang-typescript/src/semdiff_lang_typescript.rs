@@ -2196,6 +2196,7 @@ fn destructured_import(entry: Node<'_>) -> Option<(Node<'_>, Node<'_>)> {
 /// `export { a as b }` and `export * as ns`, with or without `from`,
 /// `export * from` and `export default`.
 fn exports(statement: Node, found: &mut References) {
+    let mut offer = |export| found.exports.push((statement.start_byte(), export));
     let module = statement.child_by_field_name("source").map(unquoted);
     let mut names = false;
     let mut is_default = false;
@@ -2208,7 +2209,7 @@ fn exports(statement: Node, found: &mut References) {
                     let Some((name, local)) = specifier_names(specifier) else {
                         continue;
                     };
-                    found.exports.push(Export::Alias {
+                    offer(Export::Alias {
                         name: specifier_text(local).to_owned(),
                         module: module.map(str::to_owned),
                         member: Some(specifier_text(name).to_owned()),
@@ -2219,7 +2220,7 @@ fn exports(statement: Node, found: &mut References) {
             "namespace_export" => {
                 names = true;
                 if let (Some(module), Some(local)) = (module, child.named_child(0)) {
-                    found.exports.push(Export::Alias {
+                    offer(Export::Alias {
                         name: local.text().to_owned(),
                         module: Some(module.to_owned()),
                         member: None,
@@ -2240,7 +2241,7 @@ fn exports(statement: Node, found: &mut References) {
                     .child_by_field_name("name")
             })
     {
-        found.exports.push(Export::Alias {
+        offer(Export::Alias {
             name: "default".to_owned(),
             module: None,
             member: Some(target.text().to_owned()),
@@ -2248,7 +2249,7 @@ fn exports(statement: Node, found: &mut References) {
         });
     }
     if let (Some(module), false) = (module, names) {
-        found.exports.push(Export::All {
+        offer(Export::All {
             module: module.to_owned(),
         });
     }
@@ -2367,41 +2368,48 @@ fn commonjs_exports(assignment: Node, found: &mut References) {
     let Some(value) = assigned_value(assignment) else {
         return;
     };
+    let mut offer = |export| found.exports.push((assignment.start_byte(), export));
     if is_function_or_class(value.kind()) {
         if let Some(inner) = inner_export_name(assignment) {
-            found.exports.push(Export::Own {
+            offer(Export::Own {
                 name: offered.name().to_owned(),
                 member: inner.to_owned(),
             });
         }
         return;
     }
-    let mut offer = |name: &str, value: Node| {
+    let alias = |name: &str, value: Node| {
         let (module, member) = match (value.kind(), loaded_member(value)) {
             ("identifier" | "shorthand_property_identifier", _) => (None, Some(value.text())),
             (_, Some((module, member))) => (Some(module), member),
-            _ => return,
+            _ => return None,
         };
-        found.exports.push(Export::Alias {
+        Some(Export::Alias {
             name: name.to_owned(),
             module: module.map(str::to_owned),
             member: member.map(str::to_owned),
             offset: None,
-        });
+        })
     };
     match offered {
-        CommonJsExport::Property(property) => offer(property.text(), value),
+        CommonJsExport::Property(property) => {
+            alias(property.text(), value).into_iter().for_each(offer);
+        }
         CommonJsExport::Default(_) if value.kind() == "object" => {
             for member in value.named_children() {
                 match member.kind() {
-                    "shorthand_property_identifier" => offer(member.text(), member),
+                    "shorthand_property_identifier" => {
+                        alias(member.text(), member)
+                            .into_iter()
+                            .for_each(&mut offer);
+                    }
                     "pair" => {
                         if let (Some(key), Some(local)) = (
                             member.child_by_field_name("key"),
                             member.child_by_field_name("value"),
                         ) && let Some(name) = object_key(key)
                         {
-                            offer(&name, local);
+                            alias(&name, local).into_iter().for_each(&mut offer);
                         }
                     }
                     _ => {}
@@ -2410,11 +2418,11 @@ fn commonjs_exports(assignment: Node, found: &mut References) {
         }
         CommonJsExport::Default(_) => {
             if let Some(module) = loaded_module(value) {
-                found.exports.push(Export::All {
+                offer(Export::All {
                     module: module.to_owned(),
                 });
             } else {
-                offer("default", value);
+                alias("default", value).into_iter().for_each(&mut offer);
                 // `require("m").a` has no local name: the members are those
                 // of what the module offers as `default`, the alias above.
                 let local = match value.kind() {
@@ -2422,7 +2430,7 @@ fn commonjs_exports(assignment: Node, found: &mut References) {
                     _ => loaded_member(value).is_some().then_some("default"),
                 };
                 if let Some(local) = local {
-                    found.exports.push(Export::Members {
+                    offer(Export::Members {
                         local: local.to_owned(),
                     });
                 }

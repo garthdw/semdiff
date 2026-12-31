@@ -893,19 +893,24 @@ fn open(directive: Node, found: &mut References) {
     let is_global = directive.children().any(|child| child.kind() == "global");
     match (alias.map(|alias| alias.text().to_owned()), is_global) {
         (None, false) => found.globs.push((module, None)),
-        (None, true) => found.exports.push(Export::All { module }),
+        (None, true) => found
+            .exports
+            .push((directive.start_byte(), Export::All { module })),
         (Some(alias), false) => found.imports.push(Import {
             local: Some(alias),
             module,
             member: None,
             within: None,
         }),
-        (Some(name), true) => found.exports.push(Export::Alias {
-            name,
-            module: Some(module),
-            member: None,
-            offset: None,
-        }),
+        (Some(name), true) => found.exports.push((
+            directive.start_byte(),
+            Export::Alias {
+                name,
+                module: Some(module),
+                member: None,
+                offset: None,
+            },
+        )),
     }
 }
 
