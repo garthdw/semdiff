@@ -6,7 +6,7 @@ use std::ops::Range;
 
 use crate::extract::{Extractor, LineIndex, trimmed, words_hash};
 use crate::syntax::{Syntax, SyntaxNode};
-use crate::tokens::{Leaf, LeafKind, Tokens};
+use crate::tokens::{Deferred, Leaf, LeafKind, Nesting, Tokens, is_deferrable};
 
 pub fn named_children(node: SyntaxNode<'_>) -> Vec<SyntaxNode<'_>> {
     node.named_children().collect()
@@ -111,31 +111,61 @@ pub trait DataRules {
     }
 }
 
-struct Collector<'r, R: ?Sized> {
-    rules: &'r R,
+struct Collector<'r> {
+    rules: &'r dyn DataRules,
     /// The arena has no rows and columns.
-    lines: LineIndex,
+    lines: &'r LineIndex,
     leaves: Vec<Leaf>,
     errors: Vec<Range<usize>>,
+    deferrable: &'r [Range<usize>],
+    deferred: Vec<Deferred>,
+    /// Whether the tree has an error anywhere, so that a subtree needs looking at.
+    has_errors: bool,
     /// Inside a one-line JSON object or array, where commas are content.
     inline: bool,
 }
 
-/// Leaf tokens in document order, and the byte ranges of syntax errors.
-pub fn leaves_of<R: DataRules + ?Sized>(rules: &R, syntax: &Syntax) -> Tokens {
+/// `code_leaves` for a data format.
+pub fn leaves_of(rules: &dyn DataRules, syntax: &Syntax, deferrable: &[Range<usize>]) -> Tokens {
     let mut collector = Collector {
         rules,
-        lines: LineIndex::new(syntax.source()),
+        lines: &LineIndex::new(syntax.source()),
         leaves: Vec::new(),
         errors: Vec::new(),
+        deferrable,
+        deferred: Vec::new(),
+        has_errors: syntax.tree().root_node().has_error(),
         inline: false,
     };
-    collector.walk(syntax.root());
+    collector.walk(syntax.root(), false);
     Tokens {
         leaves: collector.leaves,
         errors: collector.errors,
-        deferred: Vec::new(),
+        deferred: collector.deferred,
     }
+}
+
+/// `leaves` with those of `node`, the root of `deferred`, after them.
+pub(crate) fn collect_deferred(
+    rules: &dyn DataRules,
+    lines: &LineIndex,
+    node: SyntaxNode,
+    deferred: &Deferred,
+    leaves: Vec<Leaf>,
+) -> Vec<Leaf> {
+    let mut collector = Collector {
+        rules,
+        lines,
+        leaves,
+        errors: Vec::new(),
+        deferrable: &[],
+        deferred: Vec::new(),
+        has_errors: false,
+        inline: deferred.nesting.inline,
+    };
+    let (is_name, _) = deferred.context;
+    collector.walk(node, is_name);
+    collector.leaves
 }
 
 /// What `Collector::walk` does next.
@@ -148,11 +178,11 @@ enum Step<'s> {
     Leave(bool),
 }
 
-impl<R: DataRules + ?Sized> Collector<'_, R> {
+impl Collector<'_> {
     /// A loop with a stack of its own, not recursion: nested data can nest
     /// deeper than a worker thread's stack has room for.
-    fn walk(&mut self, root: SyntaxNode) {
-        let mut pending = vec![Step::Walk(root, false)];
+    fn walk(&mut self, root: SyntaxNode, is_name: bool) {
+        let mut pending = vec![Step::Walk(root, is_name)];
         while let Some(step) = pending.pop() {
             let (node, is_name) = match step {
                 Step::Walk(node, is_name) => (node, is_name),
@@ -164,7 +194,7 @@ impl<R: DataRules + ?Sized> Collector<'_, R> {
                     push_words(
                         &mut self.leaves,
                         root.source(),
-                        &self.lines,
+                        self.lines,
                         range,
                         false,
                         Spaces::Layout,
@@ -177,6 +207,15 @@ impl<R: DataRules + ?Sized> Collector<'_, R> {
             }
             if !node.has_children() || self.rules.is_opaque(node) {
                 self.emit(node, is_name);
+                continue;
+            }
+            if self.defers(node) {
+                self.deferred.push(Deferred::new(
+                    node,
+                    self.leaves.len(),
+                    (is_name, None),
+                    Nesting::of_data(self.inline),
+                ));
                 continue;
             }
             let name = self.rules.name_child(node).map(SyntaxNode::id);
@@ -195,6 +234,34 @@ impl<R: DataRules + ?Sized> Collector<'_, R> {
                 pending.push(Step::ErrorText(covered..node.end_byte()));
             }
             pending[before..].reverse();
+        }
+    }
+
+    /// Whether to leave `node`, which has children that are walked, for later:
+    /// it lies inside a deferrable range, holds no syntax error (every one is
+    /// found now), and surely yields a leaf, so that the leaves on either side
+    /// of it are not adjacent.
+    fn defers(&self, node: SyntaxNode) -> bool {
+        is_deferrable(self.deferrable, &node.byte_range())
+            && !(self.has_errors && node.has_error())
+            && self.yields_leaf(node)
+    }
+
+    /// Whether walking `node` gives at least one leaf, told by its first
+    /// descendant that is not walked further.
+    fn yields_leaf(&self, node: SyntaxNode) -> bool {
+        let mut first = node;
+        while !self.rules.is_opaque(first)
+            && let Some(child) = first.children().next()
+        {
+            first = child;
+        }
+        let text = first.text();
+        if self.rules.is_quoted(first.kind()) {
+            // Its quotes are no leaves when it is a name.
+            text.contains(char::is_alphanumeric)
+        } else {
+            !text.trim().is_empty() && !self.rules.is_separator(first.kind())
         }
     }
 
@@ -219,7 +286,7 @@ impl<R: DataRules + ?Sized> Collector<'_, R> {
             push_words(
                 &mut self.leaves,
                 node.source(),
-                &self.lines,
+                self.lines,
                 range,
                 is_name,
                 spaces,

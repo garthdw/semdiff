@@ -3,12 +3,9 @@ use std::sync::LazyLock;
 
 use tree_sitter::{Language as Grammar, Query};
 
-use semdiff_lang_api::data_formats::{
-    DataRules, Layout, entity_node, layout, leaves_of, named_children,
-};
+use semdiff_lang_api::data_formats::{DataRules, Layout, entity_node, layout, named_children};
 use semdiff_lang_api::extract::{Entity, Extractor, trimmed, words_hash};
 use semdiff_lang_api::syntax::{Syntax, SyntaxNode as Node};
-use semdiff_lang_api::tokens::Tokens;
 use semdiff_lang_api::{Body, LanguageInfo, LanguagePlugin};
 
 pub static PLUGINS: &[&dyn LanguagePlugin] = &[&Markdown];
@@ -59,8 +56,8 @@ impl LanguagePlugin for Markdown {
         Some(layout(syntax.source(), span, false, false))
     }
 
-    fn leaves(&self, syntax: &Syntax, _deferrable: &[Range<usize>]) -> Tokens {
-        leaves_of(self, syntax)
+    fn data_rules(&self) -> Option<&dyn DataRules> {
+        Some(self)
     }
 
     fn file_body(&self, syntax: &Syntax) -> Body {
