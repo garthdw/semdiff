@@ -140,13 +140,14 @@ const fn script_info(
 }
 
 static RULES: GraphRules = GraphRules {
-    owner_kinds: &["class", "interface", "enum", "internal_module", "variable"],
+    owner_kinds: &["class", "interface", "enum", "variable"],
+    scope_kinds: &["internal_module"],
+    sees_outer_scopes: true,
     constructor_members: &["constructor"],
     lexical_super: true,
     // A variable that holds a function leaves the functions in it visible to
     // each other.
-    member_only_kinds: Some(&["class", "interface", "enum", "internal_module"]),
-
+    member_only_kinds: Some(&["class", "interface", "enum"]),
     imports_submodules: false,
     star_exports_default: false,
     ..GraphRules::DEFAULT
@@ -1522,6 +1523,17 @@ fn walk<'s>(
             imports(node, found);
             return;
         }
+        // The alias is no entity, so what it names is used by the one around
+        // it, as the names below this node.
+        "import_alias" => {
+            if let (Some(name), Some(path)) = (node.named_child(0), node.named_child(1)) {
+                let bound = Export::Bound {
+                    name: name.text().to_owned(),
+                    path: path.text().to_owned(),
+                };
+                found.exports.push((node.start_byte(), bound));
+            }
+        }
         // What an export clause names is an export, not a use.
         "export_clause" | "jsx_closing_element" => return,
         "export_statement" => exports(node, found),
@@ -1779,6 +1791,10 @@ fn is_module_level(declarator: Node) -> bool {
         .filter(|parent| parent.kind() == "export_statement")
         .unwrap_or(declaration);
     is_program_statement(statement)
+        || statement
+            .parent()
+            .and_then(Node::parent)
+            .is_some_and(|around| matches!(around.kind(), "internal_module" | "module"))
 }
 
 fn is_program_statement(statement: Node) -> bool {

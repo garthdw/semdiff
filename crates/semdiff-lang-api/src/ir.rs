@@ -238,6 +238,9 @@ pub enum Export {
     /// name (`exports.a = exports.b = function () {}`: `a` is the function
     /// `b`, whatever `b` the file imports).
     Own { name: String, member: String },
+    /// `name` is what `path` names where the export is (`import a = b.c`),
+    /// and is bound there too.
+    Bound { name: String, path: String },
     /// Every name `module` offers.
     All { module: String },
     /// This module's members are those of `local`, a declaration or import
@@ -493,6 +496,9 @@ pub struct GraphRules {
     /// declared in one is found through it, and paths start from it (a Rust
     /// inline module).
     pub scope_kinds: &'static [&'static str],
+    /// Whether the names of a scope are seen in those inside it (a TypeScript
+    /// namespace), without an import or a path.
+    pub sees_outer_scopes: bool,
     /// `export *` offers the default export too.
     pub star_exports_default: bool,
     /// An imported module offers the functions stored in a table (entities
@@ -541,6 +547,7 @@ impl GraphRules {
         imports_submodules: true,
         submodules_first: false,
         scope_kinds: &[],
+        sees_outer_scopes: false,
         star_exports_default: true,
         exports_by_receiver: false,
         structural_interfaces: false,
