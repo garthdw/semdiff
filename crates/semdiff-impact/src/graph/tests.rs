@@ -3006,6 +3006,227 @@ fn a_rust_use_in_an_inline_module_holds_only_in_that_module() {
     );
 }
 
+/// The uses of `id` in a crate `app` of the modules `src/lib.rs` and
+/// `src/user.rs`, which uses the crate `rules`.
+fn uses_with_inline_modules(lib: &str, user: &str, id: &str) -> Vec<String> {
+    let graph = graph_of(&[
+        ("rules/Cargo.toml", "[package]\nname = \"rules\"\n"),
+        (
+            "rules/src/lib.rs",
+            "pub struct Table;\nimpl Table { pub fn put(&self) {} }\npub fn make() {}\n",
+        ),
+        ("Cargo.toml", "[package]\nname = \"app\"\n"),
+        ("src/lib.rs", lib),
+        ("src/user.rs", user),
+        ("src/outer/inner.rs", "pub struct Chair;\n"),
+    ]);
+    assert!(graph.entity(id).is_some(), "no entity {id}");
+    dependents(&graph, id)
+}
+
+#[test]
+fn a_rust_inline_module_that_takes_all_of_its_file_sees_what_is_private() {
+    for (lib, id) in [
+        (
+            "fn build() {}\nmod tests { use super::*; fn t() { build(); } }\n",
+            "src/lib.rs::function::build",
+        ),
+        (
+            "mod user;\nuse user::build;\nmod tests { use super::*; fn t() { build(); } }\n",
+            "src/user.rs::function::build",
+        ),
+        (
+            "mod user;\nuse user::*;\nmod tests { use super::*; fn t() { build(); } }\n",
+            "src/user.rs::function::build",
+        ),
+        (
+            "mod user;\nmod tests { use super::*; fn t() { user::build(); } }\n",
+            "src/user.rs::function::build",
+        ),
+        (
+            "mod user;\nmod tests { use super::user::build; fn t() { build(); } }\n",
+            "src/user.rs::function::build",
+        ),
+    ] {
+        assert_eq!(
+            uses_with_inline_modules(lib, "pub fn build() {}\n", id),
+            ["src/lib.rs::module::tests::t"],
+            "{lib}"
+        );
+    }
+}
+
+#[test]
+#[ignore = "not fixed yet: #389"]
+fn what_a_rust_inline_module_re_exports_is_found() {
+    for (lib, user) in [
+        (
+            "mod user;\npub mod real { pub use rules::Table; }\n",
+            "use crate::real::Table;\nstruct Uses(Table);\n",
+        ),
+        (
+            "mod user;\npub mod real { pub use rules::*; }\n",
+            "use crate::real::Table;\nstruct Uses(Table);\n",
+        ),
+        (
+            "mod user;\npub mod real { pub use rules::*; }\n",
+            "use crate::real::*;\nstruct Uses(Table);\n",
+        ),
+        (
+            "mod user;\npub mod real { pub use rules as all; }\n",
+            "use crate::real::all::Table;\nstruct Uses(Table);\n",
+        ),
+        (
+            "mod user;\npub mod real { pub mod below { pub use rules::Table; } }\n",
+            "use crate::real::below::Table;\nstruct Uses(Table);\n",
+        ),
+        (
+            "mod user;\npub mod real { pub use rules::Table; }\n",
+            "struct Uses(crate::real::Table);\n",
+        ),
+        (
+            "mod user;\npub mod real { pub use rules::Table; }\npub use real::Table;\n",
+            "use crate::Table;\nstruct Uses(Table);\n",
+        ),
+    ] {
+        assert!(
+            uses_with_inline_modules(lib, user, "rules/src/lib.rs::struct::Table")
+                .contains(&"src/user.rs::struct::Uses".to_owned()),
+            "{lib}{user}"
+        );
+    }
+    for (lib, user, id) in [
+        (
+            "mod user;\npub mod real { pub use rules::Table; }\n",
+            "use crate::real::Table;\nfn f(table: &Table) { table.put(); }\n",
+            "rules/src/lib.rs::impl::Table::put",
+        ),
+        (
+            "mod user;\npub mod real { pub type Desk = rules::Table; }\n",
+            "fn f(desk: &crate::real::Desk) { desk.put(); }\n",
+            "rules/src/lib.rs::impl::Table::put",
+        ),
+        (
+            "mod user;\npub mod real { pub use rules::make; }\n",
+            "fn f() { crate::real::make(); }\n",
+            "rules/src/lib.rs::function::make",
+        ),
+    ] {
+        assert_eq!(
+            uses_with_inline_modules(lib, user, id),
+            ["src/user.rs::function::f"],
+            "{lib}{user}"
+        );
+    }
+}
+
+#[test]
+#[ignore = "not fixed yet: #389"]
+fn what_a_rust_inline_module_declares_is_found_from_outside() {
+    for (lib, user, id, used_by) in [
+        (
+            "mod user;\npub mod real { pub struct Chair; }\n",
+            "use crate::real::Chair;\nstruct Uses(Chair);\n",
+            "src/lib.rs::module::real::Chair",
+            "src/user.rs::struct::Uses",
+        ),
+        (
+            "mod user;\npub mod real { pub struct Chair; }\n",
+            "use crate::real::*;\nstruct Uses(Chair);\n",
+            "src/lib.rs::module::real::Chair",
+            "src/user.rs::struct::Uses",
+        ),
+        (
+            "mod user;\npub mod real { pub struct Chair; }\n",
+            "struct Uses(crate::real::Chair);\n",
+            "src/lib.rs::module::real::Chair",
+            "src/user.rs::struct::Uses",
+        ),
+        (
+            "mod user;\npub mod real { pub fn build() {} }\n",
+            "use crate::real;\nfn f() { real::build(); }\n",
+            "src/lib.rs::module::real::build",
+            "src/user.rs::function::f",
+        ),
+        (
+            "mod user;\nmod real { pub fn build() {} }\npub use real::build;\n",
+            "use crate::build;\nfn f() { build(); }\n",
+            "src/lib.rs::module::real::build",
+            "src/user.rs::function::f",
+        ),
+        (
+            "mod user;\nmod outer { pub mod inner; }\n",
+            "use crate::outer::inner::Chair;\nstruct Uses(Chair);\n",
+            "src/outer/inner.rs::struct::Chair",
+            "src/user.rs::struct::Uses",
+        ),
+        (
+            "mod real { pub fn build() {} }\nmod other { use super::real::build; fn f() { build(); } }\n",
+            "",
+            "src/lib.rs::module::real::build",
+            "src/lib.rs::module::other::f",
+        ),
+        (
+            "mod user;\npub mod real { pub struct Chair; impl Chair { pub fn sit(&self) {} } }\n",
+            "use crate::real::Chair;\nfn f(chair: &Chair) { chair.sit(); }\n",
+            "src/lib.rs::module::real::Chair#2::sit",
+            "src/user.rs::function::f",
+        ),
+    ] {
+        assert_eq!(
+            uses_with_inline_modules(lib, user, id),
+            [used_by],
+            "{lib}{user}"
+        );
+    }
+}
+
+#[test]
+#[ignore = "not fixed yet: #389"]
+fn a_rust_inline_module_does_not_see_the_names_of_its_file() {
+    for (lib, user, id) in [
+        (
+            "fn make() {}\nmod real { use rules::*; fn f() { make(); } }\n",
+            "",
+            "src/lib.rs::function::make",
+        ),
+        (
+            "mod user;\nuse user::make;\nmod real { use rules::*; fn f() { make(); } }\n",
+            "pub fn make() {}\n",
+            "src/user.rs::function::make",
+        ),
+    ] {
+        assert!(uses_with_inline_modules(lib, user, id).is_empty(), "{lib}");
+    }
+}
+
+#[test]
+#[ignore = "not fixed yet: #389"]
+fn rust_types_of_one_name_in_the_inline_modules_of_a_file_are_apart() {
+    const CHAIR: &str = "pub struct Chair; impl Chair { pub fn sit(&self) {} }";
+    let lib = format!(
+        "mod user;\n{CHAIR}\npub mod a {{ {CHAIR} fn f(chair: &Chair) {{ chair.sit(); }} }}\npub mod b {{ {CHAIR} }}\n"
+    );
+    let user = "use crate::b::Chair;\nfn g(chair: &Chair) { chair.sit(); }\n";
+    for (id, used_by) in [
+        ("src/lib.rs::impl::Chair::sit", None),
+        (
+            "src/lib.rs::module::a::Chair#2::sit",
+            Some("src/lib.rs::module::a::f"),
+        ),
+        (
+            "src/lib.rs::module::b::Chair#2::sit",
+            Some("src/user.rs::function::g"),
+        ),
+    ] {
+        assert_eq!(
+            uses_with_inline_modules(&lib, user, id),
+            Vec::from_iter(used_by),
+            "{id}"
+        );
+    }
+}
+
 #[test]
 fn a_rust_private_glob_holds_only_where_it_is_written() {
     let graph = graph_of(&[
