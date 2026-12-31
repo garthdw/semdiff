@@ -1522,6 +1522,15 @@ impl Builder<'_> {
         let mut likes = like_statements(old_keys, new_keys, (&old_headers, &new_headers))
             .into_iter()
             .peekable();
+        let is_statement = |item: &Item| matches!(item.kind, ItemKind::Statement(_));
+        let sections = Sides::of(|side| {
+            side.pick(region_old, region_new)
+                .iter()
+                .map(|item| matches!(item.kind, ItemKind::Entity(entity) if self.is_section(side, entity)))
+                .collect::<Vec<_>>()
+        });
+        let starts_section =
+            |side: Side, index: usize| sections.get(side).get(index).is_some_and(|&is| is);
         let (mut old_next, mut new_next) = (0, 0);
         loop {
             let (old_end, new_end) = likes
@@ -1542,6 +1551,19 @@ impl Builder<'_> {
                         old_headers.get(old_next).and_then(Option::as_ref),
                         new_headers.get(new_next).and_then(Option::as_ref),
                     ) =>
+                {
+                    (Some(old), None)
+                }
+                // The paragraphs of a section come before the sections in it
+                // on either side: one below a section of the other side
+                // would become part of that.
+                (Some(_), Some(new))
+                    if starts_section(Side::Old, old_next) && is_statement(new) =>
+                {
+                    (None, Some(new))
+                }
+                (Some(old), Some(_))
+                    if is_statement(old) && starts_section(Side::New, new_next) =>
                 {
                     (Some(old), None)
                 }
@@ -1609,6 +1631,13 @@ impl Builder<'_> {
             }
         }
         Ok(())
+    }
+
+    /// Whether an entity is a part of a prose document under a heading, which
+    /// takes in the paragraphs below it. Front matter is not.
+    fn is_section(&self, side: Side, entity: usize) -> bool {
+        let tree = self.tree(side);
+        tree.language.info().is_prose && matches!(tree.shape(Some(entity), false), Ok(Some(_)))
     }
 
     /// When `old` and `new`, one statement changed, differ only inside one

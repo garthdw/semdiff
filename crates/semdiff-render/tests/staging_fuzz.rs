@@ -3619,6 +3619,7 @@ replayed!(
         md_item_added_below_blank_line,
         md_paragraph_deleted_above_grown_list,
         md_paragraph_replaced_by_heading,
+        md_subheading_added_above_deleted_paragraph,
         md_subheading_added_above_divider,
         md_subheading_added_below_two_blank_lines,
         md_subheading_splits_section,
