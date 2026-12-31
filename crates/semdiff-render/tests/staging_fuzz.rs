@@ -647,9 +647,9 @@ fn comparable(
     (kept_removed, remaining_added)
 }
 
-/// Whether an entity moved to another parent with another indentation. A unit
-/// of it staged without the move keeps the old indentation, while its rows
-/// show the new one.
+/// Whether an entity moved to a place with another indentation. A unit of it
+/// staged without the move keeps the old indentation, while its rows show the
+/// new one.
 fn moved_to_other_depth(file: &FileChange, id: &str) -> bool {
     let indentation = |text: Option<&str>, start_line: usize| {
         let line = text?.lines().nth(start_line.checked_sub(1)?)?;
@@ -657,7 +657,7 @@ fn moved_to_other_depth(file: &FileChange, id: &str) -> bool {
     };
     file.entities.iter().any(|entity| {
         entity.id == id
-            && entity.reparented
+            && (entity.moved || entity.reparented)
             && entity
                 .old_span
                 .as_ref()
@@ -3542,6 +3542,7 @@ replayed!(
         function_rewritten_under_kept_comment_without_final_newline,
         function_swapped_with_if_holding_namesake,
         functions_reversed_and_one_filled,
+        functions_swapped_and_one_filled,
         go_const_with_edited_value_moved_to_function,
         go_edited_const_moved_to_function,
         go_item_added_on_shared_line,
