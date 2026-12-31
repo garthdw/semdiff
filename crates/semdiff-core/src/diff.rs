@@ -1948,6 +1948,21 @@ mod deferred_tests {
     }
 
     #[test]
+    fn every_data_format_defers_leaves() {
+        let mut deferring: FastMap<&str, bool> = FastMap::default();
+        for (_, parsed, _) in parsed_fixtures() {
+            if parsed.language.data_rules().is_some() {
+                *deferring.entry(parsed.language.info().name).or_default() |=
+                    !parsed.deferred.is_empty();
+            }
+        }
+        assert!(!deferring.is_empty());
+        for (language, defers) in deferring {
+            assert!(defers, "{language}");
+        }
+    }
+
+    #[test]
     fn a_pair_told_unchanged_changes_no_token_of_a_whole_walk() {
         let mut unchanged_pairs = 0;
         for (path, old_source) in fixture_sources(semdiff_languages::ALL) {

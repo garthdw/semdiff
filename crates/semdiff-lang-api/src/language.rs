@@ -199,7 +199,7 @@ pub trait LanguagePlugin: Sync {
     /// may be left out, as `Tokens::deferred`.
     fn leaves(&self, syntax: &Syntax, deferrable: &[Range<usize>]) -> Tokens {
         match self.data_rules() {
-            Some(rules) => data_formats::leaves_of(rules, syntax),
+            Some(rules) => data_formats::leaves_of(rules, syntax, deferrable),
             None => tokens::code_leaves(self, syntax, deferrable),
         }
     }

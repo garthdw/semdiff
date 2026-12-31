@@ -63,13 +63,25 @@ pub struct Member {
     pub index: usize,
 }
 
-/// Where `collect_leaves` is in a language whose indentation is syntax; all
-/// zero elsewhere.
+/// What the leaves of a subtree take from the nodes around it, besides
+/// `Context`; the default where nothing does.
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
-struct Nesting {
+pub(crate) struct Nesting {
+    /// How many blocks it is in, where indentation is syntax.
     blocks: usize,
-    /// The node starts a statement of a block.
+    /// It starts a statement of such a block.
     leading: bool,
+    /// It is in a value of a data format whose separators are content.
+    pub(crate) inline: bool,
+}
+
+impl Nesting {
+    pub(crate) fn of_data(inline: bool) -> Self {
+        Self {
+            inline,
+            ..Self::default()
+        }
+    }
 }
 
 /// How much wall time one parse may take before it is given up. The largest
@@ -168,11 +180,21 @@ pub struct Deferred {
     node: usize,
     /// How many of the collected leaves come before it.
     at: usize,
-    context: Context,
-    nesting: Nesting,
+    pub(crate) context: Context,
+    pub(crate) nesting: Nesting,
 }
 
 impl Deferred {
+    pub(crate) fn new(node: Node, at: usize, context: Context, nesting: Nesting) -> Self {
+        Self {
+            bytes: node.byte_range(),
+            node: node.id(),
+            at,
+            context,
+            nesting,
+        }
+    }
+
     /// Whether `self` of `syntax` and `other` of `other_syntax` collect leaves
     /// of the same kinds, text and indentation at the same offsets from their
     /// starts.
@@ -195,7 +217,8 @@ pub fn code_leaves<L: LanguagePlugin + ?Sized>(
     syntax: &Syntax,
     deferrable: &[Range<usize>],
 ) -> Tokens {
-    let mut collector = Collector::new(language, syntax.source(), deferrable);
+    let lines = LineIndex::new(syntax.source());
+    let mut collector = Collector::new(language, syntax.source(), &lines, deferrable, Vec::new());
     collector.has_errors = syntax.tree().root_node().has_error();
     collector.collect(syntax.root(), (false, None), Nesting::default());
     Tokens {
@@ -215,27 +238,36 @@ pub fn with_deferred<L: LanguagePlugin + ?Sized>(
     deferred: Vec<Deferred>,
     wanted: impl Fn(&Deferred) -> bool,
 ) -> (Vec<Leaf>, Vec<usize>) {
-    let mut collector = Collector::new(language, syntax.source(), &[]);
+    if deferred.is_empty() {
+        return (leaves, Vec::new());
+    }
+    let lines = LineIndex::new(syntax.source());
+    let mut collected = Vec::new();
     let mut gaps = Vec::new();
     let mut rest = leaves.into_iter();
     let mut taken = 0;
     for subtree in deferred {
-        collector
-            .leaves
-            .extend(rest.by_ref().take(subtree.at.saturating_sub(taken)));
+        collected.extend(rest.by_ref().take(subtree.at.saturating_sub(taken)));
         taken = taken.max(subtree.at);
         if !wanted(&subtree) {
-            gaps.push(collector.leaves.len());
+            gaps.push(collected.len());
         } else if let Some(node) = syntax.node_by_id(subtree.node) {
-            collector.collect(node, subtree.context, subtree.nesting);
+            collected = if let Some(rules) = language.data_rules() {
+                data_formats::collect_deferred(rules, &lines, node, &subtree, collected)
+            } else {
+                let mut collector =
+                    Collector::new(language, syntax.source(), &lines, &[], collected);
+                collector.collect(node, subtree.context, subtree.nesting);
+                collector.leaves
+            };
         }
     }
-    collector.leaves.extend(rest);
-    (collector.leaves, gaps)
+    collected.extend(rest);
+    (collected, gaps)
 }
 
 /// `is_name` and the order-insensitive member that `node` sits in.
-type Context = (bool, Option<Member>);
+pub(crate) type Context = (bool, Option<Member>);
 
 /// What `Collector::collect` does next.
 enum Step<'s> {
@@ -246,11 +278,19 @@ enum Step<'s> {
     TextGap(Node<'s>, Range<usize>),
 }
 
+/// Whether `bytes` lie in one of `deferrable` (sorted, apart).
+pub(crate) fn is_deferrable(deferrable: &[Range<usize>], bytes: &Range<usize>) -> bool {
+    let containing = deferrable.partition_point(|range| range.end < bytes.end);
+    deferrable
+        .get(containing)
+        .is_some_and(|range| range.start <= bytes.start)
+}
+
 struct Collector<'a, L: ?Sized> {
     language: &'a L,
     source: &'a str,
     /// The arena has no rows and columns.
-    lines: LineIndex,
+    lines: &'a LineIndex,
     leaves: Vec<Leaf>,
     errors: Vec<Range<usize>>,
     deferrable: &'a [Range<usize>],
@@ -260,12 +300,18 @@ struct Collector<'a, L: ?Sized> {
 }
 
 impl<'a, L: LanguagePlugin + ?Sized> Collector<'a, L> {
-    fn new(language: &'a L, source: &'a str, deferrable: &'a [Range<usize>]) -> Self {
+    fn new(
+        language: &'a L,
+        source: &'a str,
+        lines: &'a LineIndex,
+        deferrable: &'a [Range<usize>],
+        leaves: Vec<Leaf>,
+    ) -> Self {
         Self {
             language,
             source,
-            lines: LineIndex::new(source),
-            leaves: Vec::new(),
+            lines,
+            leaves,
             errors: Vec::new(),
             deferrable,
             deferred: Vec::new(),
@@ -278,13 +324,7 @@ impl<'a, L: LanguagePlugin + ?Sized> Collector<'a, L> {
     /// syntax error (every one is found now), and surely yields a leaf, so
     /// that the leaves on either side of it are not adjacent.
     fn defers(&self, node: Node) -> bool {
-        let bytes = node.byte_range();
-        let containing = self
-            .deferrable
-            .partition_point(|deferrable| deferrable.end < bytes.end);
-        self.deferrable
-            .get(containing)
-            .is_some_and(|deferrable| deferrable.start <= bytes.start)
+        is_deferrable(self.deferrable, &node.byte_range())
             && !(self.has_errors && node.has_error())
             && self.yields_leaf(node)
     }
@@ -322,7 +362,7 @@ impl<'a, L: LanguagePlugin + ?Sized> Collector<'a, L> {
         data_formats::push_words(
             &mut self.leaves,
             self.source,
-            &self.lines,
+            self.lines,
             range,
             false,
             spaces,
@@ -416,13 +456,12 @@ impl<'a, L: LanguagePlugin + ?Sized> Collector<'a, L> {
             return;
         }
         if self.defers(node) {
-            self.deferred.push(Deferred {
-                bytes: node.byte_range(),
-                node: node.id(),
-                at: self.leaves.len(),
-                context: (is_name, member),
+            self.deferred.push(Deferred::new(
+                node,
+                self.leaves.len(),
+                (is_name, member),
                 nesting,
-            });
+            ));
             return;
         }
         let in_block = language.info().indented_block == Some(node.kind());
@@ -464,6 +503,7 @@ impl<'a, L: LanguagePlugin + ?Sized> Collector<'a, L> {
             let nesting = Nesting {
                 blocks,
                 leading: in_block || (nesting.leading && index == 0),
+                ..nesting
             };
             let member = member.or_else(|| {
                 let index = members.iter().position(|&id| id == child.id())?;
