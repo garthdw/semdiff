@@ -38,7 +38,7 @@ static INFO: LanguageInfo = LanguageInfo {
 static RULES: GraphRules = GraphRules {
     owner_kinds: &["impl", "trait"],
 
-    submodules_first: true,
+    paths_through_modules: true,
     scope_kinds: &["module"],
     ..GraphRules::DEFAULT
 };

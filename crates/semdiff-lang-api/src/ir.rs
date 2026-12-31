@@ -488,10 +488,10 @@ pub struct GraphRules {
     /// `import a.b` can name a module below the module `a`, when `b` is not
     /// one of its names.
     pub imports_submodules: bool,
-    /// `use a::b` is the submodule `a.b` before it is a symbol `b` of `a`, and
-    /// brings in both when a module and a symbol share a name. The path of a
-    /// module can go through what other modules re-export.
-    pub submodules_first: bool,
+    /// A path is followed module by module, through what each re-exports or
+    /// imports (`use a::b::c`). A name in it is a module before it is a
+    /// symbol, and an import brings in both.
+    pub paths_through_modules: bool,
     /// Kinds of entity that are a scope of their own, as a file is: what is
     /// declared in one is found through it, and paths start from it (a Rust
     /// inline module).
@@ -545,7 +545,7 @@ pub struct GraphRules {
 impl GraphRules {
     pub const DEFAULT: Self = Self {
         imports_submodules: true,
-        submodules_first: false,
+        paths_through_modules: false,
         scope_kinds: &[],
         sees_outer_scopes: false,
         star_exports_default: true,
@@ -564,6 +564,12 @@ impl GraphRules {
 
     pub fn member_only_kinds(&self) -> &'static [&'static str] {
         self.member_only_kinds.unwrap_or(self.owner_kinds)
+    }
+
+    /// Whether a name that is both a module and a symbol is the module, where
+    /// `rest` of a path follows it.
+    pub fn is_module_first(&self, rest: &str) -> bool {
+        self.paths_through_modules || !rest.is_empty() && !self.scope_kinds.is_empty()
     }
 }
 
