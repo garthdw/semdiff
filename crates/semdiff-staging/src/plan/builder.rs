@@ -656,45 +656,113 @@ impl Builder<'_> {
     /// A statement that git's diff keeps, in the text of an entity that is on
     /// one side only (a paragraph that got a heading above it): one of the
     /// two changes alone would leave the statement twice or not at all.
-    pub(super) fn tie_kept_statements(&mut self, container: &Container) {
-        let mut statements = Vec::new();
-        let mut entities = Vec::new();
-        for piece in region_pieces_of(&container.parts) {
+    ///
+    /// A section of prose has no end of its own, so a new or moved heading
+    /// takes the paragraphs below it from whichever section they were in:
+    /// `containers` are all of the file's then, else one.
+    pub(super) fn tie_kept_statements(&mut self, containers: &[Container]) {
+        let mut pieces = Vec::new();
+        let mut sections = Vec::new();
+        for (container, piece) in containers
+            .iter()
+            .enumerate()
+            .flat_map(|(index, container)| {
+                region_pieces_of(&container.parts).map(move |piece| (index, piece))
+            })
+        {
             let (side, range, edit) = match piece {
                 Piece::Statement {
                     old: Some(range),
                     new: None,
                     edit,
-                } => (Side::Old, range, *edit),
+                } => (Side::Old, range.clone(), *edit),
                 Piece::Statement {
                     old: None,
                     new: Some(range),
                     edit,
-                } => (Side::New, range, *edit),
-                _ => continue,
+                } => (Side::New, range.clone(), *edit),
+                Piece::Entity {
+                    text,
+                    trail,
+                    edit,
+                    side,
+                    ..
+                } => (*side, text.start..trail.end, *edit),
+                Piece::Statement { .. } => continue,
             };
-            let Some(lines) = self.tree(side).lines(std::slice::from_ref(range)) else {
+            let Some(lines) = self.tree(side).lines(std::slice::from_ref(&range)) else {
                 continue;
             };
-            if self.owners.get(edit) == Some(&container.owner) {
-                statements.extend(
-                    self.kept_lines(side, lines)
-                        .map(|kept| (side.other(), kept, edit)),
+            let owner = containers.get(container).map(|container| &container.owner);
+            let is_own = self.owners.get(edit) == owner;
+            if !is_own && self.starts_section(side, lines.start_line) {
+                sections.push((side, lines.start_line, edit));
+            }
+            if matches!(piece, Piece::Statement { .. }) {
+                pieces.push((side, lines, edit, is_own.then_some(container)));
+            }
+        }
+        let mut ties = Vec::new();
+        for (own_side, lines, statement, container) in &pieces {
+            let Some(kept) = container.and_then(|_| self.kept_lines(*own_side, *lines)) else {
+                continue;
+            };
+            let side = own_side.other();
+            for (_, holder_lines, holder, within) in
+                pieces.iter().filter(|(other, lines, _, within)| {
+                    *other == side
+                        && within != container
+                        && lines.start_line <= kept.start_line
+                        && kept.end_line <= lines.end_line
+                })
+            {
+                ties.extend([(*statement, *holder), (*holder, *statement)]);
+                // A section that moved takes the statement where it goes. The
+                // container of a pair comes after the root's.
+                let moved = within
+                    .and_then(|container| container.checked_sub(1))
+                    .and_then(|pair| self.placements.get(&pair));
+                ties.extend(
+                    moved
+                        .into_iter()
+                        .flat_map(|&moved| [(*holder, moved), (moved, *holder)]),
                 );
-            } else {
-                entities.push((side, lines, edit));
+                // Without the holder's heading, the statement is part of the
+                // section above that comes or goes with it.
+                let changed_from = self.changed_from(side, holder_lines.start_line);
+                ties.extend(
+                    sections
+                        .iter()
+                        .filter(|(other, line, edit)| {
+                            *other == side
+                                && edit != holder
+                                && (changed_from..holder_lines.start_line).contains(line)
+                        })
+                        .map(|&(_, _, above)| side.pick((*holder, above), (above, *holder))),
+                );
             }
         }
-        for (side, kept, statement) in statements {
-            for (_, _, entity) in entities.iter().filter(|(other, lines, _)| {
-                *other == side
-                    && lines.start_line <= kept.start_line
-                    && kept.end_line <= lines.end_line
-            }) {
-                self.requires
-                    .extend([(statement, *entity), (*entity, statement)]);
-            }
-        }
+        self.requires.extend(ties);
+    }
+
+    /// The first of the lines right above `line` that git's diff changes,
+    /// blank ones aside; `line` when there are none.
+    fn changed_from(&self, side: Side, line: usize) -> usize {
+        let line_changes = self.line_changes();
+        let lines: Vec<&str> = self
+            .tree(side)
+            .text()
+            .lines()
+            .take(line.saturating_sub(1))
+            .collect();
+        (1..line)
+            .rev()
+            .zip(lines.iter().rev())
+            .take_while(|(line, text)| {
+                text.trim().is_empty() || line_changes.other_of_unchanged(side, *line).is_none()
+            })
+            .last()
+            .map_or(line, |(line, _)| line)
     }
 
     /// The lines of the other side that `lines` are, when git's diff keeps
@@ -1638,6 +1706,13 @@ impl Builder<'_> {
     fn is_section(&self, side: Side, entity: usize) -> bool {
         let tree = self.tree(side);
         tree.language.info().is_prose && matches!(tree.shape(Some(entity), false), Ok(Some(_)))
+    }
+
+    fn starts_section(&self, side: Side, line: usize) -> bool {
+        self.tree(side)
+            .entities()
+            .binary_search_by_key(&line, |entity| entity.span.start_line)
+            .is_ok_and(|entity| self.is_section(side, entity))
     }
 
     /// When `old` and `new`, one statement changed, differ only inside one
