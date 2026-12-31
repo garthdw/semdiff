@@ -192,6 +192,13 @@ impl Repository {
             .collect())
     }
 
+    /// The ids of each entity and of one that uses it, for every use that the
+    /// graph has.
+    pub fn edges(&self) -> Result<impl Iterator<Item = (&str, &str)>> {
+        let edges = self.built()?.graph.edges();
+        Ok(edges.map(|(used, user)| (used.id.as_str(), user.id.as_str())))
+    }
+
     /// The impact of entity `entity_id`, `None` when the tree has no such
     /// entity. `depth` limits `dependents`; 0 is unlimited.
     pub fn impact(&self, entity_id: &str, depth: usize) -> Result<Option<Impact>> {
