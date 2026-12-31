@@ -802,6 +802,9 @@ struct Resolver<'a> {
     /// The aliases that an entity of that name declares (`type Desk = Table`):
     /// a use is one of the entity, not of what it stands for.
     declared_aliases: FastSet<(Scope<'a>, &'a str)>,
+    /// The names in `namespaces` and `aliases`, once the exports are known: no
+    /// other can lead to a module, whichever modules offer it.
+    module_names: Option<FastSet<&'a str>>,
     /// The modules a scope offers under a name.
     namespaces: FastMap<(Scope<'a>, &'a str), Scope<'a>>,
     /// The scope and name of the declaration whose members a scope offers as
@@ -1336,6 +1339,7 @@ impl<'a> Resolver<'a> {
             children: FastMap::default(),
             aliases: FastMap::default(),
             declared_aliases: FastSet::default(),
+            module_names: None,
             namespaces: FastMap::default(),
             module_members: FastMap::default(),
             stars: FastMap::default(),
@@ -1670,6 +1674,13 @@ impl<'a> Resolver<'a> {
         files: impl IntoIterator<Item = &'a Parsed>,
         declared_names: &HashMap<Scope<'a>, &'a str>,
     ) {
+        self.module_names = Some(
+            self.namespaces
+                .keys()
+                .chain(self.aliases.keys())
+                .map(|&(_, name)| name)
+                .collect(),
+        );
         let files: Vec<_> = files.into_iter().collect();
         let resolved = map_in_parallel(&files, |file| self.resolve_imports(file, declared_names));
         for (file, imports) in files.into_iter().zip(resolved) {
@@ -2414,6 +2425,11 @@ impl<'a> Resolver<'a> {
     /// The module `scope` offers or holds as `name`: its own, else what it
     /// offers under an alias, else one of the modules it offers whole.
     fn offered(&self, scope: Scope, name: &str) -> Option<Scope<'a>> {
+        if let Some(names) = &self.module_names
+            && !names.contains(name)
+        {
+            return None;
+        }
         self.offered_through(scope, name, &mut Vec::new())
     }
 
