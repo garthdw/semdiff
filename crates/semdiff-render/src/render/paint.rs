@@ -8,8 +8,8 @@ use crate::render::rows::{Change, Piece, Row};
 use crate::render::style::{BOLD, DEFAULT_FOREGROUND, DIM, LOST_FOREGROUND, SyntaxMode};
 use crate::render::{Renderer, start_after_operator_gap};
 use semdiff_core::model::FileStatus;
-use semdiff_lang_api::Language;
-use semdiff_staging::Side;
+use semdiff_core::report::FileChange;
+use semdiff_staging::{Side, StagePlan};
 
 /// New-side syntax highlights for a file (kept as a wrapper so `SyntaxMode::All`
 /// can still tint deleted files without a new side).
@@ -765,16 +765,19 @@ impl Renderer<'_> {
 
     pub(super) fn file_syntax<'a>(
         &self,
-        language: Option<Language>,
+        file: &'a FileChange,
         new_text: &'a str,
-        status: FileStatus,
     ) -> Option<FileSyntax<'a>> {
         if !self.options.color || self.options.syntax == SyntaxMode::Off {
             return None;
         }
-        let new = (status != FileStatus::Deleted && !new_text.is_empty())
-            .then(|| language.and_then(|language| FileHighlights::new(language, new_text)))
-            .flatten();
+        let new = file
+            .language()
+            .filter(|_| file.status != FileStatus::Deleted && !new_text.is_empty())
+            .and_then(|language| {
+                let diffed = file.plan().ok().and_then(StagePlan::new_tree);
+                FileHighlights::new(language, new_text, diffed)
+            });
         (new.is_some() || self.options.syntax.tints_changes()).then_some(FileSyntax { new })
     }
 }

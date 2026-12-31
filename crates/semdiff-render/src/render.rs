@@ -996,7 +996,7 @@ impl<'a> Renderer<'a> {
             };
             let highlights = file
                 .supported()
-                .then(|| self.file_syntax(language, new_text, file.status))
+                .then(|| self.file_syntax(file, new_text))
                 .flatten();
             let row_highlights = highlights
                 .as_ref()
@@ -1047,7 +1047,7 @@ impl<'a> Renderer<'a> {
             )
         });
         let changed = ChangedEntities::new(&file.entities);
-        let highlights = self.file_syntax(language, new_text, file.status);
+        let highlights = self.file_syntax(file, new_text);
         let view = FileView {
             file,
             tags,

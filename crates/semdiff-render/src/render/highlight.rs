@@ -80,13 +80,15 @@ const BLOCK: usize = 64;
 /// each line's original byte length (so dedented rows can align their spans).
 ///
 /// A diff shows few lines of a large file, so they are worked out a block of
-/// lines at a time, once a row asks for one, and the file parsed with the first.
+/// lines at a time, once a row asks for one. A file without a tree of its diff
+/// is parsed with the first.
 pub(crate) struct FileHighlights<'a> {
     language: Language,
     source: &'a str,
     query: &'static Query,
     capture_styles: Vec<CaptureStyle>,
-    tree: OnceCell<Option<Tree>>,
+    diffed: Option<&'a Tree>,
+    parsed: OnceCell<Option<Tree>>,
     /// Where each line starts, and the end of the last.
     line_starts: Vec<usize>,
     lines: Vec<OnceCell<LineHighlights>>,
@@ -94,8 +96,13 @@ pub(crate) struct FileHighlights<'a> {
 }
 
 impl<'a> FileHighlights<'a> {
-    /// `None` when `language` has no highlight query.
-    pub(crate) fn new(language: Language, source: &'a str) -> Option<Self> {
+    /// `diffed` is the tree of `source`, if the diff has one. `None` when
+    /// `language` has no highlight query.
+    pub(crate) fn new(
+        language: Language,
+        source: &'a str,
+        diffed: Option<&'a Tree>,
+    ) -> Option<Self> {
         let query = language.highlights_query()?;
         let mut line_starts = vec![0];
         let mut end = 0;
@@ -109,7 +116,8 @@ impl<'a> FileHighlights<'a> {
             source,
             query,
             capture_styles: query_capture_styles(query),
-            tree: OnceCell::new(),
+            diffed,
+            parsed: OnceCell::new(),
             line_starts,
             lines,
             highlighted: Cell::new(0),
@@ -148,13 +156,15 @@ impl<'a> FileHighlights<'a> {
     }
 
     fn tree(&self) -> Option<&Tree> {
-        self.tree
-            .get_or_init(|| {
-                let mut parser = Parser::new();
-                parser.set_language(self.language.grammar()).ok()?;
-                parser.parse(self.language.grammar_text(self.source).as_bytes(), None)
-            })
-            .as_ref()
+        self.diffed.or_else(|| {
+            self.parsed
+                .get_or_init(|| {
+                    let mut parser = Parser::new();
+                    parser.set_language(self.language.grammar()).ok()?;
+                    parser.parse(self.language.grammar_text(self.source).as_bytes(), None)
+                })
+                .as_ref()
+        })
     }
 
     fn highlight(&self, lines: Range<usize>) {
@@ -559,17 +569,17 @@ mod tests {
                 let Some(language) = languages.for_text(&path, source.as_bytes()) else {
                     continue;
                 };
-                let Some(whole) = FileHighlights::new(language, &source) else {
+                let Some(whole) = FileHighlights::new(language, &source, None) else {
                     continue;
                 };
                 names.insert(language.info().name);
                 let count = whole.lines.len();
                 whole.highlight(0..count);
-                let alone = FileHighlights::new(language, &source).expect("a query");
+                let alone = FileHighlights::new(language, &source, None).expect("a query");
                 for index in 0..count {
                     alone.highlight(index..index + 1);
                 }
-                let asked = FileHighlights::new(language, &source).expect("a query");
+                let asked = FileHighlights::new(language, &source, None).expect("a query");
                 for line in (1..=count).rev().step_by(7).chain(1..=count) {
                     assert_eq!(asked.line(line), whole.line(line), "{path}:{line}");
                     assert_eq!(alone.line(line), whole.line(line), "{path}:{line}");
@@ -598,7 +608,7 @@ mod tests {
         let source = "let a = 1;\n".repeat(50_000);
         let languages = every_language();
         let rust = languages.for_text("a.rs", b"").expect("rust");
-        let highlights = FileHighlights::new(rust, &source).expect("rust highlights");
+        let highlights = FileHighlights::new(rust, &source, None).expect("rust highlights");
         highlights.line(25_000).expect("a line in the middle");
         assert_eq!(highlights.highlighted.get(), BLOCK);
 
@@ -617,7 +627,7 @@ mod tests {
             return;
         };
         let source = "/* first\n   second */\nlet x = 1;\n";
-        let highlighted = FileHighlights::new(rust, source).expect("rust highlights");
+        let highlighted = FileHighlights::new(rust, source, None).expect("rust highlights");
         let (_, first) = highlighted.line(1).expect("line 1");
         let (_, second) = highlighted.line(2).expect("line 2");
         assert_eq!(first, &[(0..8, Highlight::Comment)]);
@@ -630,7 +640,7 @@ mod tests {
             return;
         };
         let source = "const message = `hi ${format(name)}!`;\n";
-        let highlighted = FileHighlights::new(javascript, source).expect("js highlights");
+        let highlighted = FileHighlights::new(javascript, source, None).expect("js highlights");
         let (_, spans) = highlighted.line(1).expect("line 1");
         let format_start = source.find("format").expect("format");
         let name_start = source.find("name").expect("name");
