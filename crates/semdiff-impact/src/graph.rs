@@ -1819,13 +1819,19 @@ impl<'a> Resolver<'a> {
         // What a module offers under a name wins over a declaration of that
         // name it keeps to itself.
         aliased.or(declared).or_else(|| {
-            self.stars
-                .get(scope)
-                .into_iter()
-                .flatten()
-                .filter(|(_, language)| name != "default" || language.rules().star_exports_default)
-                .find_map(|&(target, _)| self.declared_through(target, name, seen))
+            self.offered_whole(scope, name)
+                .find_map(|target| self.declared_through(target, name, seen))
         })
+    }
+
+    /// The modules `scope` offers whole, when that offers their `name` too.
+    fn offered_whole(&self, scope: &str, name: &str) -> impl Iterator<Item = &'a str> {
+        self.stars
+            .get(scope)
+            .into_iter()
+            .flatten()
+            .filter(move |(_, language)| name != "default" || language.rules().star_exports_default)
+            .map(|&(target, _)| target)
     }
 
     /// The entity `position` sits in, or for a method declared apart from its
@@ -1979,11 +1985,8 @@ impl<'a> Resolver<'a> {
             .flatten()
             .find_map(|&(target, member)| self.offered_through(target, member, seen));
         aliased.or_else(|| {
-            self.stars
-                .get(scope)
-                .into_iter()
-                .flatten()
-                .find_map(|&(target, _)| self.offered_through(target, name, seen))
+            self.offered_whole(scope, name)
+                .find_map(|target| self.offered_through(target, name, seen))
         })
     }
 

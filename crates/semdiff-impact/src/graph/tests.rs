@@ -5358,6 +5358,41 @@ fn python_names_imported_by_a_package_are_reached_through_it() {
 }
 
 #[test]
+fn a_typescript_star_export_offers_a_namespace_unless_it_is_the_default() {
+    let graph = graph_of(&[
+        (
+            "cart.ts",
+            "export function total() {}\nexport function count() {}\n",
+        ),
+        (
+            "shop.ts",
+            "import * as cart from './cart';\nexport { cart, cart as default };\n",
+        ),
+        ("index.ts", "export * from './shop';\n"),
+        (
+            "named.ts",
+            "import { cart } from './index';\nfunction f() { cart.total(); }\n",
+        ),
+        (
+            "default.ts",
+            "import cart from './index';\nfunction g() { cart.count(); }\n",
+        ),
+        (
+            "direct.ts",
+            "import cart from './shop';\nfunction h() { cart.count(); }\n",
+        ),
+    ]);
+    assert_eq!(
+        dependents(&graph, "cart.ts::function::total"),
+        ["named.ts::function::f"]
+    );
+    assert_eq!(
+        dependents(&graph, "cart.ts::function::count"),
+        ["direct.ts::function::h"]
+    );
+}
+
+#[test]
 fn rust_pub_use_re_exports_names_and_modules() {
     let graph = graph_of(&[
         (
