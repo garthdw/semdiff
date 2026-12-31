@@ -605,10 +605,18 @@ pub struct CargoManifest {
     /// The path of the library's root file below the manifest's directory,
     /// when it is not the default one.
     pub root: Option<String>,
-    /// By the name code uses, the package each dependency renamed with
-    /// `package = "..."` stands for, those of `[workspace.dependencies]`
+    /// By the name code uses, the dependencies that say more than their name
+    /// about which package they are, those of `[workspace.dependencies]`
     /// included.
-    pub renamed: HashMap<String, String>,
+    pub dependencies: HashMap<String, CargoDependency>,
+}
+
+/// Which package a dependency of a `Cargo.toml` is.
+pub struct CargoDependency {
+    /// Its name in code, with `package = "..."`.
+    pub package: Option<String>,
+    /// Its directory, from that of the manifest.
+    pub path: Option<String>,
 }
 
 /// The entry points of a `package.json`, as paths below its directory.
