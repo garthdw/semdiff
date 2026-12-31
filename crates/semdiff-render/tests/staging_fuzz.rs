@@ -3613,13 +3613,22 @@ replayed!(
         md_blank_line_above_added_section,
         md_blank_line_paired_below_quote,
         md_blank_line_slid_past_item,
+        md_front_matter_added_above_edited_intro,
         md_heading_added_above_first,
         md_heading_added_above_paragraph,
+        md_headings_of_two_levels_added_above_paragraph,
+        md_indented_item_added_below_heading,
         md_item_added_below_blank_line,
+        md_list_item_added_before_first,
         md_paragraph_deleted_above_grown_list,
         md_paragraph_replaced_by_heading,
+        md_subheading_added_above_deleted_paragraph,
         md_subheading_added_above_divider,
+        md_subheading_added_below_two_blank_lines,
+        md_subheading_moved_above_paragraph,
         md_subheading_splits_section,
+        md_subheadings_added_above_last_paragraph,
+        md_subheadings_swapped_above_paragraph,
         member_moved_into_one_line_class,
         member_moved_out_of_one_line_class,
         method_became_function,
@@ -3771,8 +3780,6 @@ replayed!(
         interface_twins_swapped_below_import, // #224
         make_assignment_twins_in_moved_conditionals, // #305
         make_conditionals_deleted_around_twins, // #207
-        md_list_item_added_before_first,
-        md_subheadings_added_above_last_paragraph, // #385
         method_between_code_on_its_lines_moved, // #254
         method_moved_to_renamed_class,
         methods_sharing_a_line_moved, // #253

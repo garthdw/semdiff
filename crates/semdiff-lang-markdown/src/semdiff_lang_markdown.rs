@@ -83,7 +83,10 @@ impl LanguagePlugin for Markdown {
         let heading = markdown_heading(section)?;
         Some(Body {
             collection: None,
-            head_end: heading.end_byte().min(span.end),
+            // The node ends with its line break, which is the next block's.
+            head_end: trimmed(syntax.source(), heading.byte_range())
+                .end
+                .min(span.end),
             statements: blocks(section),
         })
     }
@@ -181,7 +184,16 @@ fn blocks(section: Node) -> Vec<(Range<usize>, u16)> {
                 vec![node]
             }
         })
-        .map(|node| (trimmed(section.source(), node.byte_range()), node.kind_id()))
+        .map(|node| {
+            let range = trimmed(section.source(), node.byte_range());
+            // Only the first item of an indented list has its indentation.
+            let indentation = node
+                .text()
+                .find(|character| !matches!(character, ' ' | '\t'))
+                .filter(|_| node.kind() == "list_item")
+                .unwrap_or_default();
+            (range.start + indentation..range.end, node.kind_id())
+        })
         .collect()
 }
 

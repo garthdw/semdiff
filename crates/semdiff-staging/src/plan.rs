@@ -495,6 +495,14 @@ impl StagePlan {
                 stages_with.insert(container.owner.clone(), whole);
             }
         }
+        let tied_at_once = if language.info().is_prose {
+            containers.len()
+        } else {
+            1
+        };
+        for containers in containers.chunks(tied_at_once) {
+            builder.tie_kept_statements(containers);
+        }
         // A declaration that sits in one statement on the old side and in
         // another on the new side makes them one change.
         let mut holding: BTreeMap<(usize, String), (Vec<EditId>, Option<usize>)> = BTreeMap::new();
