@@ -3757,6 +3757,7 @@ replayed!(
         classes_swapped_and_method_deleted_and_filled,
         classes_swapped_below_blank_line, // #201
         const_added_to_function_swapped_with_namesake,
+        const_edited_in_if_above_added_blank_line, // #150
         const_indented_and_twin_deleted, // #207
         const_moved_between_added_functions, // #208
         const_moved_into_if_beside_twin, // #305
