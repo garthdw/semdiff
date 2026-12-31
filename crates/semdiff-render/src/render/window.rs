@@ -1,18 +1,50 @@
 //! The rows around the changes, with the rest folded, and what names a place in
 //! them: the enclosing blocks and the members with a block of their own.
 
-use std::ops::RangeInclusive;
+use std::ops::{Range, RangeInclusive};
 
 use crate::render::rows::{Change, Row, one_side, text_line};
 use semdiff_core::file_lines::{FileLines, contains_line};
 use semdiff_core::model::{ChangeKind, EntityChange, NestedMember};
 use semdiff_lang_api::FastMap;
 use semdiff_lang_api::extract::Span;
-use semdiff_staging::Side;
+use semdiff_staging::{Side, StagePlan};
 
 /// The name of the block each hunk of a line diff is in, by the index of the
 /// hunk's first row, and the lines to say with it.
 pub(super) type HunkBlocks = FastMap<usize, (String, Option<RangeInclusive<usize>>)>;
+
+/// See `EntityTag::held`.
+pub(super) fn held_members(
+    plan: &StagePlan,
+    entity: &EntityChange,
+    entities: &[EntityChange],
+) -> Vec<(Range<usize>, Range<usize>)> {
+    let side = match entity.change {
+        ChangeKind::Added => Side::New,
+        ChangeKind::Deleted => Side::Old,
+        _ => return Vec::new(),
+    };
+    entity
+        .members
+        .iter()
+        .filter_map(|member| {
+            entities
+                .iter()
+                .filter(|other| {
+                    let old_id = other.old_id.as_ref().unwrap_or(&other.id);
+                    *side.pick(old_id, &other.id) == member.id
+                })
+                .filter_map(|other| side.pick(&other.old_span, &other.new_span).as_ref())
+                .find(|span| span.start_line == member.start_line)
+        })
+        .filter(|span| plan.owner_at(side, span.start_byte) == Some(entity.id.as_str()))
+        .map(|span| {
+            let lines = span.start_line..span.end_line + 1;
+            side.pick((lines.clone(), 0..0), (0..0, lines))
+        })
+        .collect()
+}
 
 /// Each of `members` (on `side`) as (its first line, label): its name and
 /// where it went (`area, moved to Circle`) or came from.

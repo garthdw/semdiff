@@ -75,6 +75,12 @@ pub(super) struct EntityTag<'a> {
     pub(super) inside_statement: bool,
     /// The entity and unit that stage that statement, when it is only one.
     pub(super) statement: Option<(&'a str, Option<usize>)>,
+    /// The side where the text of another entity, added or deleted whole,
+    /// holds the declaration, which only its other end's statement stages.
+    pub(super) apart: Option<Side>,
+    /// The members of an entity added or deleted whole that are staged as its
+    /// text on this side, by their (old, new) lines, though they moved.
+    pub(super) held: &'a [(Range<usize>, Range<usize>)],
 }
 
 /// A line or unit number for a record. git counts lines in `u32` too, so it always fits.
@@ -199,7 +205,20 @@ impl Renderer<'_> {
         let spans = tags
             .lines
             .into_iter()
-            .flat_map(|lines| lines.runs_of(entity, &unit_lines));
+            .flat_map(|lines| lines.runs_of(entity, &unit_lines))
+            .map(
+                |(old, new)| match tags.entity.and_then(|entity| entity.apart) {
+                    Some(Side::Old) => (0..0, new),
+                    Some(Side::New) => (old, 0..0),
+                    None => (old, new),
+                },
+            )
+            .chain(
+                tags.entity
+                    .into_iter()
+                    .flat_map(|entity| entity.held)
+                    .cloned(),
+            );
         self.breadcrumb_record(tags, entity)
             + &spans
                 .map(|(old, new)| self.span(&new, &old, tags.path))
@@ -401,6 +420,8 @@ impl Renderer<'_> {
     /// The record naming the line of git's diff that the row stands for.
     fn line_record(&self, tags: &Tags, row: &Row, unit: Option<usize>) -> String {
         let path = tags.path;
+        let in_unit =
+            unit.is_some() || tags.entity.is_some_and(|entity| entity.statement.is_some());
         let (change, old, new) = match *row {
             // A line drawn as context because only its layout changed (code
             // re-indented inside a new block, a list reflowed onto several
@@ -445,7 +466,7 @@ impl Renderer<'_> {
                     (true, true) => {
                         return self.joined_span(old, hidden, new, path);
                     }
-                    (false, true) if unit.is_some() => {
+                    (false, true) if in_unit => {
                         return self.joined_span(old, hidden, new, path);
                     }
                     (false, true) => (Change::Added, None, Some(new)),
@@ -484,7 +505,7 @@ impl Renderer<'_> {
         // (the line-diff fallback of a broken entity) has no identity to state;
         // a whole-added/deleted entity or a change unit states every one of its lines.
         let changed = |side: Side, line: usize| {
-            unit.is_some()
+            in_unit
                 || tags.lines.is_none_or(|lines| {
                     lines.is_changed(side.pick(Some(line), None), side.pick(None, Some(line)))
                 })
