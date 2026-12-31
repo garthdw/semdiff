@@ -3,10 +3,9 @@ use std::sync::LazyLock;
 
 use tree_sitter::{Language as Grammar, Query, Tree};
 
-use semdiff_lang_api::data_formats::{DataRules, leaves_of};
+use semdiff_lang_api::data_formats::DataRules;
 use semdiff_lang_api::extract::{Entity, Extractor, Found, Name, without_layout_spaces};
 use semdiff_lang_api::syntax::{Syntax, SyntaxNode as Node, is_comment};
-use semdiff_lang_api::tokens::Tokens;
 use semdiff_lang_api::{Comments, LanguageInfo, LanguagePlugin, is_braced, same_line, statements};
 
 pub static PLUGINS: &[&dyn LanguagePlugin] = &[&Css];
@@ -45,8 +44,8 @@ impl LanguagePlugin for Css {
         Some(extractor.finish())
     }
 
-    fn leaves(&self, syntax: &Syntax, _deferrable: &[Range<usize>]) -> Tokens {
-        leaves_of(self, syntax)
+    fn data_rules(&self) -> Option<&dyn DataRules> {
+        Some(self)
     }
 
     fn own_body<'t>(&self, node: Node<'t>) -> Option<Node<'t>> {

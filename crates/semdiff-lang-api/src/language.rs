@@ -6,7 +6,7 @@ use std::sync::{Mutex, PoisonError};
 
 use tree_sitter::{Language as Grammar, Query, Tree};
 
-use crate::data_formats::Layout;
+use crate::data_formats::{self, DataRules, Layout};
 use crate::extract::{Entity, compute_hashes, trimmed};
 use crate::ir::{FileIndex, GraphRules, Manifest, Mentioned, References, signature_key};
 use crate::syntax::{Syntax, SyntaxNode};
@@ -189,11 +189,19 @@ pub trait LanguagePlugin: Sync {
 
     // Tokens
 
+    /// How a data format's tree becomes tokens; `None` for code.
+    fn data_rules(&self) -> Option<&dyn DataRules> {
+        None
+    }
+
     /// Leaf tokens in document order, and the byte ranges of syntax errors
     /// (ERROR and MISSING nodes). Subtrees inside `deferrable` (sorted, apart)
     /// may be left out, as `Tokens::deferred`.
     fn leaves(&self, syntax: &Syntax, deferrable: &[Range<usize>]) -> Tokens {
-        tokens::code_leaves(self, syntax, deferrable)
+        match self.data_rules() {
+            Some(rules) => data_formats::leaves_of(rules, syntax),
+            None => tokens::code_leaves(self, syntax, deferrable),
+        }
     }
 
     /// The text of `node` that is diffed by word and punctuation instead of as

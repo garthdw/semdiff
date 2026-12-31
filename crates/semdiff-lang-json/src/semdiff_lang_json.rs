@@ -4,12 +4,11 @@ use std::sync::LazyLock;
 use tree_sitter::{Language as Grammar, Query};
 
 use semdiff_lang_api::data_formats::{
-    DataRules, Entry, Layout, entity_node, layout, leaves_of, named_children, push_entries,
-    statements, unquoted,
+    DataRules, Entry, Layout, entity_node, layout, named_children, push_entries, statements,
+    unquoted,
 };
 use semdiff_lang_api::extract::{Entity, Extractor};
 use semdiff_lang_api::syntax::{Syntax, SyntaxNode as Node};
-use semdiff_lang_api::tokens::Tokens;
 use semdiff_lang_api::{Body, Comments, LanguageInfo, LanguagePlugin};
 
 pub static PLUGINS: &[&dyn LanguagePlugin] = &[&Json];
@@ -57,8 +56,8 @@ impl LanguagePlugin for Json {
         Some(layout(syntax.source(), span, true, true))
     }
 
-    fn leaves(&self, syntax: &Syntax, _deferrable: &[Range<usize>]) -> Tokens {
-        leaves_of(self, syntax)
+    fn data_rules(&self) -> Option<&dyn DataRules> {
+        Some(self)
     }
 
     fn file_body(&self, syntax: &Syntax) -> Body {

@@ -111,8 +111,8 @@ pub trait DataRules {
     }
 }
 
-struct Collector<'r, R: ?Sized> {
-    rules: &'r R,
+struct Collector<'r> {
+    rules: &'r dyn DataRules,
     /// The arena has no rows and columns.
     lines: LineIndex,
     leaves: Vec<Leaf>,
@@ -122,7 +122,7 @@ struct Collector<'r, R: ?Sized> {
 }
 
 /// Leaf tokens in document order, and the byte ranges of syntax errors.
-pub fn leaves_of<R: DataRules + ?Sized>(rules: &R, syntax: &Syntax) -> Tokens {
+pub fn leaves_of(rules: &dyn DataRules, syntax: &Syntax) -> Tokens {
     let mut collector = Collector {
         rules,
         lines: LineIndex::new(syntax.source()),
@@ -148,7 +148,7 @@ enum Step<'s> {
     Leave(bool),
 }
 
-impl<R: DataRules + ?Sized> Collector<'_, R> {
+impl Collector<'_> {
     /// A loop with a stack of its own, not recursion: nested data can nest
     /// deeper than a worker thread's stack has room for.
     fn walk(&mut self, root: SyntaxNode) {
