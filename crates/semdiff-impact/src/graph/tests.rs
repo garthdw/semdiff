@@ -3350,6 +3350,35 @@ fn an_underscore_in_rust_is_no_use_of_what_is_imported_as_one() {
 }
 
 #[test]
+fn a_rust_type_alias_is_the_one_used_through_a_re_export() {
+    let user = "pub type Desk = rules::Table;\n";
+    for exported in ["pub use user::*;", "pub use user::Desk;"] {
+        let lib = format!(
+            "mod user;\n{exported}\nmod tests {{ use crate::Desk; fn f(desk: &Desk) {{ desk.put(); }} }}\n"
+        );
+        for id in [
+            "src/user.rs::type::Desk",
+            "rules/src/lib.rs::impl::Table::put",
+        ] {
+            assert_eq!(
+                uses_with_inline_modules(&lib, user, id),
+                ["src/lib.rs::module::tests::f"],
+                "{exported} {id}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_rust_re_export_wins_over_the_stub_that_replaces_it_elsewhere() {
+    let lib = "mod user;\n#[cfg(unix)]\npub use user::warn;\n#[cfg(not(unix))]\npub fn warn() {}\nmod tests { fn f() { crate::warn(); } }\n";
+    assert_eq!(
+        uses_with_inline_modules(lib, "pub fn warn() {}\n", "src/user.rs::function::warn"),
+        ["src/lib.rs::module::tests::f"]
+    );
+}
+
+#[test]
 fn a_rust_glob_finds_the_type_before_an_impl_of_it() {
     let lib = "mod user;\npub use user::*;\npub use rules::*;\nmod tests { use crate::Table; fn f(table: &Table) { table.put(); } }\n";
     let user = "use crate::Table;\nimpl Table { fn take(&self) {} }\n";
