@@ -184,7 +184,16 @@ fn blocks(section: Node) -> Vec<(Range<usize>, u16)> {
                 vec![node]
             }
         })
-        .map(|node| (trimmed(section.source(), node.byte_range()), node.kind_id()))
+        .map(|node| {
+            let range = trimmed(section.source(), node.byte_range());
+            // Only the first item of an indented list has its indentation.
+            let indentation = node
+                .text()
+                .find(|character| !matches!(character, ' ' | '\t'))
+                .filter(|_| node.kind() == "list_item")
+                .unwrap_or_default();
+            (range.start + indentation..range.end, node.kind_id())
+        })
         .collect()
 }
 
