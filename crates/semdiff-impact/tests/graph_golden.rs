@@ -1,9 +1,14 @@
 //! Dependents, tests, verdicts and text search recorded as they are, so that
 //! each change to the graph shows. Review a diff here like any snapshot.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::env;
+use std::fs::{self, File};
+use std::io::{BufWriter, Write};
+use std::path::PathBuf;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use semdiff_core::Languages;
+use semdiff_core::git::DiffSource;
 use semdiff_impact::repository::{Entity, Repository};
 use serde_json::{Value, json};
 
@@ -115,6 +120,33 @@ fn golden_impact_in_the_corpus() -> Result<()> {
             let name = corpus_name(&root, file);
             settings.bind(|| insta::assert_json_snapshot!(name, recorded));
         }
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "run by scripts/graph-diff"]
+fn edges_of_the_last_commit() -> Result<()> {
+    let repositories = env::var_os("SEMDIFF_EDGES_REPOS").context("SEMDIFF_EDGES_REPOS")?;
+    let out = PathBuf::from(env::var_os("SEMDIFF_EDGES_OUT").context("SEMDIFF_EDGES_OUT")?);
+    let languages = Languages::new(semdiff_languages::ALL);
+    let source = DiffSource::Range {
+        from: "HEAD".to_owned(),
+        to: "HEAD".to_owned(),
+    };
+    for root in env::split_paths(&repositories) {
+        let name = root.file_name().context("repository name")?;
+        let repository = Repository::of_diff(&languages, &root, &source)
+            .with_context(|| root.display().to_string())?;
+        let edges: BTreeSet<_> = repository.edges()?.collect();
+        // Named so once complete: the script keeps what is there.
+        let partial = out.join("partial");
+        let mut file = BufWriter::new(File::create(&partial)?);
+        for (used, user) in edges {
+            writeln!(file, "{used}\t{user}")?;
+        }
+        file.flush()?;
+        fs::rename(partial, out.join(name).with_added_extension("tsv"))?;
     }
     Ok(())
 }

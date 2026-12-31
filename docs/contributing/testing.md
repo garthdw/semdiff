@@ -145,6 +145,16 @@ scripts/reduce.py target/replay/branch/cases/<case> --base origin/main # one tha
 
 It deletes lines while the failure keeps its kind and each side parses as before, and writes the result to `target/reduce/<case>`. `--base` also keeps the pair passing on `main`, so that a regression doesn't shrink into an older failure. A parser accepts some code that its language doesn't, such as a lone `fi` in shell, so `--valid 'bash -n'` also requires that command to accept each side. Rename what the result keeps before you add it as a fixture.
 
+After a change to the graph of consumers, list the uses that your branch finds and its base doesn't, and the other way round:
+
+```sh
+scripts/graph-diff                    # in all the repositories of scripts/replay-corpus
+scripts/graph-diff <repo> <repo>      # or only in these
+scripts/graph-diff --base <branch>    # compare with the parent of a stacked branch
+```
+
+A refactor should change none. For any other change, read the lists in `target/graph-diff` and check that you can explain each kind of use that your branch loses.
+
 Record what extraction and the graph find in a set of projects, to compare before and after a change:
 
 ```sh

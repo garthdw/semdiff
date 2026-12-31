@@ -489,6 +489,19 @@ impl Graph {
             .collect()
     }
 
+    /// Each entity with one that uses it directly, or that is a member of a
+    /// supertype and dispatches to it.
+    pub(crate) fn edges(&self) -> impl Iterator<Item = (&Node, &Node)> {
+        self.nodes
+            .iter()
+            .enumerate()
+            .flat_map(move |(index, node)| {
+                self.dependents_of(index)
+                    .chain(self.dispatchers_of(index))
+                    .filter_map(move |user| Some((node, self.nodes.get(user)?)))
+            })
+    }
+
     fn dependents_of(&self, index: usize) -> impl Iterator<Item = usize> {
         self.dependents.get(index).into_iter().flatten().copied()
     }

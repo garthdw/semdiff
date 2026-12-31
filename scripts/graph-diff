@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# List the edges between entities that this checkout finds and the commit it
+# branched from doesn't, and the other way round, in real repositories.
+#
+#   scripts/graph-diff [--base REF] [REPO...]
+#
+# REF is origin/main by default; give the parent branch of a stacked one. The
+# repos are the ones `scripts/replay-corpus` cloned by default. Each is read at
+# its last commit, checked out or not.
+#
+# The lists go to target/graph-diff/<repo>.{added,removed}.tsv, a line for
+# each edge: the entity, then what uses it. The edges of the base are kept in
+# target/graph-diff/<commit>, so a second run only builds this checkout's.
+#
+# Exits with 1 when any edge differs.
+set -euo pipefail
+shopt -s nullglob
+export LC_ALL=C
+
+cd "$(dirname "$0")/.."
+
+base_ref=origin/main
+if [[ "${1:-}" == --base ]]; then
+  base_ref=${2:?--base needs a ref}
+  shift 2
+fi
+base=$(git merge-base "$base_ref" HEAD)
+if ! git cat-file -e "$base:scripts/graph-diff" 2>/dev/null; then
+  echo "$base_ref had no scripts/graph-diff where this branch left it: merge $base_ref first." >&2
+  exit 2
+fi
+
+repos=("$@")
+((${#repos[@]})) || repos=("$HOME"/.cache/semdiff/replay/*/*/)
+((${#repos[@]})) || { echo "No repos: name some, or run scripts/replay-corpus." >&2; exit 2; }
+
+out=$PWD/target/graph-diff
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+mkdir -p "$out/$base" "$out/branch"
+rm -f "$out"/*.tsv "$out"/branch/*.tsv
+
+# Build the test in the current directory and print the path of its executable.
+build() {
+  nice cargo test --quiet --locked --profile profiling -p semdiff-impact --test graph_golden --no-run \
+    --message-format json-render-diagnostics |
+    jq -r 'select(.executable and .target.name == "graph_golden") | .executable'
+}
+
+# edges EXECUTABLE DIRECTORY REPO...
+edges() {
+  local executable=$1 directory=$2
+  shift 2
+  SEMDIFF_EDGES_REPOS=$(IFS=:; echo "$*") SEMDIFF_EDGES_OUT=$directory \
+    nice "$executable" edges_of_the_last_commit --ignored --exact >"$scratch/log" 2>&1 ||
+    { cat "$scratch/log" >&2; exit 1; }
+}
+
+missing=()
+for repo in "${repos[@]}"; do
+  [[ -f "$out/$base/$(basename "$repo").tsv" ]] || missing+=("${repo%/}")
+done
+if ((${#missing[@]})); then
+  if [[ ! -x "$out/$base/graph_golden" ]]; then
+    echo "building $(git log -1 --format='%h %s' "$base")" >&2
+    mkdir "$scratch/tree"
+    git archive "$base" | tar -x -C "$scratch/tree"
+    executable=$(cd "$scratch/tree" && CARGO_TARGET_DIR=$scratch/tree/target build)
+    cp "$executable" "$out/$base/graph_golden"
+  fi
+  edges "$out/$base/graph_golden" "$out/$base" "${missing[@]}"
+fi
+edges "$(build)" "$out/branch" "${repos[@]%/}"
+
+differs=0
+printf '%10s %8s %8s  %s\n' edges added removed repo
+for repo in "${repos[@]}"; do
+  name=$(basename "$repo")
+  comm -13 "$out/$base/$name.tsv" "$out/branch/$name.tsv" >"$out/$name.added.tsv"
+  comm -23 "$out/$base/$name.tsv" "$out/branch/$name.tsv" >"$out/$name.removed.tsv"
+  added=$(wc -l <"$out/$name.added.tsv")
+  removed=$(wc -l <"$out/$name.removed.tsv")
+  printf '%10d %8d %8d  %s\n' "$(wc -l <"$out/branch/$name.tsv")" "$added" "$removed" "$name"
+  ((added + removed == 0)) || differs=1
+done
+exit "$differs"
