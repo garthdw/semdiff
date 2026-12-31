@@ -23,7 +23,7 @@ A language is a crate that implements the `LanguagePlugin` trait of `crates/semd
 5. In `crates/semdiff-languages/Cargo.toml`, add the crate as an optional dependency and the feature `lang-<name> = ["dep:semdiff-lang-<name>"]`, and list it in `default`. Add its `PLUGINS` to `ALL` in the source file, behind the feature.
 6. In `crates/semdiff/Cargo.toml`, add `lang-<name> = ["semdiff-languages/lang-<name>"]`, and list it in `default`.
 
-Keep knowledge of the language inside its crate. When shared code needs to treat it differently, add a field to `LanguageInfo` or a method to a trait, with a default. Don't compare names of languages.
+Keep knowledge of the language inside its crate. When shared code needs to treat it differently, add a field to `LanguageInfo` or a method to a trait, with a default. Don't compare names of languages. What a plugin reads from a manifest for its own use goes in a type of the plugin, kept as the `details` of the `Manifest`.
 
 ## Test the plugin
 

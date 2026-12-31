@@ -11,9 +11,9 @@ use semdiff_lang_api::syntax::{Syntax, SyntaxNode as Node};
 use semdiff_lang_api::tokens::LeafKind;
 use semdiff_lang_api::{
     Body, Chain, Comments, Export, Field, GraphRules, Implements, Import, LanguageGraph,
-    LanguageInfo, LanguagePlugin, Locals, Manifest, ManifestDetails, Mentioned, OpenedOwner,
-    Qualifier, References, Scoping, Slot, Start, Step, TestCandidate, UsedAs, Visit, is_braced,
-    signature_key, statements, walk_scoped,
+    LanguageInfo, LanguagePlugin, Locals, Manifest, Mentioned, OpenedOwner, Qualifier, References,
+    Scoping, Slot, Start, Step, TestCandidate, UsedAs, Visit, is_braced, signature_key, statements,
+    walk_scoped,
 };
 
 pub static PLUGINS: &[&dyn LanguagePlugin] = &[&CSharp];
@@ -241,7 +241,7 @@ impl LanguageGraph for CSharp {
 
     fn parse_manifest(&self, _name: &str, text: &str) -> Option<Manifest> {
         Some(Manifest {
-            details: ManifestDetails::Opens(project_usings(text).collect()),
+            opened: project_usings(text).collect(),
             ..Manifest::default()
         })
     }
