@@ -1,11 +1,12 @@
 //! Basic tree-sitter syntax highlighting for added files and added entities.
 
+use std::cell::{Cell, OnceCell};
 use std::ops::Range;
 
 use tree_sitter::{Node, Parser, Query, QueryCursor, StreamingIterator, Tree};
 
 use crate::render::style::Theme;
-use semdiff_lang_api::LanguagePlugin;
+use semdiff_lang_api::Language;
 
 /// Syntax roles mapped from tree-sitter highlight captures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,61 +73,140 @@ struct LineHighlights {
     spans: Vec<HighlightSpan>,
 }
 
+/// The fewest lines highlighted at once.
+const BLOCK: usize = 64;
+
 /// Non-overlapping highlight spans for each 1-based line of a file, along with
 /// each line's original byte length (so dedented rows can align their spans).
-pub(crate) struct FileHighlights {
-    lines: Vec<LineHighlights>,
+///
+/// A diff shows few lines of a large file, so they are worked out a block of
+/// lines at a time, once a row asks for one. A file without a tree of its diff
+/// is parsed with the first.
+pub(crate) struct FileHighlights<'a> {
+    language: Language,
+    source: &'a str,
+    query: &'static Query,
+    capture_styles: Vec<CaptureStyle>,
+    diffed: Option<&'a Tree>,
+    parsed: OnceCell<Option<Tree>>,
+    /// Where each line starts, and the end of the last.
+    line_starts: Vec<usize>,
+    lines: Vec<OnceCell<LineHighlights>>,
+    highlighted: Cell<usize>,
 }
 
-impl FileHighlights {
-    /// Byte length and highlight spans of 1-based `line`.
+impl<'a> FileHighlights<'a> {
+    /// `diffed` is the tree of `source`, if the diff has one. `None` when
+    /// `language` has no highlight query.
+    pub(crate) fn new(
+        language: Language,
+        source: &'a str,
+        diffed: Option<&'a Tree>,
+    ) -> Option<Self> {
+        let query = language.highlights_query()?;
+        let mut line_starts = vec![0];
+        let mut end = 0;
+        line_starts.extend(source.split_inclusive('\n').map(|line| {
+            end += line.len();
+            end
+        }));
+        let lines = (1..line_starts.len()).map(|_| OnceCell::new()).collect();
+        Some(Self {
+            language,
+            source,
+            query,
+            capture_styles: query_capture_styles(query),
+            diffed,
+            parsed: OnceCell::new(),
+            line_starts,
+            lines,
+            highlighted: Cell::new(0),
+        })
+    }
+
+    /// Byte length and highlight spans of 1-based `line`; `None` past the end
+    /// or when parsing fails.
     pub(crate) fn line(&self, line: usize) -> Option<(usize, &[HighlightSpan])> {
-        let entry = self.lines.get(line.checked_sub(1)?)?;
+        let index = line.checked_sub(1)?;
+        let cell = self.lines.get(index)?;
+        if cell.get().is_none() {
+            self.highlight(self.block_around(index));
+        }
+        let entry = cell.get()?;
         Some((entry.len, entry.spans.as_slice()))
     }
-}
 
-/// Computes per-line highlight spans for `source` in `language`. Returns `None`
-/// when `language` has no highlight query or parsing fails.
-pub(crate) fn highlight_file(
-    language: &dyn LanguagePlugin,
-    source: &str,
-) -> Option<FileHighlights> {
-    let query = language.highlights_query()?;
-    let mut parser = Parser::new();
-    parser.set_language(language.grammar()).ok()?;
-    let tree = parser.parse(language.grammar_text(source).as_bytes(), None)?;
-
-    let mut raw = Vec::new();
-    let mut cursor = QueryCursor::new();
-    let capture_styles = query_capture_styles(query);
-    collect_captures(
-        &mut cursor,
-        query,
-        &capture_styles,
-        tree.root_node(),
-        source,
-        0,
-        0,
-        &mut raw,
-    );
-
-    if let Some((node_kind, inline_grammar, inline_query)) = language.inline_highlights() {
-        collect_inline_captures(
-            &tree,
-            source,
-            node_kind,
-            inline_grammar,
-            inline_query,
-            query.pattern_count(),
-            &mut raw,
-        );
+    /// The lines to highlight along with the one at `index`. A query walks past
+    /// everything before its range, so blocks grow with what is done already: a
+    /// file shown whole takes few of them.
+    fn block_around(&self, index: usize) -> Range<usize> {
+        let is_done = |line: &usize| {
+            self.lines
+                .get(*line)
+                .is_none_or(|cell| cell.get().is_some())
+        };
+        let first = index - index % BLOCK;
+        let start = (first..index)
+            .rev()
+            .find(is_done)
+            .map_or(first, |done| done + 1);
+        let longest = start + BLOCK.max(self.highlighted.get() / 8);
+        let end = (index + 1..longest).find(is_done).unwrap_or(longest);
+        start..end
     }
 
-    let resolved = resolve_spans(raw);
-    Some(FileHighlights {
-        lines: split_by_line(source, &resolved),
-    })
+    fn tree(&self) -> Option<&Tree> {
+        self.diffed.or_else(|| {
+            self.parsed
+                .get_or_init(|| {
+                    let mut parser = Parser::new();
+                    parser.set_language(self.language.grammar()).ok()?;
+                    parser.parse(self.language.grammar_text(self.source).as_bytes(), None)
+                })
+                .as_ref()
+        })
+    }
+
+    fn highlight(&self, lines: Range<usize>) {
+        let Some(((tree, start), end)) = self
+            .tree()
+            .zip(self.line_starts.get(lines.start).copied())
+            .zip(self.line_starts.get(lines.end).copied())
+        else {
+            return;
+        };
+        let mut raw = Vec::new();
+        collect_captures(
+            QueryCursor::new().set_byte_range(start..end),
+            self.query,
+            &self.capture_styles,
+            tree.root_node(),
+            self.source,
+            0,
+            0,
+            &mut raw,
+        );
+        if let Some((node_kind, inline_grammar, inline_query)) = self.language.inline_highlights() {
+            collect_inline_captures(
+                tree,
+                self.source,
+                start..end,
+                node_kind,
+                inline_grammar,
+                inline_query,
+                self.query.pattern_count(),
+                &mut raw,
+            );
+        }
+        let shown = self.source.get(start..end).unwrap_or_default();
+        let highlighted = split_by_line(shown, start, &resolve_spans(raw));
+        self.highlighted
+            .set(self.highlighted.get() + highlighted.len());
+        for (cell, line) in self.lines.iter().skip(lines.start).zip(highlighted) {
+            // Set already only if a line was highlighted twice, to the same.
+            cell.get_or_init(|| line);
+        }
+    }
 }
 
 fn query_capture_styles(query: &Query) -> Vec<CaptureStyle> {
@@ -171,9 +251,12 @@ fn collect_captures(
     }
 }
 
+/// Of the nodes that overlap `within`.
+#[allow(clippy::too_many_arguments)]
 fn collect_inline_captures(
     tree: &Tree,
     source: &str,
+    within: Range<usize>,
     node_kind: &str,
     inline_grammar: &tree_sitter::Language,
     inline_query: &Query,
@@ -189,8 +272,9 @@ fn collect_inline_captures(
     let mut walk = tree.walk();
     'walk: loop {
         let node = walk.node();
-        if node.kind() == node_kind {
-            let range = node.byte_range();
+        let range = node.byte_range();
+        let is_within = range.start < within.end && within.start < range.end;
+        if is_within && node.kind() == node_kind {
             if let Some(slice) = source.get(range.clone())
                 && let Some(inline_tree) = inline_parser.parse(slice, None)
             {
@@ -205,7 +289,7 @@ fn collect_inline_captures(
                     raw,
                 );
             }
-        } else if walk.goto_first_child() {
+        } else if is_within && walk.goto_first_child() {
             continue;
         }
         while !walk.goto_next_sibling() {
@@ -337,10 +421,9 @@ fn push_span(resolved: &mut Vec<HighlightSpan>, range: Range<usize>, style: High
 }
 
 /// Splits file-level byte spans into line-relative byte spans matching
-/// `render::text_lines`.
-fn split_by_line(source: &str, spans: &[HighlightSpan]) -> Vec<LineHighlights> {
+/// `render::text_lines`, for the lines of `source`, which is at `offset` in the file.
+fn split_by_line(source: &str, mut offset: usize, spans: &[HighlightSpan]) -> Vec<LineHighlights> {
     let mut lines = Vec::new();
-    let mut offset = 0;
     let mut span_index = 0;
 
     for raw_line in source.split_inclusive('\n') {
@@ -471,13 +554,80 @@ mod tests {
         );
     }
 
+    /// Whatever order the rows ask in, each line must get what highlighting the
+    /// whole file at once gives it.
+    #[test]
+    fn a_block_of_lines_is_highlighted_as_in_the_whole_file() -> anyhow::Result<()> {
+        let languages = every_language();
+        let mut names = std::collections::BTreeSet::new();
+        for (_, tree) in semdiff_test_support::golden::fixture_trees()? {
+            for path in files_under(&tree)? {
+                let Ok(source) = std::fs::read_to_string(&path) else {
+                    continue;
+                };
+                let path = path.to_string_lossy();
+                let Some(language) = languages.for_text(&path, source.as_bytes()) else {
+                    continue;
+                };
+                let Some(whole) = FileHighlights::new(language, &source, None) else {
+                    continue;
+                };
+                names.insert(language.info().name);
+                let count = whole.lines.len();
+                whole.highlight(0..count);
+                let alone = FileHighlights::new(language, &source, None).expect("a query");
+                for index in 0..count {
+                    alone.highlight(index..index + 1);
+                }
+                let asked = FileHighlights::new(language, &source, None).expect("a query");
+                for line in (1..=count).rev().step_by(7).chain(1..=count) {
+                    assert_eq!(asked.line(line), whole.line(line), "{path}:{line}");
+                    assert_eq!(alone.line(line), whole.line(line), "{path}:{line}");
+                }
+            }
+        }
+        assert!(names.len() > 10, "{names:?}");
+        Ok(())
+    }
+
+    fn files_under(directory: &std::path::Path) -> anyhow::Result<Vec<std::path::PathBuf>> {
+        let mut files = Vec::new();
+        for entry in std::fs::read_dir(directory)? {
+            let path = entry?.path();
+            if path.is_dir() {
+                files.extend(files_under(&path)?);
+            } else {
+                files.push(path);
+            }
+        }
+        Ok(files)
+    }
+
+    #[test]
+    fn a_few_lines_of_a_long_file_highlight_little_of_it() {
+        let source = "let a = 1;\n".repeat(50_000);
+        let languages = every_language();
+        let rust = languages.for_text("a.rs", b"").expect("rust");
+        let highlights = FileHighlights::new(rust, &source, None).expect("rust highlights");
+        highlights.line(25_000).expect("a line in the middle");
+        assert_eq!(highlights.highlighted.get(), BLOCK);
+
+        let mut blocks = 0;
+        for line in 1..=50_000 {
+            let before = highlights.highlighted.get();
+            highlights.line(line).expect("a line");
+            blocks += usize::from(highlights.highlighted.get() > before);
+        }
+        assert!(blocks < 100, "{blocks} blocks");
+    }
+
     #[test]
     fn multiline_comment_highlights_every_line() {
         let Some(rust) = semdiff_languages::ALL.by_name("rust") else {
             return;
         };
         let source = "/* first\n   second */\nlet x = 1;\n";
-        let highlighted = highlight_file(rust, source).expect("rust highlights");
+        let highlighted = FileHighlights::new(rust, source, None).expect("rust highlights");
         let (_, first) = highlighted.line(1).expect("line 1");
         let (_, second) = highlighted.line(2).expect("line 2");
         assert_eq!(first, &[(0..8, Highlight::Comment)]);
@@ -490,7 +640,7 @@ mod tests {
             return;
         };
         let source = "const message = `hi ${format(name)}!`;\n";
-        let highlighted = highlight_file(javascript, source).expect("js highlights");
+        let highlighted = FileHighlights::new(javascript, source, None).expect("js highlights");
         let (_, spans) = highlighted.line(1).expect("line 1");
         let format_start = source.find("format").expect("format");
         let name_start = source.find("name").expect("name");

@@ -36,10 +36,14 @@ fn edited() -> FileChange {
 
 /// How many steps of `work` diffing and rendering the list took.
 fn rendering(work: Work) -> usize {
+    rendering_of(diffed, work)
+}
+
+fn rendering_of(diff: fn() -> FileChange, work: Work) -> usize {
     steps(work, || {
         let report = Report {
             schema_version: 1,
-            files: vec![diffed()],
+            files: vec![diff()],
             unmerged: Vec::new(),
         };
         render(&report, &RenderOptions::default());
@@ -94,4 +98,9 @@ fn finding_members_of_whole_changes_looks_at_each_entry_a_bounded_number_of_time
 #[test]
 fn finding_held_changes_looks_at_each_entry_a_bounded_number_of_times() {
     assert_bounded(rendering(Work::HoldsChanges));
+}
+
+#[test]
+fn finding_the_changes_around_and_inside_looks_at_each_entry_a_bounded_number_of_times() {
+    assert_bounded(rendering_of(edited, Work::ChangedCandidate));
 }

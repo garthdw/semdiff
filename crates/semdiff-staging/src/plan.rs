@@ -29,6 +29,7 @@ use semdiff_lang_api::Language;
 use semdiff_lang_api::syntax::Syntax;
 use semdiff_lang_api::tokens::{LeafKind, parse_tree};
 use semdiff_lang_api::{FastMap, FastSet};
+use tree_sitter::Tree;
 
 /// How the blank lines of one side of a file are staged.
 #[derive(Default)]
@@ -1329,6 +1330,11 @@ impl StagePlan {
             }
         }
         names
+    }
+
+    /// The syntax tree of the new side.
+    pub fn new_tree(&self) -> Option<&Tree> {
+        self.new.parsed.as_ref().map(|parsed| parsed.syntax.tree())
     }
 
     /// Each declaration that sits in one statement on the old side and in
