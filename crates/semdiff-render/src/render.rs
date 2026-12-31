@@ -33,7 +33,7 @@ use crate::render::style::{
     BOLD, ChangedLines, Collapse, Colors, DIM, Icons, Palette, SyntaxMode, Theme,
 };
 use crate::render::window::{
-    HunkBlocks, Inside, changed_inside, enclose_in_blocks, encloses, held_members, hunk_scopes,
+    ChangedEntities, HunkBlocks, Inside, enclose_in_blocks, held_members, hunk_scopes,
     member_labels, window,
 };
 use semdiff_core::file_lines::{FileLines, RelinedEnd, contains_line, text_lines};
@@ -135,6 +135,7 @@ struct FileView<'a> {
     language: Option<Language>,
     /// The spans of the changed entities other than the module, old and new.
     holders: &'a [Holders; 2],
+    changed: &'a ChangedEntities<'a>,
     /// Syntax highlights for the file's sides.
     highlights: Option<&'a FileSyntax<'a>>,
 }
@@ -660,6 +661,7 @@ impl<'a> Renderer<'a> {
             new_lines,
             language,
             holders,
+            changed,
             highlights,
         } = *view;
         // An entity that a syntax error keeps from being staged has none.
@@ -752,13 +754,7 @@ impl<'a> Renderer<'a> {
         let unit_rows = (entity.id == module)
             .then(|| {
                 self.module_rows(
-                    &tags,
-                    entity,
-                    &file.entities,
-                    plan?,
-                    old_lines,
-                    new_lines,
-                    highlights,
+                    &tags, entity, changed, plan?, old_lines, new_lines, highlights,
                 )
             })
             .flatten()
@@ -786,7 +782,7 @@ impl<'a> Renderer<'a> {
             self.body(
                 &tags,
                 entity,
-                &file.entities,
+                changed,
                 plan,
                 &whitespace,
                 old_lines,
@@ -1050,6 +1046,7 @@ impl<'a> Renderer<'a> {
                     .filter_map(|entity| side.pick(&entity.old_span, &entity.new_span).as_ref()),
             )
         });
+        let changed = ChangedEntities::new(&file.entities);
         let highlights = self.file_syntax(language, new_text, file.status);
         let view = FileView {
             file,
@@ -1062,6 +1059,7 @@ impl<'a> Renderer<'a> {
             new_lines: &new_lines,
             language,
             holders: &holders,
+            changed: &changed,
             highlights: highlights.as_ref(),
         };
         let mut blocks: Vec<ShownBlock> = Vec::new();
@@ -1624,7 +1622,7 @@ impl<'a> Renderer<'a> {
         &self,
         tags: &Tags,
         entity: &EntityChange,
-        entities: &[EntityChange],
+        changed: &ChangedEntities,
         plan: &StagePlan,
         old_text: &[&str],
         new_text: &[&str],
@@ -1718,7 +1716,7 @@ impl<'a> Renderer<'a> {
         // whitespace staged with an item, or a line of an unchanged entity git
         // aligns elsewhere.
         if let Some(end) = lines.relined_end.filter(|end| end.new == new_text.len()) {
-            let outside = lines.outside(entities, &entity.id);
+            let outside = lines.outside(changed.entities, &entity.id);
             let holds = |side: Side, line: usize| {
                 outside.iter().any(|(old, new)| {
                     side.pick(old, new)
@@ -1759,7 +1757,7 @@ impl<'a> Renderer<'a> {
         // last line, where it is staged apart from it. So is one that a
         // unit's lines are around (a new wrapper). The module's top-level
         // entities are blocks of their own, also when they are indented.
-        let children = changed_inside(entity, entities, |side, member, span| {
+        let children = changed.inside_where(entity, |side, member, span| {
             let (text, unit_lines): (_, fn(&ChangeUnit) -> Option<LineRange>) = match side {
                 Side::New => (new_text, |unit| unit.new_lines),
                 Side::Old => (old_text, |unit| unit.old_lines),
@@ -1978,7 +1976,7 @@ impl<'a> Renderer<'a> {
         &self,
         tags: &Tags,
         entity: &EntityChange,
-        entities: &[EntityChange],
+        changed: &ChangedEntities,
         plan: Option<&StagePlan>,
         whitespace: &[LinePair],
         old_text: &[&str],
@@ -1993,6 +1991,7 @@ impl<'a> Renderer<'a> {
             renamed: self.options.collapse.renamed && !is_field,
             ..self.options.collapse
         };
+        let entities = changed.entities;
         let (old_span, new_span) = (entity.old_span.as_ref(), entity.new_span.as_ref());
         let old_lines = span_lines(old_text, old_span);
         let new_lines = span_lines(new_text, new_span);
@@ -2111,7 +2110,7 @@ impl<'a> Renderer<'a> {
                     && let (Some(_), Some(old_span), Some(new_span)) =
                         (tags.lines, old_span, new_span)
                     && let Some(block) = self.segment_entity_rows(
-                        tags, entity, entities, plan, whitespace, old_span, new_span, old_text,
+                        tags, entity, changed, plan, whitespace, old_span, new_span, old_text,
                         new_text, renamed, highlights,
                     )
                 {
@@ -2127,10 +2126,7 @@ impl<'a> Renderer<'a> {
                     index: 0,
                     number: new_first,
                 };
-                let changed_inside = changed_inside(entity, entities, |side, _, span| {
-                    side.pick(old_span, new_span)
-                        .is_some_and(|outer| encloses(outer, span))
-                });
+                let changed_inside = changed.inside(entity, old_span, new_span);
                 let rows = if entity.parse_error {
                     diff_rows(old, new, &Emphasis::Words)
                 } else {
@@ -2139,7 +2135,7 @@ impl<'a> Renderer<'a> {
                     let mut new_spans = line_spans(&tokens.new, new_span, new_lines);
                     mark_hidden_parents(
                         entity,
-                        entities,
+                        changed,
                         (old_lines, new_lines),
                         (&mut old_spans, &mut new_spans),
                     );
@@ -2258,7 +2254,7 @@ impl<'a> Renderer<'a> {
         &self,
         tags: &Tags,
         entity: &EntityChange,
-        entities: &[EntityChange],
+        changed: &ChangedEntities,
         plan: Option<&StagePlan>,
         whitespace: &[LinePair],
         old_span: &Span,
@@ -2280,10 +2276,7 @@ impl<'a> Renderer<'a> {
             runs: mut segments,
             kept_pairs,
         } = plan_runs(plan_segments, false);
-        let changed_inside = changed_inside(entity, entities, |side, _, span| {
-            side.pick(Some(old_span), Some(new_span))
-                .is_some_and(|outer| encloses(outer, span))
-        });
+        let changed_inside = changed.inside(entity, Some(old_span), Some(new_span));
         // Deleted child entities live only on `Side::Old`; adding a run for
         // any uncovered one lets `window()` place its `Row::Member` marker.
         for child in changed_inside
@@ -2307,7 +2300,7 @@ impl<'a> Renderer<'a> {
         let mut new_spans = line_spans(&tokens.new, Some(new_span), new_lines);
         mark_hidden_parents(
             entity,
-            entities,
+            changed,
             (old_lines, new_lines),
             (&mut old_spans, &mut new_spans),
         );
@@ -3084,26 +3077,20 @@ type LineSpans = [Vec<Range<usize>>];
 /// then, which leaves such a line to the entity.
 fn mark_hidden_parents(
     entity: &EntityChange,
-    entities: &[EntityChange],
+    changed: &ChangedEntities,
     (old_lines, new_lines): (&[&str], &[&str]),
     (old_spans, new_spans): (&mut LineSpans, &mut LineSpans),
 ) {
     let Some(span) = &entity.new_span else {
         return;
     };
-    let shared = |line: usize| {
-        entities.iter().any(|parent| {
-            parent.parse_error
-                && !contains_line(&parent.nested_lines, line)
-                && parent
-                    .new_span
-                    .as_ref()
-                    .is_some_and(|outer| encloses(outer, span))
-        })
-    };
     let last_index = |lines: &[&str]| lines.len().saturating_sub(1);
-    let first = shared(span.start_line).then_some((0, 0));
-    let last = shared(span.end_line).then(|| (last_index(old_lines), last_index(new_lines)));
+    let first = changed
+        .has_broken_parent(span, span.start_line)
+        .then_some((0, 0));
+    let last = changed
+        .has_broken_parent(span, span.end_line)
+        .then(|| (last_index(old_lines), last_index(new_lines)));
     for (old, new) in first.into_iter().chain(last) {
         if let (Some(old_line), Some(new_line), Some(old_marks), Some(new_marks)) = (
             old_lines.get(old),

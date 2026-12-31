@@ -20,9 +20,12 @@ pub enum Work {
     /// Building a plan looked at an entity for whether it lies within one
     /// changed whole.
     WholeMember,
+    /// Rendering looked at a changed entity for whether it lies within, or
+    /// around, another one.
+    ChangedCandidate,
 }
 
-const KINDS: usize = 6;
+const KINDS: usize = 7;
 
 thread_local! {
     static DONE: Cell<[usize; KINDS]> = const { Cell::new([0; KINDS]) };
