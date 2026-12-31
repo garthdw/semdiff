@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Build one integration test and keep its executable, unless it is there:
+#
+#   scripts/build-test PACKAGE TEST FILE [REF]
+#
+# FILE is an absolute path. Without REF, the test is built from the files as
+# they are now, committed or not.
+set -euo pipefail
+
+package=$1 test=$2 file=$3 ref=${4:-}
+[[ ! -x "$file" ]] || exit 0
+
+cd "$(dirname "$0")/.."
+
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+
+if [[ -n "$ref" ]]; then
+  echo "building $(git log -1 --format='%h %s' "$ref")" >&2
+  mkdir "$scratch/tree"
+  git archive "$ref" | tar -x -C "$scratch/tree"
+  cd "$scratch/tree"
+  export CARGO_TARGET_DIR=$scratch/tree/target
+fi
+executable=$(nice cargo test --quiet --locked --profile profiling -p "$package" --test "$test" --no-run \
+  --message-format json-render-diagnostics |
+  jq -r --arg test "$test" 'select(.executable and .target.name == $test) | .executable')
+# Under its own name only once complete, as others may look for it meanwhile.
+cp "$executable" "$file.$$"
+mv "$file.$$" "$file"

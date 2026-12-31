@@ -41,13 +41,6 @@ trap 'rm -rf "$scratch"' EXIT
 mkdir -p "$out/$base" "$out/branch"
 rm -f "$out"/*.tsv "$out"/branch/*.tsv
 
-# Build the test in the current directory and print the path of its executable.
-build() {
-  nice cargo test --quiet --locked --profile profiling -p semdiff-impact --test graph_golden --no-run \
-    --message-format json-render-diagnostics |
-    jq -r 'select(.executable and .target.name == "graph_golden") | .executable'
-}
-
 # edges EXECUTABLE REPO FILE: write the edges of the repo to the file.
 edges() {
   SEMDIFF_EDGES_REPOS=$2 SEMDIFF_EDGES_OUT=$scratch \
@@ -66,19 +59,13 @@ for repo in "${repos[@]}"; do
   [[ -f "$(edges_of_base "${repo%/}")" ]] || missing+=("${repo%/}")
 done
 if ((${#missing[@]})); then
-  if [[ ! -x "$out/$base/graph_golden" ]]; then
-    echo "building $(git log -1 --format='%h %s' "$base")" >&2
-    mkdir "$scratch/tree"
-    git archive "$base" | tar -x -C "$scratch/tree"
-    executable=$(cd "$scratch/tree" && CARGO_TARGET_DIR=$scratch/tree/target build)
-    cp "$executable" "$out/$base/partial"
-    mv "$out/$base/partial" "$out/$base/graph_golden"
-  fi
+  scripts/build-test semdiff-impact graph_golden "$out/$base/graph_golden" "$base"
   for repo in "${missing[@]}"; do
     edges "$out/$base/graph_golden" "$repo" "$(edges_of_base "$repo")"
   done
 fi
-executable=$(build)
+executable=$scratch/graph_golden
+scripts/build-test semdiff-impact graph_golden "$executable"
 
 differs=0
 printf '%10s %8s %8s  %s\n' edges added removed repo
