@@ -136,7 +136,8 @@ fn edges_of_the_last_commit() -> Result<()> {
     };
     for root in env::split_paths(&repositories) {
         let name = root.file_name().context("repository name")?;
-        let repository = Repository::of_diff(&languages, &root, &source)?;
+        let repository = Repository::of_diff(&languages, &root, &source)
+            .with_context(|| root.display().to_string())?;
         let edges: BTreeSet<_> = repository.edges()?.collect();
         // Named so once complete: the script keeps what is there.
         let partial = out.join("partial");
