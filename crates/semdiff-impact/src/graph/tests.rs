@@ -6502,3 +6502,253 @@ fn a_constant_in_a_rust_pattern_is_a_use_of_it() {
         ["a.rs::function::run", "a.rs::function::walk"]
     );
 }
+
+#[test]
+fn a_typescript_namespace_is_a_scope() {
+    let rules = "export function total() {}\nexport class Table { put() {} }\n";
+    for (case, shop, cart, id, expected) in [
+        (
+            "an exported alias",
+            "import * as rules from './rules';\nexport namespace Shop { export import total = rules.total; }\n",
+            "import { Shop } from './shop';\nfunction f() { Shop.total(); }\n",
+            "rules.ts::function::total",
+            &["cart.ts::function::f", "shop.ts::internal_module::Shop"][..],
+        ),
+        (
+            "an alias of a namespace",
+            "import * as rules from './rules';\nexport namespace Shop { export import all = rules; }\n",
+            "import { Shop } from './shop';\nfunction f() { Shop.all.total(); }\n",
+            "rules.ts::function::total",
+            &["cart.ts::function::f"][..],
+        ),
+        (
+            "an alias used in its namespace",
+            "import * as rules from './rules';\nnamespace Shop { import total = rules.total; function f() { total(); } }\n",
+            "",
+            "rules.ts::function::total",
+            &[
+                "shop.ts::internal_module::Shop",
+                "shop.ts::internal_module::Shop::f",
+            ][..],
+        ),
+        (
+            "an alias of a type",
+            "import * as rules from './rules';\nexport namespace Shop { export import Desk = rules.Table; }\n",
+            "import { Shop } from './shop';\nfunction f(desk: Shop.Desk) { desk.put(); }\n",
+            "rules.ts::class::Table::put",
+            &["cart.ts::function::f"][..],
+        ),
+        (
+            "an alias in a file",
+            "import * as rules from './rules';\nimport total = rules.total;\nfunction f() { total(); }\n",
+            "",
+            "rules.ts::function::total",
+            &["shop.ts::function::f"][..],
+        ),
+        (
+            "an alias of a sibling",
+            "namespace Shop { export function pay() {} }\nimport pay = Shop.pay;\nfunction f() { pay(); }\n",
+            "",
+            "shop.ts::internal_module::Shop::pay",
+            &["shop.ts::function::f"][..],
+        ),
+        (
+            "a name of the file",
+            "function pay() {}\nnamespace Shop { function f() { pay(); } }\n",
+            "",
+            "shop.ts::function::pay",
+            &["shop.ts::internal_module::Shop::f"][..],
+        ),
+        (
+            "an import of the file",
+            "import { total } from './rules';\nnamespace Shop { function f() { total(); } }\n",
+            "",
+            "rules.ts::function::total",
+            &["shop.ts::internal_module::Shop::f"][..],
+        ),
+        (
+            "a sibling",
+            "namespace Shop { export function pay() {}\nfunction f() { pay(); } }\n",
+            "",
+            "shop.ts::internal_module::Shop::pay",
+            &["shop.ts::internal_module::Shop::f"][..],
+        ),
+        (
+            "a sibling type",
+            "namespace Shop { export class Cart { add() {} }\nfunction f(cart: Cart) { cart.add(); } }\n",
+            "",
+            "shop.ts::internal_module::Shop::Cart::add",
+            &["shop.ts::internal_module::Shop::f"][..],
+        ),
+        (
+            "a sibling in another part",
+            "namespace Shop { export function pay() {} }\nnamespace Shop { function f() { pay(); } }\n",
+            "",
+            "shop.ts::internal_module::Shop#1::pay",
+            &["shop.ts::internal_module::Shop#2::f"][..],
+        ),
+        (
+            "a member",
+            "export namespace Shop { export function pay() {} }\n",
+            "import { Shop } from './shop';\nfunction f() { Shop.pay(); }\n",
+            "shop.ts::internal_module::Shop::pay",
+            &["cart.ts::function::f"][..],
+        ),
+        (
+            "a member of a class of that name",
+            "export class Shop { static open() {} }\nexport namespace Shop { export function pay() {} }\n",
+            "import { Shop } from './shop';\nfunction f() { Shop.open(); Shop.pay(); }\n",
+            "shop.ts::class::Shop::open.static",
+            &["cart.ts::function::f"][..],
+        ),
+        (
+            "a member beside a class of that name",
+            "export class Shop { static open() {} }\nexport namespace Shop { export function pay() {} }\n",
+            "import { Shop } from './shop';\nfunction f() { Shop.open(); Shop.pay(); }\n",
+            "shop.ts::internal_module::Shop::pay",
+            &["cart.ts::function::f"][..],
+        ),
+        (
+            "a type",
+            "export namespace Shop { export class Cart { add() {} } }\n",
+            "import { Shop } from './shop';\nfunction f(cart: Shop.Cart) { cart.add(); }\n",
+            "shop.ts::internal_module::Shop::Cart::add",
+            &["cart.ts::function::f"][..],
+        ),
+        (
+            "a type of the file around it",
+            "class Cart { add() {} }\nnamespace Shop { export namespace Till { function f(cart: Cart) { cart.add(); } } }\n",
+            "",
+            "shop.ts::class::Cart::add",
+            &["shop.ts::internal_module::Shop::Till::f"][..],
+        ),
+        (
+            "an array of a type of the file around it",
+            "interface Cart { add(): void }\nnamespace Shop { function f() { const carts: Cart[] = [];\nfor (const cart of carts) cart.add(); } }\n",
+            "",
+            "shop.ts::interface::Cart::add",
+            &["shop.ts::internal_module::Shop::f"][..],
+        ),
+        (
+            "an array that a namespace holds",
+            "interface Cart { add(): void }\nnamespace Shop { const carts: Cart[] = [];\nfunction f() { for (const cart of carts) cart.add(); } }\n",
+            "",
+            "shop.ts::interface::Cart::add",
+            &["shop.ts::internal_module::Shop::f"][..],
+        ),
+        (
+            "a type that shares its name",
+            "interface Cart { add(): void }\nnamespace Cart { export function f(cart: Cart) { cart.add(); } }\n",
+            "",
+            "shop.ts::interface::Cart::add",
+            &["shop.ts::internal_module::Cart::f"][..],
+        ),
+        (
+            "a name of the ambient module around it",
+            "declare module 'shop' { interface Cart {}\nnamespace Till { function f(cart: Cart): void; } }\n",
+            "",
+            "shop.ts::module::'shop'::Cart",
+            &["shop.ts::module::'shop'::Till::f"][..],
+        ),
+        (
+            "a type that shares its name, through an import of all",
+            "export interface Cart { add(): void }\nexport namespace Cart { export function make() {} }\n",
+            "import * as all from './shop';\nfunction f(cart: all.Cart) { cart.add(); all.Cart.make(); }\n",
+            "shop.ts::interface::Cart::add",
+            &["cart.ts::function::f"][..],
+        ),
+        (
+            "a member beside a type of its name, through an import of all",
+            "export interface Cart { add(): void }\nexport namespace Cart { export function make() {} }\n",
+            "import * as all from './shop';\nfunction f(cart: all.Cart) { cart.add(); all.Cart.make(); }\n",
+            "shop.ts::internal_module::Cart::make",
+            &["cart.ts::function::f"][..],
+        ),
+        (
+            "a type in another ambient module",
+            "declare module 'shop' { namespace Till { interface Cart {} } }\ndeclare module 'shop/all' { import { Till } from 'shop';\nfunction f(cart: Till.Cart): void; }\n",
+            "",
+            "shop.ts::module::'shop'::Till::Cart",
+            &["shop.ts::module::'shop/all'::f"][..],
+        ),
+        (
+            "a type of the same file",
+            "export namespace Shop { export class Cart { add() {} } }\nfunction f(cart: Shop.Cart) { cart.add(); }\n",
+            "",
+            "shop.ts::internal_module::Shop::Cart::add",
+            &["shop.ts::function::f"][..],
+        ),
+        (
+            "a supertype",
+            "export namespace Shop { export class Cart { add() {} } }\n",
+            "import { Shop } from './shop';\nclass Big extends Shop.Cart { f() { this.add(); } }\n",
+            "shop.ts::internal_module::Shop::Cart::add",
+            &["cart.ts::class::Big::f"][..],
+        ),
+        (
+            "a new value",
+            "export namespace Shop { export class Cart { add() {} } }\n",
+            "import { Shop } from './shop';\nfunction f() { new Shop.Cart().add(); }\n",
+            "shop.ts::internal_module::Shop::Cart::add",
+            &["cart.ts::function::f"][..],
+        ),
+        (
+            "a dotted one",
+            "export namespace Shop.Till { export function pay() {} }\n",
+            "import { Shop } from './shop';\nfunction f() { Shop.Till.pay(); }\n",
+            "shop.ts::internal_module::Shop.Till::pay",
+            &["cart.ts::function::f"][..],
+        ),
+        (
+            "a constant",
+            "export namespace Shop { export const pay = () => 1; }\n",
+            "import { Shop } from './shop';\nfunction f() { Shop.pay(); }\n",
+            "shop.ts::internal_module::Shop::pay",
+            &["cart.ts::function::f"][..],
+        ),
+        (
+            "a type through an import of all",
+            "export namespace Shop { export class Cart { add() {} } }\n",
+            "import * as all from './shop';\nfunction f(cart: all.Shop.Cart) { cart.add(); }\n",
+            "shop.ts::internal_module::Shop::Cart::add",
+            &["cart.ts::function::f"][..],
+        ),
+        (
+            "a nested one",
+            "export namespace Shop { export namespace Till { export function pay() {} } }\n",
+            "import { Shop } from './shop';\nfunction f() { Shop.Till.pay(); }\n",
+            "shop.ts::internal_module::Shop::Till::pay",
+            &["cart.ts::function::f"][..],
+        ),
+    ] {
+        let graph = graph_of(&[("rules.ts", rules), ("shop.ts", shop), ("cart.ts", cart)]);
+        assert!(graph.entity(id).is_some(), "no entity {id}");
+        assert_eq!(dependents(&graph, id), expected, "{case}");
+    }
+}
+
+#[test]
+fn what_is_in_one_typescript_namespace_is_not_seen_from_another() {
+    for (shop, id) in [
+        (
+            "namespace Shop { export function pay() {} }\nnamespace Till { function pay() {}\nfunction f() { pay(); } }\n",
+            "shop.ts::internal_module::Shop::pay",
+        ),
+        (
+            "function pay() {}\nnamespace Till { function pay() {}\nfunction f() { pay(); } }\n",
+            "shop.ts::function::pay",
+        ),
+        (
+            "namespace Shop { export class Cart { add() {} } }\nnamespace Till { class Cart { add() {} }\nfunction f(cart: Cart) { cart.add(); } }\n",
+            "shop.ts::internal_module::Shop::Cart::add",
+        ),
+        (
+            "namespace Shop { export function pay() {} }\nfunction f() { pay(); }\n",
+            "shop.ts::internal_module::Shop::pay",
+        ),
+    ] {
+        let graph = graph_of(&[("shop.ts", shop)]);
+        assert!(graph.entity(id).is_some(), "no entity {id}");
+        assert_eq!(dependents(&graph, id), [""; 0], "{shop}");
+    }
+}
