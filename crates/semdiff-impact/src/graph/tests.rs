@@ -5358,6 +5358,41 @@ fn python_names_imported_by_a_package_are_reached_through_it() {
 }
 
 #[test]
+fn a_typescript_star_export_offers_a_namespace_unless_it_is_the_default() {
+    let graph = graph_of(&[
+        (
+            "cart.ts",
+            "export function total() {}\nexport function count() {}\n",
+        ),
+        (
+            "shop.ts",
+            "import * as cart from './cart';\nexport { cart, cart as default };\n",
+        ),
+        ("index.ts", "export * from './shop';\n"),
+        (
+            "named.ts",
+            "import { cart } from './index';\nfunction f() { cart.total(); }\n",
+        ),
+        (
+            "default.ts",
+            "import cart from './index';\nfunction g() { cart.count(); }\n",
+        ),
+        (
+            "direct.ts",
+            "import cart from './shop';\nfunction h() { cart.count(); }\n",
+        ),
+    ]);
+    assert_eq!(
+        dependents(&graph, "cart.ts::function::total"),
+        ["named.ts::function::f"]
+    );
+    assert_eq!(
+        dependents(&graph, "cart.ts::function::count"),
+        ["direct.ts::function::h"]
+    );
+}
+
+#[test]
 fn rust_pub_use_re_exports_names_and_modules() {
     let graph = graph_of(&[
         (
@@ -5381,6 +5416,105 @@ fn rust_pub_use_re_exports_names_and_modules() {
         ["tests/t.rs::function::t"]
     );
     assert!(dependents(&graph, "src/a.rs::function::hidden").is_empty());
+}
+
+/// The uses of `Table`, a type of the crate `rules_crate`, in a crate `game`
+/// of the source `game`, past the crates `app` and `facade`.
+fn uses_past_a_facade(app: &str, facade: &str, game: &str) -> Vec<String> {
+    let graph = graph_of(&[
+        ("rules/Cargo.toml", "[package]\nname = \"rules_crate\"\n"),
+        ("rules/src/lib.rs", "mod table;\npub use table::Table;\n"),
+        ("rules/src/table.rs", "pub struct Table;\n"),
+        ("app/Cargo.toml", "[package]\nname = \"app\"\n"),
+        ("app/src/lib.rs", app),
+        ("app/src/tables.rs", "pub use rules_crate::Table;\n"),
+        ("facade/Cargo.toml", "[package]\nname = \"facade\"\n"),
+        ("facade/src/lib.rs", facade),
+        ("game/Cargo.toml", "[package]\nname = \"game\"\n"),
+        ("game/src/lib.rs", game),
+    ]);
+    dependents(&graph, "rules/src/table.rs::struct::Table")
+}
+
+#[test]
+fn a_rust_crate_re_exported_whole_offers_its_names() {
+    for (app, game) in [
+        (
+            "pub use rules_crate as rules;\n",
+            "use app::rules::Table;\nstruct Uses(Table);\n",
+        ),
+        (
+            "pub use rules_crate;\n",
+            "use app::rules_crate::Table;\nstruct Uses(Table);\n",
+        ),
+        (
+            "pub use rules_crate as rules;\n",
+            "use app::rules::*;\nstruct Uses(Table);\n",
+        ),
+        (
+            "pub use rules_crate as rules;\n",
+            "use app::rules;\nstruct Uses(rules::Table);\n",
+        ),
+        (
+            "pub use rules_crate as rules;\n",
+            "struct Uses(app::rules::Table);\n",
+        ),
+    ] {
+        assert_eq!(
+            uses_past_a_facade(app, "", game),
+            ["game/src/lib.rs::struct::Uses"],
+            "{app}{game}"
+        );
+    }
+}
+
+#[test]
+fn a_rust_module_is_found_through_the_re_exports_of_another_crate() {
+    for (app, facade, game) in [
+        (
+            "pub use rules_crate as rules;\n",
+            "pub use app::*;\n",
+            "use facade::rules::Table;\nstruct Uses(Table);\n",
+        ),
+        (
+            "pub mod tables;\n",
+            "pub use app::*;\n",
+            "use facade::tables::Table;\nstruct Uses(Table);\n",
+        ),
+        (
+            "pub mod tables;\n",
+            "pub use app::tables as offered;\n",
+            "use facade::offered::Table;\nstruct Uses(Table);\n",
+        ),
+        (
+            "pub use rules_crate as rules;\n",
+            "pub use app::rules::Table;\n",
+            "use facade::Table;\nstruct Uses(Table);\n",
+        ),
+        (
+            "pub use rules_crate as rules;\n",
+            "pub use app::rules::*;\n",
+            "use facade::Table;\nstruct Uses(Table);\n",
+        ),
+    ] {
+        assert_eq!(
+            uses_past_a_facade(app, facade, game),
+            ["game/src/lib.rs::struct::Uses"],
+            "{app}{facade}{game}"
+        );
+    }
+}
+
+#[test]
+fn rust_crates_that_re_export_each_other_end_the_search_for_a_module() {
+    assert!(
+        uses_past_a_facade(
+            "pub use facade::*;\n",
+            "pub use app::*;\n",
+            "use facade::rules::Table;\nstruct Uses(Table);\n",
+        )
+        .is_empty()
+    );
 }
 
 #[cfg(unix)]

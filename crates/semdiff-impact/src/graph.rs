@@ -1271,9 +1271,6 @@ impl<'a> Resolver<'a> {
             embeds_outside: HashSet::new(),
         };
         let mut alias_holders = HashSet::new();
-        for file in parsed {
-            resolver.add_exports(file, index, &mut alias_holders);
-        }
         for node in nodes
             .iter()
             .filter(|node| node.parent.is_none() && node.kind == "module")
@@ -1285,6 +1282,24 @@ impl<'a> Resolver<'a> {
                     .namespaces
                     .entry((state.scope, node.name.as_str()))
                     .or_insert(child);
+            }
+        }
+        // A path can go through what another file offers, which may only be
+        // known once that file's own exports are.
+        let mut pending: Vec<_> = parsed
+            .iter()
+            .flat_map(|file| file.exports.iter().map(move |export| (file, export)))
+            .collect();
+        loop {
+            let before = pending.len();
+            pending.retain(|(file, export)| {
+                resolver
+                    .add_export(file, export, index, &mut alias_holders)
+                    .is_none()
+                    && file.language.rules().submodules_first
+            });
+            if pending.len() == before {
+                break;
             }
         }
         for (position, node) in nodes.iter().enumerate() {
@@ -1588,92 +1603,96 @@ impl<'a> Resolver<'a> {
 
     /// Where `file` offers names it does not declare. A name it imports and
     /// offers under the same name is offered from where it was imported.
-    fn add_exports(
+    /// `None` when the module that `export` names is not found.
+    fn add_export(
         &mut self,
         file: &'a Parsed,
+        (export, holder): &'a (Export, Option<usize>),
         index: &FileIndex<'a>,
         alias_holders: &mut HashSet<usize>,
-    ) {
+    ) -> Option<()> {
         let scope = self.scope(&file.path);
-        let resolve = |module: &str| file.language.resolve_module(&file.path, module, index);
+        let resolve = |module: &str| {
+            self.module_named(file.language, module, |module| {
+                file.language.resolve_module(&file.path, module, index)
+            })
+        };
         let imported = |local: &str| {
             file.imports
                 .iter()
                 .find(|import| import.within.is_none() && import.local.as_deref() == Some(local))
         };
-        for (export, holder) in &file.exports {
-            match export {
-                Export::Alias {
-                    name,
-                    module,
-                    member,
-                    ..
-                } => {
-                    let name = name.as_str();
-                    let imported = member
-                        .as_deref()
-                        .filter(|_| module.is_none())
-                        .and_then(imported);
-                    let (target, member) = match (module, member.as_deref(), imported) {
-                        (_, _, Some(import)) => (resolve(&import.module), import.member.as_deref()),
-                        (Some(module), member, None) => (resolve(module), member),
-                        (None, member, None) => (Some(scope), member),
-                    };
-                    let Some(target) = target else { continue };
-                    match member {
-                        Some(member) if (target, member) != (scope, name) => {
-                            self.aliases
-                                .entry((scope, name))
-                                .or_default()
-                                .push((target, member));
-                            if let Some(holder) = holder {
-                                alias_holders.insert(*holder);
-                                self.alias_entities.push((*holder, (target, member)));
-                            }
-                        }
-                        Some(_) => {}
-                        None => {
-                            self.namespaces.insert((scope, name), target);
-                        }
-                    }
-                }
-                // An imported `local` offers the members of what it names:
-                // a whole module's names, or a member's own members.
-                Export::Members { local } => {
-                    let (target, member) = match imported(local) {
-                        Some(import) => (resolve(&import.module), import.member.as_deref()),
-                        None => (Some(scope), Some(local.as_str())),
-                    };
-                    let Some(target) = target else { continue };
-                    match member {
-                        Some(member) => {
-                            self.module_members.insert(scope, (target, member));
-                        }
-                        None => self
-                            .stars
-                            .entry(scope)
-                            .or_default()
-                            .push((target, file.language)),
-                    }
-                }
-                Export::Own { name, member } => {
-                    if name != member {
+        match export {
+            Export::Alias {
+                name,
+                module,
+                member,
+                ..
+            } => {
+                let name = name.as_str();
+                let imported = member
+                    .as_deref()
+                    .filter(|_| module.is_none())
+                    .and_then(imported);
+                let (target, member) = match (module, member.as_deref(), imported) {
+                    (_, _, Some(import)) => (resolve(&import.module), import.member.as_deref()),
+                    (Some(module), member, None) => (resolve(module), member),
+                    (None, member, None) => (Some(scope), member),
+                };
+                let target = target?;
+                match member {
+                    Some(member) if (target, member) != (scope, name) => {
                         self.aliases
                             .entry((scope, name))
                             .or_default()
-                            .push((scope, member));
+                            .push((target, member));
+                        if let Some(holder) = holder {
+                            alias_holders.insert(*holder);
+                            self.alias_entities.push((*holder, (target, member)));
+                        }
                     }
-                }
-                Export::All { module } => {
-                    if let Some(target) = resolve(module) {
-                        self.stars
-                            .entry(scope)
-                            .or_default()
-                            .push((target, file.language));
+                    Some(_) => {}
+                    None => {
+                        self.namespaces.insert((scope, name), target);
                     }
                 }
             }
+            // An imported `local` offers the members of what it names:
+            // a whole module's names, or a member's own members.
+            Export::Members { local } => {
+                let (target, member) = match imported(local) {
+                    Some(import) => (resolve(&import.module), import.member.as_deref()),
+                    None => (Some(scope), Some(local.as_str())),
+                };
+                let target = target?;
+                match member {
+                    Some(member) => {
+                        self.module_members.insert(scope, (target, member));
+                    }
+                    None => self
+                        .stars
+                        .entry(scope)
+                        .or_default()
+                        .push((target, file.language)),
+                }
+            }
+            Export::Own { name, member } => {
+                if name != member {
+                    self.aliases
+                        .entry((scope, name))
+                        .or_default()
+                        .push((scope, member));
+                }
+            }
+            Export::All { module } => {
+                let target = resolve(module)?;
+                self.stars
+                    .entry(scope)
+                    .or_default()
+                    .push((target, file.language));
+            }
         }
+        Some(())
     }
 
     fn resolve_imports(
@@ -1688,10 +1707,12 @@ impl<'a> Resolver<'a> {
         // walks directories for the manifest and the crate root each time.
         let resolved: RefCell<HashMap<&'a str, Option<&'a str>>> = RefCell::default();
         let resolve = |module: &'a str| {
-            *resolved
-                .borrow_mut()
-                .entry(module)
-                .or_insert_with(|| resolve_spelled(module))
+            self.module_named(file.language, module, |module| {
+                *resolved
+                    .borrow_mut()
+                    .entry(module)
+                    .or_insert_with(|| resolve_spelled(module))
+            })
         };
         let mut imports = FileImports {
             globs: file
@@ -1733,8 +1754,8 @@ impl<'a> Resolver<'a> {
                 "."
             };
             let as_module = || {
-                let offered = resolve(&import.module)
-                    .and_then(|target| self.namespaces.get(&(target, member)).copied());
+                let offered =
+                    resolve(&import.module).and_then(|target| self.offered(target, member));
                 offered.or_else(|| {
                     file.language
                         .rules()
@@ -1798,13 +1819,19 @@ impl<'a> Resolver<'a> {
         // What a module offers under a name wins over a declaration of that
         // name it keeps to itself.
         aliased.or(declared).or_else(|| {
-            self.stars
-                .get(scope)
-                .into_iter()
-                .flatten()
-                .filter(|(_, language)| name != "default" || language.rules().star_exports_default)
-                .find_map(|&(target, _)| self.declared_through(target, name, seen))
+            self.offered_whole(scope, name)
+                .find_map(|target| self.declared_through(target, name, seen))
         })
+    }
+
+    /// The modules `scope` offers whole, when that offers their `name` too.
+    fn offered_whole(&self, scope: &str, name: &str) -> impl Iterator<Item = &'a str> {
+        self.stars
+            .get(scope)
+            .into_iter()
+            .flatten()
+            .filter(move |(_, language)| name != "default" || language.rules().star_exports_default)
+            .map(|&(target, _)| target)
     }
 
     /// The entity `position` sits in, or for a method declared apart from its
@@ -1929,9 +1956,57 @@ impl<'a> Resolver<'a> {
         }
     }
 
-    /// The module `scope` offers or holds as `name`.
+    /// The module `scope` offers or holds as `name`: its own, else what it
+    /// offers under an alias, else one of the modules it offers whole.
     fn offered(&self, scope: &str, name: &str) -> Option<&'a str> {
-        self.namespaces.get(&(scope, name)).copied()
+        self.offered_through(scope, name, &mut Vec::new())
+    }
+
+    fn offered_through<'x>(
+        &'x self,
+        scope: &'x str,
+        name: &'x str,
+        seen: &mut Vec<(&'x str, &'x str)>,
+    ) -> Option<&'a str> {
+        if let Some(&module) = self.namespaces.get(&(scope, name)) {
+            return Some(module);
+        }
+        if !self.aliases.contains_key(&(scope, name)) && !self.stars.contains_key(scope) {
+            return None;
+        }
+        if seen.contains(&(scope, name)) {
+            return None;
+        }
+        seen.push((scope, name));
+        let aliased = self
+            .aliases
+            .get(&(scope, name))
+            .into_iter()
+            .flatten()
+            .find_map(|&(target, member)| self.offered_through(target, member, seen));
+        aliased.or_else(|| {
+            self.offered_whole(scope, name)
+                .find_map(|target| self.offered_through(target, name, seen))
+        })
+    }
+
+    /// The module of the tree that `spelled` names: the one `resolve` finds,
+    /// else, in a language whose paths go through re-exports, the one that
+    /// the modules along the path offer.
+    fn module_named<'p>(
+        &self,
+        language: GraphLanguage,
+        spelled: &'p str,
+        resolve: impl Fn(&'p str) -> Option<&'a str>,
+    ) -> Option<&'a str> {
+        resolve(spelled).or_else(|| {
+            if !language.rules().submodules_first {
+                return None;
+            }
+            let (module, rest) = through_modules(spelled, &resolve)?;
+            rest.split('.')
+                .try_fold(module, |module, name| self.offered(module, name))
+        })
     }
 
     /// What `path` names at `offset` of a file through the file's imports:

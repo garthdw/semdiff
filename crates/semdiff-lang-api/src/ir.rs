@@ -476,7 +476,8 @@ pub struct GraphRules {
     /// one of its names.
     pub imports_submodules: bool,
     /// `use a::b` is the submodule `a.b` before it is a symbol `b` of `a`, and
-    /// brings in both when a module and a symbol share a name.
+    /// brings in both when a module and a symbol share a name. The path of a
+    /// module can go through what other modules re-export.
     pub submodules_first: bool,
     /// `export *` offers the default export too.
     pub star_exports_default: bool,
