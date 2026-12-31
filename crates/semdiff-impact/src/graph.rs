@@ -1293,10 +1293,12 @@ impl<'a> Resolver<'a> {
         loop {
             let before = pending.len();
             pending.retain(|(file, export)| {
-                !resolver.add_export(file, export, index, &mut alias_holders)
+                resolver
+                    .add_export(file, export, index, &mut alias_holders)
+                    .is_none()
                     && file.language.rules().submodules_first
             });
-            if pending.is_empty() || pending.len() == before {
+            if pending.len() == before {
                 break;
             }
         }
@@ -1601,14 +1603,14 @@ impl<'a> Resolver<'a> {
 
     /// Where `file` offers names it does not declare. A name it imports and
     /// offers under the same name is offered from where it was imported.
-    /// Returns whether the module that `export` names was found.
+    /// `None` when the module that `export` names is not found.
     fn add_export(
         &mut self,
         file: &'a Parsed,
         (export, holder): &'a (Export, Option<usize>),
         index: &FileIndex<'a>,
         alias_holders: &mut HashSet<usize>,
-    ) -> bool {
+    ) -> Option<()> {
         let scope = self.scope(&file.path);
         let resolve = |module: &str| {
             self.module_named(file.language, module, |module| {
@@ -1637,9 +1639,7 @@ impl<'a> Resolver<'a> {
                     (Some(module), member, None) => (resolve(module), member),
                     (None, member, None) => (Some(scope), member),
                 };
-                let Some(target) = target else {
-                    return false;
-                };
+                let target = target?;
                 match member {
                     Some(member) if (target, member) != (scope, name) => {
                         self.aliases
@@ -1664,9 +1664,7 @@ impl<'a> Resolver<'a> {
                     Some(import) => (resolve(&import.module), import.member.as_deref()),
                     None => (Some(scope), Some(local.as_str())),
                 };
-                let Some(target) = target else {
-                    return false;
-                };
+                let target = target?;
                 match member {
                     Some(member) => {
                         self.module_members.insert(scope, (target, member));
@@ -1687,16 +1685,14 @@ impl<'a> Resolver<'a> {
                 }
             }
             Export::All { module } => {
-                let Some(target) = resolve(module) else {
-                    return false;
-                };
+                let target = resolve(module)?;
                 self.stars
                     .entry(scope)
                     .or_default()
                     .push((target, file.language));
             }
         }
-        true
+        Some(())
     }
 
     fn resolve_imports(
@@ -1968,6 +1964,9 @@ impl<'a> Resolver<'a> {
     ) -> Option<&'a str> {
         if let Some(&module) = self.namespaces.get(&(scope, name)) {
             return Some(module);
+        }
+        if !self.aliases.contains_key(&(scope, name)) && !self.stars.contains_key(scope) {
+            return None;
         }
         if seen.contains(&(scope, name)) {
             return None;
