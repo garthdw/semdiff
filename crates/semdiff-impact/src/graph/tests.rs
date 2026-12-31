@@ -6752,3 +6752,205 @@ fn what_is_in_one_typescript_namespace_is_not_seen_from_another() {
         assert_eq!(dependents(&graph, id), [""; 0], "{shop}");
     }
 }
+
+#[test]
+fn a_method_of_an_impl_for_an_alias_is_one_of_the_type() {
+    let shapes = "pub struct Table;\npub type Desk = Table;\npub type Shelf = Desk;\n";
+    for uses in ["Desk", "Shelf", "Table"] {
+        let desk =
+            format!("use crate::shapes::{uses};\nimpl {uses} {{ pub fn take(&self) {{}} }}\n");
+        for taken in ["Desk", "Shelf", "Table"] {
+            let user =
+                format!("use crate::shapes::{taken};\nfn f(table: &{taken}) {{ table.take(); }}\n");
+            let graph = graph_of(&[
+                ("lib.rs", "mod shapes;\nmod desk;\nmod user;\n"),
+                ("shapes.rs", shapes),
+                ("desk.rs", &desk),
+                ("user.rs", &user),
+            ]);
+            assert_eq!(
+                dependents(&graph, &format!("desk.rs::impl::{uses}::take")),
+                ["user.rs::function::f"],
+                "impl {uses}, used as {taken}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_rust_module_can_re_export_its_own_name() {
+    let graph = graph_of(&[
+        (
+            "lib.rs",
+            "mod rules;\nmod user;\npub mod make { pub use crate::rules::make; }\n",
+        ),
+        ("rules.rs", "pub fn make() {}\n"),
+        ("user.rs", "use crate::make::make;\nfn f() { make(); }\n"),
+    ]);
+    assert!(
+        dependents(&graph, "rules.rs::function::make").contains(&"user.rs::function::f".to_owned())
+    );
+}
+
+#[test]
+fn a_rust_target_with_a_path_of_its_own_is_a_crate_root() {
+    let app = "mod cart;\npub fn build() {}\n";
+    let cart = "mod item;\nfn build() {}\nfn f() { crate::build(); item::add(); }\n";
+    for manifest in [
+        "[package]\nname = \"app\"\n\n[[bin]]\nname = \"app\"\npath = \"src/app.rs\"\n",
+        "[package]\nname = \"app\"\n\n[[bin]]\nname = \"app\"\npath = \"./src/app.rs\"\n",
+        "[package]\nname = \"app\"\n\n[[example]]\nname = \"app\"\npath = \"src/app.rs\"\n",
+    ] {
+        let graph = graph_of(&[
+            ("Cargo.toml", manifest),
+            ("src/app.rs", app),
+            ("src/cart.rs", cart),
+            ("src/cart/item.rs", "pub fn add() {}\n"),
+            ("src/item.rs", "pub fn add() {}\n"),
+        ]);
+        for (id, expected) in [
+            (
+                "src/app.rs::function::build",
+                &["src/cart.rs::function::f"][..],
+            ),
+            ("src/cart.rs::function::build", &[]),
+            (
+                "src/cart/item.rs::function::add",
+                &["src/cart.rs::function::f"],
+            ),
+            ("src/item.rs::function::add", &[]),
+        ] {
+            assert_eq!(dependents(&graph, id), expected, "{id}");
+        }
+    }
+}
+
+#[test]
+fn a_rust_crate_without_a_known_root_does_not_take_a_module_for_it() {
+    let graph = graph_of(&[
+        ("src/app.rs", "mod cart;\npub fn build() {}\n"),
+        (
+            "src/cart.rs",
+            "mod item;\nfn build() {}\nfn f() { crate::build(); item::add(); }\n",
+        ),
+        ("src/cart/item.rs", "pub fn add() {}\n"),
+        ("src/item.rs", "pub fn add() {}\n"),
+    ]);
+    for (id, expected) in [
+        (
+            "src/app.rs::function::build",
+            &["src/cart.rs::function::f"][..],
+        ),
+        ("src/cart.rs::function::build", &[]),
+        (
+            "src/cart/item.rs::function::add",
+            &["src/cart.rs::function::f"],
+        ),
+        ("src/item.rs::function::add", &[]),
+    ] {
+        assert_eq!(dependents(&graph, id), expected, "{id}");
+    }
+}
+
+#[test]
+fn a_typescript_alias_is_found_whatever_the_order_of_the_files() {
+    let app = "import * as lib from './lib';\nimport Cart = lib.shop.Cart;\nfunction f(cart: Cart) { cart.add(); }\n";
+    for name in ["app", "main"] {
+        let graph = graph_of(&[
+            (&format!("{name}.ts"), app),
+            ("lib.ts", "export * as shop from './shop';\n"),
+            ("shop.ts", "export class Cart { add() {} }\n"),
+        ]);
+        assert_eq!(
+            dependents(&graph, "shop.ts::class::Cart::add"),
+            [format!("{name}.ts::function::f")]
+        );
+    }
+    let graph = graph_of(&[(
+        "shop.ts",
+        "namespace Shop { export namespace Till { export function pay() {} } }\nimport pay = Tills.pay;\nimport Tills = Shop.Till;\nfunction f() { pay(); }\n",
+    )]);
+    assert_eq!(
+        dependents(&graph, "shop.ts::internal_module::Shop::Till::pay"),
+        ["shop.ts::function::f"]
+    );
+}
+
+#[test]
+fn a_module_that_a_typescript_namespace_imports_hides_the_name_outside() {
+    let graph = graph_of(&[
+        ("rules.ts", "export function total() {}\n"),
+        (
+            "shop.ts",
+            "import * as rules from './rules';\nfunction util() {}\nnamespace Shop { import util = rules;\nexport function f() { util.total(); } }\n",
+        ),
+    ]);
+    assert_eq!(dependents(&graph, "shop.ts::function::util"), [""; 0]);
+    assert_eq!(
+        dependents(&graph, "rules.ts::function::total"),
+        ["shop.ts::internal_module::Shop::f"]
+    );
+}
+
+#[test]
+fn the_files_of_a_rust_package_reach_other_crates_whatever_its_root_is_called() {
+    let tool = "[package]\nname = \"tool\"\n\n[lib]\npath = \"./tool.rs\"\n";
+    let user = "fn f() { tool::run(); }\n";
+    for (manifest, file) in [
+        (
+            "[[bin]]\nname = \"app\"\npath = \"src/app.rs\"\n",
+            "app/build.rs",
+        ),
+        ("", "app/other.rs"),
+    ] {
+        let graph = graph_of(&[
+            ("tool/Cargo.toml", tool),
+            ("tool/tool.rs", "pub fn run() {}\n"),
+            (
+                "app/Cargo.toml",
+                &format!("[package]\nname = \"app\"\n\n{manifest}"),
+            ),
+            (file, user),
+        ]);
+        assert_eq!(
+            dependents(&graph, "tool/tool.rs::function::run"),
+            [format!("{file}::function::f")]
+        );
+    }
+}
+
+#[test]
+fn a_rust_module_beside_several_targets_is_of_the_binary() {
+    let graph = graph_of(&[
+        (
+            "Cargo.toml",
+            "[package]\nname = \"app\"\n\n[[bin]]\nname = \"app\"\npath = \"main.rs\"\n\n[[test]]\nname = \"all\"\npath = \"runner.rs\"\n",
+        ),
+        ("main.rs", "mod cart;\nfn build() {}\n"),
+        ("runner.rs", "fn build() {}\n"),
+        ("cart.rs", "fn f() { crate::build(); }\n"),
+    ]);
+    assert_eq!(
+        dependents(&graph, "main.rs::function::build"),
+        ["cart.rs::function::f"]
+    );
+}
+
+#[test]
+fn a_typescript_alias_of_a_global_uses_it() {
+    for (source, id, expected) in [
+        (
+            "declare module 'buffer' {\n  export import atob = globalThis.atob;\n  global { function atob(data: string): string; }\n}\n",
+            "buffer.d.ts::module::'buffer'::atob",
+            "buffer.d.ts::module::'buffer'",
+        ),
+        (
+            "declare function atob(data: string): string;\nimport decode = globalThis.atob;\nfunction f() { decode(''); }\n",
+            "buffer.d.ts::function::atob",
+            "buffer.d.ts::function::f",
+        ),
+    ] {
+        let graph = graph_of(&[("buffer.d.ts", source)]);
+        assert_eq!(dependents(&graph, id), [expected]);
+    }
+}
