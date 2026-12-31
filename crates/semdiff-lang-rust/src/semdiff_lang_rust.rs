@@ -10,10 +10,10 @@ use serde::Deserialize;
 use semdiff_lang_api::extract::{Entity, Extractor, Found, Name};
 use semdiff_lang_api::syntax::{Syntax, SyntaxNode as Node, is_comment};
 use semdiff_lang_api::{
-    Body, CargoManifest, Chain, ChainSyntax, Export, Field, FileIndex, GraphRules, Implements,
-    Import, LanguageGraph, LanguageInfo, LanguagePlugin, Locals, Manifest, ManifestDetails,
-    Qualifier, References, Scoping, Slot, TestCandidate, UsedAs, Visit, ancestors, chain,
-    directory_of, is_async, join, statements, unwrap_generic, walk_scoped,
+    Anchor, Body, CargoManifest, Chain, ChainSyntax, Export, Field, FileIndex, GraphRules,
+    Implements, Import, LanguageGraph, LanguageInfo, LanguagePlugin, Locals, Manifest,
+    ManifestDetails, Qualifier, References, Scoping, Slot, TestCandidate, UsedAs, Visit, ancestors,
+    chain, directory_of, is_async, join, statements, unwrap_generic, walk_scoped,
 };
 
 pub static PLUGINS: &[&dyn LanguagePlugin] = &[&Rust];
@@ -39,6 +39,7 @@ static RULES: GraphRules = GraphRules {
     owner_kinds: &["impl", "trait"],
 
     submodules_first: true,
+    scope_kinds: &["module"],
     ..GraphRules::DEFAULT
 };
 
@@ -140,7 +141,7 @@ impl LanguageGraph for Rust {
             |(function, context), bound| {
                 let context = context.inside(function);
                 let bounds = generic_bounds(&context);
-                bind_locals(function, &bounds, inline_depth(&context), bound);
+                bind_locals(function, &bounds, bound);
             },
             |_, _| None,
         );
@@ -156,10 +157,11 @@ impl LanguageGraph for Rust {
         module: &str,
         files: &FileIndex<'a>,
     ) -> Option<&'a str> {
-        let manifest = files.manifest(from, "Cargo.toml");
-        let library =
-            manifest.and_then(|(directory, manifest)| library_root(directory, manifest, files));
-        let own_root = crate_root(from, manifest, library, files)?;
+        let Package {
+            manifest,
+            library,
+            root: own_root,
+        } = package_of(from, files)?;
         let first = module.split('.').next()?;
         let (mut current, root, named) = match first {
             "crate" => (own_root, own_root, true),
@@ -190,8 +192,26 @@ impl LanguageGraph for Rust {
         Some(current)
     }
 
-    fn submodule<'a>(&self, file: &str, name: &str, files: &FileIndex<'a>) -> Option<&'a str> {
-        self.resolve_module(file, &format!("self.{name}"), files)
+    fn anchor<'p>(&self, path: &'p str) -> Option<(Anchor, &'p str)> {
+        let (first, rest) = path.split_once('.').unwrap_or((path, ""));
+        let anchor = match first {
+            "self" => Anchor::Here,
+            "super" => Anchor::Outer,
+            _ => return None,
+        };
+        Some((anchor, rest))
+    }
+
+    fn submodule<'a>(&self, file: &str, path: &[&str], files: &FileIndex<'a>) -> Option<&'a str> {
+        let root = package_of(file, files)?.root;
+        match path {
+            [name] => child_module(file, root, name, files),
+            [inline @ .., name] => {
+                let directory = join(module_directory(file, root, files), &inline.join("/"));
+                module_in(&directory, name, files)
+            }
+            [] => None,
+        }
     }
 
     fn is_manifest_name(&self, name: &str) -> bool {
@@ -337,6 +357,25 @@ fn is_target(relative: &str) -> bool {
             })
 }
 
+/// The package that a file is of.
+struct Package<'m, 'a> {
+    manifest: Option<(&'m str, &'m Manifest)>,
+    library: Option<&'a str>,
+    /// See `crate_root`.
+    root: &'a str,
+}
+
+fn package_of<'m, 'a>(file: &'m str, files: &'m FileIndex<'a>) -> Option<Package<'m, 'a>> {
+    let manifest = files.manifest(file, "Cargo.toml");
+    let library =
+        manifest.and_then(|(directory, manifest)| library_root(directory, manifest, files));
+    Some(Package {
+        manifest,
+        library,
+        root: crate_root(file, manifest, library, files)?,
+    })
+}
+
 /// The root file of the crate holding `from`: itself when it is a target, else
 /// the library, else `src/main.rs`; without a manifest, the root file in the
 /// nearest directory above it.
@@ -384,7 +423,11 @@ fn child_module<'a>(
     if let Some(named) = files.named_module(module, name) {
         return Some(named);
     }
-    let directory = module_directory(module, root, files);
+    module_in(module_directory(module, root, files), name, files)
+}
+
+/// The file of the module `name` whose files are in `directory`.
+fn module_in<'a>(directory: &str, name: &str, files: &FileIndex<'a>) -> Option<&'a str> {
     [
         join(directory, &format!("{name}.rs")),
         join(directory, &format!("{name}/mod.rs")),
@@ -622,24 +665,14 @@ fn bind_pattern<'s>(
 
 /// The names parameters, `let`, `for`, closures and patterns bind in `node`,
 /// not those of the functions in it.
-fn bind_locals<'s>(
-    function: Node<'s>,
-    bounds: &HashMap<String, String>,
-    inline: usize,
-    bound: &mut Locals<'s>,
-) {
+fn bind_locals<'s>(function: Node<'s>, bounds: &HashMap<String, String>, bound: &mut Locals<'s>) {
     for node in function.named_descendants_without(|node| node.kind() == "function_item") {
-        bind_names(node, bounds, inline, bound);
+        bind_names(node, bounds, bound);
     }
 }
 
 /// The names `node` itself binds, of those `bind_locals` lists.
-fn bind_names<'s>(
-    node: Node<'s>,
-    bounds: &HashMap<String, String>,
-    inline: usize,
-    bound: &mut Locals<'s>,
-) {
+fn bind_names<'s>(node: Node<'s>, bounds: &HashMap<String, String>, bound: &mut Locals<'s>) {
     let kind = node.kind();
     // A `let` or `for` binds its names after its own value.
     let value = matches!(kind, "let_declaration" | "let_condition" | "for_expression")
@@ -653,12 +686,10 @@ fn bind_names<'s>(
                     .child_by_field_name("type")
                     .and_then(type_path)
                     .map(|declared| bounds.get(&declared).cloned().unwrap_or(declared))
-                    .and_then(|declared| dotted_from_file(declared, inline))
                     .map(Chain::typed)
                     .or_else(|| {
                         let value = value?;
                         built_type(value)
-                            .and_then(|built| dotted_from_file(built, inline))
                             .map(Chain::typed)
                             .or_else(|| chain(value, &CHAIN))
                     });
@@ -745,8 +776,8 @@ fn binds(slot: Slot) -> bool {
         ) && slot.field == Some("name")
 }
 
-/// A use of a path (`cart::Cart::new`), written `inline` modules deep.
-fn path_reference(path: Node, inline: usize, found: &mut References) {
+/// A use of a path (`cart::Cart::new`).
+fn path_reference(path: Node, found: &mut References) {
     let (Some(qualifier), Some(name)) = (
         path.child_by_field_name("path"),
         path.child_by_field_name("name"),
@@ -757,10 +788,7 @@ fn path_reference(path: Node, inline: usize, found: &mut References) {
     let qualifier = match spelled.split('.').next().unwrap_or_default() {
         "Self" if spelled == "Self" => Qualifier::own(),
         _ if spelled.contains(['<', ' ']) => return,
-        _ => match dotted_from_file(spelled, inline) {
-            Some(spelled) => Qualifier::Path(spelled),
-            None => return,
-        },
+        _ => Qualifier::Path(spelled),
     };
     found.push(path.start_byte(), name.text(), qualifier);
 }
@@ -770,10 +798,7 @@ fn impl_type(context: &Context) -> Option<String> {
     let item = context
         .enclosing()
         .find(|ancestor| ancestor.kind() == "impl_item")?;
-    dotted_from_file(
-        type_path(item.child_by_field_name("type")?)?,
-        inline_depth(context),
-    )
+    type_path(item.child_by_field_name("type")?)
 }
 
 fn walk<'tree>(
@@ -785,12 +810,11 @@ fn walk<'tree>(
     let context = context.inside(node);
     match kind {
         "use_declaration" => {
-            let inline = inline_depth(&context);
-            let within = context
+            let holder = context
                 .enclosing()
-                .find(|ancestor| matches!(ancestor.kind(), "function_item" | "mod_item"))
-                .map(Node::byte_range);
-            let offers = within.is_none()
+                .find(|ancestor| matches!(ancestor.kind(), "function_item" | "mod_item"));
+            let within = holder.map(Node::byte_range);
+            let offers = holder.is_none_or(|holder| holder.kind() == "mod_item")
                 && node
                     .children()
                     .any(|child| child.kind() == "visibility_modifier");
@@ -800,25 +824,29 @@ fn walk<'tree>(
                 use_leaves(argument, Vec::new(), &mut leaves, &mut globs);
                 let brought: Vec<Import> = leaves
                     .into_iter()
-                    .filter_map(|leaf| import(leaf, inline, within.clone()))
+                    .filter_map(|leaf| import(leaf, within.clone()))
                     .collect();
                 if offers {
                     found.exports.extend(brought.iter().filter_map(|import| {
-                        Some(Export::Alias {
+                        let alias = Export::Alias {
                             name: import.local.clone()?,
                             module: Some(import.module.clone()),
                             member: import.member.clone(),
                             offset: None,
-                        })
+                        };
+                        Some((node.start_byte(), alias))
                     }));
-                    found.exports.extend(globs.iter().map(|glob| Export::All {
-                        module: glob.join("."),
+                    found.exports.extend(globs.iter().map(|glob| {
+                        let all = Export::All {
+                            module: glob.join("."),
+                        };
+                        (node.start_byte(), all)
                     }));
                 }
                 found.globs.extend(
-                    globs.into_iter().filter_map(|glob| {
-                        Some((from_file(glob, inline)?.join("."), within.clone()))
-                    }),
+                    globs
+                        .into_iter()
+                        .map(|glob| (glob.join("."), within.clone())),
                 );
                 found.imports.extend(brought);
             }
@@ -847,12 +875,7 @@ fn walk<'tree>(
                 {
                     if let (Some(name), Some(declared)) = (
                         field.child_by_field_name("name"),
-                        field
-                            .child_by_field_name("type")
-                            .and_then(returned_type)
-                            .and_then(|declared| {
-                                dotted_from_file(declared, inline_depth(&context))
-                            }),
+                        field.child_by_field_name("type").and_then(returned_type),
                     ) {
                         found.fields.push(Field {
                             offset: field.start_byte(),
@@ -866,9 +889,7 @@ fn walk<'tree>(
         "const_item" | "static_item" => {
             if let (Some(name), Some(held)) = (
                 node.child_by_field_name("name"),
-                node.child_by_field_name("type")
-                    .and_then(type_path)
-                    .and_then(|held| dotted_from_file(held, inline_depth(&context))),
+                node.child_by_field_name("type").and_then(type_path),
             ) {
                 found.value_types.push((name.start_byte(), held));
             }
@@ -882,8 +903,7 @@ fn walk<'tree>(
             if let (Some(name), Some(returned)) = (
                 node.child_by_field_name("name"),
                 node.child_by_field_name("return_type")
-                    .and_then(returned_type)
-                    .and_then(|returned| dotted_from_file(returned, inline_depth(&context))),
+                    .and_then(returned_type),
             ) {
                 let returned = if returned == "Self" {
                     impl_type(&context)
@@ -911,12 +931,13 @@ fn walk<'tree>(
                     Some((module, member)) => (Some(module.to_owned()), member.to_owned()),
                     None => (None, target),
                 };
-                found.exports.push(Export::Alias {
+                let alias = Export::Alias {
                     name: name.text().to_owned(),
                     module,
                     member: Some(member),
                     offset: None,
-                });
+                };
+                found.exports.push((node.start_byte(), alias));
             }
         }
         "impl_item" => {
@@ -928,17 +949,7 @@ fn walk<'tree>(
                 });
             }
             if let Some(self_type) = node.child_by_field_name("type").and_then(type_path) {
-                // A path to a module the file does not hold still names
-                // the type by its last segment.
-                let spelled = match dotted_from_file(self_type.clone(), inline_depth(&context)) {
-                    Some(spelled) => spelled,
-                    None => self_type
-                        .rsplit('.')
-                        .next()
-                        .unwrap_or(&self_type)
-                        .to_owned(),
-                };
-                found.owner_types.push((node.start_byte(), spelled));
+                found.owner_types.push((node.start_byte(), self_type));
             }
         }
         "identifier" => {
@@ -963,7 +974,7 @@ fn walk<'tree>(
             found.push(node.start_byte(), node.text(), Qualifier::None);
         }
         "scoped_identifier" | "scoped_type_identifier" => {
-            path_reference(node, inline_depth(&context), found);
+            path_reference(node, found);
             return;
         }
         "field_expression" => {
@@ -1114,41 +1125,9 @@ fn use_leaves(
     }
 }
 
-/// How many inline modules hold the node.
-fn inline_depth(context: &Context) -> usize {
-    context
-        .enclosing()
-        .filter(|ancestor| ancestor.kind() == "mod_item")
-        .count()
-}
-
-/// A path spelled `inline` modules deep, relative to the file. Inside
-/// inline modules it is relative to the innermost one: its first `super`
-/// leaves it, and a path from `self` or from further up names a module the
-/// file does not hold.
-fn from_file(mut segments: Vec<String>, inline: usize) -> Option<Vec<String>> {
-    if inline > 0 {
-        match segments.first().map(String::as_str) {
-            Some("self") => return None,
-            Some("super") if inline == 1 => segments[0] = "self".to_owned(),
-            Some("super") => return None,
-            _ => {}
-        }
-    }
-    Some(segments)
-}
-
-/// `from_file` of a dotted path (`super.Cart`).
-fn dotted_from_file(path: String, inline: usize) -> Option<String> {
-    if inline == 0 {
-        return Some(path);
-    }
-    Some(from_file(path.split('.').map(str::to_owned).collect(), inline)?.join("."))
-}
-
 /// The import of a leaf.
-fn import(leaf: UseLeaf, inline: usize, within: Option<Range<usize>>) -> Option<Import> {
-    let mut segments = from_file(leaf.segments, inline)?;
+fn import(leaf: UseLeaf, within: Option<Range<usize>>) -> Option<Import> {
+    let mut segments = leaf.segments;
     let member = segments.pop()?;
     let local = Some(leaf.alias.unwrap_or_else(|| member.clone()));
     if segments.is_empty() {

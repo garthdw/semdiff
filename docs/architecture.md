@@ -108,6 +108,8 @@ This is `semdiff-impact`. `graph.rs` builds a graph of the working tree, or of t
 
 A name that holds a signature, such as Swift's `add(item:count:)`, is also found by its base name. A call that spells `add(item:)` uses the functions called `add` of the type it reaches, when none has its full name. C# puts parameter types in the name instead, so its calls record how many arguments they pass, and `graph.rs` keeps the overloads that take that many.
 
+Names are kept by the scope they are declared in. That is a file, or a directory in Go, and the plugin can list kinds of entity that are scopes too, such as an inline module in Rust. A path is followed from scope to scope through what each declares and re-exports. The plugin only says where a path starts: `LanguageGraph::anchor` for one relative to its scope, such as `super::cart`, and `resolve_module` for one that names a file.
+
 In a language of namespaces, an import opens a namespace and names no file. `graph.rs` then indexes declarations by their full path, `Shop.Billing.Cart`, and looks a name up from the innermost type or namespace outwards, then in what the file opens. Project files can open namespaces for the files below them, so the plugin reads them as manifests.
 
 C++ uses the same index, but a file sees only what it includes. `graph.rs` follows the includes of each file and drops the declarations that they don't reach. A prototype it does reach brings in the definition. A method defined outside its class counts as a member of that class.

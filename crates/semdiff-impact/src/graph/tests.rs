@@ -3057,7 +3057,116 @@ fn a_rust_inline_module_that_takes_all_of_its_file_sees_what_is_private() {
 }
 
 #[test]
-#[ignore = "not fixed yet: #389"]
+fn a_rust_path_leaves_an_inline_module_through_super() {
+    for lib in [
+        "mod user;\npub struct Chair;\n",
+        "mod user;\npub mod real { pub struct Chair; }\npub use real::Chair;\n",
+    ] {
+        for user in [
+            "mod tests { use super::super::Chair; struct Uses(Chair); }\n",
+            "mod tests { struct Uses(super::super::Chair); }\n",
+            "mod tests { mod deep { use super::super::super::*; } use super::super::*; struct Uses(Chair); }\n",
+        ] {
+            let id = if lib.contains("real") {
+                "src/lib.rs::module::real::Chair"
+            } else {
+                "src/lib.rs::struct::Chair"
+            };
+            assert_eq!(
+                uses_with_inline_modules(lib, user, id),
+                ["src/user.rs::module::tests::Uses"],
+                "{lib}{user}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_rust_type_alias_in_an_inline_module_can_name_what_the_file_does() {
+    for lib in [
+        "struct Table;\nimpl Table { fn put(&self) {} }\nmod tests { use super::*; type Desk = Table; fn f(desk: &Desk) { desk.put(); } }\n",
+        "use rules::Table;\nmod tests { use super::*; type Desk = Table; fn f(desk: &Desk) { desk.put(); } }\n",
+    ] {
+        let id = if lib.starts_with("use") {
+            "rules/src/lib.rs::impl::Table::put"
+        } else {
+            "src/lib.rs::impl::Table::put"
+        };
+        assert_eq!(
+            uses_with_inline_modules(lib, "", id),
+            ["src/lib.rs::module::tests::f"],
+            "{lib}"
+        );
+    }
+}
+
+#[test]
+fn a_rust_impl_of_another_crates_type_holds_in_the_inline_modules_of_its_file() {
+    let lib = "impl Priced for String { fn price() {} }\nmod tests { use super::*; fn t() { String::price(); } }\n";
+    assert_eq!(
+        uses_with_inline_modules(lib, "", "src/lib.rs::impl::Priced for String::price"),
+        ["src/lib.rs::module::tests::t"]
+    );
+}
+
+#[test]
+fn rust_modules_of_one_name_that_cfg_picks_between_are_all_found() {
+    let stub = "#[cfg(windows)]\npub mod inner { pub struct Stub; }\n";
+    // The module of the file is declared in a macro.
+    let lib = format!(
+        "mod user;\nmod outer {{ cfg_if! {{ if #[cfg(unix)] {{ pub mod inner; }} }}\n{stub} }}\n"
+    );
+    assert_eq!(
+        uses_with_inline_modules(
+            &lib,
+            "struct Uses(crate::outer::inner::Chair);\n",
+            "src/outer/inner.rs::struct::Chair"
+        ),
+        ["src/user.rs::struct::Uses"]
+    );
+    let lib = "mod user;\n#[cfg(unix)]\nmod imp { pub fn build() {} }\n#[cfg(windows)]\nmod imp { pub fn build() {} }\n";
+    for id in [
+        "src/lib.rs::module::imp#1::build",
+        "src/lib.rs::module::imp#2::build",
+    ] {
+        assert_eq!(
+            uses_with_inline_modules(lib, "fn f() { crate::imp::build(); }\n", id),
+            ["src/user.rs::function::f"],
+            "{id}"
+        );
+    }
+}
+
+#[test]
+fn a_rust_inline_module_is_found_in_a_file_of_no_crate() {
+    for path in ["prices", "self::prices"] {
+        let source =
+            format!("pub mod prices {{ pub fn total() {{}} }}\nfn f() {{ {path}::total(); }}\n");
+        let graph = graph_of(&[("cart.rs", &source)]);
+        assert_eq!(
+            dependents(&graph, "cart.rs::module::prices::total"),
+            ["cart.rs::function::f"],
+            "{path}"
+        );
+    }
+}
+
+#[test]
+fn a_path_through_a_rust_inline_module_uses_the_module() {
+    for user in [
+        "fn f() { crate::real::make(); }\n",
+        "struct Uses(crate::real::Table);\n",
+    ] {
+        let lib = "mod user;\npub mod real { pub use rules::*; }\n";
+        assert_eq!(
+            uses_with_inline_modules(lib, user, "src/lib.rs::module::real").len(),
+            1,
+            "{user}"
+        );
+    }
+}
+
+#[test]
 fn what_a_rust_inline_module_re_exports_is_found() {
     for (lib, user) in [
         (
@@ -3121,7 +3230,6 @@ fn what_a_rust_inline_module_re_exports_is_found() {
 }
 
 #[test]
-#[ignore = "not fixed yet: #389"]
 fn what_a_rust_inline_module_declares_is_found_from_outside() {
     for (lib, user, id, used_by) in [
         (
@@ -3201,7 +3309,6 @@ fn a_rust_inline_module_does_not_see_the_names_of_its_file() {
 }
 
 #[test]
-#[ignore = "not fixed yet: #389"]
 fn rust_types_of_one_name_in_the_inline_modules_of_a_file_are_apart() {
     const CHAIR: &str = "pub struct Chair; impl Chair { pub fn sit(&self) {} }";
     let lib = format!(

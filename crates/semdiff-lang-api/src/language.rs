@@ -8,7 +8,7 @@ use tree_sitter::{Language as Grammar, Query, Tree};
 
 use crate::data_formats::Layout;
 use crate::extract::{Entity, compute_hashes, trimmed};
-use crate::ir::{FileIndex, GraphRules, Manifest, Mentioned, References, signature_key};
+use crate::ir::{Anchor, FileIndex, GraphRules, Manifest, Mentioned, References, signature_key};
 use crate::syntax::{Syntax, SyntaxNode};
 use crate::tokens::{self, LeafKind, Tokens};
 
@@ -362,10 +362,22 @@ pub trait LanguageGraph: LanguagePlugin {
         None
     }
 
-    /// The scope of the module that the top-level `module` entity `name` of
-    /// `file` declares, when that is a file of its own (Rust `mod cart;`), so
-    /// that a path can step into it (`shop::cart`).
-    fn submodule<'a>(&self, _file: &str, _name: &str, _files: &FileIndex<'a>) -> Option<&'a str> {
+    /// What `path` is relative to, with the rest of it, when its first name
+    /// says so.
+    fn anchor<'p>(&self, _path: &'p str) -> Option<(Anchor, &'p str)> {
+        None
+    }
+
+    /// The scope of the module that an entity of `GraphRules::scope_kinds`
+    /// declares, when that is a file of its own (Rust `mod cart;`), so that a
+    /// path can step into it (`shop::cart`). `path` is the names of the
+    /// modules of `file` around it, outermost first, and its own.
+    fn submodule<'a>(
+        &self,
+        _file: &str,
+        _path: &[&str],
+        _files: &FileIndex<'a>,
+    ) -> Option<&'a str> {
         None
     }
 
