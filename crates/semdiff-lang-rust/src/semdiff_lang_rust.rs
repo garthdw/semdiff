@@ -160,11 +160,12 @@ impl LanguageGraph for Rust {
         let Package {
             manifest,
             library,
-            root: own_root,
-        } = package_of(from, files)?;
+            root,
+        } = package_of(from, files);
+        let own_root = root.unwrap_or_default();
         let first = module.split('.').next()?;
         let (mut current, root, named) = match first {
-            "crate" => (own_root, own_root, true),
+            "crate" => (root?, own_root, true),
             name if manifest.is_some_and(|(_, manifest)| manifest.name == name) => {
                 (library?, library?, true)
             }
@@ -197,20 +198,25 @@ impl LanguageGraph for Rust {
         let anchor = match first {
             "self" => Anchor::Here,
             "super" => Anchor::Outer,
+            "crate" => Anchor::Root,
             _ => return None,
         };
         Some((anchor, rest))
     }
 
     fn submodule<'a>(&self, file: &str, path: &[&str], files: &FileIndex<'a>) -> Option<&'a str> {
-        let root = package_of(file, files)?.root;
-        match path {
+        let submodule = |root: &str| match path {
             [name] => child_module(file, root, name, files),
             [inline @ .., name] => {
                 let directory = join(module_directory(file, root, files), &inline.join("/"));
                 module_in(&directory, name, files)
             }
             [] => None,
+        };
+        match package_of(file, files).root {
+            Some(root) => submodule(root),
+            // The file can be a module, or the root itself.
+            None => submodule("").or_else(|| submodule(file)),
         }
     }
 
@@ -247,12 +253,21 @@ impl LanguageGraph for Rust {
                     .then(|| (crate_name(&local), dependency))
             })
             .collect();
+        let targets = [cargo.bin, cargo.example, cargo.test, cargo.bench]
+            .into_iter()
+            .flatten()
+            .filter_map(|target| relative("", &target.path?))
+            .collect();
         let (library_name, root) = cargo.lib.map_or((None, None), |lib| (lib.name, lib.path));
         Some(Manifest {
             name: library_name
                 .or(cargo.package.map(|package| package.name))
                 .map_or_default(|name| crate_name(&name)),
-            details: ManifestDetails::Cargo(CargoManifest { root, dependencies }),
+            details: ManifestDetails::Cargo(CargoManifest {
+                root: root.and_then(|path| relative("", &path)),
+                targets,
+                dependencies,
+            }),
         })
     }
 
@@ -264,7 +279,15 @@ impl LanguageGraph for Rust {
 #[derive(Deserialize)]
 struct Cargo {
     package: Option<CargoPackage>,
-    lib: Option<CargoLibrary>,
+    lib: Option<CargoTarget>,
+    #[serde(default)]
+    bin: Vec<CargoTarget>,
+    #[serde(default)]
+    example: Vec<CargoTarget>,
+    #[serde(default)]
+    test: Vec<CargoTarget>,
+    #[serde(default)]
+    bench: Vec<CargoTarget>,
     workspace: Option<CargoWorkspace>,
     #[serde(flatten)]
     dependencies: CargoDependencies,
@@ -312,7 +335,7 @@ struct CargoPackage {
 }
 
 #[derive(Deserialize)]
-struct CargoLibrary {
+struct CargoTarget {
     name: Option<String>,
     path: Option<String>,
 }
@@ -362,9 +385,10 @@ fn library_root<'a>(
 }
 
 /// Whether the file is a target of its own below the package directory:
-/// `src/main.rs`, or a file of `src/bin`, `tests`, `benches` or `examples`.
+/// `src/main.rs`, `build.rs`, or a file of `src/bin`, `tests`, `benches` or
+/// `examples`.
 fn is_target(relative: &str) -> bool {
-    relative == "src/main.rs"
+    matches!(relative, "src/main.rs" | "build.rs")
         || ["src/bin/", "tests/", "benches/", "examples/"]
             .iter()
             .any(|prefix| {
@@ -379,45 +403,60 @@ struct Package<'m, 'a> {
     manifest: Option<(&'m str, &'m Manifest)>,
     library: Option<&'a str>,
     /// See `crate_root`.
-    root: &'a str,
+    root: Option<&'a str>,
 }
 
-fn package_of<'m, 'a>(file: &'m str, files: &'m FileIndex<'a>) -> Option<Package<'m, 'a>> {
+fn package_of<'m, 'a>(file: &'m str, files: &'m FileIndex<'a>) -> Package<'m, 'a> {
     let manifest = files.manifest(file, "Cargo.toml");
     let library =
         manifest.and_then(|(directory, manifest)| library_root(directory, manifest, files));
-    Some(Package {
+    Package {
         manifest,
         library,
-        root: crate_root(file, manifest, library, files)?,
-    })
+        root: crate_root(file, manifest, library, files),
+    }
 }
 
 /// The root file of the crate holding `from`: itself when it is a target, else
-/// the library, else `src/main.rs`; without a manifest, the root file in the
-/// nearest directory above it, else `from`.
+/// the library, else `src/main.rs`, else a target in a directory above it;
+/// without a manifest, the root file in the nearest directory above it.
 fn crate_root<'a>(
     from: &str,
     manifest: Option<(&str, &Manifest)>,
     library: Option<&'a str>,
     files: &FileIndex<'a>,
 ) -> Option<&'a str> {
-    if let Some((directory, _)) = manifest {
+    if let Some((directory, manifest)) = manifest {
+        let targets = manifest
+            .cargo()
+            .map_or(&[][..], |cargo| cargo.targets.as_slice());
         let relative = from.strip_prefix(directory).unwrap_or(from);
-        if is_target(relative.trim_start_matches('/')) {
+        let relative = relative.trim_start_matches('/');
+        if is_target(relative) || targets.iter().any(|target| target == relative) {
             return files.get(from);
         }
-        if let Some(root) = library.or_else(|| files.get(&join(directory, "src/main.rs"))) {
+        let holding = || {
+            targets
+                .iter()
+                // The first of those in one directory, as binaries come first.
+                .rev()
+                .filter(|target| {
+                    ancestors(directory_of(relative)).any(|above| above == directory_of(target))
+                })
+                .max_by_key(|target| directory_of(target).len())
+        };
+        if let Some(root) = library
+            .or_else(|| files.get(&join(directory, "src/main.rs")))
+            .or_else(|| files.get(&join(directory, holding()?)))
+        {
             return Some(root);
         }
     }
-    ancestors(directory_of(from))
-        .find_map(|directory| {
-            files
-                .get(&join(directory, "lib.rs"))
-                .or_else(|| files.get(&join(directory, "main.rs")))
-        })
-        .or_else(|| files.get(from))
+    ancestors(directory_of(from)).find_map(|directory| {
+        files
+            .get(&join(directory, "lib.rs"))
+            .or_else(|| files.get(&join(directory, "main.rs")))
+    })
 }
 
 /// The directory that holds the files of the modules below `module`.

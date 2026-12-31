@@ -1524,15 +1524,34 @@ fn walk<'s>(
             return;
         }
         // The alias is no entity, so what it names is used by the one around
-        // it, as the names below this node.
+        // it, and its own name is no use.
         "import_alias" => {
             if let (Some(name), Some(path)) = (node.named_child(0), node.named_child(1)) {
                 let bound = Export::Bound {
                     name: name.text().to_owned(),
-                    path: path.text().to_owned(),
+                    path: path
+                        .text()
+                        .strip_prefix("globalThis.")
+                        .unwrap_or(path.text())
+                        .to_owned(),
                 };
                 found.exports.push((node.start_byte(), bound));
+                let (named, qualifier) = match path.child_by_field_name("property") {
+                    Some(property) => (
+                        property,
+                        path.child_by_field_name("object")
+                            .filter(|object| object.text() != "globalThis")
+                            .and_then(member_qualifier),
+                    ),
+                    None => (path, None),
+                };
+                found.push(
+                    named.start_byte(),
+                    named.text(),
+                    qualifier.unwrap_or(Qualifier::None),
+                );
             }
+            return;
         }
         // What an export clause names is an export, not a use.
         "export_clause" | "jsx_closing_element" => return,

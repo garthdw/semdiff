@@ -732,6 +732,72 @@ mod tests {
         Ok(())
     }
 
+    #[test]
+    fn a_name_of_two_sources_around_a_scope_is_a_possible_caller() -> Result<()> {
+        let build = "pub fn build() {}\n";
+        let imports = "#[cfg(unix)]\nuse unix::build;\n#[cfg(windows)]\nuse windows::build;\n";
+        let in_file = format!(
+            "mod unix;\nmod windows;\n{imports}mod tests {{\n    use super::*;\n    fn t() {{ build(); }}\n}}\n"
+        );
+        let apart = format!("mod unix;\nmod windows;\nmod tests;\n{imports}");
+        for (lib, tests, expected) in [
+            (&in_file, "", "lib.rs:9"),
+            (&apart, "use super::*;\nfn t() { build(); }\n", "tests.rs:2"),
+        ] {
+            let files = [
+                ("lib.rs", lib.as_str()),
+                ("unix.rs", build),
+                ("windows.rs", build),
+                ("tests.rs", tests),
+            ];
+            // One is a caller, and the other may be.
+            let possible = ["unix.rs::function::build", "windows.rs::function::build"]
+                .map(|id| possible_lines(&files, id));
+            let [unix, windows] = possible;
+            let mut calls = [unix?, windows?].concat();
+            calls.retain(|line| line == expected);
+            assert_eq!(calls, [expected]);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_local_named_as_a_member_of_a_scope_is_no_possible_caller() -> Result<()> {
+        for (file, source, id) in [
+            (
+                "shop.ts",
+                "namespace Shop {\n  export function pay() {}\n  function f(pay: () => void) { pay(); }\n}\n",
+                "shop.ts::internal_module::Shop::pay",
+            ),
+            (
+                "shop.rs",
+                "mod shop {\n    pub fn pay() {}\n    fn f(pay: fn()) { pay(); }\n}\n",
+                "shop.rs::module::shop::pay",
+            ),
+        ] {
+            assert_eq!(possible_lines(&[(file, source)], id)?, [""; 0], "{file}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_use_of_an_imported_namespace_is_known() -> Result<()> {
+        let files = [
+            (
+                "shop.ts",
+                "export namespace Shop { export function pay() {} }\n",
+            ),
+            (
+                "cart.ts",
+                "import { Shop } from './shop';\nfunction f() { Shop.pay(); }\n",
+            ),
+            ("other.ts", "export class Shop {}\n"),
+        ];
+        let lines = possible_lines(&files, "other.ts::class::Shop")?;
+        assert!(!lines.contains(&"cart.ts:2".to_owned()), "{lines:?}");
+        Ok(())
+    }
+
     /// What only looks like a local, or may be the entity after all.
     #[test]
     fn a_use_where_no_local_surely_holds_is_a_possible_caller() -> Result<()> {

@@ -480,6 +480,8 @@ pub enum Anchor {
     Here,
     /// The one around that (Rust `super`).
     Outer,
+    /// The outermost one (Rust `crate`), when the language finds no file for it.
+    Root,
 }
 
 /// How a language's modules and imports behave.
@@ -618,6 +620,9 @@ pub struct CargoManifest {
     /// The path of the library's root file below the manifest's directory,
     /// when it is not the default one.
     pub root: Option<String>,
+    /// The paths that other targets, such as `[[bin]]`, give for their root
+    /// files, below the manifest's directory.
+    pub targets: Vec<String>,
     /// By the name code uses, the dependencies that say more than their name
     /// about which package they are, those of `[workspace.dependencies]`
     /// included.

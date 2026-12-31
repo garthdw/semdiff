@@ -10,7 +10,8 @@
 #
 # The lists go to target/graph-diff/<repo>.{added,removed}.tsv, a line for
 # each edge: the entity, then what uses it. The edges of the base are kept in
-# target/graph-diff/<commit>, so a second run only builds this checkout's.
+# target/graph-diff/<commit>, by the repo's own commit, so a second run only
+# builds this checkout's.
 #
 # Exits with 1 when any edge differs.
 set -euo pipefail
@@ -47,18 +48,22 @@ build() {
     jq -r 'select(.executable and .target.name == "graph_golden") | .executable'
 }
 
-# edges EXECUTABLE DIRECTORY REPO...
+# edges EXECUTABLE REPO FILE: write the edges of the repo to the file.
 edges() {
-  local executable=$1 directory=$2
-  shift 2
-  SEMDIFF_EDGES_REPOS=$(IFS=:; echo "$*") SEMDIFF_EDGES_OUT=$directory \
-    nice "$executable" edges_of_the_last_commit --ignored --exact >"$scratch/log" 2>&1 ||
+  SEMDIFF_EDGES_REPOS=$2 SEMDIFF_EDGES_OUT=$scratch \
+    nice "$1" edges_of_the_last_commit --ignored --exact >"$scratch/log" 2>&1 ||
     { cat "$scratch/log" >&2; exit 1; }
+  mv "$scratch/$(basename "$2").tsv" "$3"
+}
+
+# Where the base's edges of a repo are kept.
+edges_of_base() {
+  echo "$out/$base/$(basename "$1").$(git -C "$1" rev-parse HEAD).tsv"
 }
 
 missing=()
 for repo in "${repos[@]}"; do
-  [[ -f "$out/$base/$(basename "$repo").tsv" ]] || missing+=("${repo%/}")
+  [[ -f "$(edges_of_base "${repo%/}")" ]] || missing+=("${repo%/}")
 done
 if ((${#missing[@]})); then
   if [[ ! -x "$out/$base/graph_golden" ]]; then
@@ -69,16 +74,20 @@ if ((${#missing[@]})); then
     cp "$executable" "$out/$base/partial"
     mv "$out/$base/partial" "$out/$base/graph_golden"
   fi
-  edges "$out/$base/graph_golden" "$out/$base" "${missing[@]}"
+  for repo in "${missing[@]}"; do
+    edges "$out/$base/graph_golden" "$repo" "$(edges_of_base "$repo")"
+  done
 fi
-edges "$(build)" "$out/branch" "${repos[@]%/}"
+executable=$(build)
 
 differs=0
 printf '%10s %8s %8s  %s\n' edges added removed repo
-for repo in "${repos[@]}"; do
+for repo in "${repos[@]%/}"; do
   name=$(basename "$repo")
-  comm -13 "$out/$base/$name.tsv" "$out/branch/$name.tsv" >"$out/$name.added.tsv"
-  comm -23 "$out/$base/$name.tsv" "$out/branch/$name.tsv" >"$out/$name.removed.tsv"
+  of_base=$(edges_of_base "$repo")
+  edges "$executable" "$repo" "$out/branch/$name.tsv"
+  comm -13 "$of_base" "$out/branch/$name.tsv" >"$out/$name.added.tsv"
+  comm -23 "$of_base" "$out/branch/$name.tsv" >"$out/$name.removed.tsv"
   added=$(wc -l <"$out/$name.added.tsv")
   removed=$(wc -l <"$out/$name.removed.tsv")
   printf '%10d %8d %8d  %s\n' "$(wc -l <"$out/branch/$name.tsv")" "$added" "$removed" "$name"
