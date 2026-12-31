@@ -9,7 +9,7 @@ use anyhow::{Context, Result, bail};
 use similar::{Algorithm, DiffTag, capture_diff_slices};
 
 use crate::line_diff::LineChanges;
-use crate::model::{Side, Sides};
+use crate::model::{LineRange, Side, Sides};
 use crate::pairing::BlockHeader;
 use crate::plan::compose::{Bases, Container, EditId, Frame, Part, Piece, Unit};
 use crate::plan::side_tree::{
@@ -281,7 +281,6 @@ impl Builder<'_> {
         if self.old.language.info().tag_kinds.is_none() {
             self.tie_moves(owner, &mut parts, &mut units);
         }
-        self.tie_kept_statements(owner, &parts);
         if let Some(header) = own_header {
             let lines = (self.old.frame_lines(&old), self.new.frame_lines(&new));
             self.tie_reflowed_frame(owner, header, &mut parts, &mut units, lines);
@@ -657,10 +656,10 @@ impl Builder<'_> {
     /// A statement that git's diff keeps, in the text of an entity that is on
     /// one side only (a paragraph that got a heading above it): one of the
     /// two changes alone would leave the statement twice or not at all.
-    fn tie_kept_statements(&mut self, owner: &str, parts: &[Part]) {
+    pub(super) fn tie_kept_statements(&mut self, container: &Container) {
         let mut statements = Vec::new();
         let mut entities = Vec::new();
-        for piece in region_pieces_of(parts) {
+        for piece in region_pieces_of(&container.parts) {
             let (side, range, edit) = match piece {
                 Piece::Statement {
                     old: Some(range),
@@ -677,28 +676,40 @@ impl Builder<'_> {
             let Some(lines) = self.tree(side).lines(std::slice::from_ref(range)) else {
                 continue;
             };
-            let is_own = self.owners.get(edit).is_some_and(|other| other == owner);
-            if is_own {
-                statements.push((side, lines, edit));
+            if self.owners.get(edit) == Some(&container.owner) {
+                statements.extend(
+                    self.kept_lines(side, lines)
+                        .map(|kept| (side.other(), kept, edit)),
+                );
             } else {
                 entities.push((side, lines, edit));
             }
         }
-        for (side, lines, statement) in statements {
-            for (_, other_lines, entity) in entities.iter().filter(|(other, ..)| *other != side) {
-                let is_kept = (lines.start_line..=lines.end_line).all(|line| {
-                    self.line_changes()
-                        .other_of_unchanged(side, line)
-                        .is_some_and(|other| {
-                            (other_lines.start_line..=other_lines.end_line).contains(&other)
-                        })
-                });
-                if is_kept {
-                    self.requires
-                        .extend([(statement, *entity), (*entity, statement)]);
-                }
+        for (side, kept, statement) in statements {
+            for (_, _, entity) in entities.iter().filter(|(other, lines, _)| {
+                *other == side
+                    && lines.start_line <= kept.start_line
+                    && kept.end_line <= lines.end_line
+            }) {
+                self.requires
+                    .extend([(statement, *entity), (*entity, statement)]);
             }
         }
+    }
+
+    /// The lines of the other side that `lines` are, when git's diff keeps
+    /// them all.
+    fn kept_lines(&self, side: Side, lines: LineRange) -> Option<LineRange> {
+        let line_changes = self.line_changes();
+        let mut kept = lines
+            .inclusive()
+            .map(|line| line_changes.other_of_unchanged(side, line));
+        let start_line = kept.next()??;
+        let end_line = kept.try_fold(start_line, |_, line| line)?;
+        Some(LineRange {
+            start_line,
+            end_line,
+        })
     }
 
     /// Makes each pair of edits in `together` one, in turn: the second joins
