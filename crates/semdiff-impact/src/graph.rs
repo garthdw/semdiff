@@ -6,7 +6,7 @@
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
-use std::hash::Hash;
+use std::hash::{Hash, Hasher};
 use std::ops::{Deref, Range};
 use std::path::Path;
 
@@ -1078,11 +1078,37 @@ impl FileState<'_> {
     }
 }
 
-/// What names are declared in and offered by: a module, by the path of its
-/// file, the files that share their names, as the `scope_of` of their
-/// language says, or an entity of `GraphRules::scope_kinds`, by its id.
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-struct Scope<'a>(&'a str);
+/// What names are declared in and offered by.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Scope<'a> {
+    /// A module, by the path of its file, or the files that share their names,
+    /// as the `scope_of` of their language says.
+    Files(&'a str),
+    /// Entities of `GraphRules::scope_kinds` that share their names, by a
+    /// number, which leaves the keys of the graph's maps small.
+    Inline(usize),
+}
+
+impl Scope<'_> {
+    /// The scope of what is in no file of the graph.
+    const NONE: Self = Self::Files("");
+
+    fn is_inline(self) -> bool {
+        matches!(self, Self::Inline(_))
+    }
+}
+
+impl Hash for Scope<'_> {
+    /// Leaves out which kind it is, as the graph looks up scopes for each
+    /// reference and the two are rarely alike.
+    #[inline]
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        match self {
+            Self::Files(path) => path.hash(state),
+            Self::Inline(number) => number.hash(state),
+        }
+    }
+}
 
 /// A name that holds in a function or, without a range, in the whole of its
 /// scope.
@@ -1240,7 +1266,7 @@ fn opened_everywhere<'a>(
         .iter()
         .filter(|file| file.language.rules().namespace_kind.is_some())
     {
-        let Some(scope) = index.get(&file.path).map(Scope) else {
+        let Some(scope) = index.get(&file.path).map(Scope::Files) else {
             continue;
         };
         let everywhere = opened.entry(scope).or_default();
@@ -1319,7 +1345,7 @@ impl<'a> Resolver<'a> {
                 .iter()
                 .zip(included)
                 .filter_map(|(file, includes)| {
-                    let scope = Scope(index.get(&file.path)?);
+                    let scope = Scope::Files(index.get(&file.path)?);
                     let state = FileState {
                         language: file.language,
                         scope,
@@ -1729,7 +1755,7 @@ impl<'a> Resolver<'a> {
     fn add_scopes(&mut self) {
         for (position, node) in self.nodes.iter().enumerate() {
             let Some(state) = self.files.get(node.file.as_str()) else {
-                self.scopes.push(Scope(""));
+                self.scopes.push(Scope::NONE);
                 continue;
             };
             let scope = node
@@ -1767,8 +1793,8 @@ impl<'a> Resolver<'a> {
                 .namespaces
                 .get(&(scope, name))
                 .copied()
-                .filter(|&namesake| is_offered && self.is_inline(namesake));
-            let inside = namesake.unwrap_or(Scope(&node.id));
+                .filter(|&namesake| is_offered && namesake.is_inline());
+            let inside = namesake.unwrap_or_else(|| self.next_inline());
             self.inline.insert(position, inside);
             self.outer.entry(inside).or_insert((scope, position));
             if is_offered {
@@ -1787,7 +1813,9 @@ impl<'a> Resolver<'a> {
         path.reverse();
         path.push(name);
         let language = self.files.get(file.as_str())?.language;
-        language.submodule(file, &path, self.index).map(Scope)
+        language
+            .submodule(file, &path, self.index)
+            .map(Scope::Files)
     }
 
     /// The scope that `node`, at `position` in `scope`, is in by its name, and
@@ -1799,13 +1827,8 @@ impl<'a> Resolver<'a> {
         mut scope: Scope<'a>,
     ) -> (Scope<'a>, &'a str) {
         let mut name = node.name.as_str();
-        let Some(start) = node.id.rfind(name) else {
-            return (scope, name);
-        };
         while let Some((part, rest)) = name.split_once('.') {
-            let end = start + node.name.len() - rest.len() - 1;
-            // The id of a `namespace Shop` beside it, whose names it shares.
-            let inside = Scope(node.id.get(..end).unwrap_or(&node.id));
+            let inside = self.next_inline();
             let inside = *self.namespaces.entry((scope, part)).or_insert(inside);
             self.outer.entry(inside).or_insert((scope, position));
             scope = inside;
@@ -1814,9 +1837,14 @@ impl<'a> Resolver<'a> {
         (scope, name)
     }
 
+    /// An inline scope that no entity has, until it is in `outer`.
+    fn next_inline(&self) -> Scope<'a> {
+        Scope::Inline(self.outer.len())
+    }
+
     /// The scope `entity` is declared in.
     fn scope_of(&self, entity: usize) -> Scope<'a> {
-        self.scopes.get(entity).copied().unwrap_or(Scope(""))
+        self.scopes.get(entity).copied().unwrap_or(Scope::NONE)
     }
 
     /// The scope of the code in `entity`.
@@ -1882,13 +1910,15 @@ impl<'a> Resolver<'a> {
 
     /// The file that holds `scope`, in a language where scopes nest.
     fn nesting_file(&self, scope: Scope) -> Option<&FileState<'a>> {
-        self.files
-            .get(scope.0)
-            .or_else(|| {
-                let &(_, module) = self.outer.get(&scope)?;
-                self.files.get(self.nodes.get(module)?.file.as_str())
-            })
-            .filter(|state| !state.language.rules().scope_kinds.is_empty())
+        let own = match scope {
+            Scope::Files(path) => self.files.get(path),
+            Scope::Inline(_) => None,
+        };
+        own.or_else(|| {
+            let &(_, module) = self.outer.get(&scope)?;
+            self.files.get(self.nodes.get(module)?.file.as_str())
+        })
+        .filter(|state| !state.language.rules().scope_kinds.is_empty())
     }
 
     /// The scope and name that declare what `scope` imports as `name`, for
@@ -1973,7 +2003,7 @@ impl<'a> Resolver<'a> {
         let outwards = self
             .scopes_around(scope)
             .zip(self.scopes_around(scope).skip(1))
-            .take_while(|&(inner, outer)| self.is_inline(inner) && !self.declares(outer, root))
+            .take_while(|&(inner, outer)| inner.is_inline() && !self.declares(outer, root))
             .map(|(_, outer)| outer);
         std::iter::once(scope)
             .chain(outwards)
@@ -2005,13 +2035,11 @@ impl<'a> Resolver<'a> {
         !self.types.owners.contains_key(&entity)
     }
 
-    fn is_inline(&self, scope: Scope) -> bool {
-        self.outer.contains_key(&scope) && !self.files.contains_key(scope.0)
-    }
-
     /// The scope of `file` itself.
     fn scope(&self, file: &str) -> Scope<'a> {
-        self.files.get(file).map_or(Scope(""), |state| state.scope)
+        self.files
+            .get(file)
+            .map_or(Scope::NONE, |state| state.scope)
     }
 
     /// Offers `member` of `target`, or `target` itself, as `name` of `scope`.
@@ -2505,7 +2533,7 @@ impl<'a> Resolver<'a> {
             .get(file)?
             .language
             .resolve_module(file, spelled, self.index)
-            .map(Scope)
+            .map(Scope::Files)
     }
 
     /// The module of the tree that `spelled` names in `scope` of `file`: the
@@ -2527,12 +2555,14 @@ impl<'a> Resolver<'a> {
         }
         let from_file = || {
             // A file can also be asked for a module that a macro declares.
-            let (file, path) = if self.is_inline(scope) {
+            let (file, path) = if scope.is_inline() {
                 if path.len() < spelled.len() && state.language.anchor(path).is_none() {
                     return None;
                 }
-                let is_file = self.files.contains_key(start.0);
-                (if is_file { start.0 } else { file }, path)
+                match start {
+                    Scope::Files(outer) => (outer, path),
+                    Scope::Inline(_) => (file, path),
+                }
             } else {
                 (file, spelled)
             };
@@ -4108,7 +4138,7 @@ impl<'a> Session<'_, 'a> {
                 add(&mut used, self.imported_entities(target, first, scope));
             }
             // What an inline module re-exports is code of its own.
-            if self.is_inline(target)
+            if target.is_inline()
                 && let Some(&(_, module)) = self.outer.get(&target)
             {
                 used.push(module);
