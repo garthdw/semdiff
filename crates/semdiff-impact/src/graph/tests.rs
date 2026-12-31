@@ -1763,6 +1763,38 @@ fn rust_dependency_renames_come_from_targets_and_the_workspace() {
 }
 
 #[test]
+fn a_rust_dependency_is_the_crate_at_its_path_when_several_have_its_name() {
+    let graph = graph_of(&[
+        (
+            "Cargo.toml",
+            "[workspace]\n\n[workspace.dependencies]\nshop = { path = \"crates/shop\" }\n",
+        ),
+        ("crates/shop/Cargo.toml", "[package]\nname = \"shop\"\n"),
+        ("crates/shop/src/lib.rs", "pub fn helper() {}\n"),
+        ("fixtures/shop/Cargo.toml", "[package]\nname = \"shop\"\n"),
+        ("fixtures/shop/src/lib.rs", "pub fn helper() {}\n"),
+        (
+            "crates/app/Cargo.toml",
+            "[package]\nname = \"app\"\n\n[dependencies]\nshop.workspace = true\n",
+        ),
+        ("crates/app/src/lib.rs", "fn f() { shop::helper(); }\n"),
+        (
+            "fixtures/app/Cargo.toml",
+            "[package]\nname = \"app-fixture\"\n\n[dependencies]\nshop = { path = \"../shop\" }\n",
+        ),
+        ("fixtures/app/src/lib.rs", "fn g() { shop::helper(); }\n"),
+    ]);
+    assert_eq!(
+        dependents(&graph, "crates/shop/src/lib.rs::function::helper"),
+        ["crates/app/src/lib.rs::function::f"]
+    );
+    assert_eq!(
+        dependents(&graph, "fixtures/shop/src/lib.rs::function::helper"),
+        ["fixtures/app/src/lib.rs::function::g"]
+    );
+}
+
+#[test]
 fn a_rust_crate_is_named_by_its_library() {
     let graph = graph_of(&[
         (

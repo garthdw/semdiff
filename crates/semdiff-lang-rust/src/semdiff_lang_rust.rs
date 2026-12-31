@@ -10,10 +10,10 @@ use serde::Deserialize;
 use semdiff_lang_api::extract::{Entity, Extractor, Found, Name};
 use semdiff_lang_api::syntax::{Syntax, SyntaxNode as Node, is_comment};
 use semdiff_lang_api::{
-    Anchor, Body, CargoManifest, Chain, ChainSyntax, Export, Field, FileIndex, GraphRules,
-    Implements, Import, LanguageGraph, LanguageInfo, LanguagePlugin, Locals, Manifest,
+    Anchor, Body, CargoDependency, CargoManifest, Chain, ChainSyntax, Export, Field, FileIndex,
+    GraphRules, Implements, Import, LanguageGraph, LanguageInfo, LanguagePlugin, Locals, Manifest,
     ManifestDetails, Qualifier, References, Scoping, Slot, TestCandidate, UsedAs, Visit, ancestors,
-    chain, directory_of, is_async, join, statements, unwrap_generic, walk_scoped,
+    chain, directory_of, is_async, join, relative, statements, unwrap_generic, walk_scoped,
 };
 
 pub static PLUGINS: &[&dyn LanguagePlugin] = &[&Rust];
@@ -219,14 +219,15 @@ impl LanguageGraph for Rust {
     }
 
     /// A virtual manifest (a `[workspace]` without a `[package]`) names no
-    /// crate, but holds the renames its members inherit.
+    /// crate, but holds the dependencies its members inherit.
     fn parse_manifest(&self, _name: &str, text: &str) -> Option<Manifest> {
         let cargo: Cargo = toml::from_str(text).ok()?;
         if cargo.package.is_none() && cargo.workspace.is_none() {
             return None;
         }
-        // A package's own renames come last, so they win over its workspace's.
-        let renamed = cargo
+        // A package's own dependencies come last, so they win over its
+        // workspace's.
+        let dependencies = cargo
             .workspace
             .and_then(|workspace| workspace.dependencies)
             .into_iter()
@@ -237,8 +238,13 @@ impl LanguageGraph for Rust {
             )
             .flatten()
             .filter_map(|(local, dependency)| {
-                let package = dependency.get("package")?.as_str()?;
-                Some((crate_name(&local), crate_name(package)))
+                let text = |key| dependency.get(key)?.as_str();
+                let dependency = CargoDependency {
+                    package: text("package").map(crate_name),
+                    path: text("path").map(str::to_owned),
+                };
+                (dependency.package.is_some() || dependency.path.is_some())
+                    .then(|| (crate_name(&local), dependency))
             })
             .collect();
         let (library_name, root) = cargo.lib.map_or((None, None), |lib| (lib.name, lib.path));
@@ -246,7 +252,7 @@ impl LanguageGraph for Rust {
             name: library_name
                 .or(cargo.package.map(|package| package.name))
                 .map_or_default(|name| crate_name(&name)),
-            details: ManifestDetails::Cargo(CargoManifest { root, renamed }),
+            details: ManifestDetails::Cargo(CargoManifest { root, dependencies }),
         })
     }
 
@@ -312,21 +318,32 @@ struct CargoLibrary {
 }
 
 /// The library root of the crate of the tree that the package of `manifest`
-/// calls `name`: a dependency it or its workspace renames, else a crate of
-/// that name.
+/// calls `name`: the one at the path that it or its workspace gives for that
+/// dependency, else the one of the name it has there.
 fn sibling_library<'a>(
     name: &str,
     manifest: Option<(&str, &Manifest)>,
     files: &FileIndex<'a>,
 ) -> Option<&'a str> {
-    let package = manifest
-        .and_then(|(directory, manifest)| {
-            manifest.cargo()?.renamed.get(name).or_else(|| {
-                let (_, workspace) = files.manifest(directory, "Cargo.toml")?;
-                workspace.cargo()?.renamed.get(name)
-            })
+    let declared = manifest.and_then(|(directory, manifest)| {
+        let own = manifest.cargo()?.dependencies.get(name);
+        own.map(|own| (directory, own)).or_else(|| {
+            let (directory, workspace) = files.manifest(directory, "Cargo.toml")?;
+            Some((directory, workspace.cargo()?.dependencies.get(name)?))
         })
-        .map_or(name, String::as_str);
+    });
+    let at_path = declared.and_then(|(directory, dependency)| {
+        let directory = relative(directory, dependency.path.as_deref()?)?;
+        let file = join(&directory, "Cargo.toml");
+        let (found, sibling) = files.manifest(&file, "Cargo.toml")?;
+        library_root(found, sibling, files).filter(|_| found == directory)
+    });
+    if at_path.is_some() {
+        return at_path;
+    }
+    let package = declared
+        .and_then(|(_, dependency)| dependency.package.as_deref())
+        .unwrap_or(name);
     let (directory, sibling) = files.declaring_manifest("Cargo.toml", package)?;
     library_root(directory, sibling, files)
 }
