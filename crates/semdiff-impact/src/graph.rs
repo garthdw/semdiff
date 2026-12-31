@@ -1272,7 +1272,9 @@ impl<'a> Resolver<'a> {
         };
         let mut alias_holders = HashSet::new();
         for file in parsed {
-            resolver.add_exports(file, index, &mut alias_holders);
+            for export in &file.exports {
+                resolver.add_export(file, export, index, &mut alias_holders);
+            }
         }
         for node in nodes
             .iter()
@@ -1588,9 +1590,10 @@ impl<'a> Resolver<'a> {
 
     /// Where `file` offers names it does not declare. A name it imports and
     /// offers under the same name is offered from where it was imported.
-    fn add_exports(
+    fn add_export(
         &mut self,
         file: &'a Parsed,
+        (export, holder): &'a (Export, Option<usize>),
         index: &FileIndex<'a>,
         alias_holders: &mut HashSet<usize>,
     ) {
@@ -1601,77 +1604,80 @@ impl<'a> Resolver<'a> {
                 .iter()
                 .find(|import| import.within.is_none() && import.local.as_deref() == Some(local))
         };
-        for (export, holder) in &file.exports {
-            match export {
-                Export::Alias {
-                    name,
-                    module,
-                    member,
-                    ..
-                } => {
-                    let name = name.as_str();
-                    let imported = member
-                        .as_deref()
-                        .filter(|_| module.is_none())
-                        .and_then(imported);
-                    let (target, member) = match (module, member.as_deref(), imported) {
-                        (_, _, Some(import)) => (resolve(&import.module), import.member.as_deref()),
-                        (Some(module), member, None) => (resolve(module), member),
-                        (None, member, None) => (Some(scope), member),
-                    };
-                    let Some(target) = target else { continue };
-                    match member {
-                        Some(member) if (target, member) != (scope, name) => {
-                            self.aliases
-                                .entry((scope, name))
-                                .or_default()
-                                .push((target, member));
-                            if let Some(holder) = holder {
-                                alias_holders.insert(*holder);
-                                self.alias_entities.push((*holder, (target, member)));
-                            }
-                        }
-                        Some(_) => {}
-                        None => {
-                            self.namespaces.insert((scope, name), target);
-                        }
-                    }
-                }
-                // An imported `local` offers the members of what it names:
-                // a whole module's names, or a member's own members.
-                Export::Members { local } => {
-                    let (target, member) = match imported(local) {
-                        Some(import) => (resolve(&import.module), import.member.as_deref()),
-                        None => (Some(scope), Some(local.as_str())),
-                    };
-                    let Some(target) = target else { continue };
-                    match member {
-                        Some(member) => {
-                            self.module_members.insert(scope, (target, member));
-                        }
-                        None => self
-                            .stars
-                            .entry(scope)
-                            .or_default()
-                            .push((target, file.language)),
-                    }
-                }
-                Export::Own { name, member } => {
-                    if name != member {
+        match export {
+            Export::Alias {
+                name,
+                module,
+                member,
+                ..
+            } => {
+                let name = name.as_str();
+                let imported = member
+                    .as_deref()
+                    .filter(|_| module.is_none())
+                    .and_then(imported);
+                let (target, member) = match (module, member.as_deref(), imported) {
+                    (_, _, Some(import)) => (resolve(&import.module), import.member.as_deref()),
+                    (Some(module), member, None) => (resolve(module), member),
+                    (None, member, None) => (Some(scope), member),
+                };
+                let Some(target) = target else {
+                    return;
+                };
+                match member {
+                    Some(member) if (target, member) != (scope, name) => {
                         self.aliases
                             .entry((scope, name))
                             .or_default()
-                            .push((scope, member));
+                            .push((target, member));
+                        if let Some(holder) = holder {
+                            alias_holders.insert(*holder);
+                            self.alias_entities.push((*holder, (target, member)));
+                        }
+                    }
+                    Some(_) => {}
+                    None => {
+                        self.namespaces.insert((scope, name), target);
                     }
                 }
-                Export::All { module } => {
-                    if let Some(target) = resolve(module) {
-                        self.stars
-                            .entry(scope)
-                            .or_default()
-                            .push((target, file.language));
+            }
+            // An imported `local` offers the members of what it names:
+            // a whole module's names, or a member's own members.
+            Export::Members { local } => {
+                let (target, member) = match imported(local) {
+                    Some(import) => (resolve(&import.module), import.member.as_deref()),
+                    None => (Some(scope), Some(local.as_str())),
+                };
+                let Some(target) = target else {
+                    return;
+                };
+                match member {
+                    Some(member) => {
+                        self.module_members.insert(scope, (target, member));
                     }
+                    None => self
+                        .stars
+                        .entry(scope)
+                        .or_default()
+                        .push((target, file.language)),
                 }
+            }
+            Export::Own { name, member } => {
+                if name != member {
+                    self.aliases
+                        .entry((scope, name))
+                        .or_default()
+                        .push((scope, member));
+                }
+            }
+            Export::All { module } => {
+                let Some(target) = resolve(module) else {
+                    return;
+                };
+                self.stars
+                    .entry(scope)
+                    .or_default()
+                    .push((target, file.language));
             }
         }
     }
