@@ -83,7 +83,10 @@ impl LanguagePlugin for Markdown {
         let heading = markdown_heading(section)?;
         Some(Body {
             collection: None,
-            head_end: heading.end_byte().min(span.end),
+            // The node ends with its line break, which is the next block's.
+            head_end: trimmed(syntax.source(), heading.byte_range())
+                .end
+                .min(span.end),
             statements: blocks(section),
         })
     }

@@ -1128,7 +1128,11 @@ impl Builder<'_> {
                     let new_lead = new_item.slot.start..new_item.core.start;
                     let old_trail = old_item.core.end..old_item.slot.end;
                     let new_trail = new_item.core.end..new_item.slot.end;
-                    let lead_differs = !self.same(&old_lead, &new_lead);
+                    // Only the start of the file needs no line break in front
+                    // of what is there, and prose has it in the lead.
+                    let opens_file_once = self.old.language.info().is_prose
+                        && (old_lead.start == 0) != (new_lead.start == 0);
+                    let lead_differs = opens_file_once || !self.same(&old_lead, &new_lead);
                     let trail_differs = !self.same(&old_trail, &new_trail);
                     let separator_changed = old_text.get(old_trail.clone()).map(str::trim)
                         != new_text.get(new_trail.clone()).map(str::trim);
