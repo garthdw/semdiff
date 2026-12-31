@@ -136,7 +136,7 @@ struct FileView<'a> {
     /// The spans of the changed entities other than the module, old and new.
     holders: &'a [Holders; 2],
     /// Syntax highlights for the file's sides.
-    highlights: Option<&'a FileSyntax>,
+    highlights: Option<&'a FileSyntax<'a>>,
 }
 
 /// An entity's block as the file shows it.

@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use crate::render::highlight::{FileHighlights, Highlight, highlight_file};
+use crate::render::highlight::{FileHighlights, Highlight};
 use crate::render::replace::{added_first, has_markers};
 use crate::render::rows::{Change, Piece, Row};
 use crate::render::style::{BOLD, DEFAULT_FOREGROUND, DIM, LOST_FOREGROUND, SyntaxMode};
@@ -13,8 +13,8 @@ use semdiff_staging::Side;
 
 /// New-side syntax highlights for a file (kept as a wrapper so `SyntaxMode::All`
 /// can still tint deleted files without a new side).
-pub(super) struct FileSyntax {
-    new: Option<FileHighlights>,
+pub(super) struct FileSyntax<'a> {
+    new: Option<FileHighlights<'a>>,
 }
 
 /// Syntax highlighting applied to a block's rows: dimmed on context lines,
@@ -23,12 +23,12 @@ pub(super) struct FileSyntax {
 /// (syntax foregrounds on added lines and monochrome text on removed lines).
 #[derive(Clone, Copy)]
 pub(super) struct RowHighlights<'a> {
-    pub(super) new: Option<&'a FileHighlights>,
+    pub(super) new: Option<&'a FileHighlights<'a>>,
     pub(super) whole_added: bool,
 }
 
 impl<'a> RowHighlights<'a> {
-    pub(super) fn of(syntax: &'a FileSyntax, whole_added: bool) -> Self {
+    pub(super) fn of(syntax: &'a FileSyntax<'a>, whole_added: bool) -> Self {
         Self {
             new: syntax.new.as_ref(),
             whole_added,
@@ -763,17 +763,17 @@ impl Renderer<'_> {
         line
     }
 
-    pub(super) fn file_syntax(
+    pub(super) fn file_syntax<'a>(
         &self,
         language: Option<Language>,
-        new_text: &str,
+        new_text: &'a str,
         status: FileStatus,
-    ) -> Option<FileSyntax> {
+    ) -> Option<FileSyntax<'a>> {
         if !self.options.color || self.options.syntax == SyntaxMode::Off {
             return None;
         }
         let new = (status != FileStatus::Deleted && !new_text.is_empty())
-            .then(|| language.and_then(|language| highlight_file(language, new_text)))
+            .then(|| language.and_then(|language| FileHighlights::new(language, new_text)))
             .flatten();
         (new.is_some() || self.options.syntax.tints_changes()).then_some(FileSyntax { new })
     }
