@@ -723,7 +723,7 @@ struct Memo<'a> {
     /// What the `return`s of a function that declares no type agree on.
     inferred: FastMap<usize, Vec<Holder<'a>>>,
     /// The module a spelling loads, by file and spelling.
-    loaded: FastMap<(&'a str, &'a str), Option<&'a str>>,
+    loaded: FastMap<(&'a str, &'a str), Option<Scope<'a>>>,
     /// What the file last asked about sees.
     seen: Option<(&'a str, Seen<'a>)>,
 }
@@ -766,27 +766,27 @@ struct Resolver<'a> {
     types: &'a Types,
     /// Entities of no parent and no receiver that declare their name, by
     /// scope and name.
-    top_level: FastMap<(&'a str, &'a str), Vec<usize>>,
+    top_level: FastMap<(Scope<'a>, &'a str), Vec<usize>>,
     /// Entities of no parent that are stored in a table, by scope and name.
-    by_receiver: FastMap<(&'a str, &'a str), Vec<usize>>,
+    by_receiver: FastMap<(Scope<'a>, &'a str), Vec<usize>>,
     /// By scope, owner key and name.
-    members: FastMap<(&'a str, &'a str, &'a str), Vec<usize>>,
+    members: FastMap<(Scope<'a>, &'a str, &'a str), Vec<usize>>,
     /// The fields of a type, by scope, owner key and name (empty for an
     /// embedded type, whose members the type takes on).
-    fields: FastMap<(&'a str, &'a str, &'a str), Vec<&'a FieldDecl>>,
+    fields: FastMap<(Scope<'a>, &'a str, &'a str), Vec<&'a FieldDecl>>,
     /// Entities of a parent and no receiver, by parent and name.
     children: FastMap<(usize, &'a str), Vec<usize>>,
     /// The scope and name a scope offers a name as, by scope and name.
-    aliases: FastMap<(&'a str, &'a str), Vec<(&'a str, &'a str)>>,
+    aliases: FastMap<(Scope<'a>, &'a str), Vec<(Scope<'a>, &'a str)>>,
     /// The modules a scope offers under a name.
-    namespaces: FastMap<(&'a str, &'a str), &'a str>,
+    namespaces: FastMap<(Scope<'a>, &'a str), Scope<'a>>,
     /// The scope and name of the declaration whose members a scope offers as
     /// its own.
-    module_members: FastMap<&'a str, (&'a str, &'a str)>,
+    module_members: FastMap<Scope<'a>, (Scope<'a>, &'a str)>,
     /// The scopes whose names a scope offers whole.
-    stars: FastMap<&'a str, Vec<(&'a str, GraphLanguage)>>,
+    stars: FastMap<Scope<'a>, Vec<(Scope<'a>, GraphLanguage)>>,
     /// The entities that stand for an alias, with what it names.
-    alias_entities: Vec<(usize, (&'a str, &'a str))>,
+    alias_entities: Vec<(usize, (Scope<'a>, &'a str))>,
     /// Each subtype entity with an entity its supertype path names.
     supertypes: Vec<(usize, usize)>,
     /// The types declared as interfaces.
@@ -798,7 +798,7 @@ struct Resolver<'a> {
     /// The scope and name of the type an owner declares members of, by
     /// owner, where the type is declared in the tree: a Rust impl may be in
     /// another module than its type.
-    owner_types: FastMap<usize, (&'a str, &'a str)>,
+    owner_types: FastMap<usize, (Scope<'a>, &'a str)>,
     /// The types that embed, directly or through what they embed, a type
     /// the tree does not declare: what members they have is unknown.
     embeds_outside: HashSet<Holder<'a>>,
@@ -953,24 +953,24 @@ struct FieldDecl {
 /// from the tiers of its lineage after the number it skips.
 #[derive(Clone, PartialEq, Eq, Hash)]
 enum Holder<'a> {
-    Type(&'a str, Cow<'a, str>),
-    Module(&'a str, bool),
+    Type(Scope<'a>, Cow<'a, str>),
+    Module(Scope<'a>, bool),
     Promise(Box<Holder<'a>>),
     Super(Box<Holder<'a>>, usize),
 }
 
 /// What a path of names leads to.
 enum PathTarget<'a, 'p> {
-    Module(&'a str),
+    Module(Scope<'a>),
     /// What `scope` declares as `name`, then the `rest` of the path below it.
     Declared {
-        scope: &'a str,
+        scope: Scope<'a>,
         name: &'a str,
         rest: &'p str,
     },
     /// A path below the module `scope` that it declares nothing of.
     Spelled {
-        scope: &'a str,
+        scope: Scope<'a>,
         path: &'p str,
     },
 }
@@ -1016,7 +1016,7 @@ struct Opened<'a> {
 
 struct FileState<'a> {
     language: GraphLanguage,
-    scope: &'a str,
+    scope: Scope<'a>,
     imports: FileImports<'a>,
     opened: Opened<'a>,
     names: &'a Names,
@@ -1046,6 +1046,12 @@ impl FileState<'_> {
     }
 }
 
+/// What names are declared in and offered by: a module, by the path of its
+/// file, or the files that share their names, as the `scope_of` of their
+/// language says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+struct Scope<'a>(&'a str);
+
 /// A name that holds in a function or, without a range, in the whole file.
 struct Scoped<T> {
     within: Option<Range<usize>>,
@@ -1070,11 +1076,11 @@ impl<T> Scoped<T> {
 #[derive(Default)]
 struct FileImports<'a> {
     /// Local name to the scope and name it was imported as.
-    names: FastMap<&'a str, Vec<Scoped<(&'a str, &'a str)>>>,
+    names: FastMap<&'a str, Vec<Scoped<(Scope<'a>, &'a str)>>>,
     /// Local name to the scope of the module.
-    modules: FastMap<&'a str, Vec<Scoped<&'a str>>>,
+    modules: FastMap<&'a str, Vec<Scoped<Scope<'a>>>>,
     /// The scopes of the modules whose names the file takes all of.
-    globs: Vec<Scoped<&'a str>>,
+    globs: Vec<Scoped<Scope<'a>>>,
 }
 
 /// The entry that holds at `offset`, preferring the innermost scope and, among
@@ -1094,7 +1100,7 @@ impl<'a> FileImports<'a> {
         &mut self,
         local: &'a str,
         within: Option<Range<usize>>,
-        value: (&'a str, &'a str),
+        value: (Scope<'a>, &'a str),
     ) {
         self.names
             .entry(local)
@@ -1102,7 +1108,7 @@ impl<'a> FileImports<'a> {
             .push(Scoped { within, value });
     }
 
-    fn add_module(&mut self, local: &'a str, within: Option<Range<usize>>, value: &'a str) {
+    fn add_module(&mut self, local: &'a str, within: Option<Range<usize>>, value: Scope<'a>) {
         self.modules
             .entry(local)
             .or_default()
@@ -1122,17 +1128,17 @@ impl<'a> FileImports<'a> {
             || self.globs.iter().any(|entry| entry.within.is_some())
     }
 
-    fn name(&self, local: &str, offset: usize) -> Option<(&'a str, &'a str)> {
+    fn name(&self, local: &str, offset: usize) -> Option<(Scope<'a>, &'a str)> {
         pick(self.names.get(local), offset)
     }
 
-    fn module(&self, local: &str, offset: usize) -> Option<&'a str> {
+    fn module(&self, local: &str, offset: usize) -> Option<Scope<'a>> {
         pick(self.modules.get(local), offset)
     }
 
     /// The modules whose names the file takes all of at `offset`, innermost
     /// first: a glob in a function shadows one of the whole file.
-    fn globs(&self, offset: usize) -> Vec<&Scoped<&'a str>> {
+    fn globs(&self, offset: usize) -> Vec<&Scoped<Scope<'a>>> {
         let mut holding: Vec<_> = self
             .globs
             .iter()
@@ -1165,13 +1171,13 @@ fn add(found: &mut Vec<usize>, indices: Option<impl AsRef<[usize]>>) -> bool {
 fn opened_everywhere<'a>(
     parsed: &'a [Parsed],
     index: &FileIndex<'a>,
-) -> FastMap<&'a str, Opened<'a>> {
-    let mut opened: FastMap<&str, Opened> = FastMap::default();
+) -> FastMap<Scope<'a>, Opened<'a>> {
+    let mut opened: FastMap<Scope, Opened> = FastMap::default();
     for file in parsed
         .iter()
         .filter(|file| file.language.rules().namespace_kind.is_some())
     {
-        let Some(scope) = index.get(&file.path) else {
+        let Some(scope) = index.get(&file.path).map(Scope) else {
             continue;
         };
         let everywhere = opened.entry(scope).or_default();
@@ -1250,12 +1256,12 @@ impl<'a> Resolver<'a> {
                 .iter()
                 .zip(included)
                 .filter_map(|(file, includes)| {
-                    let scope = index.get(&file.path)?;
+                    let scope = Scope(index.get(&file.path)?);
                     let state = FileState {
                         language: file.language,
                         scope,
                         imports: FileImports::default(),
-                        opened: opened_in(file, opened.get(scope), index),
+                        opened: opened_in(file, opened.get(&scope), index),
                         names: &file.names,
                         includes,
                         forward_declared: &file.forward_declared,
@@ -1294,7 +1300,7 @@ impl<'a> Resolver<'a> {
                 resolver
                     .namespaces
                     .entry((state.scope, node.name.as_str()))
-                    .or_insert(child);
+                    .or_insert(Scope(child));
             }
         }
         // A path can go through what another file offers, which may only be
@@ -1459,7 +1465,7 @@ impl<'a> Resolver<'a> {
     /// Adds an entity to the members of the owner `key`, or to what is
     /// declared in none, where the key is empty: that of an owner without a
     /// name (a C++ anonymous namespace).
-    fn add_member(&mut self, scope: &'a str, key: &'a str, member: usize) {
+    fn add_member(&mut self, scope: Scope<'a>, key: &'a str, member: usize) {
         let Some(node) = self.nodes.get(member) else {
             return;
         };
@@ -1509,7 +1515,7 @@ impl<'a> Resolver<'a> {
                     let scope = self
                         .nodes
                         .get(entity)
-                        .map_or("", |node| self.scope(&node.file));
+                        .map_or(Scope(""), |node| self.scope(&node.file));
                     self.add_member(scope, path, entity);
                 }
             }
@@ -1589,7 +1595,7 @@ impl<'a> Resolver<'a> {
             .into_iter()
             .map(|(holder, order)| (holder, order.into_iter().map(|base| vec![base]).collect()))
             .collect();
-        let declared: HashSet<(&str, &str)> = self
+        let declared: HashSet<(Scope, &str)> = self
             .nodes
             .iter()
             .zip(&self.keys.owner)
@@ -1610,8 +1616,8 @@ impl<'a> Resolver<'a> {
         (supertypes, inherited, embeds_outside)
     }
 
-    fn scope(&self, file: &str) -> &'a str {
-        self.files.get(file).map_or("", |state| state.scope)
+    fn scope(&self, file: &str) -> Scope<'a> {
+        self.files.get(file).map_or(Scope(""), |state| state.scope)
     }
 
     /// Where `file` offers names it does not declare. A name it imports and
@@ -1627,7 +1633,9 @@ impl<'a> Resolver<'a> {
         let scope = self.scope(&file.path);
         let resolve = |module: &str| {
             self.module_named(file.language, module, |module| {
-                file.language.resolve_module(&file.path, module, index)
+                file.language
+                    .resolve_module(&file.path, module, index)
+                    .map(Scope)
             })
         };
         let imported = |local: &str| {
@@ -1712,13 +1720,16 @@ impl<'a> Resolver<'a> {
         &self,
         file: &'a Parsed,
         index: &FileIndex<'a>,
-        declared_names: &HashMap<&'a str, &'a str>,
+        declared_names: &HashMap<Scope<'a>, &'a str>,
     ) -> FileImports<'a> {
-        let resolve_spelled =
-            |module: &str| file.language.resolve_module(&file.path, module, index);
+        let resolve_spelled = |module: &str| {
+            file.language
+                .resolve_module(&file.path, module, index)
+                .map(Scope)
+        };
         // A file names the same few modules over and over, and resolving one
         // walks directories for the manifest and the crate root each time.
-        let resolved: RefCell<HashMap<&'a str, Option<&'a str>>> = RefCell::default();
+        let resolved: RefCell<HashMap<&'a str, Option<Scope<'a>>>> = RefCell::default();
         let resolve = |module: &'a str| {
             self.module_named(file.language, module, |module| {
                 *resolved
@@ -1742,11 +1753,11 @@ impl<'a> Resolver<'a> {
         };
         for import in &file.imports {
             let within = import.within.clone();
-            let local = |target: &str| {
+            let local = |target: Scope| {
                 import
                     .local
                     .as_deref()
-                    .or_else(|| declared_names.get(target).copied())
+                    .or_else(|| declared_names.get(&target).copied())
             };
             let Some(member) = import.member.as_deref() else {
                 if let Some(target) = resolve(&import.module)
@@ -1796,7 +1807,7 @@ impl<'a> Resolver<'a> {
 
     /// The scope and name of the first entity that declares what `scope`
     /// offers as `name`.
-    fn declaring<'x>(&'x self, scope: &'x str, name: &'x str) -> Option<(&'a str, &'a str)> {
+    fn declaring<'x>(&'x self, scope: Scope<'x>, name: &'x str) -> Option<(Scope<'a>, &'a str)> {
         let first = self.nodes.get(*self.declared(scope, name)?.first()?)?;
         Some((self.scope(&first.file), first.name.as_str()))
     }
@@ -1804,19 +1815,19 @@ impl<'a> Resolver<'a> {
     /// The entities that declare what `scope` offers as `name`: its own
     /// declarations, else the names it offers under an alias, else those of
     /// the modules it offers whole.
-    fn declared<'x>(&'x self, scope: &'x str, name: &'x str) -> Option<&'x [usize]> {
+    fn declared<'x>(&'x self, scope: Scope<'x>, name: &'x str) -> Option<&'x [usize]> {
         self.declared_through(scope, name, &mut Vec::new())
     }
 
     fn declared_through<'x>(
         &'x self,
-        scope: &'x str,
+        scope: Scope<'x>,
         name: &'x str,
-        seen: &mut Vec<(&'x str, &'x str)>,
+        seen: &mut Vec<(Scope<'x>, &'x str)>,
     ) -> Option<&'x [usize]> {
         let declared = by_name(&self.top_level, name, |name| (scope, name)).map(Vec::as_slice);
         let is_aliased = self.aliases.contains_key(&(scope, name));
-        if !is_aliased && (declared.is_some() || !self.stars.contains_key(scope)) {
+        if !is_aliased && (declared.is_some() || !self.stars.contains_key(&scope)) {
             return declared;
         }
         if seen.contains(&(scope, name)) {
@@ -1838,9 +1849,13 @@ impl<'a> Resolver<'a> {
     }
 
     /// The modules `scope` offers whole, when that offers their `name` too.
-    fn offered_whole(&self, scope: &str, name: &str) -> impl Iterator<Item = &'a str> {
+    fn offered_whole<'x>(
+        &'x self,
+        scope: Scope<'x>,
+        name: &'x str,
+    ) -> impl Iterator<Item = Scope<'a>> {
         self.stars
-            .get(scope)
+            .get(&scope)
             .into_iter()
             .flatten()
             .filter(move |(_, language)| name != "default" || language.rules().star_exports_default)
@@ -1897,7 +1912,7 @@ impl<'a> Resolver<'a> {
     }
 
     /// The scope and key of the type `entity` is, when it is an owner.
-    fn owner_of(&self, entity: usize) -> Option<(&'a str, &'a str)> {
+    fn owner_of(&self, entity: usize) -> Option<(Scope<'a>, &'a str)> {
         if let Some(&declared) = self.owner_types.get(&entity) {
             return Some(declared);
         }
@@ -1907,7 +1922,7 @@ impl<'a> Resolver<'a> {
     }
 
     /// The scope and key of the type `entity` is a member of.
-    fn member_of(&self, entity: usize) -> Option<(&'a str, &'a str)> {
+    fn member_of(&self, entity: usize) -> Option<(Scope<'a>, &'a str)> {
         let node = self.nodes.get(entity)?;
         if let Some(key) = self.keys.receiver.get(entity)?.as_deref() {
             return Some((self.scope(&node.file), key));
@@ -1919,7 +1934,12 @@ impl<'a> Resolver<'a> {
 
     /// The scope and name of the type `path` names at `offset` of `file`,
     /// when the tree declares it: imported, or through its modules.
-    fn declaring_type(&self, file: &str, path: &str, offset: usize) -> Option<(&'a str, &'a str)> {
+    fn declaring_type(
+        &self,
+        file: &str,
+        path: &str,
+        offset: usize,
+    ) -> Option<(Scope<'a>, &'a str)> {
         let state = self.files.get(file)?;
         match self.path_target(file, state, path, offset)? {
             PathTarget::Declared {
@@ -1932,7 +1952,7 @@ impl<'a> Resolver<'a> {
     }
 
     /// The type of the nearest entity around `from` that is a member.
-    fn own_type(&self, from: usize) -> Option<(&'a str, &'a str)> {
+    fn own_type(&self, from: usize) -> Option<(Scope<'a>, &'a str)> {
         std::iter::once(from)
             .chain(self.ancestors(from))
             .find_map(|index| self.member_of(index))
@@ -1941,7 +1961,7 @@ impl<'a> Resolver<'a> {
     /// What `path` names below the module `scope`: the module itself, a
     /// module it offers or holds, or what it declares as the path's first
     /// name.
-    fn module_path<'p>(&self, scope: &'a str, path: &'p str) -> PathTarget<'a, 'p> {
+    fn module_path<'p>(&self, scope: Scope<'a>, path: &'p str) -> PathTarget<'a, 'p> {
         if path.is_empty() {
             return PathTarget::Module(scope);
         }
@@ -1955,7 +1975,7 @@ impl<'a> Resolver<'a> {
 
     /// What `name` names in the module `scope`: a module it offers or holds,
     /// else what it declares.
-    fn module_step<'p>(&self, scope: &'a str, name: &'p str) -> PathTarget<'a, 'p> {
+    fn module_step<'p>(&self, scope: Scope<'a>, name: &'p str) -> PathTarget<'a, 'p> {
         if let Some(target) = self.offered(scope, name) {
             return PathTarget::Module(target);
         }
@@ -1971,20 +1991,20 @@ impl<'a> Resolver<'a> {
 
     /// The module `scope` offers or holds as `name`: its own, else what it
     /// offers under an alias, else one of the modules it offers whole.
-    fn offered(&self, scope: &str, name: &str) -> Option<&'a str> {
+    fn offered(&self, scope: Scope, name: &str) -> Option<Scope<'a>> {
         self.offered_through(scope, name, &mut Vec::new())
     }
 
     fn offered_through<'x>(
         &'x self,
-        scope: &'x str,
+        scope: Scope<'x>,
         name: &'x str,
-        seen: &mut Vec<(&'x str, &'x str)>,
-    ) -> Option<&'a str> {
+        seen: &mut Vec<(Scope<'x>, &'x str)>,
+    ) -> Option<Scope<'a>> {
         if let Some(&module) = self.namespaces.get(&(scope, name)) {
             return Some(module);
         }
-        if !self.aliases.contains_key(&(scope, name)) && !self.stars.contains_key(scope) {
+        if !self.aliases.contains_key(&(scope, name)) && !self.stars.contains_key(&scope) {
             return None;
         }
         if seen.contains(&(scope, name)) {
@@ -2010,8 +2030,8 @@ impl<'a> Resolver<'a> {
         &self,
         language: GraphLanguage,
         spelled: &'p str,
-        resolve: impl Fn(&'p str) -> Option<&'a str>,
-    ) -> Option<&'a str> {
+        resolve: impl Fn(&'p str) -> Option<Scope<'a>>,
+    ) -> Option<Scope<'a>> {
         resolve(spelled).or_else(|| {
             if !language.rules().submodules_first {
                 return None;
@@ -2086,7 +2106,10 @@ impl<'a> Resolver<'a> {
     ) -> Option<PathTarget<'a, 'p>> {
         self.imported_path(state, path, offset).or_else(|| {
             let (target, rest) = through_modules(path, |module| {
-                state.language.resolve_module(file, module, self.index)
+                state
+                    .language
+                    .resolve_module(file, module, self.index)
+                    .map(Scope)
             })?;
             Some(self.module_path(target, rest))
         })
@@ -2218,7 +2241,13 @@ impl<'a> Resolver<'a> {
 
     /// What the owner `key` has as `name`; with an empty key, what is declared
     /// in no owner. Only the types, if `types_only`.
-    fn members_at(&self, scope: &'a str, key: &'a str, name: &str, types_only: bool) -> Vec<usize> {
+    fn members_at(
+        &self,
+        scope: Scope<'a>,
+        key: &'a str,
+        name: &str,
+        types_only: bool,
+    ) -> Vec<usize> {
         let mut hits = Hits::default();
         if key.is_empty() {
             add(&mut hits.entities, self.top_level.get(&(scope, name)));
@@ -2294,7 +2323,7 @@ impl<'a> Resolver<'a> {
     }
 
     /// The entities whose whole path is `path`.
-    fn declared_at(&self, scope: &str, path: &str) -> Vec<usize> {
+    fn declared_at(&self, scope: Scope, path: &str) -> Vec<usize> {
         match path.rsplit_once('.') {
             Some((owner, name)) => self.members.get(&(scope, owner, name)),
             None => self.top_level.get(&(scope, path)),
@@ -2348,7 +2377,7 @@ impl<'a> Resolver<'a> {
         let (name, is_call) = match step {
             Step::Field(name) => {
                 if let Holder::Module(scope, by_receiver) = holder
-                    && let Some(offered) = self.offered(scope, name)
+                    && let Some(offered) = self.offered(*scope, name)
                 {
                     return (vec![Holder::Module(offered, *by_receiver)], Vec::new());
                 }
@@ -2359,7 +2388,7 @@ impl<'a> Resolver<'a> {
                 let element = match holder {
                     Holder::Type(scope, key) => key
                         .strip_suffix("[]")
-                        .map(|element| Holder::Type(scope, Cow::Owned(element.to_owned())))
+                        .map(|element| Holder::Type(*scope, Cow::Owned(element.to_owned())))
                         .into_iter()
                         .collect(),
                     Holder::Module(..) | Holder::Promise(_) | Holder::Super(..) => Vec::new(),
@@ -2370,7 +2399,7 @@ impl<'a> Resolver<'a> {
                 let pointee = match holder {
                     Holder::Type(scope, key) => {
                         let element = key.strip_suffix("[]").map(ToOwned::to_owned);
-                        Holder::Type(scope, element.map_or_else(|| key.clone(), Cow::Owned))
+                        Holder::Type(*scope, element.map_or_else(|| key.clone(), Cow::Owned))
                     }
                     other => other.clone(),
                 };
@@ -2409,7 +2438,7 @@ impl<'a> Resolver<'a> {
                 add(&mut hits.entities, self.by_receiver.get(&(*scope, name)));
             }
             Holder::Module(scope, false) => {
-                add(&mut hits.entities, self.declared(scope, name));
+                add(&mut hits.entities, self.declared(*scope, name));
                 if !hits.entities.is_empty() || depth >= 4 {
                     return;
                 }
@@ -2425,13 +2454,13 @@ impl<'a> Resolver<'a> {
                 }
             }
             Holder::Type(scope, key) => {
-                self.own_members(scope, key, name, hits);
+                self.own_members(*scope, key, name, hits);
                 self.inherited_members(holder, 0, name, hits);
                 if !hits.is_empty() || depth >= 4 {
                     return;
                 }
                 // A name the module offers as a module: its names.
-                if let Some(namespace) = self.offered(scope, key) {
+                if let Some(namespace) = self.offered(*scope, key) {
                     self.members(&Holder::Module(namespace, false), name, hits, depth + 1);
                 }
                 for &(target, member) in self
@@ -2471,7 +2500,7 @@ impl<'a> Resolver<'a> {
     fn tier_members(&self, tier: &[Holder<'a>], name: &str, hits: &mut Hits<'a>) {
         for supertype in tier {
             if let Holder::Type(scope, key) = supertype {
-                self.own_members(scope, key, name, hits);
+                self.own_members(*scope, key, name, hits);
             }
         }
     }
@@ -2488,7 +2517,7 @@ impl<'a> Resolver<'a> {
     fn embedded_lineage(
         &self,
         holder: &Holder<'a>,
-        declared: &HashSet<(&str, &str)>,
+        declared: &HashSet<(Scope, &str)>,
     ) -> (Vec<Vec<Holder<'a>>>, bool) {
         let mut tiers: Vec<Vec<Holder<'a>>> = Vec::new();
         let mut complete = true;
@@ -2533,7 +2562,7 @@ impl<'a> Resolver<'a> {
     }
 
     /// The members and fields called `name` that a type declares itself.
-    fn own_members(&self, scope: &str, key: &str, name: &str, hits: &mut Hits<'a>) {
+    fn own_members(&self, scope: Scope, key: &str, name: &str, hits: &mut Hits<'a>) {
         add(
             &mut hits.entities,
             by_name(&self.members, name, |name| (scope, key, name)),
@@ -2641,7 +2670,7 @@ impl<'a> Resolver<'a> {
 
     /// What `name` names in the functions around `from`, else among the
     /// file's top-level symbols. Whether anything declares it.
-    fn in_file(&self, from: usize, scope: &str, name: &str, found: &mut Vec<usize>) -> bool {
+    fn in_file(&self, from: usize, scope: Scope, name: &str, found: &mut Vec<usize>) -> bool {
         self.in_functions(from, name, found)
             || add(found, by_name(&self.top_level, name, |name| (scope, name)))
     }
@@ -2686,7 +2715,7 @@ impl<'a> Resolver<'a> {
     fn all_specs(
         &self,
         interface: &Holder<'a>,
-        interfaces: &HashMap<(&str, &str), Vec<usize>>,
+        interfaces: &HashMap<(Scope, &str), Vec<usize>>,
     ) -> Vec<usize> {
         let mut specs = Vec::new();
         for holder in std::iter::once(interface).chain(self.lineage(interface).iter().flatten()) {
@@ -2774,7 +2803,7 @@ impl<'a> Resolver<'a> {
     /// A type has the members of an interface when it has a method of each
     /// of its names (Go): the interface's members dispatch to them.
     fn structural_dispatch(&self, dispatchers: &mut [BTreeSet<usize>]) {
-        type Owner<'k> = (&'k str, &'k str);
+        type Owner<'k> = (Scope<'k>, &'k str);
         let mut interfaces: HashMap<Owner, Vec<usize>> = HashMap::new();
         let mut methods: HashMap<Owner, HashMap<&str, Vec<usize>>> = HashMap::new();
         for (&(scope, key, name), indices) in &self.members {
@@ -3365,14 +3394,15 @@ impl<'a> Session<'_, 'a> {
     }
 
     /// The module of the tree the spelling `spelled` loads from `file`.
-    fn loaded(&mut self, file: &str, spelled: &'a str) -> Option<&'a str> {
+    fn loaded(&mut self, file: &str, spelled: &'a str) -> Option<Scope<'a>> {
         let resolver = self.resolver;
         let (&file, state) = resolver.files.get_key_value(file)?;
-        *self
-            .memo
-            .loaded
-            .entry((file, spelled))
-            .or_insert_with(|| state.language.resolve_module(file, spelled, resolver.index))
+        *self.memo.loaded.entry((file, spelled)).or_insert_with(|| {
+            state
+                .language
+                .resolve_module(file, spelled, resolver.index)
+                .map(Scope)
+        })
     }
 
     /// The holders a name or a path of names can be: an owner spelled so, an
@@ -3515,8 +3545,8 @@ impl<'a> Session<'_, 'a> {
 /// finds a module of the tree for, with the rest of the path below it.
 fn through_modules<'a, 'p>(
     path: &'p str,
-    mut resolve: impl FnMut(&'p str) -> Option<&'a str>,
-) -> Option<(&'a str, &'p str)> {
+    mut resolve: impl FnMut(&'p str) -> Option<Scope<'a>>,
+) -> Option<(Scope<'a>, &'p str)> {
     path.rmatch_indices('.').find_map(|(at, _)| {
         let module = resolve(path.get(..at)?)?;
         Some((module, path.get(at + 1..)?))
