@@ -807,7 +807,7 @@ fn walk<'tree>(
                         Some(Export::Alias {
                             name: import.local.clone()?,
                             module: Some(import.module.clone()),
-                            member: Some(import.member.clone()?),
+                            member: import.member.clone(),
                             offset: None,
                         })
                     }));
