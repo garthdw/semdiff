@@ -589,6 +589,15 @@ fn diff_output(
             _ => bail!("expected at most one <commit>, <from>..<to> or <from>...<to>"),
         };
         let source = DiffSource::from_args(args.staged, revision)?;
+        if order == FileOrder::Path && !args.json {
+            return semdiff_render::render_diff(
+                languages,
+                Path::new("."),
+                &source,
+                &args.pathspecs,
+                &options,
+            );
+        }
         let mut report = semdiff_core::diff(languages, Path::new("."), &source, &args.pathspecs)?;
         if order == FileOrder::Dependency {
             let repository = Repository::of_diff(languages, Path::new("."), &source)?;
@@ -599,7 +608,7 @@ fn diff_output(
         if args.json {
             to_json(&report)?
         } else {
-            semdiff_render::render_with_unmerged(Path::new("."), &source, &report, order, &options)?
+            semdiff_render::render_report(Path::new("."), &source, &report, &options)?
         }
     })
 }

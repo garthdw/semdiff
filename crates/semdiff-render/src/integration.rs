@@ -11,7 +11,7 @@ use gix::{Repository, ThreadSafeRepository};
 use serde::Deserialize;
 
 use crate::render::align::{Hunk, HunkFile, HunkLine, Origin};
-use crate::render::{Item, ItemWriter, RenderOptions, Renderer, render_items};
+use crate::render::{ItemWriter, RenderOptions, Renderer, render_files};
 use crate::render_contents;
 use semdiff_core::git::open::open_repository;
 use semdiff_core::git::{FileInput, ThirdVersion, read_worktree_file};
@@ -113,7 +113,7 @@ impl ExternalDiff {
             (read(old_file, path)?, old_id),
             (read(new_file, new_path)?, new_id),
         );
-        Ok(render_items([Item::File(&change)], options, false))
+        Ok(render_files([&change], options, false))
     }
 }
 
@@ -387,7 +387,7 @@ fn diff_blobs(
             (new_path.as_str().into(), new_blob),
         )
     });
-    diff_input(input)
+    diff_input(input, true)
 }
 
 /// One file's section of a patch that git wrote.

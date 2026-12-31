@@ -84,11 +84,15 @@ pub fn diff_contents(
     old: Option<(String, Vec<u8>)>,
     new: Option<(String, Vec<u8>)>,
 ) -> FileChange {
-    diff_input(git::FileInput::from_contents(languages.clone(), old, new))
+    diff_input(
+        git::FileInput::from_contents(languages.clone(), old, new),
+        true,
+    )
 }
 
-pub fn diff_input(input: git::FileInput) -> FileChange {
-    diff::diff_file(input, true)
+/// `only_one`: no other file is diffed beside it, so it may use more threads.
+pub fn diff_input(input: git::FileInput, only_one: bool) -> FileChange {
+    diff::diff_file(input, only_one)
 }
 
 /// `text` at `path`, parsed once for `diff_input_reusing`; `None` when

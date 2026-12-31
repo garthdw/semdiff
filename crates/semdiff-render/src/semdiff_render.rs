@@ -4,16 +4,20 @@
 mod integration;
 mod render;
 
+use std::borrow::Borrow;
 use std::path::Path;
 
 use anyhow::Result;
-use semdiff_core::git::git_display;
-use semdiff_core::{DiffSource, FileOrder, Languages, Report, diff_contents};
+use semdiff_core::git::{git_display, read_changes};
+use semdiff_core::parallel::for_each_in_order;
+use semdiff_core::{
+    DiffSource, FileChange, FileOrder, Languages, Report, diff_contents, diff_input,
+};
 
 pub use integration::{ContentsDiff, ExternalDiff, render_patch_stream};
-use render::Item;
 pub use render::images::ImageMode;
 pub use render::style::{ChangedLines, Collapse, Colors, Icons, Rgb, SyntaxMode, Theme};
+use render::{ItemWriter, Renderer, render_files};
 pub use render::{RenderOptions, render};
 
 /// Renders two versions of a file, as `diff_contents` pairs them.
@@ -23,24 +27,53 @@ pub fn render_contents(
     new: Option<(String, Vec<u8>)>,
     options: &RenderOptions,
 ) -> String {
-    render::render_items(
-        [Item::File(&diff_contents(languages, old, new))],
-        options,
-        false,
-    )
+    render_files([&diff_contents(languages, old, new)], options, false)
 }
 
-/// Renders `report` with git's own diff of each unmerged path: where it falls
-/// among files in path order, else before them all, as conflicts come first.
-pub fn render_with_unmerged(
+/// Renders the changes of `source` in path order, holding only a few files'
+/// changes at a time.
+pub fn render_diff(
+    languages: &Languages,
+    directory: &Path,
+    source: &DiffSource,
+    pathspecs: &[String],
+    options: &RenderOptions,
+) -> Result<String> {
+    let (inputs, unmerged) = read_changes(languages, directory, source, pathspecs)?;
+    let only_one = inputs.len() == 1;
+    Ok(render_with_unmerged(
+        inputs,
+        |input| diff_input(input, only_one),
+        &unmerged_texts(directory, source, &unmerged, options)?,
+        FileOrder::Path,
+        options,
+    ))
+}
+
+/// Renders `report`, whose files are in dependency order.
+pub fn render_report(
     directory: &Path,
     source: &DiffSource,
     report: &Report,
-    order: FileOrder,
     options: &RenderOptions,
 ) -> Result<String> {
-    let unmerged = report
-        .unmerged
+    Ok(render_with_unmerged(
+        &report.files,
+        |file| file,
+        &unmerged_texts(directory, source, &report.unmerged, options)?,
+        FileOrder::Dependency,
+        options,
+    ))
+}
+
+/// git's own diff of each unmerged path.
+fn unmerged_texts<'a>(
+    directory: &Path,
+    source: &DiffSource,
+    unmerged: &'a [String],
+    options: &RenderOptions,
+) -> Result<Vec<(&'a str, String)>> {
+    unmerged
         .iter()
         .map(|path| {
             Ok((
@@ -48,20 +81,44 @@ pub fn render_with_unmerged(
                 git_display(directory, source, path, options.color)?,
             ))
         })
-        .collect::<Result<Vec<_>>>()?;
+        .collect()
+}
+
+/// The `change` of each of `files`, with `unmerged` where it falls among files
+/// in path order, else before them all, as conflicts come first.
+fn render_with_unmerged<T: Send, C: Borrow<FileChange>>(
+    files: impl IntoIterator<Item = T, IntoIter: ExactSizeIterator>,
+    change: impl Fn(T) -> C + Sync,
+    unmerged: &[(&str, String)],
+    order: FileOrder,
+    options: &RenderOptions,
+) -> String {
+    let files = files.into_iter();
+    let paths = files.len() + unmerged.len() > 1;
+    let renderer = Renderer::new(options, paths);
+    let mut writer = ItemWriter::new(options, paths);
     let mut pending = unmerged.iter().peekable();
-    let mut items = Vec::new();
-    for file in &report.files {
-        while let Some((_, text)) =
-            pending.next_if(|(path, _)| order != FileOrder::Path || *path < file.path.as_str())
-        {
-            items.push(Item::Text(text));
-        }
-        items.push(Item::File(file));
+    for_each_in_order(
+        files,
+        || (),
+        |(), file| {
+            let change = change(file);
+            let change = change.borrow();
+            (change.path.clone(), renderer.file(change))
+        },
+        |(file_path, lines)| {
+            while let Some((_, text)) =
+                pending.next_if(|(path, _)| order != FileOrder::Path || *path < file_path.as_str())
+            {
+                writer.push_text(text);
+            }
+            writer.push_file(lines);
+        },
+    );
+    for (_, text) in pending {
+        writer.push_text(text);
     }
-    items.extend(pending.map(|(_, text)| Item::Text(text)));
-    let paths = report.files.len() + unmerged.len() > 1;
-    Ok(render::render_items(items, options, paths))
+    writer.finish()
 }
 
 #[cfg(test)]

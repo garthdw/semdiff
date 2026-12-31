@@ -161,30 +161,20 @@ struct ShownBlock<'a> {
     named_by_first_row: bool,
 }
 
-/// What a mode of input has to show, in order.
-pub(crate) enum Item<'a> {
-    File(&'a FileChange),
-    /// Passed through as it is.
-    Text(&'a str),
-}
-
 pub fn render(report: &Report, options: &RenderOptions) -> String {
-    render_items(
-        report.files.iter().map(Item::File),
-        options,
-        report.files.len() > 1,
-    )
+    render_files(&report.files, options, report.files.len() > 1)
 }
 
 /// `paths`: more than one file is shown, so block headers name theirs.
-pub(crate) fn render_items<'a>(
-    items: impl IntoIterator<Item = Item<'a>>,
+pub(crate) fn render_files<'a>(
+    files: impl IntoIterator<Item = &'a FileChange>,
     options: &RenderOptions,
     paths: bool,
 ) -> String {
     let mut writer = ItemWriter::new(options, paths);
-    for item in items {
-        writer.push(item);
+    for file in files {
+        let lines = writer.renderer.file(file);
+        writer.push_file(lines);
     }
     writer.finish()
 }
@@ -210,16 +200,6 @@ impl<'a> ItemWriter<'a> {
             renderer: Renderer::new(options, paths),
             output,
             after_file: false,
-        }
-    }
-
-    pub(crate) fn push(&mut self, item: Item) {
-        match item {
-            Item::File(file) => {
-                let lines = self.renderer.file(file);
-                self.push_file(lines);
-            }
-            Item::Text(text) => self.push_text(text),
         }
     }
 
