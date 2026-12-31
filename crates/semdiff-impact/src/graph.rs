@@ -1049,7 +1049,7 @@ impl FileState<'_> {
 /// What names are declared in and offered by: a module, by the path of its
 /// file, or the files that share their names, as the `scope_of` of their
 /// language says.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct Scope<'a>(&'a str);
 
 /// A name that holds in a function or, without a range, in the whole file.
