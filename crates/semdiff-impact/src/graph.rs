@@ -800,6 +800,9 @@ struct Resolver<'a> {
     children: FastMap<(usize, &'a str), Vec<usize>>,
     /// The scope and name a scope offers a name as, by scope and name.
     aliases: FastMap<(Scope<'a>, &'a str), Vec<(Scope<'a>, &'a str)>>,
+    /// The aliases that an entity of that name declares (`type Desk = Table`):
+    /// a use is one of the entity, not of what it stands for.
+    declared_aliases: HashSet<(Scope<'a>, &'a str)>,
     /// The modules a scope offers under a name.
     namespaces: FastMap<(Scope<'a>, &'a str), Scope<'a>>,
     /// The scope and name of the declaration whose members a scope offers as
@@ -1308,6 +1311,7 @@ impl<'a> Resolver<'a> {
             fields: FastMap::default(),
             children: FastMap::default(),
             aliases: FastMap::default(),
+            declared_aliases: HashSet::new(),
             namespaces: FastMap::default(),
             module_members: FastMap::default(),
             stars: FastMap::default(),
@@ -1848,21 +1852,18 @@ impl<'a> Resolver<'a> {
         name: &str,
         viewer: Scope<'a>,
     ) -> Option<(Scope<'a>, &'a str)> {
-        // A type alias is declared here, whatever it names. An impl has the
-        // name of its type but does not declare it.
-        if self.nesting_file(scope).is_some()
-            && let Some(own) = self
-                .own_declarations(scope, name)
-                .filter_map(|own| self.nodes.get(own))
-                .find(|own| !self.is_kind_of(own, |rules| rules.scope_kinds))
-        {
-            return Some((scope, own.name.as_str()));
-        }
         let declaring = self.declaring(scope, name);
-        if declaring.is_some_and(|(owner, _)| owner != scope) {
+        if declaring.is_some_and(|(owner, _)| owner != scope) || self.declares_item(scope, name) {
             return declaring;
         }
         self.private_name(scope, name, viewer).or(declaring)
+    }
+
+    /// Whether `scope` declares `name` as something other than a module.
+    fn declares_item(&self, scope: Scope, name: &str) -> bool {
+        self.own_declarations(scope, name)
+            .filter_map(|own| self.nodes.get(own))
+            .any(|own| !self.is_kind_of(own, |rules| rules.scope_kinds))
     }
 
     /// `offered`, else what `scope` imports, for code in `viewer`.
@@ -1959,6 +1960,12 @@ impl<'a> Resolver<'a> {
                             .entry((scope, name))
                             .or_default()
                             .push((target, member));
+                        let declares = |entity: usize| {
+                            self.nodes.get(entity).is_some_and(|node| node.name == name)
+                        };
+                        if file.extents.holder(offered.offset).is_some_and(declares) {
+                            self.declared_aliases.insert((scope, name));
+                        }
                         if let Some(holder) = offered.holder {
                             alias_holders.insert(holder);
                             self.alias_entities.push((holder, (target, member)));
@@ -2145,7 +2152,8 @@ impl<'a> Resolver<'a> {
                 .iter()
                 .any(|entity| !self.types.owners.contains_key(entity))
         };
-        let is_aliased = self.aliases.contains_key(&(scope, name));
+        let is_aliased = self.aliases.contains_key(&(scope, name))
+            && !self.declared_aliases.contains(&(scope, name));
         if !is_aliased
             && (declared.is_some_and(|own| is_type(&own)) || !self.stars.contains_key(&scope))
         {
