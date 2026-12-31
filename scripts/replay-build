@@ -59,23 +59,5 @@ directory=$(directory_of "$tree")
 mkdir -p "$directory"
 touch "$directory"
 
-# Build the test in the current directory and print the path of its executable.
-build() {
-  nice cargo test --locked --profile profiling -p "$package" --test staging_fuzz --no-run \
-    --message-format json-render-diagnostics |
-    jq -r 'select(.executable and .target.name == "staging_fuzz") | .executable'
-}
-
-if [[ ! -x "$directory/staging_fuzz" ]]; then
-  if (($#)); then
-    echo "building $(git log -1 --format='%h %s' "$1")" >&2
-    mkdir "$scratch/tree"
-    git archive "$1" | tar -x -C "$scratch/tree"
-    executable=$(cd "$scratch/tree" && CARGO_TARGET_DIR=$scratch/tree/target build)
-  else
-    executable=$(build)
-  fi
-  cp "$executable" "$directory/staging_fuzz.$$"
-  mv "$directory/staging_fuzz.$$" "$directory/staging_fuzz"
-fi
+scripts/build-test "$package" staging_fuzz "$directory/staging_fuzz" "$@"
 echo "$directory"
