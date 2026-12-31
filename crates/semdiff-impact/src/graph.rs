@@ -20,9 +20,8 @@ use semdiff_core::Languages;
 use semdiff_core::parallel::map_in_parallel;
 use semdiff_lang_api::extract::Entity;
 use semdiff_lang_api::{
-    Anchor, Chain, Export, FileIndex, GraphLanguage, GraphRules, Implements, Import, Manifest,
-    Name, Names, Qualifier, ReadFile, Reference, Returned, Start, Step, TypeElement, UsedAs,
-    signature_key,
+    Anchor, Chain, Export, FileIndex, GraphLanguage, GraphRules, Implements, Import, Name, Names,
+    Qualifier, ReadFile, Reference, Returned, Start, Step, TypeElement, UsedAs, signature_key,
 };
 use semdiff_lang_api::{FastMap, FastSet};
 
@@ -1301,7 +1300,10 @@ fn opened_in<'a>(
     opened
         .owners
         .splice(0..0, file.globs.iter().map(|(module, _)| module.as_str()));
-    for owner in index.manifests_above(&file.path).flat_map(Manifest::opened) {
+    for owner in index
+        .manifests_above(&file.path)
+        .flat_map(|manifest| &manifest.opened)
+    {
         match &owner.alias {
             Some(alias) => {
                 opened.renamed.insert(alias, &owner.path);

@@ -10,10 +10,10 @@ use serde::Deserialize;
 use semdiff_lang_api::extract::{Entity, Extractor, Found, Name};
 use semdiff_lang_api::syntax::{Syntax, SyntaxNode as Node, is_comment};
 use semdiff_lang_api::{
-    Anchor, Body, CargoDependency, CargoManifest, Chain, ChainSyntax, Export, Field, FileIndex,
-    GraphRules, Implements, Import, LanguageGraph, LanguageInfo, LanguagePlugin, Locals, Manifest,
-    ManifestDetails, Qualifier, References, Scoping, Slot, TestCandidate, UsedAs, Visit, ancestors,
-    chain, directory_of, is_async, join, relative, statements, unwrap_generic, walk_scoped,
+    Anchor, Body, Chain, ChainSyntax, Export, Field, FileIndex, GraphRules, Implements, Import,
+    LanguageGraph, LanguageInfo, LanguagePlugin, Locals, Manifest, Qualifier, References, Scoping,
+    Slot, TestCandidate, UsedAs, Visit, ancestors, chain, directory_of, is_async, join, relative,
+    statements, unwrap_generic, walk_scoped,
 };
 
 pub static PLUGINS: &[&dyn LanguagePlugin] = &[&Rust];
@@ -263,17 +263,40 @@ impl LanguageGraph for Rust {
             name: library_name
                 .or(cargo.package.map(|package| package.name))
                 .map_or_default(|name| crate_name(&name)),
-            details: ManifestDetails::Cargo(CargoManifest {
+            details: Some(Box::new(CargoManifest {
                 root: root.and_then(|path| relative("", &path)),
                 targets,
                 dependencies,
-            }),
+            })),
+            ..Manifest::default()
         })
     }
 
     fn declares_only(&self, parent_kind: &str, _kind: &str, text: &str) -> bool {
         parent_kind == "trait" && text.trim_end().ends_with(';')
     }
+}
+
+/// What a `Cargo.toml` declares.
+struct CargoManifest {
+    /// The path of the library's root file below the manifest's directory,
+    /// when it is not the default one.
+    root: Option<String>,
+    /// The paths that other targets, such as `[[bin]]`, give for their root
+    /// files, below the manifest's directory.
+    targets: Vec<String>,
+    /// By the name code uses, the dependencies that say more than their name
+    /// about which package they are, those of `[workspace.dependencies]`
+    /// included.
+    dependencies: HashMap<String, CargoDependency>,
+}
+
+/// Which package a dependency of a `Cargo.toml` is.
+struct CargoDependency {
+    /// Its name in code, with `package = "..."`.
+    package: Option<String>,
+    /// Its directory, from that of the manifest.
+    path: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -340,6 +363,10 @@ struct CargoTarget {
     path: Option<String>,
 }
 
+fn cargo(manifest: &Manifest) -> Option<&CargoManifest> {
+    manifest.details_as()
+}
+
 /// The library root of the crate of the tree that the package of `manifest`
 /// calls `name`: the one at the path that it or its workspace gives for that
 /// dependency, else the one of the name it has there.
@@ -349,10 +376,10 @@ fn sibling_library<'a>(
     files: &FileIndex<'a>,
 ) -> Option<&'a str> {
     let declared = manifest.and_then(|(directory, manifest)| {
-        let own = manifest.cargo()?.dependencies.get(name);
+        let own = cargo(manifest)?.dependencies.get(name);
         own.map(|own| (directory, own)).or_else(|| {
             let (directory, workspace) = files.manifest(directory, "Cargo.toml")?;
-            Some((directory, workspace.cargo()?.dependencies.get(name)?))
+            Some((directory, cargo(workspace)?.dependencies.get(name)?))
         })
     });
     let at_path = declared.and_then(|(directory, dependency)| {
@@ -377,7 +404,7 @@ fn library_root<'a>(
     manifest: &Manifest,
     files: &FileIndex<'a>,
 ) -> Option<&'a str> {
-    let root = manifest.cargo()?.root.as_deref().map_or_else(
+    let root = cargo(manifest)?.root.as_deref().map_or_else(
         || join(directory, "src/lib.rs"),
         |path| join(directory, path),
     );
@@ -427,9 +454,7 @@ fn crate_root<'a>(
     files: &FileIndex<'a>,
 ) -> Option<&'a str> {
     if let Some((directory, manifest)) = manifest {
-        let targets = manifest
-            .cargo()
-            .map_or(&[][..], |cargo| cargo.targets.as_slice());
+        let targets = cargo(manifest).map_or(&[][..], |cargo| cargo.targets.as_slice());
         let relative = from.strip_prefix(directory).unwrap_or(from);
         let relative = relative.trim_start_matches('/');
         if is_target(relative) || targets.iter().any(|target| target == relative) {

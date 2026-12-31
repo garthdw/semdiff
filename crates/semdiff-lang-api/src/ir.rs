@@ -1,11 +1,12 @@
 //! What a file refers to, imports, exports and declares, as its plugin tells
 //! the graph, and the steps that plugins share to find it.
 
+use std::any::Any;
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io;
 use std::ops::Range;
-use std::sync::{Mutex, OnceLock, PoisonError};
+use std::sync::{Mutex, PoisonError};
 
 use serde::{Deserialize, Serialize};
 use xxhash_rust::xxh3::xxh3_64;
@@ -580,71 +581,19 @@ impl GraphRules {
 pub struct Manifest {
     /// What other code imports the package as.
     pub name: String,
-    pub details: ManifestDetails,
-}
-
-/// What a manifest of each kind declares besides a name.
-#[derive(Default)]
-pub enum ManifestDetails {
-    #[default]
-    None,
-    Cargo(CargoManifest),
-    /// A `package.json`.
-    Node(Package),
-    /// A `tsconfig.json`: the `PathMap`s it gives, each for the files below
-    /// its directory, computed on first use.
-    TypeScriptConfig(OnceLock<Vec<(String, PathMap)>>),
-    /// The owners it opens for the files below its directory, in a language
-    /// of namespaces.
-    Opens(Vec<OpenedOwner>),
+    /// The owners it opens for the files below its directory, in a language of
+    /// namespaces.
+    pub opened: Vec<OpenedOwner>,
+    /// What only the plugin that read it looks at, as a type of its own: see
+    /// `details_as`.
+    pub details: Option<Box<dyn Any + Send + Sync>>,
 }
 
 impl Manifest {
-    pub fn cargo(&self) -> Option<&CargoManifest> {
-        match &self.details {
-            ManifestDetails::Cargo(package) => Some(package),
-            _ => None,
-        }
+    /// The details, when they are a `T`.
+    pub fn details_as<T: Any>(&self) -> Option<&T> {
+        self.details.as_ref()?.downcast_ref()
     }
-
-    pub fn opened(&self) -> &[OpenedOwner] {
-        match &self.details {
-            ManifestDetails::Opens(owners) => owners,
-            _ => &[],
-        }
-    }
-}
-
-/// What a `Cargo.toml` declares.
-pub struct CargoManifest {
-    /// The path of the library's root file below the manifest's directory,
-    /// when it is not the default one.
-    pub root: Option<String>,
-    /// The paths that other targets, such as `[[bin]]`, give for their root
-    /// files, below the manifest's directory.
-    pub targets: Vec<String>,
-    /// By the name code uses, the dependencies that say more than their name
-    /// about which package they are, those of `[workspace.dependencies]`
-    /// included.
-    pub dependencies: HashMap<String, CargoDependency>,
-}
-
-/// Which package a dependency of a `Cargo.toml` is.
-pub struct CargoDependency {
-    /// Its name in code, with `package = "..."`.
-    pub package: Option<String>,
-    /// Its directory, from that of the manifest.
-    pub path: Option<String>,
-}
-
-/// The entry points of a `package.json`, as paths below its directory.
-#[derive(Default)]
-pub struct Package {
-    /// `exports` by its keys as written (`.`, `./sub`, `./*`), with every
-    /// condition's targets.
-    pub exports: PathMap,
-    /// `types`, `typings` and `main`, in that order.
-    pub entries: Vec<String>,
 }
 
 /// An owner the files of a project name without its path, in a language of
@@ -653,15 +602,6 @@ pub struct OpenedOwner {
     pub path: String,
     /// The name it gets instead, if any.
     pub alias: Option<String>,
-}
-
-/// What a `tsconfig.json` maps to tree paths (`*` kept in the targets).
-#[derive(Default)]
-pub struct PathMap {
-    pub base_url: Option<String>,
-    pub exact: HashMap<String, Vec<String>>,
-    /// `(prefix, suffix, targets)`, longest prefix first, then longest key.
-    pub wildcards: Vec<(String, String, Vec<String>)>,
 }
 
 /// The tree a `FileIndex` reads the files that its sources leave out from.
@@ -802,16 +742,6 @@ impl<'a> FileIndex<'a> {
                 manifests.sort_unstable_by_key(|(name, _)| **name);
                 manifests.into_iter().map(|(_, manifest)| manifest)
             })
-    }
-
-    /// The one `package.json` that declares the package `name`, with its
-    /// directory; `None` when none or several do.
-    pub fn package(&self, name: &str) -> Option<(&'a str, &Package)> {
-        let (directory, manifest) = self.declaring_manifest("package.json", name)?;
-        match &manifest.details {
-            ManifestDetails::Node(package) => Some((directory, package)),
-            _ => None,
-        }
     }
 
     /// The one manifest called `file` that declares the package `name`, with

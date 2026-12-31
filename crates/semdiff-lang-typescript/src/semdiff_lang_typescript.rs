@@ -13,10 +13,9 @@ use semdiff_lang_api::extract::{Entity, Extractor, Found, Name};
 use semdiff_lang_api::syntax::{Syntax, SyntaxNode as Node};
 use semdiff_lang_api::{
     Body, Chain, ChainSyntax, Export, Field, FileIndex, GraphRules, Implements, Import, Language,
-    LanguageGraph, LanguageInfo, LanguagePlugin, Locals, Manifest, ManifestDetails, Package,
-    PathMap, Qualifier, References, Scoping, Slot, Start, Step, Visit, ancestors, chain,
-    directory_of, dotted_path, is_async, is_braced, join, relative, returned_values, statements,
-    unwrap_generic, walk_scoped,
+    LanguageGraph, LanguageInfo, LanguagePlugin, Locals, Manifest, Qualifier, References, Scoping,
+    Slot, Start, Step, Visit, ancestors, chain, directory_of, dotted_path, is_async, is_braced,
+    join, relative, returned_values, statements, unwrap_generic, walk_scoped,
 };
 
 pub static PLUGINS: &[&dyn LanguagePlugin] = &[&TYPESCRIPT, &TSX, &JAVASCRIPT, &FLOW];
@@ -405,7 +404,7 @@ impl LanguageGraph for Script {
         }
         read_config(text)?;
         Some(Manifest {
-            details: ManifestDetails::TypeScriptConfig(OnceLock::new()),
+            details: Some(Box::new(ConfigAliases::new())),
             ..Manifest::default()
         })
     }
@@ -413,6 +412,29 @@ impl LanguageGraph for Script {
     fn declares_only(&self, parent_kind: &str, _kind: &str, _text: &str) -> bool {
         parent_kind == "interface"
     }
+}
+
+/// The `PathMap`s that a `tsconfig.json` gives, each for the files below its
+/// directory, computed on first use.
+type ConfigAliases = OnceLock<Vec<(String, PathMap)>>;
+
+/// The entry points of a `package.json`, as paths below its directory.
+#[derive(Default)]
+struct Package {
+    /// `exports` by its keys as written (`.`, `./sub`, `./*`), with every
+    /// condition's targets.
+    exports: PathMap,
+    /// `types`, `typings` and `main`, in that order.
+    entries: Vec<String>,
+}
+
+/// What a `tsconfig.json` maps to tree paths (`*` kept in the targets).
+#[derive(Default)]
+struct PathMap {
+    base_url: Option<String>,
+    exact: HashMap<String, Vec<String>>,
+    /// `(prefix, suffix, targets)`, longest prefix first, then longest key.
+    wildcards: Vec<(String, String, Vec<String>)>,
 }
 
 /// The sources a compiled-output extension of a specifier may stand for.
@@ -643,10 +665,9 @@ fn path_map<'f>(from: &'f str, files: &'f FileIndex) -> Option<&'f PathMap> {
             Some((directory, name, manifest))
         })
         .max_by_key(|(directory, ..)| directory.len())?;
-    let ManifestDetails::TypeScriptConfig(aliases) = &manifest.details else {
-        return None;
-    };
-    let maps = aliases.get_or_init(|| path_maps(files, &join(directory, name)));
+    let maps = manifest
+        .details_as::<ConfigAliases>()?
+        .get_or_init(|| path_maps(files, &join(directory, name)));
     maps.iter()
         .find(|(held, _)| ancestors(directory_of(from)).any(|ancestor| ancestor == held))
         .map(|(_, map)| map)
@@ -704,7 +725,8 @@ fn package_paths(
         Some((slash, _)) => (module.get(..slash)?, module.get(slash + 1..)?),
         None => (module, ""),
     };
-    let (directory, package) = files.package(name)?;
+    let (directory, manifest) = files.declaring_manifest("package.json", name)?;
+    let package = manifest.details_as::<Package>()?;
     let (key, below) = if subpath.is_empty() {
         (".".to_owned(), defaults(package))
     } else {
@@ -803,10 +825,11 @@ fn read_package(text: &str) -> Option<Manifest> {
         .collect();
     Some(Manifest {
         name: package.name,
-        details: ManifestDetails::Node(Package {
+        details: Some(Box::new(Package {
             exports: pattern_map(exports),
             entries,
-        }),
+        })),
+        ..Manifest::default()
     })
 }
 
