@@ -3152,6 +3152,220 @@ fn a_rust_inline_module_is_found_in_a_file_of_no_crate() {
 }
 
 #[test]
+fn what_a_rust_module_imports_for_itself_is_seen_in_the_modules_inside_it() {
+    for (lib, user) in [
+        (
+            "mod user;\nuse rules::make;\n",
+            "use super::*;\nfn f() { make(); }\n",
+        ),
+        (
+            "mod user;\nuse rules::*;\n",
+            "use super::*;\nfn f() { make(); }\n",
+        ),
+        (
+            "mod user;\nuse rules::make;\n",
+            "fn f() { super::make(); }\n",
+        ),
+        (
+            "mod user;\nuse rules::make;\n",
+            "use crate::make;\nfn f() { make(); }\n",
+        ),
+        (
+            "mod user;\nuse rules as all;\n",
+            "use super::*;\nfn f() { all::make(); }\n",
+        ),
+        (
+            "mod user;\nuse rules as all;\n",
+            "fn f() { super::all::make(); }\n",
+        ),
+    ] {
+        assert_eq!(
+            uses_with_inline_modules(lib, user, "rules/src/lib.rs::function::make"),
+            ["src/user.rs::function::f"],
+            "{lib}{user}"
+        );
+    }
+    // A module beside it does not see it.
+    assert!(
+        uses_with_inline_modules(
+            "mod user;\nmod real { use rules::make; }\n",
+            "fn f() { crate::real::make(); }\n",
+            "rules/src/lib.rs::function::make"
+        )
+        .is_empty()
+    );
+}
+
+#[test]
+fn a_rust_impl_does_not_hide_the_type_its_file_imports() {
+    let lib = "use rules::Table;\nimpl Table { fn take(&self) {} }\nmod tests { use super::*; struct Uses(Table); }\n";
+    assert!(
+        uses_with_inline_modules(lib, "", "rules/src/lib.rs::struct::Table")
+            .contains(&"src/lib.rs::module::tests::Uses".to_owned())
+    );
+}
+
+#[test]
+fn a_rust_path_through_an_imported_module_uses_the_type_in_it() {
+    for user in [
+        "use super::*;\nfn f() { all::Table::new(); }\n",
+        "use rules as all;\nfn f() { all::Table::new(); }\n",
+    ] {
+        assert!(
+            uses_with_inline_modules(
+                "mod user;\nuse rules as all;\n",
+                user,
+                "rules/src/lib.rs::struct::Table"
+            )
+            .contains(&"src/user.rs::function::f".to_owned()),
+            "{user}"
+        );
+    }
+}
+
+#[test]
+fn a_use_of_a_rust_type_alias_is_of_the_alias() {
+    let lib = "mod user;\npub type Desk = rules::Table;\nmod tests { use super::*; fn f(desk: &Desk) { desk.put(); } }\n";
+    let user = "use crate::Desk;\nfn g(desk: &Desk) { desk.put(); }\n";
+    for id in [
+        "src/lib.rs::type::Desk",
+        "rules/src/lib.rs::impl::Table::put",
+    ] {
+        assert_eq!(
+            uses_with_inline_modules(lib, user, id),
+            ["src/lib.rs::module::tests::f", "src/user.rs::function::g"],
+            "{id}"
+        );
+    }
+}
+
+#[test]
+fn a_rust_receiver_in_a_macro_can_be_a_path() {
+    for value in [
+        "super::SIZES.len()",
+        "crate::SIZES.len()",
+        "$crate::SIZES.len()",
+    ] {
+        let lib = format!(
+            "static SIZES: &[u8] = &[];\nmod tests {{ fn t() {{ assert!({value} == 0); }} }}\n"
+        );
+        assert_eq!(
+            uses_with_inline_modules(&lib, "", "src/lib.rs::static::SIZES"),
+            ["src/lib.rs::module::tests::t"],
+            "{value}"
+        );
+    }
+}
+
+#[test]
+fn a_rust_type_in_a_function_can_use_what_that_imports() {
+    let lib = "mod user;\nfn f() {\n    use rules::Table;\n    struct Uses { table: Table }\n    impl Uses { fn g(&self) { self.table.put(); } }\n}\n";
+    assert_eq!(
+        uses_with_inline_modules(lib, "", "rules/src/lib.rs::impl::Table::put"),
+        ["src/lib.rs::function::f::Uses#2::g"]
+    );
+}
+
+#[test]
+fn a_crate_of_a_rust_file_without_a_known_root_is_that_file() {
+    let graph = graph_of(&[
+        ("Cargo.toml", "[package]\nname = \"app\"\n"),
+        (
+            "src/app.rs",
+            "mod real { pub fn build() {} }\nmod tests { use crate::real::build; fn t() { build(); } }\n",
+        ),
+    ]);
+    assert_eq!(
+        dependents(&graph, "src/app.rs::module::real::build"),
+        ["src/app.rs::module::tests::t"]
+    );
+}
+
+#[test]
+fn a_rust_path_through_a_crate_is_not_taken_by_an_imported_function_of_its_name() {
+    let lib = "mod user;\nuse user::rules;\nmod tests { use super::*; fn f() { rules::Table::new(); } }\n";
+    assert!(
+        uses_with_inline_modules(
+            lib,
+            "pub fn rules() {}\n",
+            "rules/src/lib.rs::struct::Table"
+        )
+        .contains(&"src/lib.rs::module::tests::f".to_owned())
+    );
+}
+
+#[test]
+fn a_rust_import_of_another_crate_hides_what_a_glob_brings_in() {
+    for lib in [
+        "mod user;\nuse user::*;\nuse std::fmt::Table;\nfn f(table: &Table) {}\n",
+        "mod user;\nuse user::*;\nuse std::fmt::Table;\nmod tests { use super::*; fn f(table: &Table) {} }\n",
+    ] {
+        assert_eq!(
+            uses_with_inline_modules(lib, "pub struct Table;\n", "src/user.rs::struct::Table"),
+            [""; 0],
+            "{lib}"
+        );
+    }
+}
+
+#[test]
+fn an_underscore_in_rust_is_no_use_of_what_is_imported_as_one() {
+    let lib = "mod user;\nuse user::Trait as _;\nfn f() { let all: Vec<_> = go(); }\nmod tests { use super::*; fn g() { let all: Vec<_> = go(); } }\n";
+    assert_eq!(
+        uses_with_inline_modules(lib, "pub trait Trait {}\n", "src/user.rs::trait::Trait"),
+        [""; 0]
+    );
+}
+
+#[test]
+fn a_rust_glob_finds_the_type_before_an_impl_of_it() {
+    let lib = "mod user;\npub use user::*;\npub use rules::*;\nmod tests { use crate::Table; fn f(table: &Table) { table.put(); } }\n";
+    let user = "use crate::Table;\nimpl Table { fn take(&self) {} }\n";
+    assert_eq!(
+        uses_with_inline_modules(lib, user, "rules/src/lib.rs::struct::Table"),
+        [
+            "rules/src/lib.rs::impl::Table",
+            "src/lib.rs::module::tests::f",
+            "src/user.rs::impl::Table",
+        ]
+    );
+}
+
+#[test]
+fn a_rust_module_does_not_hide_the_function_of_its_name_that_is_re_exported() {
+    assert_eq!(
+        uses_with_inline_modules(
+            "pub mod user;\npub use user::user;\nmod tests { use super::user; fn f() { user(); } }\n",
+            "pub fn user() {}\n",
+            "src/user.rs::function::user"
+        ),
+        ["src/lib.rs::module::tests::f"]
+    );
+}
+
+#[test]
+fn a_rust_function_a_glob_brings_in_is_not_hidden_by_a_module_of_its_name() {
+    assert_eq!(
+        uses_with_inline_modules(
+            "mod user;\nuse rules as build;\nfn build() {}\n",
+            "use super::*;\nfn f() { build(); }\n",
+            "src/lib.rs::function::build"
+        ),
+        ["src/user.rs::function::f"]
+    );
+}
+
+#[test]
+fn an_import_of_a_rust_inline_module_wins_over_a_type_of_its_file() {
+    let lib = "struct Table;\nimpl Table { fn put(&self) {} }\nmod real { use rules::Table; fn f(table: &Table) { table.put(); } }\n";
+    assert!(uses_with_inline_modules(lib, "", "src/lib.rs::impl::Table::put").is_empty());
+    assert_eq!(
+        uses_with_inline_modules(lib, "", "rules/src/lib.rs::impl::Table::put"),
+        ["src/lib.rs::module::real::f"]
+    );
+}
+
+#[test]
 fn a_path_through_a_rust_inline_module_uses_the_module() {
     for user in [
         "fn f() { crate::real::make(); }\n",
@@ -3290,7 +3504,6 @@ fn what_a_rust_inline_module_declares_is_found_from_outside() {
 }
 
 #[test]
-#[ignore = "not fixed yet: #389"]
 fn a_rust_inline_module_does_not_see_the_names_of_its_file() {
     for (lib, user, id) in [
         (

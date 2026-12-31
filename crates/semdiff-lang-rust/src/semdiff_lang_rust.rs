@@ -378,7 +378,7 @@ fn package_of<'m, 'a>(file: &'m str, files: &'m FileIndex<'a>) -> Option<Package
 
 /// The root file of the crate holding `from`: itself when it is a target, else
 /// the library, else `src/main.rs`; without a manifest, the root file in the
-/// nearest directory above it.
+/// nearest directory above it, else `from`.
 fn crate_root<'a>(
     from: &str,
     manifest: Option<(&str, &Manifest)>,
@@ -394,11 +394,13 @@ fn crate_root<'a>(
             return Some(root);
         }
     }
-    ancestors(directory_of(from)).find_map(|directory| {
-        files
-            .get(&join(directory, "lib.rs"))
-            .or_else(|| files.get(&join(directory, "main.rs")))
-    })
+    ancestors(directory_of(from))
+        .find_map(|directory| {
+            files
+                .get(&join(directory, "lib.rs"))
+                .or_else(|| files.get(&join(directory, "main.rs")))
+        })
+        .or_else(|| files.get(from))
 }
 
 /// The directory that holds the files of the modules below `module`.
@@ -1032,22 +1034,34 @@ fn macro_calls(tokens: Node, found: &mut References) {
             continue;
         }
         let kind_before = |back: usize| index.checked_sub(back).and_then(|at| children.get(at));
-        let mut path = vec![child.text()];
-        let mut back = 1;
-        while kind_before(back).is_some_and(|token| token.kind() == "::")
-            && let Some(segment) = kind_before(back + 1)
-                .filter(|token| matches!(token.kind(), "identifier" | "crate" | "super" | "self"))
-        {
-            path.insert(0, segment.text());
-            back += 2;
-        }
+        // The segments of the path that ends in the token `back` before, and
+        // how far before it starts.
+        let path_to = |mut back: usize| {
+            let mut path: Vec<&str> = kind_before(back)
+                .map(|token| token.text())
+                .into_iter()
+                .collect();
+            while kind_before(back + 1).is_some_and(|token| token.kind() == "::")
+                && let Some(segment) = kind_before(back + 2).filter(|token| {
+                    matches!(token.kind(), "identifier" | "crate" | "super" | "self")
+                        || token.text() == "$crate"
+                })
+            {
+                path.insert(0, segment.text().trim_start_matches('$'));
+                back += 2;
+            }
+            (path, back + 1)
+        };
+        let (mut path, back) = path_to(0);
         let name = path.pop().unwrap_or_default();
         let qualifier = if kind_before(back).is_some_and(|token| token.kind() == ".") {
             match kind_before(back + 1) {
                 Some(receiver) if receiver.text() == "self" => Qualifier::own(),
-                Some(receiver) if receiver.kind() == "identifier" => {
-                    Qualifier::named(receiver.text())
-                }
+                Some(receiver) if receiver.kind() == "identifier" => match &path_to(back + 1).0[..]
+                {
+                    [receiver] => Qualifier::named(*receiver),
+                    path => Qualifier::Path(path.join(".")),
+                },
                 _ => continue,
             }
         } else if path.is_empty() {
@@ -1125,8 +1139,11 @@ fn use_leaves(
     }
 }
 
-/// The import of a leaf.
+/// The import of a leaf, unless that binds no name (`use fmt::Write as _`).
 fn import(leaf: UseLeaf, within: Option<Range<usize>>) -> Option<Import> {
+    if leaf.alias.as_deref() == Some("_") {
+        return None;
+    }
     let mut segments = leaf.segments;
     let member = segments.pop()?;
     let local = Some(leaf.alias.unwrap_or_else(|| member.clone()));
