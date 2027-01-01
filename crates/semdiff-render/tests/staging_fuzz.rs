@@ -550,48 +550,41 @@ fn elided_count(row: &str) -> Option<usize> {
 /// The entity and unit of an `s` record.
 type RowKey = (String, Vec<usize>);
 
-/// Where the row above is: the last line on each side that it, or a row of the
-/// same entity before it, shows.
+/// The lines of git's diff that the records of a row name.
+fn changed_lines(records: &[Vec<&str>]) -> Sides<Vec<usize>> {
+    let mut changed = Sides::<Vec<usize>>::default();
+    for record in records {
+        let (old, new) = match record.as_slice() {
+            ["d", _, old, _] => (*old, ""),
+            ["a", new, _, _] => ("", *new),
+            ["e", new, old, _] => (*old, *new),
+            _ => continue,
+        };
+        changed.old.extend(range_of(old));
+        changed.new.extend(range_of(new));
+    }
+    changed
+}
+
+/// The new line of a row that git's diff leaves alone.
+fn unchanged_line(records: &[Vec<&str>]) -> Option<usize> {
+    records.iter().find_map(|record| match record.as_slice() {
+        ["c", new, _, _] => new.parse().ok(),
+        _ => None,
+    })
+}
+
+/// The row above: the last line on each side that it, or a row of the same
+/// entity before it, shows.
 struct Above {
     key: RowKey,
-    old: Option<usize>,
-    new: Option<usize>,
+    last: Sides<Option<usize>>,
 }
 
 impl Above {
-    /// The row `key` with these records, below `self`.
-    fn followed_by(
-        above: Option<Self>,
-        key: RowKey,
-        records: &[Vec<&str>],
-        is_heading: bool,
-        changes: &LineChanges,
-    ) -> Self {
-        let (mut old, mut new) = above
-            .filter(|above| above.key.0 == key.0)
-            .map_or((None, None), |above| (above.old, above.new));
-        for record in records.iter().filter(|_| !is_heading) {
-            let line = |field: &str| range_of(field).pop();
-            let (shown_old, shown_new) = match record.as_slice() {
-                ["c", new, _, _] => {
-                    let new = line(new);
-                    let old = new.and_then(|new| changes.other_of_unchanged(Side::New, new));
-                    (old, new)
-                }
-                ["d", _, old, _] => (line(old), None),
-                ["a", new, _, _] => (None, line(new)),
-                ["e", new, old, _] => (line(old), line(new)),
-                _ => continue,
-            };
-            old = shown_old.or(old);
-            new = shown_new.or(new);
-        }
-        Self { key, old, new }
-    }
-
     /// Goes past `count` hidden lines, and gives their numbers on both sides.
     fn skip(&mut self, count: usize) -> Vec<(usize, usize)> {
-        let (Some(old), Some(new)) = (&mut self.old, &mut self.new) else {
+        let (Some(old), Some(new)) = (&mut self.last.old, &mut self.last.new) else {
             return Vec::new();
         };
         let hidden = (*old + 1..=*old + count).zip(*new + 1..).collect();
@@ -642,13 +635,21 @@ fn shown_rows(rendered: &str, old: &str, new: &str) -> BTreeMap<RowKey, Shown> {
         let text = row.rsplit('\x07').next().unwrap_or_default();
         let plain = strip_colors(text);
         let is_heading = plain.trim_start().starts_with("──");
-        above = Some(Above::followed_by(
-            above.take(),
-            key.clone(),
-            &records,
-            is_heading,
-            &changes,
-        ));
+        let changed = changed_lines(&records);
+        let mut last = above
+            .take()
+            .filter(|above| above.key.0 == key.0)
+            .map_or_else(Sides::default, |above| above.last);
+        if !is_heading {
+            let unchanged = unchanged_line(&records);
+            let old = unchanged.and_then(|new| changes.other_of_unchanged(Side::New, new));
+            last.old = changed.old.last().copied().or(old).or(last.old);
+            last.new = changed.new.last().copied().or(unchanged).or(last.new);
+        }
+        above = Some(Above {
+            key: key.clone(),
+            last,
+        });
         if let Some(named) = records.iter().find_map(|record| match record.as_slice() {
             ["b", id, _, _] => Some(percent_decode(id)),
             _ => None,
@@ -697,17 +698,8 @@ fn shown_rows(rendered: &str, old: &str, new: &str) -> BTreeMap<RowKey, Shown> {
         } else {
             (&mut shown.old, &mut shown.new)
         };
-        for record in &records {
-            match record.as_slice() {
-                ["d", _, old, _] => old_lines.extend(range_of(old)),
-                ["a", new, _, _] => new_lines.extend(range_of(new)),
-                ["e", new, old, _] => {
-                    new_lines.extend(range_of(new));
-                    old_lines.extend(range_of(old));
-                }
-                _ => {}
-            }
-        }
+        old_lines.extend(changed.old);
+        new_lines.extend(changed.new);
     }
     rows
 }
