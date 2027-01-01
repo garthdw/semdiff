@@ -13,7 +13,7 @@ use semdiff_staging::{LineContent, LinePair, Side, Sides};
 /// Both sides of a file and the runs of lines that git's own line diff
 /// changes, as 1-based half-open ranges (old, new).
 pub struct FileLines {
-    changes: Vec<(Range<usize>, Range<usize>)>,
+    changes: LineChanges,
     /// The changed lines that are blank.
     blank_changes: Sides<FastSet<usize>>,
     /// The changed lines with a non-comment code token on them.
@@ -214,8 +214,8 @@ impl FileLines {
         entities: &[EntityChange],
     ) -> Self {
         let changes = match plan {
-            Some(plan) => plan.line_changes().changes().to_vec(),
-            None => LineChanges::between(old_text, new_text).into_changes(),
+            Some(plan) => plan.line_changes().clone(),
+            None => LineChanges::between(old_text, new_text),
         };
         let line_starts = Sides::of(|side| {
             let mut offset = 0;
@@ -230,6 +230,7 @@ impl FileLines {
         });
         let changed_lines = |side: Side| {
             changes
+                .changes()
                 .iter()
                 .flat_map(move |(old, new)| side.pick(old, new).clone())
         };
@@ -319,6 +320,7 @@ impl FileLines {
                 };
                 let mut map = LineProvenanceMap::default();
                 for number in changes
+                    .changes()
                     .iter()
                     .flat_map(move |(old, new)| side.pick(old, new).clone())
                 {
@@ -411,7 +413,7 @@ impl FileLines {
             };
             Sides::of(owners)
         });
-        let relined_end = RelinedEnd::of_texts(old_text, new_text, &changes);
+        let relined_end = RelinedEnd::of_texts(old_text, new_text, changes.changes());
         let carriage_returns = |text: &str| {
             text.split('\n')
                 .enumerate()
@@ -629,7 +631,7 @@ impl FileLines {
                 .collect::<Vec<_>>()
         };
         let mut owned: FastMap<String, SlidLines> = FastMap::default();
-        for (old, new) in &self.changes {
+        for (old, new) in self.changes.changes() {
             let one_sided = old.is_empty() || new.is_empty();
             let (old_side, new_side) = (
                 owners(old, Side::Old, one_sided),
@@ -1014,6 +1016,7 @@ impl FileLines {
             kept
         };
         self.changes
+            .changes()
             .iter()
             .flat_map(|(old, new)| {
                 let removed = keep(old, |entity| entity.old_span.as_ref())
@@ -1039,6 +1042,7 @@ impl FileLines {
             })
         };
         self.changes
+            .changes()
             .iter()
             .map(|(old, new)| (clip(old, &old_lines), clip(new, &new_lines)))
             .filter(|(old, new)| !old.is_empty() || !new.is_empty())
@@ -1046,11 +1050,8 @@ impl FileLines {
     }
 
     pub fn is_changed(&self, old: Option<usize>, new: Option<usize>) -> bool {
-        let in_old =
-            old.is_none_or(|line| self.changes.iter().any(|(range, _)| range.contains(&line)));
-        let in_new =
-            new.is_none_or(|line| self.changes.iter().any(|(_, range)| range.contains(&line)));
-        in_old && in_new
+        old.is_none_or(|line| self.changes.is_changed(Side::Old, line))
+            && new.is_none_or(|line| self.changes.is_changed(Side::New, line))
     }
 
     pub fn is_stray(&self, old: Option<usize>, new: Option<usize>) -> bool {
@@ -1061,6 +1062,7 @@ impl FileLines {
     /// The lines of the other side in the change that holds a line of `side`.
     pub fn changed_with(&self, side: Side, line: usize) -> Range<usize> {
         self.changes
+            .changes()
             .iter()
             .map(|(old, new)| side.pick((old, new), (new, old)))
             .find(|(own, _)| own.contains(&line))
@@ -1069,24 +1071,14 @@ impl FileLines {
 
     /// The old line of an unchanged new line; `None` for a changed one.
     pub fn old_of(&self, new: usize) -> Option<usize> {
-        let mut shift: isize = 0;
-        for (old_lines, new_lines) in &self.changes {
-            if new_lines.contains(&new) {
-                return None;
-            }
-            if new_lines.start > new {
-                break;
-            }
-            shift += old_lines.len().cast_signed() - new_lines.len().cast_signed();
-        }
-        new.checked_add_signed(shift)
+        self.changes.other_of_unchanged(Side::New, new)
     }
 
     /// Where an old line sits among the new lines: its change's first new
     /// line, or the new line it is unchanged as.
     pub fn new_of(&self, old: usize) -> usize {
         let mut shift: isize = 0;
-        for (old_lines, new_lines) in &self.changes {
+        for (old_lines, new_lines) in self.changes.changes() {
             if old_lines.contains(&old) {
                 return new_lines.start;
             }
@@ -1103,6 +1095,7 @@ impl FileLines {
     /// before it (what poorgit's own parser reads from a raw diff).
     pub fn new_position(&self, old: usize) -> usize {
         self.changes
+            .changes()
             .iter()
             .find(|(range, _)| range.contains(&old))
             .map_or_else(

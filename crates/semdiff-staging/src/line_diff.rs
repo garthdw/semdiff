@@ -28,10 +28,6 @@ impl LineChanges {
         &self.changes
     }
 
-    pub fn into_changes(self) -> Vec<(Range<usize>, Range<usize>)> {
-        self.changes
-    }
-
     pub fn is_changed(&self, side: Side, line: usize) -> bool {
         self.changes
             .iter()
