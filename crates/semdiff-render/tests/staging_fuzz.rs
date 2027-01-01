@@ -2198,8 +2198,8 @@ fn language_of(languages: &Languages, path: &str) -> Option<&'static str> {
 }
 
 /// A line without the joints that move onto a neighbour's line when an
-/// entry of a list comes or goes (see `ListItem` in `staging.rs`): JSON's
-/// trailing comma, and the indentation and `- ` marker of an entry of a
+/// entry of a list comes or goes (see `ListItem` in `side_tree.rs`): the comma
+/// after an entry in JSON or a TOML array, and the indentation and `- ` marker of an entry of a
 /// compact YAML collection (`- name: a`). semdiff shows no joint as a
 /// change, so git's change of that line is no row's. `None` where no
 /// joints move.
@@ -2207,7 +2207,7 @@ type Joints = Option<fn(&str) -> &str>;
 
 fn joints(path: &str) -> Joints {
     match language_of(&languages(), path) {
-        Some("json") => Some(without_trailing_comma),
+        Some("json" | "toml") => Some(without_trailing_comma),
         Some("yaml") => Some(without_sequence_marker),
         _ => None,
     }
