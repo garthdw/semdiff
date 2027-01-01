@@ -1227,11 +1227,11 @@ impl Builder<'_> {
                     let lead_differs = opens_file_once || !self.same(&old_lead, &new_lead);
                     // The separator that follows a list's last entry comes or
                     // goes with the change after the entry that gets it.
-                    let closes =
-                        |shape: &Shape, item: &Item| shape.list.closed_by == Some(item.slot.start);
-                    let closing_separator_changed = old.list.closed_by.is_some()
-                        != new.list.closed_by.is_some()
-                        && closes(old, old_item) != closes(new, new_item);
+                    let closing_separator_changed = match (old.list.closed_by, new.list.closed_by) {
+                        (Some(start), None) => start == old_item.slot.start,
+                        (None, Some(start)) => start == new_item.slot.start,
+                        _ => false,
+                    };
                     let trail_differs =
                         closing_separator_changed || !self.same(&old_trail, &new_trail);
                     let separator_changed = old_text.get(old_trail.clone()).map(str::trim)
