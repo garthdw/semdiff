@@ -1501,6 +1501,15 @@ impl StagePlan {
         self.owner_and_unit_of(self.edit_at(side, at)?)
     }
 
+    pub fn is_edited(&self, side: Side, bytes: &Range<usize>) -> bool {
+        self.edit_spans
+            .get(side)
+            .over(bytes)
+            .flatten()
+            .next()
+            .is_some()
+    }
+
     /// The entities with a change unit that edits any of `bytes`: several can
     /// meet on one line.
     pub fn unit_owners_in(&self, side: Side, bytes: &Range<usize>) -> Vec<&str> {

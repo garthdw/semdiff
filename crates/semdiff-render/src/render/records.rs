@@ -13,12 +13,13 @@ use semdiff_core::file_lines::{FileLines, contains_line, one_sided};
 use semdiff_core::model::{EntityChange, chain};
 use semdiff_core::report::FileChange;
 use semdiff_lang_api::extract::{Span, is_id_inside};
-use semdiff_staging::{ChangeUnit, LinePair, LineRange, Side, UnitKind};
+use semdiff_staging::line_diff::ChangedRun;
+use semdiff_staging::{ChangeUnit, LineRange, Side, UnitKind};
 
 #[derive(Clone, Copy)]
 pub(super) struct Tags<'a> {
     pub(super) path: &'a str,
-    pub(super) lines: Option<&'a FileLines>,
+    pub(super) lines: Option<&'a FileLines<'a>>,
     pub(super) entity: Option<EntityTag<'a>>,
     /// The same whether or not the rows are tagged with it, for what has to
     /// look alike in both views.
@@ -80,7 +81,7 @@ pub(super) struct EntityTag<'a> {
     pub(super) apart: Option<Side>,
     /// The members of an entity added or deleted whole that are staged as its
     /// text on this side, by their (old, new) lines, though they moved.
-    pub(super) held: &'a [(Range<usize>, Range<usize>)],
+    pub(super) held: &'a [ChangedRun],
 }
 
 /// A line or unit number for a record. git counts lines in `u32` too, so it always fits.
@@ -196,16 +197,11 @@ impl Renderer<'_> {
     /// The breadcrumb record and one `e` record per run of git's changed
     /// lines that falls inside the entity's spans, hidden lines included.
     pub(super) fn line_records(&self, tags: &Tags, entity: &EntityChange) -> String {
-        let unit_lines: Vec<LinePair> = tags
-            .entity
-            .into_iter()
-            .flat_map(|entity| entity.units)
-            .map(ChangeUnit::lines)
-            .collect();
+        let units = tags.entity.map_or(&[][..], |entity| entity.units);
         let spans = tags
             .lines
             .into_iter()
-            .flat_map(|lines| lines.runs_of(entity, &unit_lines))
+            .flat_map(|lines| lines.runs_of(entity, units))
             .map(
                 |(old, new)| match tags.entity.and_then(|entity| entity.apart) {
                     Some(Side::Old) => (0..0, new),

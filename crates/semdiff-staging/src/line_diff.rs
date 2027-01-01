@@ -7,10 +7,13 @@ use crate::model::Side;
 use semdiff_lang_api::LanguagePlugin;
 use semdiff_lang_api::tokens::parse_edited_tree;
 
-/// 1-based half-open line ranges `(old, new)` that `git diff` changes.
+/// The changed lines (old, new) of one run, 1-based and half-open.
+pub type ChangedRun = (Range<usize>, Range<usize>);
+
+/// The runs of lines that `git diff` changes.
 #[derive(Debug, Clone)]
 pub struct LineChanges {
-    changes: Vec<(Range<usize>, Range<usize>)>,
+    changes: Vec<ChangedRun>,
 }
 
 impl LineChanges {
@@ -24,12 +27,8 @@ impl LineChanges {
         Self { changes }
     }
 
-    pub fn changes(&self) -> &[(Range<usize>, Range<usize>)] {
+    pub fn changes(&self) -> &[ChangedRun] {
         &self.changes
-    }
-
-    pub fn into_changes(self) -> Vec<(Range<usize>, Range<usize>)> {
-        self.changes
     }
 
     pub fn is_changed(&self, side: Side, line: usize) -> bool {
@@ -41,7 +40,7 @@ impl LineChanges {
     /// The line of the other side that an unchanged line of `side` is; `None`
     /// for a changed one.
     pub fn other_of_unchanged(&self, side: Side, line: usize) -> Option<usize> {
-        let sides = |(old, new): &(Range<usize>, Range<usize>)| {
+        let sides = |(old, new): &ChangedRun| {
             let (own, other) = side.pick((old, new), (new, old));
             (own.clone(), other.clone())
         };

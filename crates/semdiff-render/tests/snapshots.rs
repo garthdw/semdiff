@@ -1955,7 +1955,23 @@ fn every_record_names_lines_that_git_changed() -> Result<()> {
         )?;
         let (changed, positions) = git_changed_lines(&test_repo)?;
         let mut whole_lines: HashMap<&str, (BTreeSet<usize>, BTreeSet<usize>)> = HashMap::new();
+        let mut unit_lines: HashMap<&str, (BTreeSet<usize>, BTreeSet<usize>)> = HashMap::new();
         for file in &report.files {
+            // A heading names what the units of its entity stage, also where
+            // git takes a line for a copy elsewhere.
+            if let Ok(plan) = file.plan() {
+                for entity in &file.entities {
+                    let entry = unit_lines.entry(entity.id.as_str()).or_default();
+                    for (old, new) in plan
+                        .change_units(&entity.id)
+                        .iter()
+                        .map(semdiff_staging::ChangeUnit::lines)
+                    {
+                        entry.0.extend(old.into_iter().flatten());
+                        entry.1.extend(new.into_iter().flatten());
+                    }
+                }
+            }
             let entry = whole_lines.entry(file.path.as_str()).or_default();
             for entity in &file.entities {
                 let whole = |change| entity.moved || entity.change == change;
@@ -1975,6 +1991,8 @@ fn every_record_names_lines_that_git_changed() -> Result<()> {
             let text = render(&report, &osc1717());
             for row in text.lines() {
                 let mut has_unit = false;
+                let mut staged = "";
+                let mut is_heading = false;
                 for record in row.split("\x1b]1717;1;").skip(1) {
                     let Some((payload, _)) = record.split_once('\x07') else {
                         continue;
@@ -1985,11 +2003,17 @@ fn every_record_names_lines_that_git_changed() -> Result<()> {
                     };
                     if kind == "s" {
                         has_unit = !new.is_empty();
+                        staged = old;
                         continue;
                     }
+                    is_heading |= kind == "b";
                     let empty = (BTreeSet::new(), BTreeSet::new());
                     let (deleted, added) = changed.get(path).unwrap_or(&empty);
                     let (whole_deleted, whole_added) = whole_lines.get(path).unwrap_or(&empty);
+                    let (unit_deleted, unit_added) = unit_lines
+                        .get(staged)
+                        .filter(|_| is_heading)
+                        .unwrap_or(&empty);
                     let ends = |range: &str| -> Vec<usize> {
                         range
                             .split('-')
@@ -2022,6 +2046,7 @@ fn every_record_names_lines_that_git_changed() -> Result<()> {
                         assert!(
                             added.contains(&line)
                                 || whole_added.contains(&line)
+                                || unit_added.contains(&line)
                                 || (has_unit && matches!(kind, "a" | "e")),
                             "{case}: {kind} new {line} in {path}"
                         );
@@ -2030,6 +2055,7 @@ fn every_record_names_lines_that_git_changed() -> Result<()> {
                         assert!(
                             deleted.contains(&line)
                                 || whole_deleted.contains(&line)
+                                || unit_deleted.contains(&line)
                                 || (has_unit && matches!(kind, "d" | "e")),
                             "{case}: {kind} old {line} in {path}"
                         );
