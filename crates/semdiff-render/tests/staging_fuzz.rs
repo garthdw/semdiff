@@ -562,48 +562,41 @@ fn elided_count(row: &str) -> Option<usize> {
 /// The entity and unit of an `s` record.
 type RowKey = (String, Vec<usize>);
 
-/// Where the row above is: the last line on each side that it, or a row of the
-/// same entity before it, shows.
+/// The lines of git's diff that the records of a row name.
+fn changed_lines(records: &[Vec<&str>]) -> Sides<Vec<usize>> {
+    let mut changed = Sides::<Vec<usize>>::default();
+    for record in records {
+        let (old, new) = match record.as_slice() {
+            ["d", _, old, _] => (*old, ""),
+            ["a", new, _, _] => ("", *new),
+            ["e", new, old, _] => (*old, *new),
+            _ => continue,
+        };
+        changed.old.extend(range_of(old));
+        changed.new.extend(range_of(new));
+    }
+    changed
+}
+
+/// The new line of a row that git's diff leaves alone.
+fn unchanged_line(records: &[Vec<&str>]) -> Option<usize> {
+    records.iter().find_map(|record| match record.as_slice() {
+        ["c", new, _, _] => new.parse().ok(),
+        _ => None,
+    })
+}
+
+/// The row above: the last line on each side that it, or a row of the same
+/// entity before it, shows.
 struct Above {
     key: RowKey,
-    old: Option<usize>,
-    new: Option<usize>,
+    last: Sides<Option<usize>>,
 }
 
 impl Above {
-    /// The row `key` with these records, below `self`.
-    fn followed_by(
-        above: Option<Self>,
-        key: RowKey,
-        records: &[Vec<&str>],
-        is_heading: bool,
-        changes: &LineChanges,
-    ) -> Self {
-        let (mut old, mut new) = above
-            .filter(|above| above.key.0 == key.0)
-            .map_or((None, None), |above| (above.old, above.new));
-        for record in records.iter().filter(|_| !is_heading) {
-            let line = |field: &str| range_of(field).pop();
-            let (shown_old, shown_new) = match record.as_slice() {
-                ["c", new, _, _] => {
-                    let new = line(new);
-                    let old = new.and_then(|new| changes.other_of_unchanged(Side::New, new));
-                    (old, new)
-                }
-                ["d", _, old, _] => (line(old), None),
-                ["a", new, _, _] => (None, line(new)),
-                ["e", new, old, _] => (line(old), line(new)),
-                _ => continue,
-            };
-            old = shown_old.or(old);
-            new = shown_new.or(new);
-        }
-        Self { key, old, new }
-    }
-
     /// Goes past `count` hidden lines, and gives their numbers on both sides.
     fn skip(&mut self, count: usize) -> Vec<(usize, usize)> {
-        let (Some(old), Some(new)) = (&mut self.old, &mut self.new) else {
+        let (Some(old), Some(new)) = (&mut self.last.old, &mut self.last.new) else {
             return Vec::new();
         };
         let hidden = (*old + 1..=*old + count).zip(*new + 1..).collect();
@@ -654,13 +647,21 @@ fn shown_rows(rendered: &str, old: &str, new: &str) -> BTreeMap<RowKey, Shown> {
         let text = row.rsplit('\x07').next().unwrap_or_default();
         let plain = strip_colors(text);
         let is_heading = plain.trim_start().starts_with("──");
-        above = Some(Above::followed_by(
-            above.take(),
-            key.clone(),
-            &records,
-            is_heading,
-            &changes,
-        ));
+        let changed = changed_lines(&records);
+        let mut last = above
+            .take()
+            .filter(|above| above.key.0 == key.0)
+            .map_or_else(Sides::default, |above| above.last);
+        if !is_heading {
+            let unchanged = unchanged_line(&records);
+            let old = unchanged.and_then(|new| changes.other_of_unchanged(Side::New, new));
+            last.old = changed.old.last().copied().or(old).or(last.old);
+            last.new = changed.new.last().copied().or(unchanged).or(last.new);
+        }
+        above = Some(Above {
+            key: key.clone(),
+            last,
+        });
         if let Some(named) = records.iter().find_map(|record| match record.as_slice() {
             ["b", id, _, _] => Some(percent_decode(id)),
             _ => None,
@@ -711,17 +712,8 @@ fn shown_rows(rendered: &str, old: &str, new: &str) -> BTreeMap<RowKey, Shown> {
         } else {
             (&mut shown.old, &mut shown.new)
         };
-        for record in &records {
-            match record.as_slice() {
-                ["d", _, old, _] => old_lines.extend(range_of(old)),
-                ["a", new, _, _] => new_lines.extend(range_of(new)),
-                ["e", new, old, _] => {
-                    new_lines.extend(range_of(new));
-                    old_lines.extend(range_of(old));
-                }
-                _ => {}
-            }
-        }
+        old_lines.extend(changed.old);
+        new_lines.extend(changed.new);
     }
     rows
 }
@@ -2083,56 +2075,53 @@ fn config_edit() -> impl Strategy<Value = ConfigEdit> {
     ]
 }
 
-/// Calls `visit` with each mapping from the top down, until it is done.
-fn visit_mappings(fields: &mut Vec<Field>, visit: &mut impl FnMut(&mut Vec<Field>)) {
-    visit(fields);
-    for field in fields {
-        match &mut field.value {
-            Value::Mapping(fields) => visit_mappings(fields, visit),
-            Value::Mappings(items) => {
-                for fields in items {
-                    visit_mappings(fields, visit);
-                }
-            }
-            Value::Number(_) | Value::Names(_) => {}
-        }
+/// The mappings that are values of `field`.
+fn inner_mappings(field: &mut Field) -> &mut [Vec<Field>] {
+    match &mut field.value {
+        Value::Mapping(fields) => std::slice::from_mut(fields),
+        Value::Mappings(items) => items,
+        Value::Number(_) | Value::Names(_) => &mut [],
     }
 }
 
-fn edit_mapping(config: &mut Config, at: &Index, edit: impl FnOnce(&mut Vec<Field>)) {
-    let mut count = 0;
-    visit_mappings(&mut config.fields, &mut |_| count += 1);
-    let (chosen, mut position, mut edit) = (at.index(count), 0, Some(edit));
-    visit_mappings(&mut config.fields, &mut |fields| {
-        if position == chosen
-            && let Some(edit) = edit.take()
-        {
-            edit(fields);
-        }
-        position += 1;
-    });
+fn mapping_count(fields: &mut [Field]) -> usize {
+    1 + fields
+        .iter_mut()
+        .flat_map(inner_mappings)
+        .map(|fields| mapping_count(fields))
+        .sum::<usize>()
 }
 
-fn edit_names(config: &mut Config, at: &Index, edit: impl FnOnce(&mut Vec<String>)) {
-    let mut lists = Vec::new();
-    visit_mappings(&mut config.fields, &mut |fields| {
-        for field in fields {
-            if let Value::Names(names) = &mut field.value {
-                lists.push(std::mem::take(names));
-            }
-        }
-    });
-    if let Some(names) = pick(&mut lists, at) {
-        edit(names);
+/// The `n`th mapping in document order: `fields` itself, then those inside it.
+fn nth_mapping<'a>(fields: &'a mut Vec<Field>, n: &mut usize) -> Option<&'a mut Vec<Field>> {
+    if *n == 0 {
+        return Some(fields);
     }
-    let mut lists = lists.into_iter();
-    visit_mappings(&mut config.fields, &mut |fields| {
-        for field in fields {
-            if let Value::Names(names) = &mut field.value {
-                *names = lists.next().unwrap_or_default();
-            }
-        }
-    });
+    *n -= 1;
+    fields
+        .iter_mut()
+        .flat_map(inner_mappings)
+        .find_map(|fields| nth_mapping(fields, n))
+}
+
+fn name_lists(fields: &mut [Field]) -> Vec<&mut Vec<String>> {
+    fields
+        .iter_mut()
+        .flat_map(|field| match &mut field.value {
+            Value::Names(names) => vec![names],
+            Value::Mapping(fields) => name_lists(fields),
+            Value::Mappings(items) => items
+                .iter_mut()
+                .flat_map(|fields| name_lists(fields))
+                .collect(),
+            Value::Number(_) => Vec::new(),
+        })
+        .collect()
+}
+
+fn mapping<'a>(fields: &'a mut Vec<Field>, at: &Index) -> Option<&'a mut Vec<Field>> {
+    let mut n = at.index(mapping_count(fields));
+    nth_mapping(fields, &mut n)
 }
 
 fn apply_config_edit(config: &mut Config, edit: &ConfigEdit) {
@@ -2141,29 +2130,38 @@ fn apply_config_edit(config: &mut Config, edit: &ConfigEdit) {
             items.remove(place.index(items.len()));
         }
     }
+    let fields = &mut config.fields;
     match edit {
-        ConfigEdit::Insert(at, place, field) => edit_mapping(config, at, |fields| {
-            fields.insert(place.index(fields.len() + 1), field.clone());
-        }),
-        ConfigEdit::Delete(at, place) => {
-            edit_mapping(config, at, |fields| remove(fields, place));
+        ConfigEdit::Insert(at, place, field) => {
+            if let Some(fields) = mapping(fields, at) {
+                fields.insert(place.index(fields.len() + 1), field.clone());
+            }
         }
-        ConfigEdit::Replace(at, place, field) => edit_mapping(config, at, |fields| {
-            if let Some(replaced) = pick(fields, place) {
+        ConfigEdit::Delete(at, place) => {
+            if let Some(fields) = mapping(fields, at) {
+                remove(fields, place);
+            }
+        }
+        ConfigEdit::Replace(at, place, field) => {
+            if let Some(replaced) = mapping(fields, at).and_then(|fields| pick(fields, place)) {
                 replaced.value = field.value.clone();
             }
-        }),
-        ConfigEdit::Swap(at, one, other) => edit_mapping(config, at, |fields| {
-            let count = fields.len();
-            if count > 0 {
+        }
+        ConfigEdit::Swap(at, one, other) => {
+            if let Some(fields) = mapping(fields, at).filter(|fields| !fields.is_empty()) {
+                let count = fields.len();
                 fields.swap(one.index(count), other.index(count));
             }
-        }),
-        ConfigEdit::InsertName(at, place, name) => edit_names(config, at, |names| {
-            names.insert(place.index(names.len() + 1), name.clone());
-        }),
+        }
+        ConfigEdit::InsertName(at, place, name) => {
+            if let Some(names) = pick(&mut name_lists(fields), at) {
+                names.insert(place.index(names.len() + 1), name.clone());
+            }
+        }
         ConfigEdit::DeleteName(at, place) => {
-            edit_names(config, at, |names| remove(names, place));
+            if let Some(names) = pick(&mut name_lists(fields), at) {
+                remove(names, place);
+            }
         }
         ConfigEdit::ToggleTrailingCommas => {
             config.has_trailing_commas = !config.has_trailing_commas;
@@ -4406,7 +4404,9 @@ replayed!(
         toml_table_added_below_header_with_comment_moved_up,
         toml_table_made_array_table_below_comment,
         toml_table_moved_below_comment_of_the_next,
+        toml_table_moved_up_and_next_renamed_below_comment,
         toml_tables_added_below_comment,
+        toml_tables_renamed_around_their_comments,
         yaml_empty_key_renamed_below_comment,
         yaml_first_key_deleted_above_blank_line,
         yaml_first_key_deleted_and_its_list_moved_to_new_key,
@@ -4422,6 +4422,7 @@ replayed!(
         yaml_list_added_to_first_item_beside_twin_keys,
         yaml_list_in_item_emptied,
         yaml_list_in_item_moved_up_to_new_key,
+        yaml_list_in_item_moved_up_to_twin_key_above_blank_line,
         yaml_list_of_mappings_moved_up_to_twin_key,
         yaml_mapping_in_item_replaced_with_number,
         yaml_mapping_item_moved_up_over_name_item,

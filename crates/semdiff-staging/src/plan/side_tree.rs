@@ -663,11 +663,6 @@ impl SideTree {
         let mut previous_end = head_end;
         let mut items = Vec::new();
         let mut list = List::default();
-        let last_entry = entries.as_ref().and_then(|(entries, _)| {
-            entries
-                .iter()
-                .rposition(|entry| matches!(entry, ListItem::Entry(_)))
-        });
         for (index, (core, kind)) in found.into_iter().enumerate() {
             if core.start < previous_end || core.end > span.end {
                 bail!("overlapping items");
@@ -686,11 +681,9 @@ impl SideTree {
                 _ => past_trailing_spaces(self.text(), core.end),
             };
             if let Some(entry) = entry {
-                if let ListItem::Entry(joint) = entry
-                    && last_entry == Some(index)
-                    && !joint.is_empty()
-                {
-                    list.closed_by = Some(previous_end);
+                // The last entry has the say.
+                if let ListItem::Entry(joint) = entry {
+                    list.closed_by = (!joint.is_empty()).then_some(previous_end);
                 }
                 list.items.insert(previous_end, entry.clone());
             }
