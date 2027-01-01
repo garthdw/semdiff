@@ -459,8 +459,16 @@ impl Renderer<'_> {
                                 .is_some_and(|(owner, _)| owner != entity.id)
                         })
                 };
+                // git takes one of the two for a copy elsewhere. What can't be
+                // staged by entity is staged by git's lines.
+                let is_kept = !moved
+                    && hidden.is_empty()
+                    && tags.lines.zip(tags.entity).is_some_and(|(lines, entity)| {
+                        !lines.refuses(entity.id) && lines.is_same_text(old, new)
+                    });
                 let changed = |old, new| {
                     !childs
+                        && !is_kept
                         && !has_own_row(old, new)
                         && !outside_units
                         && tags.lines.is_some_and(|lines| {

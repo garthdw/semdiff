@@ -2963,7 +2963,8 @@ fn opener_rows<'a>(
             .or_else(|| {
                 let text = text_line(new_text, new).filter(|_| lines.is_stray(None, Some(new)))?;
                 (1..=old_text.len()).find(|&old| {
-                    text_line(old_text, old) == Some(text) && lines.is_stray(Some(old), None)
+                    text_line(old_text, old) == Some(text)
+                        && lines.row_owner(Some(old), None).is_none()
                 })
             })
             // One of another entity that moved has a row in that one's block.

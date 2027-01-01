@@ -38,6 +38,7 @@ use semdiff_core::{
 };
 use semdiff_lang_api::extract::{LineIndex, is_id_inside};
 use semdiff_render::{RenderOptions, render};
+use semdiff_staging::line_diff::LineChanges;
 use semdiff_staging::{Side, Sides, pairing};
 use semdiff_test_support::{
     Applied, apply_exactly, ensure_applies, ensure_result, every_language, strip_colors,
@@ -2370,7 +2371,11 @@ fn check_records<'a>(
     // git can move an entity past the one that semdiff moves, or change the
     // other copy of a repeated line. Staging leaves such a line alone.
     let line_indexes = Sides::of(|side| LineIndex::new(side.pick(old, new)));
+    let kept = kept_in_units(file, &old_lines, &new_lines);
     let staged_by_none = |side: Side, number: usize, text: &str| {
+        if kept.get(side).contains(&number) {
+            return true;
+        }
         let start = line_indexes.get(side).start_of(number);
         let at = start + text.len() - text.trim_start().len();
         file.plan()
@@ -2434,6 +2439,41 @@ fn check_records<'a>(
         ));
     }
     Ok(problems)
+}
+
+/// The lines that a change unit has on both of its ends, so staging it leaves
+/// them alone, though git can match them with a copy elsewhere.
+fn kept_in_units(file: &FileChange, old: &[&str], new: &[&str]) -> Sides<BTreeSet<usize>> {
+    let mut kept = Sides::of(|_| BTreeSet::new());
+    let Ok(plan) = file.plan() else {
+        return kept;
+    };
+    for unit in file
+        .entities
+        .iter()
+        .flat_map(|entity| plan.change_units(&entity.id))
+    {
+        let (Some(old_lines), Some(new_lines)) = unit.lines() else {
+            continue;
+        };
+        let text = |lines: &[&str], range: &std::ops::RangeInclusive<usize>| -> String {
+            range
+                .clone()
+                .filter_map(|line| lines.get(line.checked_sub(1)?))
+                .flat_map(|line| [*line, "\n"])
+                .collect()
+        };
+        let changes = LineChanges::between(&text(old, &old_lines), &text(new, &new_lines));
+        for (side, lines) in [(Side::Old, old_lines), (Side::New, new_lines)] {
+            kept.get_mut(side).extend(
+                (1..)
+                    .zip(lines)
+                    .filter(|(at, _)| !changes.is_changed(side, *at))
+                    .map(|(_, line)| line),
+            );
+        }
+    }
+    kept
 }
 
 /// The entity and change unit of each `s` record: what a viewer stages from
@@ -3635,6 +3675,7 @@ replayed!(
         interface_twin_put_where_other_was,
         interface_twin_renamed_below_other,
         interface_twins_swapped_above_deleted_one,
+        interface_twins_swapped_around_function,
         interface_twins_swapped_below_import,
         interfaces_reversed_with_twin,
         js_blank_line_added_above_crlf_one,
@@ -3808,6 +3849,7 @@ replayed!(
         classes_swapped_and_method_deleted_and_filled,
         const_added_to_function_swapped_with_namesake,
         const_edited_in_if_above_added_blank_line, // #150
+        const_moved_into_empty_twin_if,
         const_moved_into_if_beside_twin, // #305
         const_moved_out_of_if_below_blank_line,
         crlf_became_lf,
@@ -3822,7 +3864,6 @@ replayed!(
         indented_class_swapped_and_method_deleted, // #247
         interface_moved_above_function_and_documented,
         interface_renamed_and_twin_moved, // #308
-        interface_twins_swapped_around_function, // #303
         make_assignment_twins_in_moved_conditionals, // #305
         make_conditionals_deleted_around_twins, // #207
         method_between_code_on_its_lines_moved, // #254
