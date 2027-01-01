@@ -399,7 +399,7 @@ fn check_diffed(
                     && shown.iter().all(|lines| {
                         Side::BOTH
                             .iter()
-                            .all(|&side| lines.changed(side).is_empty())
+                            .all(|&side| lines.changed(side).next().is_none())
                     });
                 // A move stands on the header row, whose spans cover the
                 // whole entity: it changes some of what the row shows.
@@ -482,15 +482,20 @@ struct Shown {
     context_new: BTreeSet<usize>,
     /// The change lines of the entity's own headings, which restate those of
     /// the rows below.
-    heading_old: BTreeSet<usize>,
-    heading_new: BTreeSet<usize>,
+    heading: Sides<BTreeSet<usize>>,
     /// One of the rows is below a heading of the entity itself.
     in_own_block: bool,
 }
 
 impl Shown {
-    fn changed(&self, side: Side) -> BTreeSet<usize> {
-        side.pick(&self.old, &self.new) | side.pick(&self.heading_old, &self.heading_new)
+    fn changed(&self, side: Side) -> impl Iterator<Item = &usize> {
+        side.pick(&self.old, &self.new)
+            .iter()
+            .chain(self.heading.get(side))
+    }
+
+    fn changes(&self, side: Side, line: usize) -> bool {
+        side.pick(&self.old, &self.new).contains(&line) || self.heading.get(side).contains(&line)
     }
 }
 
@@ -562,67 +567,41 @@ fn elided_count(row: &str) -> Option<usize> {
 /// The entity and unit of an `s` record.
 type RowKey = (String, Vec<usize>);
 
-/// Where the row above is: the last line on each side that it, or a row of the
-/// same entity before it, shows.
+/// The lines of git's diff that the records of a row name.
+fn changed_lines(records: &[Vec<&str>]) -> Sides<Vec<usize>> {
+    let mut changed = Sides::<Vec<usize>>::default();
+    for record in records {
+        let (old, new) = match record.as_slice() {
+            ["d", _, old, _] => (*old, ""),
+            ["a", new, _, _] => ("", *new),
+            ["e", new, old, _] => (*old, *new),
+            _ => continue,
+        };
+        changed.old.extend(range_of(old));
+        changed.new.extend(range_of(new));
+    }
+    changed
+}
+
+/// The new line of a row that git's diff leaves alone.
+fn unchanged_line(records: &[Vec<&str>]) -> Option<usize> {
+    records.iter().find_map(|record| match record.as_slice() {
+        ["c", new, _, _] => new.parse().ok(),
+        _ => None,
+    })
+}
+
+/// The row above: the last line on each side that it, or a row of the same
+/// entity before it, shows.
 struct Above {
     key: RowKey,
-    old: Option<usize>,
-    new: Option<usize>,
+    last: Sides<Option<usize>>,
 }
 
 impl Above {
-    /// The row `key` with these records, below `self`.
-    fn followed_by(
-        above: Option<Self>,
-        key: RowKey,
-        records: &[Vec<&str>],
-        is_heading: bool,
-        changes: &LineChanges,
-    ) -> Self {
-        let (mut old, mut new) = above
-            .filter(|above| above.key.0 == key.0)
-            .map_or((None, None), |above| (above.old, above.new));
-        for record in records.iter().filter(|_| !is_heading) {
-            let line = |field: &str| range_of(field).pop();
-            let (shown_old, shown_new) = match record.as_slice() {
-                ["c", new, _, _] => {
-                    let new = line(new);
-                    let old = new.and_then(|new| changes.other_of_unchanged(Side::New, new));
-                    (old, new)
-                }
-                ["d", _, old, _] => (line(old), None),
-                ["a", new, _, _] => (None, line(new)),
-                ["e", new, old, _] => (line(old), line(new)),
-                _ => continue,
-            };
-            old = shown_old.or(old);
-            new = shown_new.or(new);
-        }
-        Self { key, old, new }
-    }
-
-    /// Both ends of a row that stands for the same code on both sides, when its
-    /// records name only one: git matches the other with a copy elsewhere. It is
-    /// the line below the last one shown on its side, if that `is_same_code`.
-    fn with_unnamed_end(
-        &mut self,
-        (old_above, new_above): (Option<usize>, Option<usize>),
-        is_same_code: impl Fn(&(usize, usize)) -> bool,
-    ) -> Option<(usize, usize)> {
-        let ends = match (self.old == old_above, self.new == new_above) {
-            (true, false) => (old_above? + 1, self.new?),
-            (false, true) => (self.old?, new_above? + 1),
-            _ => return None,
-        };
-        is_same_code(&ends).then(|| {
-            (self.old, self.new) = (Some(ends.0), Some(ends.1));
-            ends
-        })
-    }
-
     /// Goes past `count` hidden lines, and gives their numbers on both sides.
     fn skip(&mut self, count: usize) -> Vec<(usize, usize)> {
-        let (Some(old), Some(new)) = (&mut self.old, &mut self.new) else {
+        let (Some(old), Some(new)) = (&mut self.last.old, &mut self.last.new) else {
             return Vec::new();
         };
         let hidden = (*old + 1..=*old + count).zip(*new + 1..).collect();
@@ -673,17 +652,6 @@ fn shown_rows(rendered: &str, old: &str, new: &str) -> BTreeMap<RowKey, Shown> {
         let text = row.rsplit('\x07').next().unwrap_or_default();
         let plain = strip_colors(text);
         let is_heading = plain.trim_start().starts_with("──");
-        let row_above = above.take();
-        let last_shown = row_above
-            .as_ref()
-            .map_or((None, None), |above| (above.old, above.new));
-        let this = above.insert(Above::followed_by(
-            row_above,
-            key.clone(),
-            &records,
-            is_heading,
-            &changes,
-        ));
         if let Some(named) = records.iter().find_map(|record| match record.as_slice() {
             ["b", id, _, _] => Some(percent_decode(id)),
             _ => None,
@@ -691,7 +659,7 @@ fn shown_rows(rendered: &str, old: &str, new: &str) -> BTreeMap<RowKey, Shown> {
             heading = Some(named);
         }
         let in_own_block = heading.as_ref() == Some(&key.0);
-        let shown = rows.entry(key).or_default();
+        let shown = rows.entry(key.clone()).or_default();
         shown.in_own_block |= in_own_block;
         // The row's marker follows the unit column (`u1 ┌ `, `   │ `), if any.
         let body = plain
@@ -728,30 +696,38 @@ fn shown_rows(rendered: &str, old: &str, new: &str) -> BTreeMap<RowKey, Shown> {
             && !matches!(marker, Some('-' | '+' | '~' | '‹' | '›'))
             && !body.trim().is_empty();
         let (old_lines, new_lines) = if is_heading && in_own_block {
-            (&mut shown.heading_old, &mut shown.heading_new)
+            (&mut shown.heading.old, &mut shown.heading.new)
         } else if context {
             (&mut shown.context_old, &mut shown.context_new)
         } else {
             (&mut shown.old, &mut shown.new)
         };
-        if context
-            && !is_heading
-            && let Some((old, new)) = this.with_unnamed_end(last_shown, is_indented_anew)
-        {
-            old_lines.insert(old);
-            new_lines.insert(new);
-        }
-        for record in &records {
-            match record.as_slice() {
-                ["d", _, old, _] => old_lines.extend(range_of(old)),
-                ["a", new, _, _] => new_lines.extend(range_of(new)),
-                ["e", new, old, _] => {
-                    new_lines.extend(range_of(new));
-                    old_lines.extend(range_of(old));
-                }
-                _ => {}
+        let mut changed = changed_lines(&records);
+        let mut last = above
+            .take()
+            .filter(|above| above.key.0 == key.0)
+            .map_or_else(Sides::default, |above| above.last);
+        if !is_heading {
+            // Where git matches one end of an unmarked row with a copy
+            // elsewhere, the row names only the other. The end left out is the
+            // line below the last one shown on its side.
+            let ends = match (changed.old.last(), changed.new.last()) {
+                (Some(&old), None) => last.new.map(|new| (old, new + 1)),
+                (None, Some(&new)) => last.old.map(|old| (old + 1, new)),
+                _ => None,
+            };
+            if let Some((old, new)) = ends.filter(|ends| context && is_indented_anew(ends)) {
+                changed.old.push(old);
+                changed.new.push(new);
             }
+            let unchanged = unchanged_line(&records);
+            let old = unchanged.and_then(|new| changes.other_of_unchanged(Side::New, new));
+            last.old = changed.old.last().copied().or(old).or(last.old);
+            last.new = changed.new.last().copied().or(unchanged).or(last.new);
         }
+        above = Some(Above { key, last });
+        old_lines.extend(changed.old);
+        new_lines.extend(changed.new);
     }
     rows
 }
@@ -762,7 +738,7 @@ fn shown_rows(rendered: &str, old: &str, new: &str) -> BTreeMap<RowKey, Shown> {
 fn add_heading(
     shown: &mut Sides<BTreeSet<usize>>,
     heading: &Sides<BTreeSet<usize>>,
-    lines: &Sides<Vec<&str>>,
+    lines: &Sides<&[&str]>,
 ) {
     let text = |side: Side, line: usize| lines.get(side).get(line - 1).copied();
     let named_by_rows: BTreeSet<_> = Side::BOTH
@@ -773,14 +749,12 @@ fn add_heading(
                 .map(move |line| text(side, line))
         })
         .collect();
-    let added = Sides::of(|side| {
-        let lines = heading.get(side).iter().copied();
-        lines
-            .filter(|&line| !named_by_rows.contains(&text(side, line)))
-            .collect::<Vec<_>>()
-    });
-    shown.old.extend(added.old);
-    shown.new.extend(added.new);
+    for side in Side::BOTH {
+        let named_by_heading = heading.get(side).iter();
+        shown
+            .get_mut(side)
+            .extend(named_by_heading.filter(|&&line| !named_by_rows.contains(&text(side, line))));
+    }
 }
 
 /// A line of closers alone (`}`, `})`, `],`, `</ul>`, `end)`, `fi`), which git
@@ -885,6 +859,7 @@ fn shared_lines(
             rows.iter()
                 .filter(|((entity, unit), _)| (entity == id) == own && !unit.is_empty())
                 .flat_map(|(_, shown)| shown.changed(side))
+                .copied()
                 .collect()
         };
         let with_two_units = &with_unit(true) & &with_unit(false);
@@ -904,7 +879,7 @@ fn shared_lines(
             .map(|(_, line)| line)
             .filter(|line| {
                 rows.iter()
-                    .any(|((other, _), shown)| other != id && shown.changed(side).contains(line))
+                    .any(|((other, _), shown)| other != id && shown.changes(side, *line))
             })
             .chain(with_two_units)
             .collect()
@@ -948,8 +923,8 @@ fn check_shown<'a>(
         (BTreeSet::new(), BTreeSet::new());
     let mut heading = Sides::<BTreeSet<usize>>::default();
     for rows in shown {
-        heading.old.extend(&rows.heading_old);
-        heading.new.extend(&rows.heading_new);
+        heading.old.extend(&rows.heading.old);
+        heading.new.extend(&rows.heading.new);
         shown_lines.old.extend(&rows.old);
         shown_lines.new.extend(&rows.new);
         unidentified.extend(&rows.unidentified);
@@ -957,8 +932,8 @@ fn check_shown<'a>(
         context_new.extend(&rows.context_new);
     }
     let lines = Sides {
-        old: old_lines.clone(),
-        new: new_lines.clone(),
+        old: old_lines.as_slice(),
+        new: new_lines.as_slice(),
     };
     add_heading(&mut shown_lines, &heading, &lines);
     let Sides {
@@ -2113,56 +2088,53 @@ fn config_edit() -> impl Strategy<Value = ConfigEdit> {
     ]
 }
 
-/// Calls `visit` with each mapping from the top down, until it is done.
-fn visit_mappings(fields: &mut Vec<Field>, visit: &mut impl FnMut(&mut Vec<Field>)) {
-    visit(fields);
-    for field in fields {
-        match &mut field.value {
-            Value::Mapping(fields) => visit_mappings(fields, visit),
-            Value::Mappings(items) => {
-                for fields in items {
-                    visit_mappings(fields, visit);
-                }
-            }
-            Value::Number(_) | Value::Names(_) => {}
-        }
+/// The mappings that are values of `field`.
+fn inner_mappings(field: &mut Field) -> &mut [Vec<Field>] {
+    match &mut field.value {
+        Value::Mapping(fields) => std::slice::from_mut(fields),
+        Value::Mappings(items) => items,
+        Value::Number(_) | Value::Names(_) => &mut [],
     }
 }
 
-fn edit_mapping(config: &mut Config, at: &Index, edit: impl FnOnce(&mut Vec<Field>)) {
-    let mut count = 0;
-    visit_mappings(&mut config.fields, &mut |_| count += 1);
-    let (chosen, mut position, mut edit) = (at.index(count), 0, Some(edit));
-    visit_mappings(&mut config.fields, &mut |fields| {
-        if position == chosen
-            && let Some(edit) = edit.take()
-        {
-            edit(fields);
-        }
-        position += 1;
-    });
+fn mapping_count(fields: &mut [Field]) -> usize {
+    1 + fields
+        .iter_mut()
+        .flat_map(inner_mappings)
+        .map(|fields| mapping_count(fields))
+        .sum::<usize>()
 }
 
-fn edit_names(config: &mut Config, at: &Index, edit: impl FnOnce(&mut Vec<String>)) {
-    let mut lists = Vec::new();
-    visit_mappings(&mut config.fields, &mut |fields| {
-        for field in fields {
-            if let Value::Names(names) = &mut field.value {
-                lists.push(std::mem::take(names));
-            }
-        }
-    });
-    if let Some(names) = pick(&mut lists, at) {
-        edit(names);
+/// The `n`th mapping in document order: `fields` itself, then those inside it.
+fn nth_mapping<'a>(fields: &'a mut Vec<Field>, n: &mut usize) -> Option<&'a mut Vec<Field>> {
+    if *n == 0 {
+        return Some(fields);
     }
-    let mut lists = lists.into_iter();
-    visit_mappings(&mut config.fields, &mut |fields| {
-        for field in fields {
-            if let Value::Names(names) = &mut field.value {
-                *names = lists.next().unwrap_or_default();
-            }
-        }
-    });
+    *n -= 1;
+    fields
+        .iter_mut()
+        .flat_map(inner_mappings)
+        .find_map(|fields| nth_mapping(fields, n))
+}
+
+fn name_lists(fields: &mut [Field]) -> Vec<&mut Vec<String>> {
+    fields
+        .iter_mut()
+        .flat_map(|field| match &mut field.value {
+            Value::Names(names) => vec![names],
+            Value::Mapping(fields) => name_lists(fields),
+            Value::Mappings(items) => items
+                .iter_mut()
+                .flat_map(|fields| name_lists(fields))
+                .collect(),
+            Value::Number(_) => Vec::new(),
+        })
+        .collect()
+}
+
+fn mapping<'a>(fields: &'a mut Vec<Field>, at: &Index) -> Option<&'a mut Vec<Field>> {
+    let mut n = at.index(mapping_count(fields));
+    nth_mapping(fields, &mut n)
 }
 
 fn apply_config_edit(config: &mut Config, edit: &ConfigEdit) {
@@ -2171,29 +2143,38 @@ fn apply_config_edit(config: &mut Config, edit: &ConfigEdit) {
             items.remove(place.index(items.len()));
         }
     }
+    let fields = &mut config.fields;
     match edit {
-        ConfigEdit::Insert(at, place, field) => edit_mapping(config, at, |fields| {
-            fields.insert(place.index(fields.len() + 1), field.clone());
-        }),
-        ConfigEdit::Delete(at, place) => {
-            edit_mapping(config, at, |fields| remove(fields, place));
+        ConfigEdit::Insert(at, place, field) => {
+            if let Some(fields) = mapping(fields, at) {
+                fields.insert(place.index(fields.len() + 1), field.clone());
+            }
         }
-        ConfigEdit::Replace(at, place, field) => edit_mapping(config, at, |fields| {
-            if let Some(replaced) = pick(fields, place) {
+        ConfigEdit::Delete(at, place) => {
+            if let Some(fields) = mapping(fields, at) {
+                remove(fields, place);
+            }
+        }
+        ConfigEdit::Replace(at, place, field) => {
+            if let Some(replaced) = mapping(fields, at).and_then(|fields| pick(fields, place)) {
                 replaced.value = field.value.clone();
             }
-        }),
-        ConfigEdit::Swap(at, one, other) => edit_mapping(config, at, |fields| {
-            let count = fields.len();
-            if count > 0 {
+        }
+        ConfigEdit::Swap(at, one, other) => {
+            if let Some(fields) = mapping(fields, at).filter(|fields| !fields.is_empty()) {
+                let count = fields.len();
                 fields.swap(one.index(count), other.index(count));
             }
-        }),
-        ConfigEdit::InsertName(at, place, name) => edit_names(config, at, |names| {
-            names.insert(place.index(names.len() + 1), name.clone());
-        }),
+        }
+        ConfigEdit::InsertName(at, place, name) => {
+            if let Some(names) = pick(&mut name_lists(fields), at) {
+                names.insert(place.index(names.len() + 1), name.clone());
+            }
+        }
         ConfigEdit::DeleteName(at, place) => {
-            edit_names(config, at, |names| remove(names, place));
+            if let Some(names) = pick(&mut name_lists(fields), at) {
+                remove(names, place);
+            }
         }
         ConfigEdit::ToggleTrailingCommas => {
             config.has_trailing_commas = !config.has_trailing_commas;
@@ -4441,7 +4422,9 @@ replayed!(
         toml_table_added_below_header_with_comment_moved_up,
         toml_table_made_array_table_below_comment,
         toml_table_moved_below_comment_of_the_next,
+        toml_table_moved_up_and_next_renamed_below_comment,
         toml_tables_added_below_comment,
+        toml_tables_renamed_around_their_comments,
         yaml_empty_key_renamed_below_comment,
         yaml_first_key_deleted_above_blank_line,
         yaml_first_key_deleted_and_its_list_moved_to_new_key,
@@ -4457,6 +4440,7 @@ replayed!(
         yaml_list_added_to_first_item_beside_twin_keys,
         yaml_list_in_item_emptied,
         yaml_list_in_item_moved_up_to_new_key,
+        yaml_list_in_item_moved_up_to_twin_key_above_blank_line,
         yaml_list_of_mappings_moved_up_to_twin_key,
         yaml_mapping_in_item_replaced_with_number,
         yaml_mapping_item_moved_up_over_name_item,

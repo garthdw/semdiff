@@ -1,0 +1,7 @@
+  - load:
+      - a: 2
+    total:
+      a: 0
+
+    load2:
+      - load: 0
