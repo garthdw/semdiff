@@ -203,10 +203,8 @@ impl Syntax {
     /// The hash `SyntaxNode::deferred_hash` put off. `None` when the arena
     /// has no such node.
     pub fn structural_hash(&self, deferred: &DeferredHash) -> Option<String> {
-        Some(
-            self.node(deferred.node)?
-                .structural_hash(&deferred.excluded),
-        )
+        let first = self.node(deferred.first)?;
+        Some(first.hash_through(self.node(deferred.last)?, &deferred.excluded))
     }
 }
 
@@ -214,7 +212,8 @@ impl Syntax {
 /// same each time a tree is flattened, so it outlives a `release`.
 #[derive(Clone, Debug)]
 pub struct DeferredHash {
-    node: u32,
+    first: u32,
+    last: u32,
     excluded: Vec<Range<usize>>,
 }
 
@@ -405,11 +404,13 @@ impl<'s> SyntaxNode<'s> {
         self.start_byte()..self.end_byte()
     }
 
-    /// What `Syntax::structural_hash` needs to compute this node's
-    /// `structural_hash` later, when it turns out to be read.
-    pub fn deferred_hash(self, excluded: Vec<Range<usize>>) -> DeferredHash {
+    /// What `Syntax::structural_hash` needs to compute the `structural_hash`
+    /// of this node and its siblings up to `last` later, when it turns out to
+    /// be read.
+    pub fn deferred_hash(self, last: Self, excluded: Vec<Range<usize>>) -> DeferredHash {
         DeferredHash {
-            node: self.index,
+            first: self.index,
+            last: last.index,
             excluded,
         }
     }
@@ -419,13 +420,18 @@ impl<'s> SyntaxNode<'s> {
     /// holds is left out: a renamed entity keeps its hash, which is how renames
     /// are paired.
     pub fn structural_hash(self, excluded: &[Range<usize>]) -> String {
+        self.hash_through(self, excluded)
+    }
+
+    /// `structural_hash` of this node and its siblings up to `last`.
+    fn hash_through(self, last: Self, excluded: &[Range<usize>]) -> String {
         let source = self.source();
         let mut hasher = Xxh3::new();
         let mut index = self.index;
         // Where the text read so far ends. A grammar can leave text between
         // a node's children in none of them (the digits of CSS's `10px`).
         let mut read = self.start_byte();
-        while index < self.entry.end {
+        while index < last.entry.end {
             let Some(node) = self.syntax.node(index) else {
                 break;
             };
@@ -445,7 +451,7 @@ impl<'s> SyntaxNode<'s> {
             }
             index += 1;
         }
-        hash_text(&mut hasher, source, read..self.end_byte());
+        hash_text(&mut hasher, source, read..last.end_byte());
         format!("{:016x}", hasher.finish())
     }
 }
