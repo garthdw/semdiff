@@ -48,11 +48,20 @@ enum Own {
         lead: OldAndNew,
         trail: Option<OldAndNew>,
     },
+    /// The line break after an entity whose lead has an edit already.
+    LineBreak(OldAndNew),
 }
 
+/// Gives the part at `index` its edit, or its trail one when it has that.
 fn set_edit(parts: &mut [Part], index: usize, to: EditId) {
-    if let Some(Part::Statement { edit, .. } | Part::Entity { edit, .. }) = parts.get_mut(index) {
-        *edit = Some(to);
+    match parts.get_mut(index) {
+        Some(Part::Entity {
+            edit: Some(_),
+            trail_edit,
+            ..
+        }) => *trail_edit = Some(to),
+        Some(Part::Statement { edit, .. } | Part::Entity { edit, .. }) => *edit = Some(to),
+        _ => {}
     }
 }
 
@@ -147,6 +156,20 @@ impl Builder<'_> {
 
     fn same(&self, old: &Range<usize>, new: &Range<usize>) -> bool {
         self.rebased_old(old) == self.new.text_of(new)
+    }
+
+    /// Whether the trails `old` and `new` differ only in the line break that
+    /// one of them lacks, as the last item of its side.
+    fn only_line_break_differs(&self, old: &Range<usize>, new: &Range<usize>) -> bool {
+        let (old_text, new_text) = (self.old.text_of(old), self.new.text_of(new));
+        match (
+            old_text.strip_suffix(self.old.line_break),
+            new_text.strip_suffix(self.new.line_break),
+        ) {
+            (Some(old_line), None) => old_line == new_text,
+            (None, Some(new_line)) => old_text == new_line,
+            _ => false,
+        }
     }
 
     /// The old text of `old` at the new indentation of the container being
@@ -1137,7 +1160,7 @@ impl Builder<'_> {
         // The change of the item directly before, which an entity whose
         // leading whitespace changed rides along with.
         let mut open_edit: Option<EditId> = None;
-        // An unchanged item whose line break alone changed, waiting for the
+        // An unchanged item whose line break has no edit yet, waiting for the
         // change after it: an item that comes or goes behind the last
         // statement of a Python block gives that statement its line break.
         // With the last line of the item on each side, when it gained or lost
@@ -1271,16 +1294,19 @@ impl Builder<'_> {
                         }
                         None
                     };
-                    let trail_edit = trail_apart.then(|| {
-                        closing.unwrap_or_else(|| {
-                            self.orphan_whitespace(
-                                None,
-                                Some((old_trail.clone(), new_trail.clone())),
-                                units,
-                                is_root,
-                            )
-                        })
-                    });
+                    let trail_edit = if !trail_apart {
+                        None
+                    } else if closing.is_some() {
+                        closing
+                    } else {
+                        let trail = (old_trail.clone(), new_trail.clone());
+                        if self.only_line_break_differs(&old_trail, &new_trail) {
+                            pending = Some((parts.len(), Own::LineBreak(trail), None));
+                            None
+                        } else {
+                            Some(self.orphan_whitespace(None, Some(trail), units, is_root))
+                        }
+                    };
                     open_edit = None;
                     parts.push(match (old_item.kind, new_item.kind) {
                         (ItemKind::Entity(_), ItemKind::Entity(new_index)) => Part::Entity {
@@ -1847,6 +1873,7 @@ impl Builder<'_> {
                     None => self.orphan_whitespace(Some(lead), trail, units, is_root),
                 }
             }
+            Own::LineBreak(trail) => self.orphan_whitespace(None, Some(trail), units, is_root),
         }
     }
 
