@@ -4391,6 +4391,7 @@ replayed!(
         function_replaced_by_one_above_statement,
         if_deleted_below_swapped_statements, // #306
         if_duplicated_above_at_other_depth,
+        if_with_const_moved_and_duplicated,
         ifs_swapped_and_const_in_one_edited,
         indented_class_swapped_and_method_deleted, // #247
         interface_moved_above_function_and_documented,
@@ -4402,6 +4403,8 @@ replayed!(
         method_moved_to_renamed_class,
         methods_sharing_a_line_moved, // #253
         object_tail_row_without_unit,
+        one_line_class_method_renamed_and_edited,
+        reindented_functions_swapped,
         statement_added_beside_closing_brace,
         statement_added_beside_variable_on_its_line,
         swift_struct_became_class_with_member_added,

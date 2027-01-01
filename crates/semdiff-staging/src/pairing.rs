@@ -880,10 +880,11 @@ struct Weight {
     aligned: bool,
 }
 
-/// Pairs `old` with `new` where `may_pair`, without crossing: the most identical pairs, then
-/// the most with the same lines, then the most pairs, then the most that a
-/// line diff aligns, the earliest on a tie. The line diff comes last because
-/// it changes with unrelated lines, such as one staged elsewhere.
+/// Pairs `old` with `new` where `may_pair`, without crossing: the most
+/// identical pairs, then the most with the same lines, then the most pairs,
+/// then the most that a line diff aligns, the earliest on a tie. The line diff
+/// comes last because it changes with unrelated lines, such as one staged
+/// elsewhere.
 fn pair_in_order(
     old: &[usize],
     new: &[usize],
