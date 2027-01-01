@@ -34,7 +34,11 @@ CRATE = ROOT / "crates/semdiff-render"
 TEST_FILE = CRATE / "tests/staging_fuzz.rs"
 FIXTURES = ROOT / "tests/fixtures/replay"
 FOUND = ROOT / "target/fuzz"
-PROPERTIES = ("generated_modules_stage_and_unstage", "mutated_seeds_stage_and_unstage")
+PROPERTIES = (
+    "generated_modules_stage_and_unstage",
+    "mutated_seeds_stage_and_unstage",
+    "generated_configs_stage_and_unstage",
+)
 
 
 def build():
@@ -102,7 +106,7 @@ def find(options):
         if time.monotonic() - began > options.seconds:
             return None
         result = subprocess.run(
-            [executable, "--ignored", "--exact", PROPERTIES[seed % 2]],
+            [executable, "--ignored", "--exact", PROPERTIES[seed % len(PROPERTIES)]],
             cwd=CRATE,
             env={
                 **os.environ,

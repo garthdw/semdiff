@@ -1,0 +1,7 @@
+load:
+load2:
+  - b: 0
+
+    # item
+  - total: 2
+    item: 1
