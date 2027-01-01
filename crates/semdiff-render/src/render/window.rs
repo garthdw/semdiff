@@ -17,7 +17,7 @@ use semdiff_staging::{Side, Sides, StagePlan};
 /// hunk's first row, and the lines to say with it.
 pub(super) type HunkBlocks = FastMap<usize, (String, Option<RangeInclusive<usize>>)>;
 
-/// See `EntityTag::held`.
+/// See `EntityTag::along`.
 pub(super) fn held_members(
     plan: &StagePlan,
     entity: &EntityChange,

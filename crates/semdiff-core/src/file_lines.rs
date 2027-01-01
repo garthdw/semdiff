@@ -839,8 +839,8 @@ impl<'t> FileLines<'t> {
         runs
     }
 
-    /// The runs of changed lines that the change units of `entity`, which did
-    /// not move, stage.
+    /// The runs of changed lines that the change units of `entity` stage, apart
+    /// from a move of it.
     pub fn runs_of_units(&self, entity: &EntityChange, units: &[ChangeUnit]) -> Vec<ChangedRun> {
         let mut runs: Vec<ChangedRun> = Vec::new();
         let mut compared: Vec<ChangedRun> = Vec::new();
@@ -957,6 +957,9 @@ impl<'t> FileLines<'t> {
                 .iter()
                 .any(|(old, new)| side.pick(old, new).contains(&line))
         };
+        let inside_statement = self
+            .plan
+            .is_some_and(|plan| plan.is_inside_statement(&entity.id));
         let own_line = |side: Side, line: usize| {
             if on_any(&changing_holder, side, line) {
                 return false;
@@ -964,6 +967,7 @@ impl<'t> FileLines<'t> {
             // A move leaves the text of its lines alone: one that changes is
             // named by the unit that changes it.
             if entity.moved
+                && !inside_statement
                 && self
                     .others_on(side, line)
                     .iter()
@@ -971,8 +975,10 @@ impl<'t> FileLines<'t> {
             {
                 return false;
             }
-            if let Some(owner) = self.owner(side, line) {
+            if let Some((owner, unit)) = self.owner_and_unit(side, line) {
                 return owner == entity.id
+                    // The statement around it stages this end.
+                    || entity.moved && inside_statement && unit.is_some()
                     || self.others_on(side, line).contains(&entity.id)
                     || !self.changed.contains_key(owner)
                     || entity.moved

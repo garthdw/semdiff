@@ -48,6 +48,7 @@ use semdiff_lang_api::tokens::occurrences;
 use semdiff_lang_api::{Comments, Language};
 use semdiff_lang_api::{FastMap, FastSet};
 use semdiff_staging::StagePlan;
+use semdiff_staging::line_diff::ChangedRun;
 use semdiff_staging::{
     ChangeUnit, LinePair, LineRange, Segment, SegmentKind, Side, Sides, TokenRange,
 };
@@ -642,6 +643,27 @@ impl<'a> Renderer<'a> {
         )
     }
 
+    /// The (old, new) lines of the change unit `statement` of an entity that
+    /// is collapsed: no row of it shows them.
+    fn collapsed_statement_lines(
+        &self,
+        tags: &Tags,
+        entities: &[EntityChange],
+        plan: Option<&StagePlan>,
+        statement: Option<(&str, Option<usize>)>,
+    ) -> Option<Vec<ChangedRun>> {
+        let (owner, index) = statement.filter(|_| self.options.osc1717)?;
+        let entity = entities
+            .iter()
+            .find(|entity| entity.id == owner)
+            .filter(|entity| self.options.collapse.collapses(entity.change))?;
+        let unit = plan?
+            .change_units(owner)
+            .into_iter()
+            .find(|unit| Some(unit.index) == index)?;
+        Some(tags.lines?.runs_of_units(entity, &[unit]))
+    }
+
     /// An entity's block, or its blocks when it is the module, whose runs of
     /// lines between other entities are unrelated; none when its changes are
     /// all its children's.
@@ -679,14 +701,19 @@ impl<'a> Renderer<'a> {
                     .is_some_and(|owner| owner != entity.id && owner != statement)
             })
         });
-        let held = plan.map_or_default(|plan| held_members(plan, entity, &file.entities));
+        let mut along = plan.map_or_default(|plan| held_members(plan, entity, &file.entities));
+        along.extend(
+            self.collapsed_statement_lines(&view.tags, &file.entities, plan, statement)
+                .into_iter()
+                .flatten(),
+        );
         let staged = units.as_deref().map(|units| EntityTag {
             id: &entity.id,
             units,
             inside_statement: plan.is_some_and(|plan| plan.is_inside_statement(&entity.id)),
             statement,
             apart,
-            held: &held,
+            along: &along,
         });
         let tags = Tags {
             // The module's rows are its units in both views.
@@ -1130,7 +1157,7 @@ impl<'a> Renderer<'a> {
                     inside_statement: false,
                     statement: None,
                     apart: None,
-                    held: &[],
+                    along: &[],
                 }),
                 whole: false,
                 ..view.tags
@@ -1908,9 +1935,11 @@ impl<'a> Renderer<'a> {
     }
 
     /// The row of a line that stays when the entity on it is added or deleted:
-    /// the braces of a class around its method.
+    /// the braces of a class around its method. The heading of a class that
+    /// only has a new indentation, and is collapsed, says that of the line.
     fn kept_line_row<'text>(
         tags: &Tags,
+        collapse: Collapse,
         entity: &EntityChange,
         entities: &[EntityChange],
         old_text: &[&'text str],
@@ -1935,10 +1964,17 @@ impl<'a> Renderer<'a> {
             Side::New => (text_line(new_text, line)?, old_text),
         };
         let lines = tags.lines?;
-        let is_other_change =
-            |owner: &str| owner != entity.id && entities.iter().any(|other| other.id == owner);
+        let others = || {
+            entities.iter().filter(|other| {
+                other.id != entity.id
+                    && !(collapse.formatting && other.change == ChangeKind::FormattingOnly)
+            })
+        };
+        let code = text.trim_start();
+        let indentation = text.len() - code.len();
         let row = lines.changed_with(side, line).find_map(|other| {
-            let stretch = only_stretch(text, text_line(other_text, other)?, name)?;
+            let stretch = only_stretch(code, text_line(other_text, other)?.trim_start(), name)?;
+            let stretch = stretch.start + indentation..stretch.end + indentation;
             let changed = text.get(stretch.clone())?;
             let (old, new, piece, kept) = match side {
                 Side::Old => (
@@ -1954,7 +1990,7 @@ impl<'a> Renderer<'a> {
                     lines.row_owner(Some(other), None),
                 ),
             };
-            if kept.is_some_and(|(owner, _)| is_other_change(owner)) {
+            if kept.is_some_and(|(owner, _)| others().any(|other| other.id == owner)) {
                 return None;
             }
             Some(Row::Replaced {
@@ -1965,9 +2001,7 @@ impl<'a> Renderer<'a> {
                 hidden: Vec::new(),
             })
         })?;
-        let alone = !entities
-            .iter()
-            .any(|other| other.id != entity.id && only_line(other) == Some(line));
+        let alone = !others().any(|other| only_line(other) == Some(line));
         alone.then_some(row)
     }
 
@@ -2005,8 +2039,9 @@ impl<'a> Renderer<'a> {
                 })
             })
         };
-        if let Some(row) = Self::kept_line_row(tags, entity, entities, old_text, new_text, language)
-        {
+        if let Some(row) = Self::kept_line_row(
+            tags, collapse, entity, entities, old_text, new_text, language,
+        ) {
             let highlights = highlights.map(|syntax| RowHighlights::of(syntax, false));
             return self.rows(tags, vec![row], true, highlights);
         }

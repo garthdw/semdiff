@@ -30,12 +30,13 @@ use proptest::strategy::ValueTree;
 use proptest::test_runner::TestCaseError;
 use semdiff_core::StageDirection::{Stage, Unstage};
 use semdiff_core::git::{FileInput, ThirdVersion};
+use semdiff_core::model::EntityChange;
 use semdiff_core::{
     FileChange, Languages, ParsedSide, PatchRequest, Report, StageDirection, StagingFile,
     StagingWarning, diff_contents, diff_input_reusing, parse_contents, patch_contents,
     staging_contents,
 };
-use semdiff_lang_api::extract::LineIndex;
+use semdiff_lang_api::extract::{LineIndex, is_id_inside};
 use semdiff_render::{RenderOptions, render};
 use semdiff_staging::{Side, Sides, pairing};
 use semdiff_test_support::{
@@ -348,10 +349,11 @@ fn check_diffed(
 
     for entity in &staging.entities {
         // A collapsed entity shows no unit rows: poorgit stages its units
-        // together from the header, as the entity.
+        // together from the header, as the entity. The rows of a declaration
+        // in one of its statements can name the unit of that statement.
         let collapsed = !rows
-            .keys()
-            .any(|(id, unit)| *id == entity.id && !unit.is_empty());
+            .iter()
+            .any(|((id, unit), shown)| *id == entity.id && !unit.is_empty() && shown.in_own_block);
         let shared = shared_lines(file, &rows, &entity.id);
         let mut selections = vec![Vec::new()];
         selections.extend(entity.units.iter().map(|unit| vec![unit.index]));
@@ -372,7 +374,10 @@ fn check_diffed(
                 );
                 on_failure(&entity.kind, error)?;
             }
-            if enabled("shown") && (units.is_empty() || !collapsed) {
+            let selectable = units.is_empty()
+                || !collapsed
+                || rows.contains_key(&(entity.id.clone(), units.clone()));
+            if enabled("shown") && selectable {
                 let shown = rows
                     .iter()
                     .filter(|((id, unit), _)| {
@@ -401,9 +406,11 @@ fn check_diffed(
                     })
                 });
                 let staged_in_old_place = !moves
-                    && !units.is_empty()
-                    && staged.also.is_empty()
-                    && moved_to_other_depth(file, &entity.id);
+                    && if units.is_empty() {
+                        holder_at_other_depth(file, &entity.id)
+                    } else {
+                        staged.also.is_empty() && moved_to_other_depth(file, &entity.id)
+                    };
                 if !aligned_elsewhere {
                     check_shown(
                         joints.or(staged_in_old_place.then_some(str::trim_start)),
@@ -470,6 +477,8 @@ struct Shown {
     /// a unit's own patch, as git aligns that diff on its own.
     context_old: BTreeSet<usize>,
     context_new: BTreeSet<usize>,
+    /// One of the rows is below a heading of the entity itself.
+    in_own_block: bool,
 }
 
 fn percent_decode(text: &str) -> String {
@@ -532,6 +541,7 @@ fn range_of(field: &str) -> Vec<usize> {
 
 fn shown_rows(rendered: &str) -> BTreeMap<(String, Vec<usize>), Shown> {
     let mut rows: BTreeMap<(String, Vec<usize>), Shown> = BTreeMap::new();
+    let mut heading = None;
     for row in rendered.lines() {
         let records: Vec<Vec<&str>> = row
             .split("\x1b]1717;1;")
@@ -545,7 +555,15 @@ fn shown_rows(rendered: &str) -> BTreeMap<(String, Vec<usize>), Shown> {
         }) else {
             continue;
         };
+        if let Some(named) = records.iter().find_map(|record| match record.as_slice() {
+            ["b", id, _, _] => Some(percent_decode(id)),
+            _ => None,
+        }) {
+            heading = Some(named);
+        }
+        let in_own_block = heading.as_ref() == Some(&key.0);
         let shown = rows.entry(key).or_default();
+        shown.in_own_block |= in_own_block;
         let text = row.rsplit('\x07').next().unwrap_or_default();
         // The row's marker follows the unit column (`u1 ┌ `, `   │ `), if any.
         let plain = strip_colors(text);
@@ -651,13 +669,30 @@ fn comparable(
 /// staged without the move keeps the old indentation, while its rows show the
 /// new one.
 fn moved_to_other_depth(file: &FileChange, id: &str) -> bool {
+    has_other_depth(file, |entity| {
+        entity.id == id && (entity.moved || entity.reparented)
+    })
+}
+
+/// Whether an entity around an added or deleted one has another indentation,
+/// which staging the inner one leaves alone.
+fn holder_at_other_depth(file: &FileChange, id: &str) -> bool {
+    file.entities.iter().any(|entity| {
+        entity.id == id
+            && matches!(
+                entity.change,
+                semdiff_core::ChangeKind::Added | semdiff_core::ChangeKind::Deleted
+            )
+    }) && has_other_depth(file, |entity| is_id_inside(id, &entity.id))
+}
+
+fn has_other_depth(file: &FileChange, chosen: impl Fn(&EntityChange) -> bool) -> bool {
     let indentation = |text: Option<&str>, start_line: usize| {
         let line = text?.lines().nth(start_line.checked_sub(1)?)?;
         Some(line.len() - line.trim_start().len())
     };
     file.entities.iter().any(|entity| {
-        entity.id == id
-            && (entity.moved || entity.reparented)
+        chosen(entity)
             && entity
                 .old_span
                 .as_ref()
@@ -3423,6 +3458,7 @@ macro_rules! replayed {
 replayed!(
     fixed: [
         append_after_last_line_without_newline,
+        arrow_moved_out_of_function_and_renamed,
         arrow_param_inlined_interface,
         arrow_param_type_literal,
         arrow_return_type_literal,
@@ -3543,6 +3579,7 @@ replayed!(
         function_moved_between_blocks,
         function_moved_between_blocks_only,
         function_moved_into_added_class,
+        function_reindented_and_const_added_in_if,
         function_renamed_and_inner_const_deleted,
         function_renamed_to_namesake_of_inner_const,
         function_replaced_by_namesake_of_inner_const,
@@ -3670,6 +3707,7 @@ replayed!(
         one_line_class_moved_and_indented,
         one_line_class_moved_and_members_edited,
         one_line_class_moved_and_method_renamed,
+        one_line_class_reindented_and_method_deleted,
         one_line_function_moved_into_class,
         go_var_deleted_beside_added_function,
         name_added_to_shared_export_line,
@@ -3762,7 +3800,6 @@ replayed!(
         yaml_trailing_spaces_after_key,
     ],
     open: [
-        arrow_moved_out_of_function_and_renamed, // #299
         blank_line_added_above_swapped_statements, // #306
         bom_added,
         call_duplicated_above_const,
@@ -3778,7 +3815,6 @@ replayed!(
         empty_if_added_above_twin_holding_const,
         field_moved_beside_its_twin,
         function_became_class_with_namesake_method, // #249
-        function_reindented_and_const_added_in_if, // #299
         function_replaced_by_one_above_statement,
         if_deleted_below_swapped_statements, // #306
         if_moved_into_block_below,
@@ -3793,7 +3829,6 @@ replayed!(
         method_moved_to_renamed_class,
         methods_sharing_a_line_moved, // #253
         object_tail_row_without_unit,
-        one_line_class_reindented_and_method_deleted, // #299
         reindented_if_unchanged_twin, // #1
         statement_added_beside_variable_on_its_line,
         swift_struct_became_class_with_member_added,
