@@ -79,9 +79,11 @@ pub(super) struct EntityTag<'a> {
     /// The side where the text of another entity, added or deleted whole,
     /// holds the declaration, which only its other end's statement stages.
     pub(super) apart: Option<Side>,
-    /// The members of an entity added or deleted whole that are staged as its
-    /// text on this side, by their (old, new) lines, though they moved.
-    pub(super) held: &'a [ChangedRun],
+    /// The (old, new) lines that the heading stages besides the entity's: the
+    /// members of one added or deleted whole that are staged as its text on
+    /// this side, though they moved, or the statement around a declaration
+    /// when the entity that has it shows no rows.
+    pub(super) along: &'a [ChangedRun],
 }
 
 /// A line or unit number for a record. git counts lines in `u32` too, so it always fits.
@@ -197,6 +199,9 @@ impl Renderer<'_> {
     /// The breadcrumb record and one `e` record per run of git's changed
     /// lines that falls inside the entity's spans, hidden lines included.
     pub(super) fn line_records(&self, tags: &Tags, entity: &EntityChange) -> String {
+        if !self.options.osc1717 {
+            return String::new();
+        }
         let units = tags.entity.map_or(&[][..], |entity| entity.units);
         let spans = tags
             .lines
@@ -212,7 +217,7 @@ impl Renderer<'_> {
             .chain(
                 tags.entity
                     .into_iter()
-                    .flat_map(|entity| entity.held)
+                    .flat_map(|entity| entity.along)
                     .cloned(),
             );
         self.breadcrumb_record(tags, entity)
@@ -334,8 +339,12 @@ impl Renderer<'_> {
             Row::Member { .. } => return self.stage_record(tags, unit) + &shown,
             _ => {}
         }
+        // The line that stays without an entity is its holder's, and the change
+        // in it the entity's.
+        let is_kept_line = tags.whole && matches!(row, Row::Replaced { .. });
         let stage = row
             .lines()
+            .filter(|_| !is_kept_line)
             .and_then(|(old, new)| {
                 self.stage_record_elsewhere(tags, old, new).or_else(|| {
                     unit.is_none()
