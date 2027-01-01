@@ -7,12 +7,15 @@ use crate::model::{ChangeKind, EntityChange, chain};
 use semdiff_lang_api::extract::{Span, is_id_inside};
 use semdiff_lang_api::{FastMap, FastSet};
 use semdiff_staging::StagePlan;
-use semdiff_staging::line_diff::LineChanges;
-use semdiff_staging::{LineContent, LinePair, Side, Sides};
+use semdiff_staging::line_diff::{ChangedRun, LineChanges};
+use semdiff_staging::{ChangeUnit, LineContent, LinePair, Side, Sides};
 
 /// Both sides of a file and the runs of lines that git's own line diff
 /// changes, as 1-based half-open ranges (old, new).
-pub struct FileLines {
+pub struct FileLines<'t> {
+    plan: Option<&'t StagePlan>,
+    /// The start and end byte of each line, and its text with the line break.
+    texts: Sides<Vec<(usize, usize, &'t str)>>,
     changes: LineChanges,
     /// The changed lines that are blank.
     blank_changes: Sides<FastSet<usize>>,
@@ -39,9 +42,6 @@ pub struct FileLines {
     /// The last line of the side without a final line break, when git
     /// changes it only to add or drop that break (or to append a line).
     pub relined_end: Option<RelinedEnd>,
-    /// The lines that end in a carriage return: `lines()` drops
-    /// it from their text.
-    carriage_returns: Sides<FastSet<usize>>,
     /// The changed entities that a syntax error keeps from being staged: no
     /// row stages them.
     refused: FastSet<String>,
@@ -117,11 +117,7 @@ impl RelinedEnd {
     }
 
     /// From both sides' text and git's changed lines, (old, new) ranges.
-    fn of_texts(
-        old_text: &str,
-        new_text: &str,
-        changes: &[(Range<usize>, Range<usize>)],
-    ) -> Option<Self> {
+    fn of_texts(old_text: &str, new_text: &str, changes: &[ChangedRun]) -> Option<Self> {
         fn unbroken(text: &str) -> Option<(usize, &str)> {
             (!text.is_empty() && !text.ends_with('\n'))
                 .then(|| text_lines(text).enumerate().last())
@@ -157,6 +153,18 @@ impl RelinedEnd {
 pub fn text_lines(text: &str) -> impl Iterator<Item = &str> {
     text.lines()
         .map(|line| line.strip_suffix('\r').unwrap_or(line))
+}
+
+/// The runs of consecutive numbers in `lines`, which ascend.
+fn stretches(lines: impl Iterator<Item = usize>) -> Vec<Range<usize>> {
+    let mut stretches: Vec<Range<usize>> = Vec::new();
+    for line in lines {
+        match stretches.last_mut() {
+            Some(last) if last.end == line => last.end += 1,
+            _ => stretches.push(line..line + 1),
+        }
+    }
+    stretches
 }
 
 type LineOwners = FastMap<usize, (String, Option<usize>)>;
@@ -196,21 +204,22 @@ pub fn one_sided(old: Option<usize>, new: Option<usize>) -> Option<(Side, usize)
 /// its units, ascending: blank lines, and what they moved past.
 type SlidLines = Sides<Vec<usize>>;
 
-impl FileLines {
+impl<'t> FileLines<'t> {
     /// Whether the old and the new line end in a carriage return.
     pub fn carriage_returns(&self, old: usize, new: usize) -> (bool, bool) {
-        (
-            self.carriage_returns.old.contains(&old),
-            self.carriage_returns.new.contains(&new),
-        )
+        let ends_in_one = |side: Side, line: usize| {
+            self.text(side, line)
+                .is_some_and(|(_, text)| text.strip_suffix('\n').unwrap_or(text).ends_with('\r'))
+        };
+        (ends_in_one(Side::Old, old), ends_in_one(Side::New, new))
     }
 
     /// The changes are git's own (xdiff, indent heuristic), because those are
     /// the line identities poorgit's patches use.
     pub fn new(
-        old_text: &str,
-        new_text: &str,
-        plan: Option<&StagePlan>,
+        old_text: &'t str,
+        new_text: &'t str,
+        plan: Option<&'t StagePlan>,
         entities: &[EntityChange],
     ) -> Self {
         let changes = match plan {
@@ -414,16 +423,9 @@ impl FileLines {
             Sides::of(owners)
         });
         let relined_end = RelinedEnd::of_texts(old_text, new_text, changes.changes());
-        let carriage_returns = |text: &str| {
-            text.split('\n')
-                .enumerate()
-                .filter(|(_, line)| line.ends_with('\r'))
-                .map(|(index, _)| index + 1)
-                .collect()
-        };
-        let carriage_returns = Sides::of(|side| carriage_returns(side.pick(old_text, new_text)));
         let mut lines = Self {
-            carriage_returns,
+            plan,
+            texts: line_starts,
             blank_changes,
             code_changes,
             comment_changes,
@@ -542,6 +544,47 @@ impl FileLines {
             LineProvenance::GitOnly { twin_owner } => twin_owner.as_deref(),
             LineProvenance::Staged { .. } => None,
         }
+    }
+
+    /// The bytes and the text of a line.
+    fn text(&self, side: Side, line: usize) -> Option<(Range<usize>, &'t str)> {
+        let &(start, end, text) = self.texts.get(side).get(line.checked_sub(1)?)?;
+        Some((start..end, text))
+    }
+
+    /// Whether the line has a word on it. Blank lines and closing brackets are
+    /// all alike, so that git pairs one with another says nothing.
+    fn has_code(&self, side: Side, line: usize) -> bool {
+        self.text(side, line)
+            .is_some_and(|(_, text)| text.contains(char::is_alphanumeric))
+    }
+
+    /// Whether staging leaves the line alone: no edit touches it, and none of
+    /// the lines it changed with, `opposite`, is the same one with text added,
+    /// which is an edit of that line only.
+    fn is_kept(&self, side: Side, line: usize, opposite: &Range<usize>) -> bool {
+        // The line break, and so all of a blank line, can go with the line
+        // below.
+        let Some((bytes, text)) = self
+            .text(side, line)
+            .map(|(bytes, text)| (bytes, text.trim_end()))
+            .filter(|(_, text)| !text.is_empty())
+        else {
+            return false;
+        };
+        let gained_text = || {
+            opposite.clone().any(|longer| {
+                self.text(side.other(), longer).is_some_and(|(_, longer)| {
+                    let mut longer = longer.chars();
+                    text.trim_start()
+                        .chars()
+                        .all(|character| longer.any(|other| other == character))
+                })
+            })
+        };
+        self.plan
+            .is_some_and(|plan| !plan.is_edited(side, &(bytes.start..bytes.start + text.len())))
+            && !gained_text()
     }
 
     fn has_content(&self, side: Side, line: usize) -> bool {
@@ -679,28 +722,19 @@ impl FileLines {
     /// closing line with a neighbour's. So does a moved one, on both sides.
     /// An entity with change units owns only their lines, as `semdiff patch
     /// --entity` changes only those (not its children's or other entities').
+    /// Where git takes one end of a change for a copy elsewhere, the two ends
+    /// are compared with each other (`changed_past_copies`).
     /// Blank lines go with the entity that stages them (see `slid_owners`).
-    pub fn runs_of(
-        &self,
-        entity: &EntityChange,
-        units: &[LinePair],
-    ) -> Vec<(Range<usize>, Range<usize>)> {
+    pub fn runs_of(&self, entity: &EntityChange, units: &[ChangeUnit]) -> Vec<ChangedRun> {
         if matches!(entity.change, ChangeKind::Added | ChangeKind::Deleted) {
             let own_runs = |span: &Option<Span>, nested: &[RangeInclusive<usize>], side: Side| {
                 let Some(span) = span else {
                     return Vec::new();
                 };
-                let mut runs: Vec<Range<usize>> = Vec::new();
-                for line in self.whole_lines(&entity.id, span, side).filter(|&line| {
+                stretches(self.whole_lines(&entity.id, span, side).filter(|&line| {
                     !contains_line(nested, line)
                         || self.owner(side, line) == Some(entity.id.as_str())
-                }) {
-                    match runs.last_mut() {
-                        Some(last) if last.end == line => last.end += 1,
-                        _ => runs.push(line..line + 1),
-                    }
-                }
-                runs
+                }))
             };
             let runs = match entity.change {
                 ChangeKind::Added => {
@@ -723,67 +757,46 @@ impl FileLines {
                 }
                 _ => Vec::new(),
             };
-            return self.without_members(runs, entity);
+            return self.without_members(runs, entity, &[]);
         }
-        let both_ends = entity
-            .old_span
-            .as_ref()
-            .zip(entity.new_span.as_ref())
-            .map(|(old, new)| {
-                (
-                    old.start_line..old.end_line + 1,
-                    new.start_line..new.end_line + 1,
-                )
-            });
-        let mut runs: Vec<(Range<usize>, Range<usize>)> = Vec::new();
-        if !units.is_empty() && !entity.moved {
-            for (old, new) in units
-                .iter()
-                .flat_map(|(old, new)| self.runs_in(old.clone(), new.clone()))
-            {
-                match runs.last_mut() {
-                    Some((last_old, last_new))
-                        if last_old.end == old.start && last_new.end == new.start =>
-                    {
-                        last_old.end = old.end;
-                        last_new.end = new.end;
-                    }
-                    _ => runs.push((old, new)),
-                }
-            }
-            runs = self.without_members(runs, entity);
-        } else if let (true, Some(ends)) = (entity.moved, &both_ends) {
+        let mut runs = if !units.is_empty() && !entity.moved {
+            self.runs_of_units(entity, units)
+        } else if entity.moved
+            && let Some((old, new)) = entity.old_span.as_ref().zip(entity.new_span.as_ref())
+        {
             // git can pair a line at one end of the move with a neighbour's,
             // and so change it at the other end only.
-            runs = self.without_members(vec![ends.clone()], entity);
+            let ends = (
+                old.start_line..old.end_line + 1,
+                new.start_line..new.end_line + 1,
+            );
+            self.without_members(vec![ends], entity, &[])
         } else {
             let Sides { old, new } = entity_lines(entity);
-            runs = self.runs_in(
+            let ends = (
                 old.or_else(|| self.owned_lines(Side::Old, entity)),
                 new.or_else(|| self.owned_lines(Side::New, entity)),
             );
-        }
-        // Code laid out anew changes on both sides. Where git changes only
-        // one, it takes the other for a copy elsewhere.
-        let has_code = |side: Side| {
-            let code = self.code_changes.get(side);
-            runs.iter()
-                .flat_map(move |(old, new)| side.pick(old, new).clone())
-                .any(|line| code.contains(&line))
+            match self.changed_past_copies(ends.clone(), std::slice::from_ref(&ends)) {
+                // The statement around a declaration stages its lines.
+                Some(compared)
+                    if self
+                        .plan
+                        .is_some_and(|plan| plan.is_inside_statement(&entity.id)) =>
+                {
+                    compared
+                }
+                Some(compared) => self.without_members(compared.clone(), entity, &compared),
+                None => self.runs_in(ends.0, ends.1),
+            }
         };
-        if entity.change == ChangeKind::FormattingOnly
-            && has_code(Side::Old) != has_code(Side::New)
-            && let Some(ends) = both_ends
-        {
-            runs = vec![ends];
-        }
         if let Some(blank) = self
             .slid_owners
             .as_ref()
             .and_then(|owners| owners.get(&entity.id))
         {
             // (this side, other side) of a run.
-            let sides = |(old, new): &(Range<usize>, Range<usize>), side: Side| {
+            let sides = |(old, new): &ChangedRun, side: Side| {
                 let (own, other) = side.pick((old, new), (new, old));
                 (own.clone(), other.clone())
             };
@@ -824,6 +837,33 @@ impl FileLines {
             }
         }
         runs
+    }
+
+    /// The runs of changed lines that the change units of `entity`, which did
+    /// not move, stage.
+    pub fn runs_of_units(&self, entity: &EntityChange, units: &[ChangeUnit]) -> Vec<ChangedRun> {
+        let mut runs: Vec<ChangedRun> = Vec::new();
+        let mut compared: Vec<ChangedRun> = Vec::new();
+        let lines: Vec<LinePair> = units.iter().map(ChangeUnit::lines).collect();
+        for (unit, ends) in units.iter().zip(&lines) {
+            // The ends of a statement that moved have the same text.
+            let own = (!unit.moved)
+                .then(|| self.changed_past_copies(ends.clone(), &lines))
+                .flatten();
+            compared.extend(own.iter().flatten().cloned());
+            for (old, new) in own.unwrap_or_else(|| self.runs_in(ends.0.clone(), ends.1.clone())) {
+                match runs.last_mut() {
+                    Some((last_old, last_new))
+                        if last_old.end == old.start && last_new.end == new.start =>
+                    {
+                        last_old.end = old.end;
+                        last_new.end = new.end;
+                    }
+                    _ => runs.push((old, new)),
+                }
+            }
+        }
+        self.without_members(runs, entity, &compared)
     }
 
     /// From the first to the last line of a side that `entity` stages. One
@@ -872,12 +912,14 @@ impl FileLines {
 
     /// The runs of an entity without the lines that another changed entity
     /// stages: a member that moved out of or into it, or one that changed on
-    /// its own between lines of one of its units.
+    /// its own between lines of one of its units. `compared`: the runs that
+    /// are not git's (`changed_past_copies`).
     fn without_members(
         &self,
-        runs: Vec<(Range<usize>, Range<usize>)>,
+        runs: Vec<ChangedRun>,
         entity: &EntityChange,
-    ) -> Vec<(Range<usize>, Range<usize>)> {
+        compared: &[ChangedRun],
+    ) -> Vec<ChangedRun> {
         let own = entity_lines(entity);
         let members: Vec<&EntityLines> = self
             .changed
@@ -910,6 +952,11 @@ impl FileLines {
                     .is_some_and(|lines| lines.contains(&line))
             })
         };
+        let is_compared = |side: Side, line: usize| {
+            compared
+                .iter()
+                .any(|(old, new)| side.pick(old, new).contains(&line))
+        };
         let own_line = |side: Side, line: usize| {
             if on_any(&changing_holder, side, line) {
                 return false;
@@ -926,6 +973,7 @@ impl FileLines {
             }
             if let Some(owner) = self.owner(side, line) {
                 return owner == entity.id
+                    || self.others_on(side, line).contains(&entity.id)
                     || !self.changed.contains_key(owner)
                     || entity.moved
                         && self.is_holders(side, line, &entity.id)
@@ -933,23 +981,23 @@ impl FileLines {
             }
             // Content (code or comments) that only git moves is of an entity
             // that stages nothing.
-            let moved_by_git_only = self.is_stray_line(side, line) && self.has_content(side, line);
+            let moved_by_git_only = self.is_stray_line(side, line)
+                && self.has_content(side, line)
+                && !is_compared(side, line);
             !moved_by_git_only && !on_any(&members, side, line)
         };
-        let own_pieces = |lines: &Range<usize>, side: Side| {
-            let mut pieces: Vec<Range<usize>> = Vec::new();
-            for line in lines.clone().filter(|&line| own_line(side, line)) {
-                match pieces.last_mut() {
-                    Some(last) if last.end == line => last.end += 1,
-                    _ => pieces.push(line..line + 1),
-                }
-            }
-            pieces
+        let own_pieces = |side: Side, lines: &Range<usize>, opposite: &Range<usize>| {
+            stretches(lines.clone().filter(|&line| {
+                own_line(side, line)
+                    && !(is_compared(side, line) && self.is_kept(side, line, opposite))
+            }))
         };
         let mut kept = Vec::new();
         for (old, new) in runs {
-            let (old_pieces, new_pieces) =
-                (own_pieces(&old, Side::Old), own_pieces(&new, Side::New));
+            let (old_pieces, new_pieces) = (
+                own_pieces(Side::Old, &old, &new),
+                own_pieces(Side::New, &new, &old),
+            );
             let whole = |pieces: &[Range<usize>], lines: &Range<usize>| {
                 lines.is_empty() || pieces == std::slice::from_ref(lines)
             };
@@ -1030,11 +1078,69 @@ impl FileLines {
             .collect()
     }
 
+    /// The runs of changed lines between the two ends of a change, where git
+    /// pairs code of one end with a copy outside `units`, all the changes that
+    /// stage together (a new class took the name of a renamed one). `None`
+    /// where git's runs are right.
+    fn changed_past_copies(
+        &self,
+        (old_lines, new_lines): LinePair,
+        units: &[LinePair],
+    ) -> Option<Vec<ChangedRun>> {
+        let ends = Sides {
+            old: old_lines?,
+            new: new_lines?,
+        };
+        let is_taken_elsewhere = |side: Side| {
+            let is_staged_too = |other: usize| {
+                // Most lines have their other end in the same unit.
+                ends.get(side.other()).contains(&other)
+                    || units.iter().any(|(old, new)| {
+                        side.pick(new, old)
+                            .as_ref()
+                            .is_some_and(|lines| lines.contains(&other))
+                    })
+            };
+            ends.get(side).clone().any(|line| {
+                self.has_code(side, line)
+                    && self.changes.other_of_unchanged(side, line).map_or_else(
+                        || self.is_stray_line(side, line),
+                        |other| !is_staged_too(other),
+                    )
+            })
+        };
+        if !Side::BOTH.into_iter().any(is_taken_elsewhere) {
+            return None;
+        }
+        let before = Sides::of(|side| ends.get(side).start().saturating_sub(1));
+        let text = |side: Side| {
+            // The end of a span can be past the last line.
+            self.texts
+                .get(side)
+                .iter()
+                .take(*ends.get(side).end())
+                .skip(*before.get(side))
+                .map(|&(_, _, text)| text)
+                .collect::<String>()
+        };
+        let own = LineChanges::between(&text(Side::Old), &text(Side::New))
+            .changes()
+            .iter()
+            .map(|(old, new)| {
+                (
+                    old.start + before.old..old.end + before.old,
+                    new.start + before.new..new.end + before.new,
+                )
+            })
+            .collect();
+        Some(own)
+    }
+
     fn runs_in(
         &self,
         old_lines: Option<RangeInclusive<usize>>,
         new_lines: Option<RangeInclusive<usize>>,
-    ) -> Vec<(Range<usize>, Range<usize>)> {
+    ) -> Vec<ChangedRun> {
         let clip = |range: &Range<usize>, lines: &Option<RangeInclusive<usize>>| {
             lines.as_ref().map_or(0..0, |lines| {
                 let start = range.start.max(*lines.start());
@@ -1077,17 +1183,9 @@ impl FileLines {
     /// Where an old line sits among the new lines: its change's first new
     /// line, or the new line it is unchanged as.
     pub fn new_of(&self, old: usize) -> usize {
-        let mut shift: isize = 0;
-        for (old_lines, new_lines) in self.changes.changes() {
-            if old_lines.contains(&old) {
-                return new_lines.start;
-            }
-            if old_lines.start > old {
-                break;
-            }
-            shift += new_lines.len().cast_signed() - old_lines.len().cast_signed();
-        }
-        old.checked_add_signed(shift).unwrap_or(old)
+        self.changes
+            .other_of_unchanged(Side::Old, old)
+            .unwrap_or_else(|| self.changed_with(Side::Old, old).start)
     }
 
     /// Where a deleted line sits among the new lines, as git's hunk header

@@ -68,7 +68,7 @@ Each entity has `id`, `kind`, `change`, `breadcrumb`, `oldSpan?` and `newSpan?` 
 
 | Field | Description |
 |-------|-------------|
-| `lines` | The lines that git sees as changed in the entity, as pairs of `old?` and `new?`. |
+| `lines` | The lines that changed in the entity, as pairs of `old?` and `new?`. They are git's, unless git matches one end of a change with a copy elsewhere. |
 | `units` | The [change units](staging.md#change-units). The list is empty when the entity stages as a whole. |
 | `warnings` | The entity's [warnings](staging.md#warnings). |
 

@@ -12,7 +12,7 @@ use crate::model::{LineRun, StagingEntity, StagingFile};
 use crate::report::FileChange;
 use semdiff_staging::StagePlan;
 use semdiff_staging::line_diff::line_diff;
-use semdiff_staging::{ChangeUnit, LinePair, LineRange, StageDirection, StagingWarning};
+use semdiff_staging::{LineRange, StageDirection, StagingWarning};
 
 /// The entities of a file that can be staged, and how.
 pub(crate) fn staging_file(file: &FileChange) -> StagingFile {
@@ -29,7 +29,6 @@ pub(crate) fn staging_file(file: &FileChange) -> StagingFile {
         .iter()
         .map(|entity| {
             let units = plan.map_or_default(|plan| plan.change_units(&entity.id));
-            let unit_lines: Vec<LinePair> = units.iter().map(ChangeUnit::lines).collect();
             StagingEntity {
                 id: entity.id.clone(),
                 kind: entity.kind.clone(),
@@ -38,7 +37,7 @@ pub(crate) fn staging_file(file: &FileChange) -> StagingFile {
                 old_span: entity.old_span.clone(),
                 new_span: entity.new_span.clone(),
                 lines: lines
-                    .runs_of(entity, &unit_lines)
+                    .runs_of(entity, &units)
                     .into_iter()
                     .map(|(old, new)| LineRun {
                         old: line_range(&old),

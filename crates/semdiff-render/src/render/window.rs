@@ -2,13 +2,14 @@
 //! them: the enclosing blocks and the members with a block of their own.
 
 use std::cmp::Reverse;
-use std::ops::{Range, RangeInclusive};
+use std::ops::RangeInclusive;
 
 use crate::render::rows::{Change, Row, one_side, text_line};
 use semdiff_core::file_lines::{FileLines, contains_line};
 use semdiff_core::model::{ChangeKind, EntityChange, NestedMember};
 use semdiff_lang_api::FastMap;
 use semdiff_lang_api::extract::Span;
+use semdiff_staging::line_diff::ChangedRun;
 use semdiff_staging::work::{Work, did};
 use semdiff_staging::{Side, Sides, StagePlan};
 
@@ -21,7 +22,7 @@ pub(super) fn held_members(
     plan: &StagePlan,
     entity: &EntityChange,
     entities: &[EntityChange],
-) -> Vec<(Range<usize>, Range<usize>)> {
+) -> Vec<ChangedRun> {
     let side = match entity.change {
         ChangeKind::Added => Side::New,
         ChangeKind::Deleted => Side::Old,
