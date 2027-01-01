@@ -284,6 +284,18 @@ fn a_twin_left_by_its_group_pairs_in_order() {
     );
 }
 
+#[test]
+fn edited_twins_pair_by_their_blocks() {
+    let changes = changes(
+        "const a = 1;\nif (b) {\n  const a = 2;\n}\n",
+        "if (b) {\n  const a = 2;\n}\nconst a = 3;\n",
+    );
+    assert_eq!(
+        changes,
+        [(ChangeKind::Modified, "a.ts::variable::a#2".to_owned())]
+    );
+}
+
 fn deleted_ids_that_survive(old: &str, new: &str) -> Vec<String> {
     let typescript = semdiff_languages::ALL.by_path("a.ts").expect("TypeScript");
     let new_ids: Vec<String> = entities(typescript, "a.ts", new)

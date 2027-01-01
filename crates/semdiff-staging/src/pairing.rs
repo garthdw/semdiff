@@ -496,7 +496,8 @@ fn name_key(entity: &Entity) -> (&str, &str) {
 /// on the way down, for their members to be those of paired owners. Within a
 /// group they pair in order (crossing pairs would pair differently once one
 /// is staged), as many unchanged ones as can be, so that a same-named entity
-/// added above an unchanged one is the addition; a group with a twin of
+/// added above an unchanged one is the addition; those in the same block on both
+/// sides come first, and can cross the others. A group with a twin of
 /// `in_order` pairs in order outright.
 ///
 /// Also gives the groups of twins.
@@ -632,38 +633,54 @@ impl NamePairing<'_, '_> {
             })
     }
 
-    /// The pairs of a group whose twins are all unchanged and each the only one
-    /// of its block on both sides: their blocks took them along, whatever the
-    /// order.
-    fn moved_with_blocks(
-        &self,
-        old_group: &[usize],
-        new_group: &[usize],
-    ) -> Option<Vec<(usize, usize)>> {
-        if old_group.len() < 2 || old_group.len() != new_group.len() {
-            return None;
+    /// Pairs the twins of a group that are in the same block on both sides,
+    /// then those whose block is on one side only: a block takes its twins along
+    /// when it moves, edited or not.
+    fn pair_by_blocks(&self, old_group: &[usize], new_group: &[usize]) -> Vec<(usize, usize)> {
+        if let (&[old_index], &[new_index]) = (old_group, new_group) {
+            return vec![(old_index, new_index)];
         }
-        let mut new_twins: FastMap<Vec<(u16, Vec<&str>)>, usize> = FastMap::default();
+        let outright = old_group.iter().any(|twin| self.in_order.contains(twin));
+        let in_order = |old: &[usize], new: &[usize]| -> Vec<(usize, usize)> {
+            if outright {
+                old.iter().copied().zip(new.iter().copied()).collect()
+            } else {
+                pair_in_order(old, new, |old_index, new_index| {
+                    self.weigh(old_index, new_index)
+                })
+            }
+        };
+        type Group = (Vec<usize>, Vec<usize>);
+        let mut blocks: FastMap<Option<Vec<BlockHeader>>, Group> = FastMap::default();
+        for &index in old_group {
+            let candidate = self.old_side.get(index);
+            let block = candidate.map(|candidate| enclosing_blocks(self.old, candidate.entity));
+            blocks.entry(block).or_default().0.push(index);
+        }
         for &index in new_group {
-            let blocks = enclosing_blocks(self.new, self.new_side.get(index)?.entity);
-            if new_twins.insert(blocks, index).is_some() {
-                return None;
+            let candidate = self.new_side.get(index);
+            let block = candidate.map(|candidate| enclosing_blocks(self.new, candidate.entity));
+            blocks.entry(block).or_default().1.push(index);
+        }
+        let (mut old_rest, mut new_rest) = (Vec::new(), Vec::new());
+        let mut pairs = Vec::new();
+        for (old, new) in blocks.into_values() {
+            if old.is_empty() || new.is_empty() {
+                old_rest.extend(old);
+                new_rest.extend(new);
+            } else {
+                pairs.extend(in_order(&old, &new));
             }
         }
-        old_group
-            .iter()
-            .map(|&old_index| {
-                let blocks = enclosing_blocks(self.old, self.old_side.get(old_index)?.entity);
-                let new_index = new_twins.remove(&blocks)?;
-                let weight = self.weigh(old_index, new_index);
-                (weight.identical && weight.same_lines).then_some((old_index, new_index))
-            })
-            .collect()
+        old_rest.sort_unstable();
+        new_rest.sort_unstable();
+        pairs.extend(in_order(&old_rest, &new_rest));
+        pairs.sort_unstable();
+        pairs
     }
 
-    /// Pairs one group of same-named entities, by their blocks or in order
-    /// (outright when it has a twin of `in_order`), and records it as twins
-    /// when a side has more than one.
+    /// Pairs one group of same-named entities, and records it as twins when a
+    /// side has more than one.
     fn pair_group(
         &self,
         old_group: Vec<usize>,
@@ -672,19 +689,7 @@ impl NamePairing<'_, '_> {
         old_of_new: &mut [Option<usize>],
         twins: &mut Vec<Twins>,
     ) {
-        let found = if let Some(found) = self.moved_with_blocks(&old_group, &new_group) {
-            found
-        } else if old_group.iter().any(|twin| self.in_order.contains(twin)) {
-            old_group
-                .iter()
-                .copied()
-                .zip(new_group.iter().copied())
-                .collect()
-        } else {
-            pair_in_order(&old_group, &new_group, |old_index, new_index| {
-                self.weigh(old_index, new_index)
-            })
-        };
+        let found = self.pair_by_blocks(&old_group, &new_group);
         if old_group.len() > 1 || new_group.len() > 1 {
             twins.push(Twins {
                 left: old_group
