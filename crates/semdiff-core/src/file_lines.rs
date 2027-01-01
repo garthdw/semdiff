@@ -1161,6 +1161,14 @@ impl<'t> FileLines<'t> {
             .collect()
     }
 
+    /// Whether the lines have the same text. Blank ones say nothing: they go
+    /// with the statement below them.
+    pub fn is_same_text(&self, old: usize, new: usize) -> bool {
+        self.text(Side::Old, old)
+            .zip(self.text(Side::New, new))
+            .is_some_and(|((_, old), (_, new))| old == new && !old.trim().is_empty())
+    }
+
     pub fn is_changed(&self, old: Option<usize>, new: Option<usize>) -> bool {
         old.is_none_or(|line| self.changes.is_changed(Side::Old, line))
             && new.is_none_or(|line| self.changes.is_changed(Side::New, line))
