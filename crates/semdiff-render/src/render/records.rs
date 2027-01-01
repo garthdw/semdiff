@@ -443,7 +443,7 @@ impl Renderer<'_> {
                 // compact YAML item) is the child's to stage.
                 let childs = tags.lines.zip(tags.entity).is_some_and(|(lines, entity)| {
                     lines
-                        .row_owner(Some(old), Some(new))
+                        .row_owner(old, Some(new))
                         .is_some_and(|(owner, _)| is_id_inside(owner, entity.id))
                 });
                 let outside_units = tags
@@ -464,7 +464,8 @@ impl Renderer<'_> {
                 let is_kept = !moved
                     && hidden.is_empty()
                     && tags.lines.zip(tags.entity).is_some_and(|(lines, entity)| {
-                        !lines.refuses(entity.id) && lines.is_same_text(old, new)
+                        !lines.refuses(entity.id)
+                            && old.is_some_and(|old| lines.is_same_text(old, new))
                     });
                 let changed = |old, new| {
                     !childs
@@ -475,17 +476,18 @@ impl Renderer<'_> {
                             lines.is_changed(old, new) && !lines.is_stray(old, new)
                         })
                 };
-                match (changed(Some(old), None), changed(None, Some(new))) {
-                    (true, true) => {
+                let changes_old = old.is_some() && changed(old, None);
+                match (old, changed(None, Some(new))) {
+                    (None, true) => return self.span(&(new..new + 1), &(0..0), path),
+                    (Some(old), true) if changes_old || in_unit => {
                         return self.joined_span(old, hidden, new, path);
                     }
-                    (false, true) if in_unit => {
-                        return self.joined_span(old, hidden, new, path);
-                    }
-                    (false, true) => (Change::Added, None, Some(new)),
+                    (Some(_), true) => (Change::Added, None, Some(new)),
                     // The old line may be one a reflow hid, not the row's text.
-                    (true, false) => return self.span(&(0..0), &(old..old + 1), path),
-                    (false, false) => {
+                    (Some(old), false) if changes_old => {
+                        return self.span(&(0..0), &(old..old + 1), path);
+                    }
+                    (_, false) => {
                         return self.diff_line(LineKind::Context, Some(new), None, path);
                     }
                 }

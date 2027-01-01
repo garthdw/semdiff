@@ -1857,7 +1857,7 @@ impl<'a> Renderer<'a> {
         rows.extend(
             text_line(new_text, new_span.start_line).map(|text| Row::Context {
                 text,
-                old: old_span.start_line,
+                old: Some(old_span.start_line),
                 new: new_span.start_line,
                 hidden: Vec::new(),
                 moved: true,

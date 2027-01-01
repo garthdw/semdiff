@@ -275,7 +275,7 @@ pub(super) fn diff_rows<'a>(
                             .iter()
                             .position(|&(_, trimmed)| trimmed == text.trim())
                     {
-                        *old = hidden_old.remove(position).0;
+                        *old = Some(hidden_old.remove(position).0);
                     }
                     row
                 }));
@@ -733,7 +733,11 @@ pub(super) fn unchanged_by_git<'a>(
                 Row::Changed {
                     new: Some(line), ..
                 } => *line < new,
-                Row::Context { old: line, .. } | Row::Replaced { old: line, .. } => *line < old,
+                Row::Context {
+                    old: Some(line), ..
+                }
+                | Row::Replaced { old: line, .. } => *line < old,
+                Row::Context { new: line, .. } => *line < new,
                 _ => true,
             });
         above.push(kept);
@@ -784,7 +788,7 @@ fn kept_pair<'a>(
             .get(index.min(partner)..index.max(partner))
             .is_some_and(|between| {
                 between.iter().any(|row| {
-                    matches!(row, Row::Context { old, new, .. } if kept_pairs.contains(&(*old, *new)))
+                    matches!(row, Row::Context { old: Some(old), new, .. } if kept_pairs.contains(&(*old, *new)))
                 })
             });
         let staged_apart = units.iter().any(|unit| {
@@ -1218,7 +1222,7 @@ pub(super) fn mark_relined_end(
                 });
                 return rows;
             }
-            Row::Context { text, old, new, .. } if (*old, *new) == (old_line, new_line) => {
+            Row::Context { text, old, new, .. } if (*old, *new) == (Some(old_line), new_line) => {
                 *row = relined(*text);
                 return rows;
             }
