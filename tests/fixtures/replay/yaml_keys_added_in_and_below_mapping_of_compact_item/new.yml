@@ -1,0 +1,7 @@
+steps:
+  - name: build
+    env:
+      CI: 1
+      CART: 1
+      SALE: 1
+    run: make

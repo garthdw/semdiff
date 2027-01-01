@@ -474,14 +474,26 @@ struct Owed<'a> {
     at: usize,
     /// Whether it goes there at the end of the list too.
     closes: bool,
+    /// Whether the entry brought the line break that the joint starts with:
+    /// its last item placed was not the last on its side.
+    line_closed: bool,
 }
 
 impl Joiner<'_> {
     /// Before placing an entry of a side, whose joint is `joint` and whose
     /// list joins entries with `list_joint`.
     fn entry(&mut self, out: &mut String, side: Side, joint: &Range<usize>, list_joint: &str) {
-        if let Some(Owed { text, at, .. }) = self.owed.take() {
-            out.insert_str(at, if text.is_empty() { list_joint } else { text });
+        if let Some(owed) = self.owed.take() {
+            let text = if owed.text.is_empty() {
+                list_joint
+            } else {
+                owed.text
+            };
+            let text = match text.trim_start_matches('\r').strip_prefix('\n') {
+                Some(rest) if owed.line_closed => rest,
+                _ => text,
+            };
+            out.insert_str(owed.at, text);
         }
         self.joint = Some((side, joint.clone()));
     }
@@ -728,18 +740,22 @@ impl<'p> Composer<'p> {
         }
     }
 
+    /// Whether the item placed last brought the line break that closes the last
+    /// line of a side's block, which the trail at `start` has on its side.
+    fn line_closed(&self, out: &str, side: Side, start: usize) -> bool {
+        out.ends_with('\n')
+            && start
+                .checked_sub(1)
+                .is_some_and(|before| self.plan.tree(side).text().get(before..start) != Some("\n"))
+    }
+
     /// A trail whose line break closes the last line of its side's block
     /// closes nothing when the item placed last brought its own.
     fn push_part(&self, out: &mut String, side: Side, part: &Range<usize>, is_trail: bool) {
         let tree = self.plan.tree(side);
-        let closes_line = is_trail
-            && part
-                .start
-                .checked_sub(1)
-                .is_some_and(|before| tree.text().get(before..part.start) != Some("\n"));
         let text = tree.text_of(part);
         let text = match text.strip_prefix(tree.line_break) {
-            Some(rest) if closes_line && out.ends_with('\n') => rest,
+            Some(rest) if is_trail && self.line_closed(out, side, part.start) => rest,
             _ => text,
         };
         self.push(out, side, text);
@@ -760,6 +776,7 @@ impl<'p> Composer<'p> {
                     text: self.plan.tree(side).text_of(&joint),
                     at: out.len(),
                     closes: self.container.frame(side).list.closed_by.is_some(),
+                    line_closed: is_trail && self.line_closed(out, side, joint.start),
                 });
                 self.push_part(out, side, &(joint.end..range.end), is_trail);
             }

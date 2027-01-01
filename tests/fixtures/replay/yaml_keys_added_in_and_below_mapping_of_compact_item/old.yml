@@ -1,0 +1,4 @@
+steps:
+  - name: build
+    env:
+      CI: 1

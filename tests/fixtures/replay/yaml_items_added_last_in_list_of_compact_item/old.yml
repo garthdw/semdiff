@@ -1,0 +1,6 @@
+steps:
+  - name: build
+    needs:
+      - lint
+
+    run: make
