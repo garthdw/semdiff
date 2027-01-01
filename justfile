@@ -62,3 +62,7 @@ profile:
 # Install semdiff from this checkout
 install:
     cargo install --path crates/semdiff --locked
+
+# Install it without the slow link of a release build; the binary is larger
+install-fast:
+    cargo install --path crates/semdiff --locked --profile profiling
