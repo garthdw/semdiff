@@ -601,6 +601,25 @@ impl Above {
         Self { key, old, new }
     }
 
+    /// Both ends of a row that stands for the same code on both sides, when its
+    /// records name only one: git matches the other with a copy elsewhere. It is
+    /// the line below the last one shown on its side, if that `is_same_code`.
+    fn with_unnamed_end(
+        &mut self,
+        (old_above, new_above): (Option<usize>, Option<usize>),
+        is_same_code: impl Fn(&(usize, usize)) -> bool,
+    ) -> Option<(usize, usize)> {
+        let ends = match (self.old == old_above, self.new == new_above) {
+            (true, false) => (old_above? + 1, self.new?),
+            (false, true) => (self.old?, new_above? + 1),
+            _ => return None,
+        };
+        is_same_code(&ends).then(|| {
+            (self.old, self.new) = (Some(ends.0), Some(ends.1));
+            ends
+        })
+    }
+
     /// Goes past `count` hidden lines, and gives their numbers on both sides.
     fn skip(&mut self, count: usize) -> Vec<(usize, usize)> {
         let (Some(old), Some(new)) = (&mut self.old, &mut self.new) else {
@@ -654,8 +673,12 @@ fn shown_rows(rendered: &str, old: &str, new: &str) -> BTreeMap<RowKey, Shown> {
         let text = row.rsplit('\x07').next().unwrap_or_default();
         let plain = strip_colors(text);
         let is_heading = plain.trim_start().starts_with("──");
-        above = Some(Above::followed_by(
-            above.take(),
+        let row_above = above.take();
+        let last_shown = row_above
+            .as_ref()
+            .map_or((None, None), |above| (above.old, above.new));
+        let this = above.insert(Above::followed_by(
+            row_above,
             key.clone(),
             &records,
             is_heading,
@@ -711,6 +734,13 @@ fn shown_rows(rendered: &str, old: &str, new: &str) -> BTreeMap<RowKey, Shown> {
         } else {
             (&mut shown.old, &mut shown.new)
         };
+        if context
+            && !is_heading
+            && let Some((old, new)) = this.with_unnamed_end(last_shown, is_indented_anew)
+        {
+            old_lines.insert(old);
+            new_lines.insert(new);
+        }
         for record in &records {
             match record.as_slice() {
                 ["d", _, old, _] => old_lines.extend(range_of(old)),
@@ -4181,6 +4211,7 @@ replayed!(
         interfaces_reversed_with_twin,
         js_blank_line_added_above_crlf_one,
         js_comment_swaps_with_statement,
+        js_if_moved_up_to_its_twin_else,
         js_module_statement_block_changed,
         js_test_call_added_around_kept_line,
         json_array_emptied_beside_twin,
@@ -4256,6 +4287,7 @@ replayed!(
         name_added_to_shared_export_line,
         one_line_method_deleted,
         overloads_do_not_converge,
+        py_twin_if_moved_out_of_else,
         python_nested_def_wrapped_in_if,
         reexport_added,
         reexport_tail_taken_by_deleted_function,
@@ -4264,6 +4296,7 @@ replayed!(
         py_blank_line_added_after_method,
         reflow_row_other_unit,
         reflowed_line_split_across_units,
+        reindented_if_unchanged_twin,
         rust_comment_added_above_edited_one_line_function,
         rust_comment_after_added_module,
         rust_attribute_above_doc_comment,
@@ -4386,7 +4419,6 @@ replayed!(
         method_moved_to_renamed_class,
         methods_sharing_a_line_moved, // #253
         object_tail_row_without_unit,
-        reindented_if_unchanged_twin, // #1
         statement_added_beside_closing_brace,
         statement_added_beside_variable_on_its_line,
         swift_struct_became_class_with_member_added,
