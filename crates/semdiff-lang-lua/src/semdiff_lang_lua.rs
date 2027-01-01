@@ -30,6 +30,7 @@ static INFO: LanguageInfo = LanguageInfo {
     },
     string_text_kinds: &["string_content"],
     identifier_kinds: &["identifier"],
+    bare_block_kinds: &["block"],
     ..LanguageInfo::new("lua", "Lua", &["lua"])
 };
 

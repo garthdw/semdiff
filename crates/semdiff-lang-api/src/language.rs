@@ -89,6 +89,9 @@ pub struct LanguageInfo {
     /// `if`'s body, a closure's). When only such a block of a statement
     /// changed, its statements are change units of their own.
     pub statement_block_kinds: &'static [&'static str],
+    /// The kinds of a list of statements that no brace starts, so that its
+    /// first child is a statement.
+    pub bare_block_kinds: &'static [&'static str],
 }
 
 impl LanguageInfo {
@@ -120,6 +123,7 @@ impl LanguageInfo {
             identifier_kinds: &[],
             tag_kinds: None,
             statement_block_kinds: &[],
+            bare_block_kinds: &[],
         }
     }
 }

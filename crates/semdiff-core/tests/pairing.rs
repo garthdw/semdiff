@@ -300,21 +300,64 @@ fn edited_twins_pair_by_their_blocks() {
 /// block, also where no brace opens it.
 #[test]
 fn twins_pair_by_their_blocks_below_an_edited_statement() {
-    let file = |text: &str| Some(("a.py".to_owned(), text.as_bytes().to_vec()));
-    let changed: Vec<(ChangeKind, String)> = diff_contents(
-        &every_language(),
-        file("if a:\n    go(1)\n    def x():\n        return 1\nif b:\n    go(2)\n    def x():\n        return 2\n"),
-        file("if b:\n    go(3)\n    def x():\n        return 2\nif a:\n    go(4)\n    def x():\n        return 5\n"),
-    )
-    .entities
-    .into_iter()
-    .filter(|entity| entity.kind == "function")
-    .map(|entity| (entity.change, entity.id))
-    .collect();
+    let (old, new) = (
+        "if a:\n    go(1)\n    def x():\n        return 1\nif b:\n    go(2)\n    def x():\n        return 2\n",
+        "if b:\n    go(3)\n    def x():\n        return 2\nif a:\n    go(4)\n    def x():\n        return 5\n",
+    );
     assert_eq!(
-        changed,
+        functions_changed("a.py", old, new),
         [(ChangeKind::Modified, "a.py::function::x#2".to_owned())]
     );
+}
+
+/// What names a block can start with a node of its own: a tag, a call's
+/// arguments, a label.
+#[test]
+fn twins_move_with_blocks_of_any_header() {
+    let swapped = |path: &str, block: &dyn Fn(&str, u8) -> String| {
+        functions_changed(
+            path,
+            &(block("a", 1) + &block("b", 2)),
+            &(block("b", 2) + &block("a", 1)),
+        )
+    };
+    let html = swapped("a.html", &|name, value| {
+        format!("<div class=\"{name}\">\n  <form>{value}</form>\n</div>\n")
+    });
+    assert!(
+        html.iter()
+            .all(|(change, _)| *change != ChangeKind::Modified),
+        "{html:?}"
+    );
+    let swift = swapped("a.swift", &|name, value| {
+        format!("describe(\"{name}\") {{\n  func x() -> Int {{\n    return {value}\n  }}\n}}\n")
+    });
+    assert_eq!(
+        swift,
+        [(ChangeKind::Moved, "a.swift::function::x()#2".to_owned())]
+    );
+}
+
+#[test]
+fn a_twin_wrapped_in_a_block_leaves_the_other_alone() {
+    let changes = changes(
+        "function x() { return 1; }\nfunction x() { return 2; }\n",
+        "if (c) {\n  function x() { return 1; }\n}\nfunction x() { return 2; }\n",
+    );
+    assert!(
+        changes.iter().all(|(_, id)| !id.contains("function::x#2")),
+        "{changes:?}"
+    );
+}
+
+fn functions_changed(path: &str, old: &str, new: &str) -> Vec<(ChangeKind, String)> {
+    let file = |text: &str| Some((path.to_owned(), text.as_bytes().to_vec()));
+    diff_contents(&every_language(), file(old), file(new))
+        .entities
+        .into_iter()
+        .filter(|entity| entity.kind != "module")
+        .map(|entity| (entity.change, entity.id))
+        .collect()
 }
 
 #[test]

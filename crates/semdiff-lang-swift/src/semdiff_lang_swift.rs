@@ -29,6 +29,7 @@ static INFO: LanguageInfo = LanguageInfo {
     comments: Comments::SLASH,
     string_text_kinds: &["line_str_text", "multi_line_str_text"],
     identifier_kinds: &["simple_identifier", "type_identifier"],
+    bare_block_kinds: &["statements"],
     ..LanguageInfo::new("swift", "Swift", &["swift"])
 };
 

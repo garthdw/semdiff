@@ -201,6 +201,7 @@ fn enclosing_blocks<'a>(side: &'a Parsed, entity: &Entity) -> Vec<BlockHeader<'a
     let mut node = side
         .syntax
         .descendant_for_byte_range(entity.span.start_byte, entity.span.end_byte);
+    let bare_blocks = side.language.info().bare_block_kinds;
     let mut blocks = Vec::new();
     while let Some(current) = node {
         let Some(parent) = current.parent() else {
@@ -209,15 +210,12 @@ fn enclosing_blocks<'a>(side: &'a Parsed, entity: &Entity) -> Vec<BlockHeader<'a
         if parent.parent().is_none() || parent.start_byte() < parent_start {
             break;
         }
-        // The siblings of `current` in a list of statements are no header. The
-        // list starts with a brace or, as in Python, with a statement.
-        let is_statement_list = parent
-            .children()
-            .find(|child| !is_comment(child.kind()))
-            .is_some_and(|first| {
-                first.text() == "{"
-                    || first.is_named() && first.has_children() && first.field_name().is_none()
-            });
+        // The siblings of `current` in a list of statements are no header.
+        let is_statement_list = bare_blocks.contains(&parent.kind())
+            || parent
+                .children()
+                .find(|child| !is_comment(child.kind()))
+                .is_some_and(|first| first.text() == "{");
         if !is_statement_list {
             let header = header_leaves(parent, current.start_byte());
             if !header.is_empty() {
@@ -652,11 +650,11 @@ impl NamePairing<'_, '_> {
             _ => {}
         }
         let outright = old_group.iter().any(|twin| self.in_order.contains(twin));
-        let in_order = |old: &[usize], new: &[usize]| -> Vec<(usize, usize)> {
+        let in_order = |old: &[usize], new: &[usize], may_pair: &dyn Fn(usize, usize) -> bool| {
             if outright {
                 old.iter().copied().zip(new.iter().copied()).collect()
             } else {
-                pair_in_order(old, new, |old_index, new_index| {
+                pair_in_order(old, new, may_pair, |old_index, new_index| {
                     self.weigh(old_index, new_index)
                 })
             }
@@ -676,20 +674,26 @@ impl NamePairing<'_, '_> {
         }
         let mut pairs = Vec::new();
         let mut others = Sides::<Vec<usize>>::default();
-        for Sides { old, new } in blocks.into_values() {
-            let found = in_order(&old, &new);
-            // A twin that an unchanged one in its block leaves out could only
-            // pair across it. It is free for the other passes, which call for
-            // pairing outright when they take it.
-            if outright || found.is_empty() {
-                others.old.extend(old.into_iter().skip(found.len()));
-                others.new.extend(new.into_iter().skip(found.len()));
-            }
+        let mut block_of_other = Sides::<FastMap<usize, usize>>::default();
+        for (block, Sides { mut old, mut new }) in blocks.into_values().enumerate() {
+            let found = in_order(&old, &new, &|_, _| true);
+            old.retain(|twin| found.iter().all(|(paired, _)| paired != twin));
+            new.retain(|twin| found.iter().all(|(_, paired)| paired != twin));
             pairs.extend(found);
+            for (side, left) in [(Side::Old, old), (Side::New, new)] {
+                let blocks = block_of_other.get_mut(side);
+                blocks.extend(left.iter().map(|&twin| (twin, block)));
+                others.get_mut(side).extend(left);
+            }
         }
         others.old.sort_unstable();
         others.new.sort_unstable();
-        pairs.extend(in_order(&others.old, &others.new));
+        // Twins left in one block could only pair across an unchanged one.
+        // They are free for the other passes, which call for pairing outright
+        // when they take one.
+        pairs.extend(in_order(&others.old, &others.new, &|old, new| {
+            block_of_other.old.get(&old) != block_of_other.new.get(&new)
+        }));
         pairs.sort_unstable();
         pairs
     }
@@ -876,17 +880,21 @@ struct Weight {
     aligned: bool,
 }
 
-/// Pairs `old` with `new` without crossing: the most identical pairs, then
+/// Pairs `old` with `new` where `may_pair`, without crossing: the most identical pairs, then
 /// the most with the same lines, then the most pairs, then the most that a
 /// line diff aligns, the earliest on a tie. The line diff comes last because
 /// it changes with unrelated lines, such as one staged elsewhere.
 fn pair_in_order(
     old: &[usize],
     new: &[usize],
+    may_pair: impl Fn(usize, usize) -> bool,
     weigh: impl Fn(usize, usize) -> Weight,
 ) -> Vec<(usize, usize)> {
-    if let ([old], [new]) = (old, new) {
-        return vec![(*old, *new)];
+    if let (&[old], &[new]) = (old, new) {
+        return may_pair(old, new)
+            .then_some((old, new))
+            .into_iter()
+            .collect();
     }
     type Score = (usize, usize, usize, usize);
     let columns = new.len() + 1;
@@ -898,21 +906,23 @@ fn pair_in_order(
             .unwrap_or_default()
     };
     let matched = |best: &[Score], row: usize, column: usize| {
+        let (&old_index, &new_index) = old.get(row).zip(new.get(column))?;
+        if !may_pair(old_index, new_index) {
+            return None;
+        }
         let (identical, same_lines, count, aligned) = score(best, row + 1, column + 1);
-        let weight = old
-            .get(row)
-            .zip(new.get(column))
-            .map_or(Weight::default(), |(&old, &new)| weigh(old, new));
-        (
+        let weight = weigh(old_index, new_index);
+        Some((
             identical + usize::from(weight.identical),
             same_lines + usize::from(weight.same_lines),
             count + 1,
             aligned + usize::from(weight.aligned),
-        )
+        ))
     };
     for row in (0..old.len()).rev() {
         for column in (0..new.len()).rev() {
             let value = matched(&best, row, column)
+                .unwrap_or_default()
                 .max(score(&best, row + 1, column))
                 .max(score(&best, row, column + 1));
             if let Some(slot) = best.get_mut(row * columns + column) {
@@ -924,7 +934,7 @@ fn pair_in_order(
     let (mut row, mut column) = (0, 0);
     while let (Some(&old_index), Some(&new_index)) = (old.get(row), new.get(column)) {
         let here = score(&best, row, column);
-        if matched(&best, row, column) == here {
+        if matched(&best, row, column) == Some(here) {
             pairs.push((old_index, new_index));
             (row, column) = (row + 1, column + 1);
         } else if score(&best, row, column + 1) == here {
