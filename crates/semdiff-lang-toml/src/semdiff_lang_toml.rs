@@ -119,19 +119,17 @@ impl LanguagePlugin for Toml {
             ],
         )?;
         if matches!(node.kind(), "table" | "table_array_element") {
-            let header = key_child(node)?;
-            let head_end = header.end_byte();
-            // The comment on the header line is part of the head.
-            let header_line_end = source
-                .get(head_end..)
-                .and_then(|rest| rest.find('\n'))
-                .map_or(span.end, |at| head_end + at);
+            // The brackets after the key and a comment behind them are part of
+            // the head.
+            let key_end = key_child(node)?.end_byte();
+            let header_line = source.get(key_end..span.end)?.lines().next()?;
+            let head_end = key_end + header_line.trim_end().len();
             return Some(Body {
                 collection: Some(node.kind_id()),
                 head_end,
                 statements: named_children(node)
                     .into_iter()
-                    .filter(|child| child.start_byte() > header_line_end)
+                    .filter(|child| child.start_byte() >= head_end)
                     .map(statement)
                     .map(|(range, kind)| (without_comments_below(source, range, "#"), kind))
                     .filter(|(range, _)| range.start < span.end)
@@ -376,6 +374,22 @@ mod tests {
                 .and_then(|entity| source.get(entity.span.start_byte..entity.span.end_byte)),
             Some("x = 1 # one")
         );
+    }
+
+    #[test]
+    fn a_tables_head_is_its_whole_header_line() {
+        for (source, head) in [
+            ("[a]\nx = 1\n", "[a]"),
+            ("[ a . 'b]' ]  \r\nx = 1\r\n", "[ a . 'b]' ]"),
+            ("[[a]] # About a.\nx = 1\n", "[[a]] # About a."),
+        ] {
+            let syntax = semdiff_lang_api::testing::syntax(&Toml, source);
+            let body = Toml
+                .declaration_body(&syntax, &(0..source.trim_end().len()))
+                .expect("a table has a body");
+            assert_eq!(source.get(..body.head_end), Some(head), "{source}");
+            assert_eq!(body.statements.len(), 1, "{source}");
+        }
     }
 
     #[test]

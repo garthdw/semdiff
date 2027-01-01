@@ -1,0 +1,5 @@
+[cart]
+items = 3
+
+[cart.'shipping-rates'] # per kg
+local = 1

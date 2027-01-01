@@ -3193,6 +3193,12 @@ fn a_first_nested_key_stages_with_its_crlf() -> Result<()> {
     the_only_entity_stages_to_the_new_text("yaml_first_nested_key_deleted_crlf")
 }
 
+#[test]
+fn a_first_toml_key_stages_without_breaking_its_header() -> Result<()> {
+    stages_without_syntax_errors("toml_key_added_first_in_table")?;
+    stages_without_syntax_errors("toml_first_key_of_array_table_replaced")
+}
+
 /// The number of change units of the entity of a replayed pair whose id
 /// ends with `id_end`.
 fn unit_count(case: &str, id_end: &str) -> Result<usize> {
@@ -3800,6 +3806,8 @@ replayed!(
         test_with_semicolon_added,
         top_level_if_indented,
         top_level_ifs_swapped,
+        toml_first_key_of_array_table_replaced,
+        toml_key_added_first_in_table,
         top_level_test_with_semicolon_added,
         trailing_comment_added_to_statement,
         trailing_comment_own_unit,
