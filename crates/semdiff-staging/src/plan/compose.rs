@@ -456,22 +456,31 @@ pub(super) fn edit_spans(claims: &[(Range<usize>, Claim)]) -> Spans<Option<EditI
 
 /// The joints between the entries of a list composed from both sides (see
 /// `ListItem`): an entry's own when another entry follows it, the list's
-/// (`List::joint`) for one that was last on its side, and none after the
-/// last.
+/// (`List::joint`) for one that was last on its side, and after the last only
+/// where that one's side has one (`List::closed_by`).
 #[derive(Clone, Default)]
 pub(super) struct Joiner<'a> {
     /// The joint of the entry being placed, until its text is.
     joint: Option<(Side, Range<usize>)>,
-    /// The joint text the last entry placed takes if another follows (the
-    /// list's when empty), and where it goes in the output.
-    owed: Option<(&'a str, usize)>,
+    owed: Option<Owed<'a>>,
 }
 
-impl<'a> Joiner<'a> {
+/// The joint of the last entry placed, until another follows or the list ends.
+#[derive(Clone, Copy, PartialEq)]
+struct Owed<'a> {
+    /// The list's when empty.
+    text: &'a str,
+    /// Where it goes in the output.
+    at: usize,
+    /// Whether it goes there at the end of the list too.
+    closes: bool,
+}
+
+impl Joiner<'_> {
     /// Before placing an entry of a side, whose joint is `joint` and whose
     /// list joins entries with `list_joint`.
     fn entry(&mut self, out: &mut String, side: Side, joint: &Range<usize>, list_joint: &str) {
-        if let Some((text, at)) = self.owed.take() {
+        if let Some(Owed { text, at, .. }) = self.owed.take() {
             out.insert_str(at, if text.is_empty() { list_joint } else { text });
         }
         self.joint = Some((side, joint.clone()));
@@ -485,10 +494,11 @@ impl<'a> Joiner<'a> {
             .map(|(_, joint)| joint)
     }
 
-    /// The entry's joint, `text` (the list's when empty), goes at `at` if
-    /// another entry follows.
-    fn owe(&mut self, text: &'a str, at: usize) {
-        self.owed = Some((text, at));
+    /// After the last entry of the list.
+    fn close(&mut self, out: &mut String) {
+        if let Some(Owed { text, at, .. }) = self.owed.take().filter(|owed| owed.closes) {
+            out.insert_str(at, text);
+        }
     }
 }
 
@@ -511,7 +521,7 @@ pub(super) struct Checkpoint<'p> {
 
 impl<'p> Checkpoint<'p> {
     pub(super) fn of(joiner: &Joiner<'p>, out: &str) -> Option<Self> {
-        let from = joiner.owed.map_or(out.len(), |(_, at)| at);
+        let from = joiner.owed.map_or(out.len(), |owed| owed.at);
         let from = out
             .get(..from)?
             .char_indices()
@@ -522,7 +532,10 @@ impl<'p> Checkpoint<'p> {
             text: text.to_owned(),
             joiner: Joiner {
                 joint: joiner.joint.clone(),
-                owed: joiner.owed.map(|(joint, at)| (joint, at - from)),
+                owed: joiner.owed.map(|owed| Owed {
+                    at: owed.at - from,
+                    ..owed
+                }),
             },
         })
     }
@@ -534,11 +547,11 @@ impl<'p> Checkpoint<'p> {
         (b, b_out): &(Composer<'_>, String),
     ) -> bool {
         /// The pending joint, with how far back from the end it goes.
-        fn owed<'a>(composer: &Composer<'a>, out: &str) -> Option<(&'a str, usize)> {
-            composer
-                .joiner
-                .owed
-                .map(|(joint, at)| (joint, out.len() - at))
+        fn owed<'a>(composer: &Composer<'a>, out: &str) -> Option<Owed<'a>> {
+            composer.joiner.owed.map(|owed| Owed {
+                at: out.len() - owed.at,
+                ..owed
+            })
         }
         a.joiner.joint == b.joiner.joint
             && owed(a, a_out) == owed(b, b_out)
@@ -683,7 +696,8 @@ impl<'p> Composer<'p> {
         );
     }
 
-    pub(super) fn tail(&self, out: &mut String) {
+    pub(super) fn tail(&mut self, out: &mut String) {
+        self.joiner.close(out);
         let frame = self.container.frame(self.header);
         self.push(
             out,
@@ -742,8 +756,11 @@ impl<'p> Composer<'p> {
         match self.joiner.take_joint(side, range) {
             Some(joint) => {
                 self.push_part(out, side, &(range.start..joint.start), is_trail);
-                let separator = self.plan.tree(side).text_of(&joint);
-                self.joiner.owe(separator, out.len());
+                self.joiner.owed = Some(Owed {
+                    text: self.plan.tree(side).text_of(&joint),
+                    at: out.len(),
+                    closes: self.container.frame(side).list.closed_by.is_some(),
+                });
                 self.push_part(out, side, &(joint.end..range.end), is_trail);
             }
             None => self.push_part(out, side, range, is_trail),

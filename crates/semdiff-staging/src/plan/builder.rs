@@ -294,7 +294,7 @@ impl Builder<'_> {
         // `namespace Shop;`), the last item's line break comes or goes with
         // the closing brace.
         let closing = own_header.filter(|_| old.tail.is_empty() != new.tail.is_empty());
-        let mut parts = self.align(owner, &old.items, &new.items, &mut units, is_root, closing)?;
+        let mut parts = self.align(owner, &old, &new, &mut units, is_root, closing)?;
         self.tie_block_ends(&mut parts, &mut units, &old.items, &new.items);
         self.tie_joining_comments(&parts, &old.items);
         self.tie_groups(owner, &mut parts, &mut units, &old.groups, &new.groups);
@@ -1114,17 +1114,18 @@ impl Builder<'_> {
         }
     }
 
-    /// The parts that `old_items` and `new_items` make. `closing` is the edit
+    /// The parts that the items of `old` and `new` make. `closing` is the edit
     /// of the end of what holds them, when only one side has one.
     fn align(
         &mut self,
         owner: &str,
-        old_items: &[Item],
-        new_items: &[Item],
+        old: &Shape,
+        new: &Shape,
         units: &mut Vec<Unit>,
         is_root: bool,
         closing: Option<EditId>,
     ) -> Result<Vec<Part>> {
+        let (old_items, new_items) = (old.items.as_slice(), new.items.as_slice());
         let (old_text, new_text) = (self.old.text(), self.new.text());
         // A statement only reindented is the same statement: its new
         // indentation is its own change. Not where indentation is syntax.
@@ -1224,7 +1225,15 @@ impl Builder<'_> {
                     let opens_file_once = self.old.language.info().is_prose
                         && (old_lead.start == 0) != (new_lead.start == 0);
                     let lead_differs = opens_file_once || !self.same(&old_lead, &new_lead);
-                    let trail_differs = !self.same(&old_trail, &new_trail);
+                    // The separator that follows a list's last entry comes or
+                    // goes with the change after the entry that gets it.
+                    let closes =
+                        |shape: &Shape, item: &Item| shape.list.closed_by == Some(item.slot.start);
+                    let closing_separator_changed = old.list.closed_by.is_some()
+                        != new.list.closed_by.is_some()
+                        && closes(old, old_item) != closes(new, new_item);
+                    let trail_differs =
+                        closing_separator_changed || !self.same(&old_trail, &new_trail);
                     let separator_changed = old_text.get(old_trail.clone()).map(str::trim)
                         != new_text.get(new_trail.clone()).map(str::trim);
                     let closing = closing.filter(|_| {
@@ -1818,14 +1827,7 @@ impl Builder<'_> {
         {
             return Ok(None);
         }
-        let mut inner = self.align(
-            owner,
-            &old_shape.items,
-            &new_shape.items,
-            units,
-            false,
-            None,
-        )?;
+        let mut inner = self.align(owner, &old_shape, &new_shape, units, false, None)?;
         self.tie_block_ends(&mut inner, units, &old_shape.items, &new_shape.items);
         let mut parts = vec![Part::Statement {
             old: old_shape.head,
