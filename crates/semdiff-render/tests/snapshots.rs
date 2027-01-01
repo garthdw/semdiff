@@ -3092,8 +3092,33 @@ fn rendered(case: &str) -> Result<String> {
 
 /// `path` edited from `before` to `after`.
 fn rendered_edit(path: &str, before: &str, after: &str) -> String {
+    rendered_edit_with(path, before, after, &plain())
+}
+
+fn rendered_edit_with(path: &str, before: &str, after: &str, options: &RenderOptions) -> String {
     let side = |text: &str| Some((path.to_owned(), text.as_bytes().to_vec()));
-    semdiff_render::render_contents(&every_language(), side(before), side(after), &plain())
+    semdiff_render::render_contents(&every_language(), side(before), side(after), options)
+}
+
+#[test]
+fn a_split_line_names_no_old_line_past_its_statement() {
+    let source = |body: &str| {
+        format!(
+            "function check(items: Item[]): void {{\n{body}  close(items);\n  report(items);\n}}\n"
+        )
+    };
+    let before =
+        source("  start(1);\n  items.forEach((item) => { const why = describe(item);\n  });\n");
+    let after = source(
+        "  start(2);\n  items.forEach((item) => {\n    const why = describe(\n      item\n    );\n  });\n",
+    );
+    let text = rendered_edit_with("a.ts", &before, &after, &osc1717());
+    let last_row = visible(&text)
+        .lines()
+        .find(|line| line.ends_with("  item"))
+        .map(str::to_owned)
+        .expect("the last row of the statement");
+    assert!(last_row.contains("]1717;1;e;5-5;;a.ts"), "{last_row}");
 }
 
 #[test]

@@ -408,7 +408,7 @@ pub(super) fn window<'a>(
         .enumerate()
         .map(|(index, (row, &in_other_entity))| {
             let staged = matches!(row, Row::Context { old, new, .. }
-                if git_lines.is_some_and(|lines| lines.is_changed(Some(*old), Some(*new))));
+                if git_lines.is_some_and(|lines| lines.is_changed(*old, Some(*new))));
             matches!(row, Row::Context { .. })
                 && !row.is_change()
                 && (in_other_entity || (!near_change(index) && !staged))

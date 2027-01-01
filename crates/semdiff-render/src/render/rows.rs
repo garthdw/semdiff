@@ -40,7 +40,8 @@ impl Change {
 pub(crate) enum Row<'a> {
     Context {
         text: &'a str,
-        old: usize,
+        /// `None` for a line that the code gained by its layout alone.
+        old: Option<usize>,
         new: usize,
         /// The old lines after `old` the row stands for too, in order, where a
         /// reflow hid more old lines than it has rows for.
@@ -85,10 +86,10 @@ pub(crate) enum Piece<'a> {
 }
 
 impl<'a> Row<'a> {
-    pub(super) fn context(text: &'a str, old: usize, new: usize) -> Self {
+    pub(super) fn context(text: &'a str, old: impl Into<Option<usize>>, new: usize) -> Self {
         Self::Context {
             text,
-            old,
+            old: old.into(),
             new,
             hidden: Vec::new(),
             moved: false,
@@ -113,7 +114,7 @@ impl<'a> Row<'a> {
     /// The (old, new) line numbers of the row; `None` for a `⋯` row.
     pub(super) fn lines(&self) -> Option<(Option<usize>, Option<usize>)> {
         match *self {
-            Self::Context { old, new, .. } => Some((Some(old), Some(new))),
+            Self::Context { old, new, .. } => Some((old, Some(new))),
             Self::Changed { old, new, .. } => Some((old, new)),
             Self::Replaced { old, new, .. } => Some((Some(old), Some(new))),
             Self::Elided(_) | Self::Member { .. } => None,
@@ -323,7 +324,13 @@ pub(super) fn context_rows<'a>(
     new.lines
         .iter()
         .enumerate()
-        .map(move |(offset, &text)| Row::context(text, old.number + offset, new.number + offset))
+        .map(move |(offset, &text)| Row::Context {
+            text,
+            old: (offset < old.lines.len()).then_some(old.number + offset),
+            new: new.number + offset,
+            hidden: Vec::new(),
+            moved: false,
+        })
 }
 
 /// A line of a run that is no change of its own: moved, or only reflowed.
@@ -371,7 +378,7 @@ pub(super) fn unpaired<'a>(
             if is_hidden(emphasis, side, index, text, reflowed) {
                 return match side {
                     Side::Old => None,
-                    Side::New => Some(Row::context(text, number, number)),
+                    Side::New => Some(Row::context(text, None, number)),
                 };
             }
             let spans = emphasis.unpaired_spans(side, run.index + offset, text);

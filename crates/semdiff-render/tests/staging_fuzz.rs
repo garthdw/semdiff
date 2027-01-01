@@ -3551,6 +3551,7 @@ replayed!(
         const_deleted_from_function_swapped_with_namesake,
         const_deleted_from_nested_if_and_twin_if_moved,
         const_duplicated_and_condition_edited,
+        const_edited_in_if_above_added_blank_line,
         const_indented_and_twin_deleted,
         const_moved_above_function_at_file_end,
         const_moved_above_if_and_its_twin_edited,
@@ -3848,7 +3849,6 @@ replayed!(
         class_moved_above_const_and_if_added,
         classes_swapped_and_method_deleted_and_filled,
         const_added_to_function_swapped_with_namesake,
-        const_edited_in_if_above_added_blank_line, // #150
         const_moved_into_empty_twin_if,
         const_moved_into_if_beside_twin, // #305
         const_moved_out_of_if_below_blank_line,

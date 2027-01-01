@@ -432,8 +432,7 @@ pub(super) fn replace_rows<'a>(
             })
         };
         // Only hide either side as reflowed when both sides have a matching
-        // line, so no old line vanishes and no new context row falls back to
-        // using its own new line number as an old line.
+        // line, so no old line vanishes and every new context row has one.
         let paired_reflow = has_hidden(old, Side::Old, new_words.as_ref())
             && has_hidden(new, Side::New, old_words.as_ref());
         let hide_old = new_words.as_ref().filter(|_| paired_reflow);
@@ -452,13 +451,9 @@ pub(super) fn replace_rows<'a>(
             .map(|(offset, _)| old.number + offset);
         let mut last_hidden = None;
         for row in &mut new_rows {
-            if let Row::Context {
-                old: old_line, new, ..
-            } = row
-            {
-                let paired = hidden_lines.next().or(last_hidden).unwrap_or(*new);
-                last_hidden = Some(paired);
-                *old_line = paired;
+            if let Row::Context { old: old_line, .. } = row {
+                last_hidden = hidden_lines.next().or(last_hidden);
+                *old_line = last_hidden;
             }
         }
         // Hidden lines past the last context row are its too.
@@ -887,7 +882,7 @@ pub(super) fn mark_whitespace<'a>(
                 whitespace_row(old_text, new_text, old, new, end).unwrap_or(row)
             }
             Row::Context {
-                old,
+                old: Some(old),
                 new,
                 ref hidden,
                 ..
