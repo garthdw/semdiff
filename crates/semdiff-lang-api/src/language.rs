@@ -30,6 +30,10 @@ pub struct LanguageInfo {
     /// The names, in any case, of files that are of this language whatever
     /// their extension (`Makefile`).
     pub file_names: &'static [&'static str],
+    /// Set when one of `file_names` can take an ending that says which variant
+    /// it is (`Dockerfile.dev`): the endings that make it a file of another
+    /// format instead. An extension of any language does so too.
+    pub not_variants: Option<&'static [&'static str]>,
     /// The programs that run a script of this language, as the `#!` line of
     /// a file without an extension names them, without a version (`python`
     /// for `python3`).
@@ -99,6 +103,7 @@ impl LanguageInfo {
             label,
             extensions,
             file_names: &[],
+            not_variants: None,
             interpreters: &[],
             comments: Comments::DEFAULT,
             module_name: "module",
