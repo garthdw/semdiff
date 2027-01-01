@@ -296,6 +296,39 @@ fn edited_twins_pair_by_their_blocks() {
     );
 }
 
+/// The statements above a twin in its block are no part of what names the
+/// block, also where no brace opens it.
+#[test]
+fn twins_pair_by_their_blocks_below_an_edited_statement() {
+    let file = |text: &str| Some(("a.py".to_owned(), text.as_bytes().to_vec()));
+    let changed: Vec<(ChangeKind, String)> = diff_contents(
+        &every_language(),
+        file("if a:\n    go(1)\n    def x():\n        return 1\nif b:\n    go(2)\n    def x():\n        return 2\n"),
+        file("if b:\n    go(3)\n    def x():\n        return 2\nif a:\n    go(4)\n    def x():\n        return 5\n"),
+    )
+    .entities
+    .into_iter()
+    .filter(|entity| entity.kind == "function")
+    .map(|entity| (entity.change, entity.id))
+    .collect();
+    assert_eq!(
+        changed,
+        [(ChangeKind::Modified, "a.py::function::x#2".to_owned())]
+    );
+}
+
+#[test]
+fn twins_that_their_blocks_leave_pair_in_order() {
+    let changes = changes(
+        "if (a) {\n  function x() { return 1; }\n  function x() { return 2; }\n}\nif (b) {\n  function x() { return 3; }\n}\n",
+        "if (b) {\n  function x() { return 3; }\n  function x() { return 4; }\n}\nif (a) {\n  function x() { return 1; }\n}\n",
+    );
+    assert!(
+        changes.contains(&(ChangeKind::Modified, "a.ts::function::x#2".to_owned())),
+        "{changes:?}"
+    );
+}
+
 fn deleted_ids_that_survive(old: &str, new: &str) -> Vec<String> {
     let typescript = semdiff_languages::ALL.by_path("a.ts").expect("TypeScript");
     let new_ids: Vec<String> = entities(typescript, "a.ts", new)

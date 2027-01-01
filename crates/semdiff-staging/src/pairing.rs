@@ -6,6 +6,7 @@ use std::hash::Hash;
 use similar::{Algorithm, DiffTag, capture_diff_slices};
 
 use crate::parsed::Parsed;
+use crate::{Side, Sides};
 use semdiff_lang_api::Language;
 use semdiff_lang_api::extract::{Entity, scope};
 use semdiff_lang_api::syntax::{SyntaxNode, is_comment};
@@ -208,12 +209,20 @@ fn enclosing_blocks<'a>(side: &'a Parsed, entity: &Entity) -> Vec<BlockHeader<'a
         if parent.parent().is_none() || parent.start_byte() < parent_start {
             break;
         }
-        // Skip sibling-preceded blocks where the parent is a braced block
-        // holding `current` as one of several statements, unless `parent`
-        // opens a header before its body.
-        let header = header_leaves(parent, current.start_byte());
-        if !header.is_empty() && header.first() != Some(&"{") {
-            blocks.push((parent.kind_id(), header));
+        // The siblings of `current` in a list of statements are no header. The
+        // list starts with a brace or, as in Python, with a statement.
+        let is_statement_list = parent
+            .children()
+            .find(|child| !is_comment(child.kind()))
+            .is_some_and(|first| {
+                first.text() == "{"
+                    || first.is_named() && first.has_children() && first.field_name().is_none()
+            });
+        if !is_statement_list {
+            let header = header_leaves(parent, current.start_byte());
+            if !header.is_empty() {
+                blocks.push((parent.kind_id(), header));
+            }
         }
         node = Some(parent);
     }
@@ -634,11 +643,13 @@ impl NamePairing<'_, '_> {
     }
 
     /// Pairs the twins of a group that are in the same block on both sides,
-    /// then those whose block is on one side only: a block takes its twins along
-    /// when it moves, edited or not.
+    /// then the others: a block takes its twins along when it moves, edited or
+    /// not.
     fn pair_by_blocks(&self, old_group: &[usize], new_group: &[usize]) -> Vec<(usize, usize)> {
-        if let (&[old_index], &[new_index]) = (old_group, new_group) {
-            return vec![(old_index, new_index)];
+        match (old_group, new_group) {
+            ([], _) | (_, []) => return Vec::new(),
+            (&[old_index], &[new_index]) => return vec![(old_index, new_index)],
+            _ => {}
         }
         let outright = old_group.iter().any(|twin| self.in_order.contains(twin));
         let in_order = |old: &[usize], new: &[usize]| -> Vec<(usize, usize)> {
@@ -650,31 +661,35 @@ impl NamePairing<'_, '_> {
                 })
             }
         };
-        type Group = (Vec<usize>, Vec<usize>);
-        let mut blocks: FastMap<Option<Vec<BlockHeader>>, Group> = FastMap::default();
-        for &index in old_group {
-            let candidate = self.old_side.get(index);
-            let block = candidate.map(|candidate| enclosing_blocks(self.old, candidate.entity));
-            blocks.entry(block).or_default().0.push(index);
-        }
-        for &index in new_group {
-            let candidate = self.new_side.get(index);
-            let block = candidate.map(|candidate| enclosing_blocks(self.new, candidate.entity));
-            blocks.entry(block).or_default().1.push(index);
-        }
-        let (mut old_rest, mut new_rest) = (Vec::new(), Vec::new());
-        let mut pairs = Vec::new();
-        for (old, new) in blocks.into_values() {
-            if old.is_empty() || new.is_empty() {
-                old_rest.extend(old);
-                new_rest.extend(new);
-            } else {
-                pairs.extend(in_order(&old, &new));
+        let mut blocks: FastMap<Vec<BlockHeader>, Sides<Vec<usize>>> = FastMap::default();
+        for (side, parsed, candidates, group) in [
+            (Side::Old, self.old, self.old_side, old_group),
+            (Side::New, self.new, self.new_side, new_group),
+        ] {
+            for &index in group {
+                if let Some(candidate) = candidates.get(index) {
+                    let block = enclosing_blocks(parsed, candidate.entity);
+                    let twins = blocks.entry(block).or_default();
+                    twins.get_mut(side).push(index);
+                }
             }
         }
-        old_rest.sort_unstable();
-        new_rest.sort_unstable();
-        pairs.extend(in_order(&old_rest, &new_rest));
+        let mut pairs = Vec::new();
+        let mut others = Sides::<Vec<usize>>::default();
+        for Sides { old, new } in blocks.into_values() {
+            let found = in_order(&old, &new);
+            // A twin that an unchanged one in its block leaves out could only
+            // pair across it. It is free for the other passes, which call for
+            // pairing outright when they take it.
+            if outright || found.is_empty() {
+                others.old.extend(old.into_iter().skip(found.len()));
+                others.new.extend(new.into_iter().skip(found.len()));
+            }
+            pairs.extend(found);
+        }
+        others.old.sort_unstable();
+        others.new.sort_unstable();
+        pairs.extend(in_order(&others.old, &others.new));
         pairs.sort_unstable();
         pairs
     }
