@@ -48,6 +48,7 @@ default = [
   "lang-just",
   "lang-make",
   "lang-wgsl",
+  "lang-dockerfile",
 ]
 lang-typescript = ["semdiff-languages/lang-typescript"]
 lang-rust = ["semdiff-languages/lang-rust"]
@@ -68,6 +69,7 @@ lang-cpp = ["semdiff-languages/lang-cpp"]
 lang-just = ["semdiff-languages/lang-just"]
 lang-make = ["semdiff-languages/lang-make"]
 lang-wgsl = ["semdiff-languages/lang-wgsl"]
+lang-dockerfile = ["semdiff-languages/lang-dockerfile"]
 
 [dev-dependencies]
 semdiff-test-support.workspace = true

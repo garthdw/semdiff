@@ -2428,6 +2428,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "semdiff-lang-dockerfile"
+version = "0.5.1"
+dependencies = [
+ "semdiff-lang-api",
+ "tree-sitter",
+ "tree-sitter-bash",
+ "tree-sitter-containerfile",
+]
+
+[[package]]
 name = "semdiff-lang-ferric-content"
 version = "0.5.1"
 dependencies = [
@@ -2585,6 +2595,7 @@ dependencies = [
  "semdiff-lang-cpp",
  "semdiff-lang-csharp",
  "semdiff-lang-css",
+ "semdiff-lang-dockerfile",
  "semdiff-lang-ferric-content",
  "semdiff-lang-go",
  "semdiff-lang-html",
@@ -3042,6 +3053,16 @@ name = "tree-sitter-c-sharp"
 version = "0.25.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "08c32d24994e063f731000657d74dec6910ee6b1bcffa5db3c8f5deba97e3830"
+dependencies = [
+ "cc",
+ "tree-sitter-language",
+]
+
+[[package]]
+name = "tree-sitter-containerfile"
+version = "0.9.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f4811d55a5a2c32bb024b441c32b7417c3ec1af1a080a25fa20d321627b65a2b"
 dependencies = [
  "cc",
  "tree-sitter-language",

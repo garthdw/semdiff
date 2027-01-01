@@ -1,0 +1,90 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Containerfile",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "dockerfile",
+      "entities": [
+        {
+          "id": "Containerfile::module::imports",
+          "kind": "module",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "Containerfile",
+            "top level"
+          ],
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "Containerfile::stage::debian",
+          "kind": "stage",
+          "change": "formattingOnly",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": true,
+          "breadcrumb": [
+            "Containerfile",
+            "debian"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 4,
+            "startByte": 0,
+            "endByte": 132
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 10,
+            "startByte": 0,
+            "endByte": 173
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "Containerfile::stage::test",
+          "kind": "stage",
+          "change": "formattingOnly",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": true,
+          "breadcrumb": [
+            "Containerfile",
+            "test"
+          ],
+          "oldSpan": {
+            "startLine": 5,
+            "endLine": 8,
+            "startByte": 133,
+            "endByte": 200
+          },
+          "newSpan": {
+            "startLine": 12,
+            "endLine": 15,
+            "startByte": 175,
+            "endByte": 243
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "Containerfile": [
+    {
+      "id": "Containerfile::stage::debian",
+      "kind": "stage",
+      "name": "debian",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 4,
+      "startByte": 0,
+      "endByte": 132,
+      "structuralHash": "9272307a58cb5f31"
+    },
+    {
+      "id": "Containerfile::stage::test",
+      "kind": "stage",
+      "name": "test",
+      "parent": null,
+      "receiver": null,
+      "startLine": 5,
+      "endLine": 8,
+      "startByte": 133,
+      "endByte": 200,
+      "structuralHash": "d451a6d4e14d2d98"
+    }
+  ]
+}

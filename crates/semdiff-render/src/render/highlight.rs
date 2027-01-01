@@ -498,6 +498,7 @@ mod tests {
             "just",
             "make",
             "wgsl",
+            "dockerfile",
         ] {
             let language = semdiff_languages::ALL.by_name(name);
             assert!(
@@ -505,6 +506,47 @@ mod tests {
                 "{name} highlight query failed to compile"
             );
         }
+    }
+
+    #[test]
+    fn a_dockerfile_highlights_its_images_and_shell_commands() {
+        let source =
+            "FROM debian:bookworm\nRUN apt-get update \\\n    && apt-get install -y \"$LIBS\"\n";
+        let language = semdiff_languages::ALL
+            .by_name("dockerfile")
+            .expect("Dockerfile");
+        let highlights = FileHighlights::new(language, source, None).expect("query");
+        let found: Vec<Vec<_>> = (1..=3)
+            .zip(source.lines())
+            .map(|(line, text)| {
+                let (_, spans) = highlights.line(line).expect("line");
+                spans
+                    .iter()
+                    .map(|(range, highlight)| (&text[range.clone()], *highlight))
+                    .collect()
+            })
+            .collect();
+        assert_eq!(
+            found,
+            [
+                vec![
+                    ("FROM", Highlight::Keyword),
+                    ("debian", Highlight::Type),
+                    (":bookworm", Highlight::Number),
+                ],
+                vec![
+                    ("RUN", Highlight::Keyword),
+                    ("apt-get", Highlight::Function)
+                ],
+                vec![
+                    ("apt-get", Highlight::Function),
+                    ("-y", Highlight::Number),
+                    ("\"$", Highlight::String),
+                    ("LIBS", Highlight::Property),
+                    ("\"", Highlight::String),
+                ],
+            ]
+        );
     }
 
     #[test]

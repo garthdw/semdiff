@@ -1,0 +1,44 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+Dockerfile · Dockerfile · 6 entities
+
+  → assets⇢web
+
+── top level L1–3
+  # syntax=docker/dockerfile:1
+~ ARG GO_VERSION=1.{+24+}[-23-]
++ ARG REGION=eu
+
+── L5–11
+  # Build the cart.
+  FROM golang:${GO_VERSION}-alpine AS build
+  WORKDIR /src
+  COPY go.mod go.sum ./
+~ RUN{+ --mount=type=cache,target=/go/pkg+} go mod download
+  COPY . .
+~ RUN go build -{+trimpath -+}o /out/cart ./cmd/cart
+
+── assets → web L13–17 renamed, body unchanged
+
+── L18–20 deleted
+- FROM python:3.12 AS report
+- RUN pip install report
+- CMD ["report"]
+
+── L19–20 added
++ FROM golang:1.24 AS lint
++ RUN go vet ./...
+
+── L22–31
+~ FROM alpine:{+3.20+}[-3.19-]
+  RUN apk add --no-cache ca-certificates \
+      curl \
++     jq \
+      tzdata
+  COPY --from=build /out/cart /bin/cart
+~ COPY --from={+web+}[-assets-] /web/dist /srv
++ USER cart
+  EXPOSE 8080
+~ ENTRYPOINT ["/bin/cart"{+, "--serve"+}]

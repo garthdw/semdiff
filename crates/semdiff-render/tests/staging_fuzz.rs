@@ -3853,6 +3853,8 @@ replayed!(
         const_moved_into_if_beside_twin, // #305
         const_moved_out_of_if_below_blank_line,
         crlf_became_lf,
+        dockerfile_instruction_added_below_comment_of_stage,
+        dockerfile_stage_moved_and_line_joined,
         edited_const_swapped_with_if_twin, // #305
         empty_if_added_above_twin_holding_const,
         field_moved_beside_its_twin,

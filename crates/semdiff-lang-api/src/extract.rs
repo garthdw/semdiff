@@ -207,6 +207,10 @@ pub struct Found<'t> {
     /// The node that wraps the entity's own and gives its span and hash, when
     /// there is one (a Python decorator list).
     pub outer: Option<SyntaxNode<'t>>,
+    /// The last of the siblings after the entity's node that belong to it, when
+    /// the grammar has no node around them all (a Dockerfile's stage). The
+    /// span and the hash run on to its end.
+    pub last: Option<SyntaxNode<'t>>,
     /// A static member sits beside an instance member of its name, so the id
     /// says it (`x.static`); the name does not.
     pub is_static: bool,
@@ -239,6 +243,7 @@ impl<'t> Found<'t> {
             scope: None,
             owner: None,
             outer: None,
+            last: None,
             is_static: false,
             start: None,
             end: None,
@@ -475,8 +480,9 @@ impl<'s> Extractor<'s> {
                 Name::Spelled { text, id, excluded } => (text, ranges(excluded), Some(id)),
             };
             let outer = found.outer.unwrap_or(node);
+            let last = found.last.unwrap_or(outer);
             let range =
-                found.start.unwrap_or(outer.start_byte())..found.end.unwrap_or(outer.end_byte());
+                found.start.unwrap_or(outer.start_byte())..found.end.unwrap_or(last.end_byte());
             let enclosing = parent;
             let (scope, parent, owner) =
                 match found.owner.map(|owner| (self.resolve_owner(&owner), owner)) {
@@ -502,7 +508,9 @@ impl<'s> Extractor<'s> {
                     .and_then(|parent| self.entities.get(parent))
                     .is_some_and(|parent| self.method_parents.contains(&parent.kind.as_str()));
             let kind = if is_method { "method" } else { found.kind };
-            let hash = Some(StructuralHash::Deferred(outer.deferred_hash(excluded)));
+            let hash = Some(StructuralHash::Deferred(
+                outer.deferred_hash(last, excluded),
+            ));
             let index = self.place(kind, name, placement, range, hash);
             let bodies: Vec<_> = node
                 .named_children()

@@ -1,0 +1,94 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Dockerfile",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "parseErrors": true,
+      "language": "dockerfile",
+      "entities": [
+        {
+          "id": "Dockerfile::stage::build",
+          "kind": "stage",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "parseError": true,
+          "breadcrumb": [
+            "Dockerfile",
+            "build"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 6,
+            "startByte": 0,
+            "endByte": 81
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 6,
+            "startByte": 0,
+            "endByte": 87
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "Dockerfile::stage::alpine",
+          "kind": "stage",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "Dockerfile",
+            "alpine"
+          ],
+          "oldSpan": {
+            "startLine": 8,
+            "endLine": 9,
+            "startByte": 83,
+            "endByte": 129
+          },
+          "newSpan": {
+            "startLine": 8,
+            "endLine": 9,
+            "startByte": 89,
+            "endByte": 135
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 95,
+                "endByte": 99,
+                "startLine": 8,
+                "startColumn": 12,
+                "endLine": 8,
+                "endColumn": 16
+              }
+            ],
+            "new": [
+              {
+                "startByte": 101,
+                "endByte": 105,
+                "startLine": 8,
+                "startColumn": 12,
+                "endLine": 8,
+                "endColumn": 16
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

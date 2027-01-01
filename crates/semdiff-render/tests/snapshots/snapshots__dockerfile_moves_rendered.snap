@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+Dockerfile.dev · Dockerfile · 2 entities
+
+── L4–8
+  FROM base AS cart
+› ENV REGION=eu
+  WORKDIR /cart
+  COPY cart.sh /bin/cart
+‹ ENV REGION=eu
+  CMD ["cart"]
+
+── price moved L4 → L10, unchanged
+  CMD ["cart"]
++ 
+› FROM base AS price
+  ⋯ 2 unchanged lines

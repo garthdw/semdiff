@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+shop.dockerfile · Dockerfile · 1 entity
+
+── L1–12
+  FROM python:3.13
+  RUN <<EOF
+~ set -e{+u+}
+  pip install cart
+  pip install price
++ pip install report
+  EOF
+  COPY <<EOF /etc/cart.py
+  if region:
+      load()
+~ [-    -]price()
+  EOF

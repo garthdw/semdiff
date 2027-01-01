@@ -52,22 +52,33 @@ impl LanguageSet {
             .find(|plugin| plugin.info().interpreters.contains(&program))
     }
 
-    /// The language of a path by its file name, else by its extension.
+    /// The language of a path by its file name, else by its extension, else
+    /// by its file name without the ending of a variant.
     pub fn by_path(self, path: &str) -> Option<Language> {
         let name = file_name(path);
-        self.iter()
-            .find(|plugin| {
-                plugin
-                    .info()
-                    .file_names
-                    .iter()
-                    .any(|known| known.eq_ignore_ascii_case(name))
-            })
-            .or_else(|| {
-                let extension = path.rsplit_once('.')?.1;
-                self.iter()
-                    .find(|plugin| plugin.info().extensions.contains(&extension))
-            })
+        self.by_file_name(name).or_else(|| {
+            let extension = path.rsplit_once('.')?.1;
+            self.iter()
+                .find(|plugin| plugin.info().extensions.contains(&extension))
+                .or_else(|| {
+                    self.by_file_name(name.split_once('.')?.0).filter(|plugin| {
+                        plugin
+                            .info()
+                            .not_variants
+                            .is_some_and(|others| !others.contains(&extension))
+                    })
+                })
+        })
+    }
+
+    fn by_file_name(self, name: &str) -> Option<Language> {
+        self.iter().find(|plugin| {
+            plugin
+                .info()
+                .file_names
+                .iter()
+                .any(|known| known.eq_ignore_ascii_case(name))
+        })
     }
 
     /// The language of a file by its path, or the dialect its `source`

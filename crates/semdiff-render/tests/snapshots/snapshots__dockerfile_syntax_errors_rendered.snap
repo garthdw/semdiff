@@ -1,0 +1,17 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+Dockerfile · Dockerfile · 2 entities
+
+── L1–6 syntax error, line diff
+~ FROM alpine:3.{+20+}[-19-] AS build
+~ RUN make cart{+ price+}
+  
+  {{ if .Debug }}
+  RUN make debug
+  {{ end }}
+
+── L8–9
+~ FROM alpine:{+3.20+}[-3.19-]
+  COPY --from=build /cart /cart
