@@ -16,6 +16,11 @@ static GRAMMAR: LazyLock<Grammar> = LazyLock::new(|| tree_sitter_containerfile::
 static HIGHLIGHTS: LazyLock<Option<Query>> =
     LazyLock::new(|| semdiff_lang_api::compile_query(&GRAMMAR, HIGHLIGHT_QUERY));
 
+static SHELL_GRAMMAR: LazyLock<Grammar> = LazyLock::new(|| tree_sitter_bash::LANGUAGE.into());
+static SHELL_HIGHLIGHTS: LazyLock<Option<Query>> = LazyLock::new(|| {
+    semdiff_lang_api::compile_query(&SHELL_GRAMMAR, tree_sitter_bash::HIGHLIGHT_QUERY)
+});
+
 const HIGHLIGHT_QUERY: &str = r#"
 (comment) @comment
 ["FROM" "AS" "RUN" "CMD" "LABEL" "EXPOSE" "ENV" "ADD" "COPY" "ENTRYPOINT"
@@ -24,6 +29,8 @@ const HIGHLIGHT_QUERY: &str = r#"
 [(double_quoted_string) (single_quoted_string) (json_string)
  (heredoc_content)] @string
 (escape_sequence) @escape
+(image_name) @type
+[(image_tag) (image_digest)] @number
 (image_alias) @function
 (arg_pair name: (unquoted_string) @property)
 (env_pair name: (unquoted_string) @property)
@@ -104,6 +111,11 @@ impl LanguagePlugin for Dockerfile {
 
     fn highlights_query(&self) -> Option<&'static Query> {
         HIGHLIGHTS.as_ref()
+    }
+
+    /// The grammar leaves a shell command as one text.
+    fn inline_highlights(&self) -> Option<(&'static str, &'static Grammar, &'static Query)> {
+        Some(("shell_command", &SHELL_GRAMMAR, SHELL_HIGHLIGHTS.as_ref()?))
     }
 
     /// Stages. An `ARG` is a line wherever it stands: as an entity above the

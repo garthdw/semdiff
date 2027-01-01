@@ -2433,6 +2433,7 @@ version = "0.5.1"
 dependencies = [
  "semdiff-lang-api",
  "tree-sitter",
+ "tree-sitter-bash",
  "tree-sitter-containerfile",
 ]
 

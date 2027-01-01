@@ -16,4 +16,5 @@ workspace = true
 [dependencies]
 semdiff-lang-api.workspace = true
 tree-sitter.workspace = true
+tree-sitter-bash.workspace = true
 tree-sitter-containerfile.workspace = true
