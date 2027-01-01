@@ -1,0 +1,290 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Dockerfile",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "dockerfile",
+      "entities": [
+        {
+          "id": "Dockerfile::module::imports",
+          "kind": "module",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "Dockerfile",
+            "top level"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 2,
+            "startByte": 0,
+            "endByte": 48
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 3,
+            "startByte": 0,
+            "endByte": 62
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 46,
+                "endByte": 48,
+                "startLine": 2,
+                "startColumn": 17,
+                "endLine": 2,
+                "endColumn": 19
+              }
+            ],
+            "new": [
+              {
+                "startByte": 46,
+                "endByte": 62,
+                "startLine": 2,
+                "startColumn": 17,
+                "endLine": 3,
+                "endColumn": 13
+              }
+            ]
+          }
+        },
+        {
+          "id": "Dockerfile::stage::build",
+          "kind": "stage",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "Dockerfile",
+            "build"
+          ],
+          "oldSpan": {
+            "startLine": 4,
+            "endLine": 10,
+            "startByte": 50,
+            "endByte": 210
+          },
+          "newSpan": {
+            "startLine": 5,
+            "endLine": 11,
+            "startByte": 64,
+            "endByte": 268
+          },
+          "changedTokens": {
+            "old": [],
+            "new": [
+              {
+                "startByte": 163,
+                "endByte": 196,
+                "startLine": 9,
+                "startColumn": 4,
+                "endLine": 9,
+                "endColumn": 37
+              },
+              {
+                "startByte": 236,
+                "endByte": 246,
+                "startLine": 11,
+                "startColumn": 14,
+                "endLine": 11,
+                "endColumn": 24
+              }
+            ]
+          }
+        },
+        {
+          "id": "Dockerfile::stage::web",
+          "oldId": "Dockerfile::stage::assets",
+          "kind": "stage",
+          "change": "renamed",
+          "renamed": true,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "Dockerfile",
+            "web"
+          ],
+          "oldBreadcrumb": [
+            "Dockerfile",
+            "assets"
+          ],
+          "oldSpan": {
+            "startLine": 12,
+            "endLine": 16,
+            "startByte": 212,
+            "endByte": 300
+          },
+          "newSpan": {
+            "startLine": 13,
+            "endLine": 17,
+            "startByte": 270,
+            "endByte": 355
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 228,
+                "endByte": 234,
+                "startLine": 12,
+                "startColumn": 16,
+                "endLine": 12,
+                "endColumn": 22
+              }
+            ],
+            "new": [
+              {
+                "startByte": 286,
+                "endByte": 289,
+                "startLine": 13,
+                "startColumn": 16,
+                "endLine": 13,
+                "endColumn": 19
+              }
+            ]
+          }
+        },
+        {
+          "id": "Dockerfile::stage::report",
+          "kind": "stage",
+          "change": "deleted",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "Dockerfile",
+            "report"
+          ],
+          "oldSpan": {
+            "startLine": 18,
+            "endLine": 20,
+            "startByte": 302,
+            "endByte": 366
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "Dockerfile::stage::lint",
+          "kind": "stage",
+          "change": "added",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "Dockerfile",
+            "lint"
+          ],
+          "newSpan": {
+            "startLine": 19,
+            "endLine": 20,
+            "startByte": 357,
+            "endByte": 398
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        },
+        {
+          "id": "Dockerfile::stage::alpine",
+          "kind": "stage",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "Dockerfile",
+            "alpine"
+          ],
+          "oldSpan": {
+            "startLine": 22,
+            "endLine": 29,
+            "startByte": 368,
+            "endByte": 556
+          },
+          "newSpan": {
+            "startLine": 22,
+            "endLine": 31,
+            "startByte": 400,
+            "endByte": 615
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 380,
+                "endByte": 384,
+                "startLine": 22,
+                "startColumn": 12,
+                "endLine": 22,
+                "endColumn": 16
+              },
+              {
+                "startByte": 498,
+                "endByte": 504,
+                "startLine": 27,
+                "startColumn": 12,
+                "endLine": 27,
+                "endColumn": 18
+              }
+            ],
+            "new": [
+              {
+                "startByte": 412,
+                "endByte": 416,
+                "startLine": 22,
+                "startColumn": 12,
+                "endLine": 22,
+                "endColumn": 16
+              },
+              {
+                "startByte": 473,
+                "endByte": 476,
+                "startLine": 25,
+                "startColumn": 4,
+                "endLine": 25,
+                "endColumn": 7
+              },
+              {
+                "startByte": 539,
+                "endByte": 542,
+                "startLine": 28,
+                "startColumn": 12,
+                "endLine": 28,
+                "endColumn": 15
+              },
+              {
+                "startByte": 558,
+                "endByte": 567,
+                "startLine": 29,
+                "startColumn": 0,
+                "endLine": 29,
+                "endColumn": 9
+              },
+              {
+                "startByte": 603,
+                "endByte": 614,
+                "startLine": 31,
+                "startColumn": 23,
+                "endLine": 31,
+                "endColumn": 34
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -90,6 +90,7 @@ semdiff-lang-api = { path = "crates/semdiff-lang-api" }
 semdiff-lang-cpp = { path = "crates/semdiff-lang-cpp" }
 semdiff-lang-csharp = { path = "crates/semdiff-lang-csharp" }
 semdiff-lang-css = { path = "crates/semdiff-lang-css" }
+semdiff-lang-dockerfile = { path = "crates/semdiff-lang-dockerfile" }
 semdiff-lang-ferric-content = { path = "crates/semdiff-lang-ferric-content" }
 semdiff-lang-go = { path = "crates/semdiff-lang-go" }
 semdiff-lang-html = { path = "crates/semdiff-lang-html" }
@@ -125,6 +126,7 @@ tree-sitter-bash = "0.25"
 arborium-just = "2.18"
 tree-sitter-c = "0.24"
 tree-sitter-c-sharp = "0.25"
+tree-sitter-containerfile = "0.9"
 tree-sitter-cpp = "0.23"
 tree-sitter-css = "0.25"
 tree-sitter-ferric-content = { git = "https://github.com/garthdw/tree-sitter-ferric-content" }

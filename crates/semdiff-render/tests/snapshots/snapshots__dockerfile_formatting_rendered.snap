@@ -1,0 +1,14 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: "render(& report, & plain())"
+---
+Containerfile · Dockerfile · 3 entities
+
+  ≡ debian   ≡ test
+
+── debian L1–10 formatting only
+
+── top level L11 whitespace between entities
++ 
+
+── test L12–15 formatting only

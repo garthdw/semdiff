@@ -34,6 +34,7 @@ default = [
   "lang-just",
   "lang-make",
   "lang-wgsl",
+  "lang-dockerfile",
 ]
 lang-typescript = ["dep:semdiff-lang-typescript"]
 lang-rust = ["dep:semdiff-lang-rust"]
@@ -54,12 +55,14 @@ lang-cpp = ["dep:semdiff-lang-cpp"]
 lang-just = ["dep:semdiff-lang-just"]
 lang-make = ["dep:semdiff-lang-make"]
 lang-wgsl = ["dep:semdiff-lang-wgsl"]
+lang-dockerfile = ["dep:semdiff-lang-dockerfile"]
 
 [dependencies]
 semdiff-lang-api.workspace = true
 semdiff-lang-cpp = { workspace = true, optional = true }
 semdiff-lang-csharp = { workspace = true, optional = true }
 semdiff-lang-css = { workspace = true, optional = true }
+semdiff-lang-dockerfile = { workspace = true, optional = true }
 semdiff-lang-ferric-content = { workspace = true, optional = true }
 semdiff-lang-go = { workspace = true, optional = true }
 semdiff-lang-html = { workspace = true, optional = true }

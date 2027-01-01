@@ -1800,6 +1800,11 @@ per_fixture! {
     wgsl_preprocessor: 9, 3;
     wgsl_syntax_errors: 0, 0;
     wesl_imports: 7, 3;
+    dockerfile_cart: 16, 6;
+    dockerfile_moves: 3, 2;
+    dockerfile_formatting: 8, 3;
+    dockerfile_heredoc: 3, 1;
+    dockerfile_syntax_errors: 2, 1;
     tsx_attrs: 1, 1;
     flow_cart: 3, 3;
     tsx_wrap: 1, 1;

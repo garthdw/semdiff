@@ -1,0 +1,55 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "Dockerfile": [
+    {
+      "id": "Dockerfile::stage::build",
+      "kind": "stage",
+      "name": "build",
+      "parent": null,
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 10,
+      "startByte": 50,
+      "endByte": 210,
+      "structuralHash": "8ad99fb0ae17559b"
+    },
+    {
+      "id": "Dockerfile::stage::assets",
+      "kind": "stage",
+      "name": "assets",
+      "parent": null,
+      "receiver": null,
+      "startLine": 12,
+      "endLine": 16,
+      "startByte": 212,
+      "endByte": 300,
+      "structuralHash": "863a4f0c163e8586"
+    },
+    {
+      "id": "Dockerfile::stage::report",
+      "kind": "stage",
+      "name": "report",
+      "parent": null,
+      "receiver": null,
+      "startLine": 18,
+      "endLine": 20,
+      "startByte": 302,
+      "endByte": 366,
+      "structuralHash": "c0c9343e588b0f79"
+    },
+    {
+      "id": "Dockerfile::stage::alpine",
+      "kind": "stage",
+      "name": "alpine",
+      "parent": null,
+      "receiver": null,
+      "startLine": 22,
+      "endLine": 29,
+      "startByte": 368,
+      "endByte": 556,
+      "structuralHash": "7eb225f05b50db0d"
+    }
+  ]
+}

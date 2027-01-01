@@ -498,6 +498,7 @@ mod tests {
             "just",
             "make",
             "wgsl",
+            "dockerfile",
         ] {
             let language = semdiff_languages::ALL.by_name(name);
             assert!(

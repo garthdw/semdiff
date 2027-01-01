@@ -1,0 +1,43 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "Dockerfile.dev": [
+    {
+      "id": "Dockerfile.dev::stage::base",
+      "kind": "stage",
+      "name": "base",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 2,
+      "startByte": 0,
+      "endByte": 41,
+      "structuralHash": "cf71216a2d15ba7b"
+    },
+    {
+      "id": "Dockerfile.dev::stage::price",
+      "kind": "stage",
+      "name": "price",
+      "parent": null,
+      "receiver": null,
+      "startLine": 4,
+      "endLine": 6,
+      "startByte": 43,
+      "endByte": 100,
+      "structuralHash": "09913ba20152bd37"
+    },
+    {
+      "id": "Dockerfile.dev::stage::cart",
+      "kind": "stage",
+      "name": "cart",
+      "parent": null,
+      "receiver": null,
+      "startLine": 8,
+      "endLine": 12,
+      "startByte": 102,
+      "endByte": 183,
+      "structuralHash": "19231eb5b7523b6e"
+    }
+  ]
+}

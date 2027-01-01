@@ -1,0 +1,15 @@
+FROM debian:12
+ENV REGION=eu \
+    CURRENCY=EUR
+RUN apt-get update && \
+    apt-get install -y \
+        curl \
+        jq && \
+    rm -rf /var/lib/apt/lists
+
+CMD [ "cart" ]
+
+FROM debian:12 AS test
+COPY <<-EOF /etc/cart.conf
+		region = eu
+	EOF

@@ -22,6 +22,7 @@ weight: 90
 | Shell | `shell` | `.sh`, `.bash` | by name |
 | Just | `just` | `justfile`, `.justfile`, `.just` | no |
 | Make | `make` | `Makefile`, `GNUmakefile`, `.mk`, `.mak`, `.make` | no |
+| Dockerfile | `dockerfile` | `Dockerfile`, `Containerfile`, either with an ending such as `Dockerfile.dev`, `.dockerfile`, `.containerfile` | no |
 | HTML | `html` | `.html`, `.htm` | no |
 | JSON | `json` | `.json`, `.jsonc` | no |
 | YAML | `yaml` | `.yml`, `.yaml` | no |
@@ -173,6 +174,23 @@ Make has these limits:
 - The parser doesn't read some valid syntax, such as `test: export DEBUG = 1`, a variable with the name of a function such as `$(file)`, or a `.RECIPEPREFIX` other than a tab. You can only stage an affected part by line or by hunk.
 - Makefile templates, such as `Makefile.am` and `Makefile.in`, aren't supported. Name their language in [`.gitattributes`](configuration.md#choosing-a-files-language) to try them.
 
+## Dockerfile
+
+- Each stage is an entity, from its `FROM` to the next one. It takes the name after `AS`, or else its image without the tag, so a new version of the image isn't a rename.
+- Everything above the first `FROM` appears under `top level`, and so does a comment after the last instruction of a stage, unless it's directly above the next `FROM`.
+- You can stage each instruction of a stage by itself. A `RUN` is one instruction, however many commands it joins with `&&`.
+- Breaking a line with `\` between two words is formatting.
+- The indentation of a heredoc's lines counts as a change, unless `<<-` drops it.
+- Order counts, because the last stage is the default and a stage can only use those above it. A stage that moved shows what is now above it.
+- When several stages have the same name, such as two that start `FROM alpine`, semdiff matches them by content first, then by order.
+
+Dockerfiles have these limits:
+
+- The commands of a `RUN` are text, and semdiff doesn't look for the uses of a stage, such as `COPY --from=build`.
+- An ending that is the extension of another language names that language, so `Dockerfile.go` is Go. Name the language in [`.gitattributes`](configuration.md#choosing-a-files-language) to change that.
+- Templates, such as `Dockerfile.j2`, aren't supported.
+- The parser doesn't read some valid syntax, such as `${ARCH/amd64/x64}` outside a `RUN`. You can only stage an affected part by line or by hunk.
+
 ## HTML
 
 - A block element with an `id` is an entity, named `div#offers`. So are custom elements and the elements that divide a page, such as `main`, `nav`, `form` and `section`.
@@ -226,4 +244,4 @@ The parser doesn't know all of the newest syntax. semdiff accepts what it doesn'
 
 ## Cargo features
 
-Each parser is a Cargo feature, and all are on by default: `lang-typescript` (which includes JavaScript), `lang-rust`, `lang-go`, `lang-python`, `lang-lua`, `lang-swift`, `lang-csharp`, `lang-cpp`, `lang-wgsl`, `lang-shell`, `lang-just`, `lang-make`, `lang-html`, `lang-json`, `lang-yaml`, `lang-toml`, `lang-css` and `lang-markdown`. [Installation](installation.md#install-with-cargo) shows how to build with fewer.
+Each parser is a Cargo feature, and all are on by default: `lang-typescript` (which includes JavaScript), `lang-rust`, `lang-go`, `lang-python`, `lang-lua`, `lang-swift`, `lang-csharp`, `lang-cpp`, `lang-wgsl`, `lang-shell`, `lang-just`, `lang-make`, `lang-dockerfile`, `lang-html`, `lang-json`, `lang-yaml`, `lang-toml`, `lang-css` and `lang-markdown`. [Installation](installation.md#install-with-cargo) shows how to build with fewer.

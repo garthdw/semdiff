@@ -47,6 +47,8 @@ pub static ALL: LanguageSet = LanguageSet::new(
         semdiff_lang_make::PLUGINS,
         #[cfg(feature = "lang-wgsl")]
         semdiff_lang_wgsl::PLUGINS,
+        #[cfg(feature = "lang-dockerfile")]
+        semdiff_lang_dockerfile::PLUGINS,
     ],
     env!("SEMDIFF_LANGUAGES_ID"),
 );

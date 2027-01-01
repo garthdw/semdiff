@@ -1,0 +1,19 @@
+---
+source: crates/semdiff-core/tests/golden.rs
+---
+{
+  "shop.dockerfile": [
+    {
+      "id": "shop.dockerfile::stage::python",
+      "kind": "stage",
+      "name": "python",
+      "parent": null,
+      "receiver": null,
+      "startLine": 1,
+      "endLine": 11,
+      "startByte": 0,
+      "endByte": 134,
+      "structuralHash": "17fc1e984b5ef98f"
+    }
+  ]
+}

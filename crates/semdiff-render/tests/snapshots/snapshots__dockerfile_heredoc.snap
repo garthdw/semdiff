@@ -1,0 +1,80 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "shop.dockerfile",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "dockerfile",
+      "entities": [
+        {
+          "id": "shop.dockerfile::stage::python",
+          "kind": "stage",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "shop.dockerfile",
+            "python"
+          ],
+          "oldSpan": {
+            "startLine": 1,
+            "endLine": 11,
+            "startByte": 0,
+            "endByte": 134
+          },
+          "newSpan": {
+            "startLine": 1,
+            "endLine": 12,
+            "startByte": 0,
+            "endByte": 150
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 32,
+                "endByte": 33,
+                "startLine": 3,
+                "startColumn": 5,
+                "endLine": 3,
+                "endColumn": 6
+              },
+              {
+                "startByte": 119,
+                "endByte": 123,
+                "startLine": 10,
+                "startColumn": 0,
+                "endLine": 10,
+                "endColumn": 4
+              }
+            ],
+            "new": [
+              {
+                "startByte": 32,
+                "endByte": 34,
+                "startLine": 3,
+                "startColumn": 5,
+                "endLine": 3,
+                "endColumn": 7
+              },
+              {
+                "startByte": 70,
+                "endByte": 88,
+                "startLine": 6,
+                "startColumn": 0,
+                "endLine": 6,
+                "endColumn": 18
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

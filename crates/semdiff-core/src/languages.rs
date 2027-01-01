@@ -306,6 +306,26 @@ mod tests {
     }
 
     #[test]
+    fn a_dockerfile_can_name_its_variant() {
+        let name = |path: &str| {
+            every_language()
+                .lookup(path)
+                .map(|language| language.info().name)
+        };
+        assert_eq!(name("Dockerfile"), Some("dockerfile"));
+        assert_eq!(name("images/Containerfile"), Some("dockerfile"));
+        assert_eq!(name("shop.dockerfile"), Some("dockerfile"));
+        assert_eq!(name("images/Dockerfile.dev"), Some("dockerfile"));
+        assert_eq!(name("Dockerfile.alpine-3.20"), Some("dockerfile"));
+        assert_eq!(name("Dockerfile.md"), Some("markdown"));
+        assert_eq!(name("dockerfile.go"), Some("go"));
+        assert_eq!(name("Dockerfile.dockerignore"), None);
+        assert_eq!(name("Dockerfile.j2"), None);
+        assert_eq!(name("Dockerfile.d/notes"), None);
+        assert_eq!(name("Makefile.am"), None);
+    }
+
+    #[test]
     fn names_and_paths_are_unique_and_resolve_to_their_plugin() {
         let languages = every_language();
         let names = languages.names();

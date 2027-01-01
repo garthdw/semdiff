@@ -1,0 +1,92 @@
+---
+source: crates/semdiff-render/tests/snapshots.rs
+expression: report
+---
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Dockerfile.dev",
+      "status": "modified",
+      "binary": false,
+      "supported": true,
+      "language": "dockerfile",
+      "entities": [
+        {
+          "id": "Dockerfile.dev::stage::cart",
+          "kind": "stage",
+          "change": "modified",
+          "renamed": false,
+          "moved": false,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "Dockerfile.dev",
+            "cart"
+          ],
+          "oldSpan": {
+            "startLine": 8,
+            "endLine": 12,
+            "startByte": 102,
+            "endByte": 183
+          },
+          "newSpan": {
+            "startLine": 4,
+            "endLine": 8,
+            "startByte": 43,
+            "endByte": 124
+          },
+          "changedTokens": {
+            "old": [
+              {
+                "startByte": 157,
+                "endByte": 170,
+                "startLine": 11,
+                "startColumn": 0,
+                "endLine": 11,
+                "endColumn": 13
+              }
+            ],
+            "new": [
+              {
+                "startByte": 61,
+                "endByte": 74,
+                "startLine": 5,
+                "startColumn": 0,
+                "endLine": 5,
+                "endColumn": 13
+              }
+            ]
+          }
+        },
+        {
+          "id": "Dockerfile.dev::stage::price",
+          "kind": "stage",
+          "change": "moved",
+          "renamed": false,
+          "moved": true,
+          "formattingOnly": false,
+          "breadcrumb": [
+            "Dockerfile.dev",
+            "price"
+          ],
+          "oldSpan": {
+            "startLine": 4,
+            "endLine": 6,
+            "startByte": 43,
+            "endByte": 100
+          },
+          "newSpan": {
+            "startLine": 10,
+            "endLine": 12,
+            "startByte": 126,
+            "endByte": 183
+          },
+          "changedTokens": {
+            "old": [],
+            "new": []
+          }
+        }
+      ]
+    }
+  ]
+}

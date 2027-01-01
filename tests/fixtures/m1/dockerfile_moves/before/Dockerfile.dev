@@ -1,0 +1,12 @@
+FROM alpine:3.20 AS base
+RUN apk add curl
+
+FROM base AS price
+COPY price.sh /bin/price
+CMD ["price"]
+
+FROM base AS cart
+WORKDIR /cart
+COPY cart.sh /bin/cart
+ENV REGION=eu
+CMD ["cart"]
