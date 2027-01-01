@@ -399,7 +399,7 @@ fn check_diffed(
                     && shown.iter().all(|lines| {
                         Side::BOTH
                             .iter()
-                            .all(|&side| lines.changed(side).is_empty())
+                            .all(|&side| lines.changed(side).next().is_none())
                     });
                 // A move stands on the header row, whose spans cover the
                 // whole entity: it changes some of what the row shows.
@@ -482,15 +482,20 @@ struct Shown {
     context_new: BTreeSet<usize>,
     /// The change lines of the entity's own headings, which restate those of
     /// the rows below.
-    heading_old: BTreeSet<usize>,
-    heading_new: BTreeSet<usize>,
+    heading: Sides<BTreeSet<usize>>,
     /// One of the rows is below a heading of the entity itself.
     in_own_block: bool,
 }
 
 impl Shown {
-    fn changed(&self, side: Side) -> BTreeSet<usize> {
-        side.pick(&self.old, &self.new) | side.pick(&self.heading_old, &self.heading_new)
+    fn changed(&self, side: Side) -> impl Iterator<Item = &usize> {
+        side.pick(&self.old, &self.new)
+            .iter()
+            .chain(self.heading.get(side))
+    }
+
+    fn changes(&self, side: Side, line: usize) -> bool {
+        side.pick(&self.old, &self.new).contains(&line) || self.heading.get(side).contains(&line)
     }
 }
 
@@ -706,7 +711,7 @@ fn shown_rows(rendered: &str, old: &str, new: &str) -> BTreeMap<RowKey, Shown> {
             && !matches!(marker, Some('-' | '+' | '~' | '‹' | '›'))
             && !body.trim().is_empty();
         let (old_lines, new_lines) = if is_heading && in_own_block {
-            (&mut shown.heading_old, &mut shown.heading_new)
+            (&mut shown.heading.old, &mut shown.heading.new)
         } else if context {
             (&mut shown.context_old, &mut shown.context_new)
         } else {
@@ -724,7 +729,7 @@ fn shown_rows(rendered: &str, old: &str, new: &str) -> BTreeMap<RowKey, Shown> {
 fn add_heading(
     shown: &mut Sides<BTreeSet<usize>>,
     heading: &Sides<BTreeSet<usize>>,
-    lines: &Sides<Vec<&str>>,
+    lines: &Sides<&[&str]>,
 ) {
     let text = |side: Side, line: usize| lines.get(side).get(line - 1).copied();
     let named_by_rows: BTreeSet<_> = Side::BOTH
@@ -735,14 +740,12 @@ fn add_heading(
                 .map(move |line| text(side, line))
         })
         .collect();
-    let added = Sides::of(|side| {
-        let lines = heading.get(side).iter().copied();
-        lines
-            .filter(|&line| !named_by_rows.contains(&text(side, line)))
-            .collect::<Vec<_>>()
-    });
-    shown.old.extend(added.old);
-    shown.new.extend(added.new);
+    for side in Side::BOTH {
+        let named_by_heading = heading.get(side).iter();
+        shown
+            .get_mut(side)
+            .extend(named_by_heading.filter(|&&line| !named_by_rows.contains(&text(side, line))));
+    }
 }
 
 /// A line of closers alone (`}`, `})`, `],`, `</ul>`, `end)`, `fi`), which git
@@ -847,6 +850,7 @@ fn shared_lines(
             rows.iter()
                 .filter(|((entity, unit), _)| (entity == id) == own && !unit.is_empty())
                 .flat_map(|(_, shown)| shown.changed(side))
+                .copied()
                 .collect()
         };
         let with_two_units = &with_unit(true) & &with_unit(false);
@@ -866,7 +870,7 @@ fn shared_lines(
             .map(|(_, line)| line)
             .filter(|line| {
                 rows.iter()
-                    .any(|((other, _), shown)| other != id && shown.changed(side).contains(line))
+                    .any(|((other, _), shown)| other != id && shown.changes(side, *line))
             })
             .chain(with_two_units)
             .collect()
@@ -910,8 +914,8 @@ fn check_shown<'a>(
         (BTreeSet::new(), BTreeSet::new());
     let mut heading = Sides::<BTreeSet<usize>>::default();
     for rows in shown {
-        heading.old.extend(&rows.heading_old);
-        heading.new.extend(&rows.heading_new);
+        heading.old.extend(&rows.heading.old);
+        heading.new.extend(&rows.heading.new);
         shown_lines.old.extend(&rows.old);
         shown_lines.new.extend(&rows.new);
         unidentified.extend(&rows.unidentified);
@@ -919,8 +923,8 @@ fn check_shown<'a>(
         context_new.extend(&rows.context_new);
     }
     let lines = Sides {
-        old: old_lines.clone(),
-        new: new_lines.clone(),
+        old: old_lines.as_slice(),
+        new: new_lines.as_slice(),
     };
     add_heading(&mut shown_lines, &heading, &lines);
     let Sides {
