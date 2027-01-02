@@ -681,6 +681,10 @@ impl SideTree {
                 _ => past_trailing_spaces(self.text(), core.end),
             };
             if let Some(entry) = entry {
+                // The last entry has the say.
+                if let ListItem::Entry(joint) = entry {
+                    list.closed_by = (!joint.is_empty()).then_some(previous_end);
+                }
                 list.items.insert(previous_end, entry.clone());
             }
             items.push(Item {
@@ -760,15 +764,17 @@ impl SideTree {
                 if is_note(*kind) {
                     return Some(ListItem::Note);
                 }
-                if last_entry.is_none_or(|last| index >= last) {
-                    return Some(ListItem::Entry(core.end..core.end));
-                }
                 let next_start = found.get(index + 1).map_or(limit, |(next, _)| next.start);
                 let text = self.text_of(&(core.end..next_start));
                 let gap = text.len() - text.trim_start_matches([' ', '\t']).len();
-                text.get(gap..)
+                if text
+                    .get(gap..)
                     .is_some_and(|rest| rest.starts_with(separator))
-                    .then(|| ListItem::Entry(core.end..core.end + gap + separator.len()))
+                {
+                    Some(ListItem::Entry(core.end..core.end + gap + separator.len()))
+                } else {
+                    (last_entry == Some(index)).then_some(ListItem::Entry(core.end..core.end))
+                }
             })
             .collect::<Option<Vec<ListItem>>>()
             .map(|items| (items, separator.to_owned()))
@@ -823,6 +829,9 @@ impl SideTree {
 pub(super) struct List {
     pub(super) items: FastMap<usize, ListItem>,
     pub(super) joint: String,
+    /// Where the slot of the last entry starts, when a separator follows that
+    /// entry too (`[a, b,]`).
+    pub(super) closed_by: Option<usize>,
 }
 
 /// What an item of a list whose entries a separator joins (a JSON object or
@@ -831,10 +840,11 @@ pub(super) struct List {
 pub(super) enum ListItem {
     /// A comment, which takes no separator.
     Note,
-    /// An entry, with its joint: the separator after it when another entry
-    /// follows it on its side, else the empty range where its core ends.
+    /// An entry, with its joint: the separator after it, or the empty range
+    /// where its core ends when it is the last on its side and has none.
     /// Composing leaves the joint out of the entry's slot and puts a
-    /// separator there when another entry follows.
+    /// separator there when another entry follows, or when its side's list
+    /// has one after the last entry (`List::closed_by`).
     Entry(Range<usize>),
 }
 

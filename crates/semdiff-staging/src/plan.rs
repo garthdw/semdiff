@@ -1155,7 +1155,7 @@ impl StagePlan {
                     });
                 }
                 Step::Close => {
-                    let Some(container) = open.pop() else {
+                    let Some(mut container) = open.pop() else {
                         continue;
                     };
                     container.composer.tail(out);

@@ -2198,8 +2198,8 @@ fn language_of(languages: &Languages, path: &str) -> Option<&'static str> {
 }
 
 /// A line without the joints that move onto a neighbour's line when an
-/// entry of a list comes or goes (see `ListItem` in `staging.rs`): JSON's
-/// trailing comma, and the indentation and `- ` marker of an entry of a
+/// entry of a list comes or goes (see `ListItem` in `side_tree.rs`): the comma
+/// after an entry in JSON or a TOML array, and the indentation and `- ` marker of an entry of a
 /// compact YAML collection (`- name: a`). semdiff shows no joint as a
 /// change, so git's change of that line is no row's. `None` where no
 /// joints move.
@@ -2207,7 +2207,7 @@ type Joints = Option<fn(&str) -> &str>;
 
 fn joints(path: &str) -> Joints {
     match language_of(&languages(), path) {
-        Some("json") => Some(without_trailing_comma),
+        Some("json" | "toml") => Some(without_trailing_comma),
         Some("yaml") => Some(without_sequence_marker),
         _ => None,
     }
@@ -3194,6 +3194,21 @@ fn a_first_nested_key_stages_with_its_crlf() -> Result<()> {
 }
 
 #[test]
+fn a_toml_item_stages_without_breaking_its_array() -> Result<()> {
+    for case in [
+        "toml_item_added_before_trailing_comma",
+        "toml_items_and_trailing_comma_added",
+        "toml_last_item_and_trailing_comma_deleted",
+        "toml_last_item_deleted_and_trailing_comma_added",
+        "toml_last_item_deleted_before_trailing_comma",
+        "toml_last_item_replaced_without_trailing_comma",
+    ] {
+        stages_without_syntax_errors(case).context(case)?;
+    }
+    Ok(())
+}
+
+#[test]
 fn a_first_toml_key_stages_without_breaking_its_header() -> Result<()> {
     stages_without_syntax_errors("toml_key_added_first_in_table")?;
     stages_without_syntax_errors("toml_first_key_of_array_table_replaced")
@@ -3807,7 +3822,14 @@ replayed!(
         top_level_if_indented,
         top_level_ifs_swapped,
         toml_first_key_of_array_table_replaced,
+        toml_item_added_before_trailing_comma,
+        toml_items_and_trailing_comma_added,
         toml_key_added_first_in_table,
+        toml_last_item_and_trailing_comma_deleted,
+        toml_last_item_deleted_and_trailing_comma_added,
+        toml_last_item_deleted_before_trailing_comma,
+        toml_last_item_replaced_without_trailing_comma,
+        toml_trailing_comma_added,
         top_level_test_with_semicolon_added,
         trailing_comment_added_to_statement,
         trailing_comment_own_unit,
