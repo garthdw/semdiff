@@ -6,6 +6,7 @@ use std::hash::Hash;
 use similar::{Algorithm, DiffTag, capture_diff_slices};
 
 use crate::parsed::Parsed;
+use crate::{Side, Sides};
 use semdiff_lang_api::Language;
 use semdiff_lang_api::extract::{Entity, scope};
 use semdiff_lang_api::syntax::{SyntaxNode, is_comment};
@@ -200,6 +201,7 @@ fn enclosing_blocks<'a>(side: &'a Parsed, entity: &Entity) -> Vec<BlockHeader<'a
     let mut node = side
         .syntax
         .descendant_for_byte_range(entity.span.start_byte, entity.span.end_byte);
+    let bare_blocks = side.language.info().bare_block_kinds;
     let mut blocks = Vec::new();
     while let Some(current) = node {
         let Some(parent) = current.parent() else {
@@ -208,12 +210,17 @@ fn enclosing_blocks<'a>(side: &'a Parsed, entity: &Entity) -> Vec<BlockHeader<'a
         if parent.parent().is_none() || parent.start_byte() < parent_start {
             break;
         }
-        // Skip sibling-preceded blocks where the parent is a braced block
-        // holding `current` as one of several statements, unless `parent`
-        // opens a header before its body.
-        let header = header_leaves(parent, current.start_byte());
-        if !header.is_empty() && header.first() != Some(&"{") {
-            blocks.push((parent.kind_id(), header));
+        // The siblings of `current` in a list of statements are no header.
+        let is_statement_list = bare_blocks.contains(&parent.kind())
+            || parent
+                .children()
+                .find(|child| !is_comment(child.kind()))
+                .is_some_and(|first| first.text() == "{");
+        if !is_statement_list {
+            let header = header_leaves(parent, current.start_byte());
+            if !header.is_empty() {
+                blocks.push((parent.kind_id(), header));
+            }
         }
         node = Some(parent);
     }
@@ -496,7 +503,8 @@ fn name_key(entity: &Entity) -> (&str, &str) {
 /// on the way down, for their members to be those of paired owners. Within a
 /// group they pair in order (crossing pairs would pair differently once one
 /// is staged), as many unchanged ones as can be, so that a same-named entity
-/// added above an unchanged one is the addition; a group with a twin of
+/// added above an unchanged one is the addition; those in the same block on both
+/// sides come first, and can cross the others. A group with a twin of
 /// `in_order` pairs in order outright.
 ///
 /// Also gives the groups of twins.
@@ -632,38 +640,66 @@ impl NamePairing<'_, '_> {
             })
     }
 
-    /// The pairs of a group whose twins are all unchanged and each the only one
-    /// of its block on both sides: their blocks took them along, whatever the
-    /// order.
-    fn moved_with_blocks(
-        &self,
-        old_group: &[usize],
-        new_group: &[usize],
-    ) -> Option<Vec<(usize, usize)>> {
-        if old_group.len() < 2 || old_group.len() != new_group.len() {
-            return None;
+    /// Pairs the twins of a group that are in the same block on both sides,
+    /// then the others: a block takes its twins along when it moves, edited or
+    /// not.
+    fn pair_by_blocks(&self, old_group: &[usize], new_group: &[usize]) -> Vec<(usize, usize)> {
+        match (old_group, new_group) {
+            ([], _) | (_, []) => return Vec::new(),
+            (&[old_index], &[new_index]) => return vec![(old_index, new_index)],
+            _ => {}
         }
-        let mut new_twins: FastMap<Vec<(u16, Vec<&str>)>, usize> = FastMap::default();
-        for &index in new_group {
-            let blocks = enclosing_blocks(self.new, self.new_side.get(index)?.entity);
-            if new_twins.insert(blocks, index).is_some() {
-                return None;
+        let outright = old_group.iter().any(|twin| self.in_order.contains(twin));
+        let in_order = |old: &[usize], new: &[usize], may_pair: &dyn Fn(usize, usize) -> bool| {
+            if outright {
+                old.iter().copied().zip(new.iter().copied()).collect()
+            } else {
+                pair_in_order(old, new, may_pair, |old_index, new_index| {
+                    self.weigh(old_index, new_index)
+                })
+            }
+        };
+        let mut blocks: FastMap<Vec<BlockHeader>, Sides<Vec<usize>>> = FastMap::default();
+        for (side, parsed, candidates, group) in [
+            (Side::Old, self.old, self.old_side, old_group),
+            (Side::New, self.new, self.new_side, new_group),
+        ] {
+            for &index in group {
+                if let Some(candidate) = candidates.get(index) {
+                    let block = enclosing_blocks(parsed, candidate.entity);
+                    let twins = blocks.entry(block).or_default();
+                    twins.get_mut(side).push(index);
+                }
             }
         }
-        old_group
-            .iter()
-            .map(|&old_index| {
-                let blocks = enclosing_blocks(self.old, self.old_side.get(old_index)?.entity);
-                let new_index = new_twins.remove(&blocks)?;
-                let weight = self.weigh(old_index, new_index);
-                (weight.identical && weight.same_lines).then_some((old_index, new_index))
-            })
-            .collect()
+        let mut pairs = Vec::new();
+        let mut others = Sides::<Vec<usize>>::default();
+        let mut block_of_other = Sides::<FastMap<usize, usize>>::default();
+        for (block, Sides { mut old, mut new }) in blocks.into_values().enumerate() {
+            let found = in_order(&old, &new, &|_, _| true);
+            old.retain(|twin| found.iter().all(|(paired, _)| paired != twin));
+            new.retain(|twin| found.iter().all(|(_, paired)| paired != twin));
+            pairs.extend(found);
+            for (side, left) in [(Side::Old, old), (Side::New, new)] {
+                let blocks = block_of_other.get_mut(side);
+                blocks.extend(left.iter().map(|&twin| (twin, block)));
+                others.get_mut(side).extend(left);
+            }
+        }
+        others.old.sort_unstable();
+        others.new.sort_unstable();
+        // Twins left in one block could only pair across an unchanged one.
+        // They are free for the other passes, which call for pairing outright
+        // when they take one.
+        pairs.extend(in_order(&others.old, &others.new, &|old, new| {
+            block_of_other.old.get(&old) != block_of_other.new.get(&new)
+        }));
+        pairs.sort_unstable();
+        pairs
     }
 
-    /// Pairs one group of same-named entities, by their blocks or in order
-    /// (outright when it has a twin of `in_order`), and records it as twins
-    /// when a side has more than one.
+    /// Pairs one group of same-named entities, and records it as twins when a
+    /// side has more than one.
     fn pair_group(
         &self,
         old_group: Vec<usize>,
@@ -672,19 +708,7 @@ impl NamePairing<'_, '_> {
         old_of_new: &mut [Option<usize>],
         twins: &mut Vec<Twins>,
     ) {
-        let found = if let Some(found) = self.moved_with_blocks(&old_group, &new_group) {
-            found
-        } else if old_group.iter().any(|twin| self.in_order.contains(twin)) {
-            old_group
-                .iter()
-                .copied()
-                .zip(new_group.iter().copied())
-                .collect()
-        } else {
-            pair_in_order(&old_group, &new_group, |old_index, new_index| {
-                self.weigh(old_index, new_index)
-            })
-        };
+        let found = self.pair_by_blocks(&old_group, &new_group);
         if old_group.len() > 1 || new_group.len() > 1 {
             twins.push(Twins {
                 left: old_group
@@ -856,17 +880,22 @@ struct Weight {
     aligned: bool,
 }
 
-/// Pairs `old` with `new` without crossing: the most identical pairs, then
-/// the most with the same lines, then the most pairs, then the most that a
-/// line diff aligns, the earliest on a tie. The line diff comes last because
-/// it changes with unrelated lines, such as one staged elsewhere.
+/// Pairs `old` with `new` where `may_pair`, without crossing: the most
+/// identical pairs, then the most with the same lines, then the most pairs,
+/// then the most that a line diff aligns, the earliest on a tie. The line diff
+/// comes last because it changes with unrelated lines, such as one staged
+/// elsewhere.
 fn pair_in_order(
     old: &[usize],
     new: &[usize],
+    may_pair: impl Fn(usize, usize) -> bool,
     weigh: impl Fn(usize, usize) -> Weight,
 ) -> Vec<(usize, usize)> {
-    if let ([old], [new]) = (old, new) {
-        return vec![(*old, *new)];
+    if let (&[old], &[new]) = (old, new) {
+        return may_pair(old, new)
+            .then_some((old, new))
+            .into_iter()
+            .collect();
     }
     type Score = (usize, usize, usize, usize);
     let columns = new.len() + 1;
@@ -878,21 +907,23 @@ fn pair_in_order(
             .unwrap_or_default()
     };
     let matched = |best: &[Score], row: usize, column: usize| {
+        let (&old_index, &new_index) = old.get(row).zip(new.get(column))?;
+        if !may_pair(old_index, new_index) {
+            return None;
+        }
         let (identical, same_lines, count, aligned) = score(best, row + 1, column + 1);
-        let weight = old
-            .get(row)
-            .zip(new.get(column))
-            .map_or(Weight::default(), |(&old, &new)| weigh(old, new));
-        (
+        let weight = weigh(old_index, new_index);
+        Some((
             identical + usize::from(weight.identical),
             same_lines + usize::from(weight.same_lines),
             count + 1,
             aligned + usize::from(weight.aligned),
-        )
+        ))
     };
     for row in (0..old.len()).rev() {
         for column in (0..new.len()).rev() {
             let value = matched(&best, row, column)
+                .unwrap_or_default()
                 .max(score(&best, row + 1, column))
                 .max(score(&best, row, column + 1));
             if let Some(slot) = best.get_mut(row * columns + column) {
@@ -904,7 +935,7 @@ fn pair_in_order(
     let (mut row, mut column) = (0, 0);
     while let (Some(&old_index), Some(&new_index)) = (old.get(row), new.get(column)) {
         let here = score(&best, row, column);
-        if matched(&best, row, column) == here {
+        if matched(&best, row, column) == Some(here) {
             pairs.push((old_index, new_index));
             (row, column) = (row + 1, column + 1);
         } else if score(&best, row, column + 1) == here {

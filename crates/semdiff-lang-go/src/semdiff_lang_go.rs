@@ -32,6 +32,7 @@ static INFO: LanguageInfo = LanguageInfo {
         "raw_string_literal_content",
     ],
     statement_block_kinds: &["block"],
+    bare_block_kinds: &["statement_list"],
     identifier_kinds: &["identifier", "type_identifier"],
     ..LanguageInfo::new("go", "Go", &["go"])
 };

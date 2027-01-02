@@ -4056,6 +4056,7 @@ replayed!(
         commonjs_methods_edited,
         comment_beside_const_edited,
         commonjs_object_added,
+        const_added_to_function_swapped_with_namesake,
         const_deleted_from_function_swapped_with_namesake,
         const_deleted_from_nested_if_and_twin_if_moved,
         const_duplicated_and_condition_edited,
@@ -4067,6 +4068,7 @@ replayed!(
         const_moved_between_added_functions,
         const_moved_from_deleted_ifs_into_next_if,
         const_moved_into_empty_twin_if,
+        const_moved_into_if_beside_twin,
         const_reindented_and_twin_added,
         const_replaced_by_twin_below,
         const_swapped_with_call,
@@ -4102,6 +4104,8 @@ replayed!(
         documented_method_moved_out_of_deleted_class,
         duplicate_line_added,
         edited_const_in_if_swapped_with_twin,
+        edited_const_swapped_with_if_twin,
+        edited_if_moved_above_if_with_twin_const,
         edited_loop_beside_block_is_no_wrap,
         else_unwrapped_above_blank_line,
         empty_ifs_swapped_beside_twin,
@@ -4376,20 +4380,19 @@ replayed!(
         call_duplicated_and_reindented, // #1
         class_moved_above_const_and_if_added,
         classes_swapped_and_method_deleted_and_filled,
-        const_added_to_function_swapped_with_namesake,
-        const_moved_into_if_beside_twin, // #305
         const_moved_out_of_if_below_blank_line,
         crlf_became_lf,
         dockerfile_instruction_added_below_comment_of_stage,
         dockerfile_stage_moved_and_line_joined,
-        edited_const_swapped_with_if_twin, // #305
-        edited_if_moved_above_if_with_twin_const,
         empty_if_added_above_twin_holding_const,
         field_moved_beside_its_twin,
         function_became_class_with_namesake_method, // #249
+        function_replaced_by_namesake_const_in_added_class,
         function_replaced_by_one_above_statement,
         if_deleted_below_swapped_statements, // #306
         if_duplicated_above_at_other_depth,
+        if_with_const_moved_and_duplicated,
+        ifs_swapped_and_const_in_one_edited,
         indented_class_swapped_and_method_deleted, // #247
         interface_moved_above_function_and_documented,
         interface_renamed_and_twin_moved, // #308
@@ -4400,11 +4403,14 @@ replayed!(
         method_moved_to_renamed_class,
         methods_sharing_a_line_moved, // #253
         object_tail_row_without_unit,
+        one_line_class_method_renamed_and_edited,
+        reindented_functions_swapped,
         statement_added_beside_closing_brace,
         statement_added_beside_variable_on_its_line,
         swift_struct_became_class_with_member_added,
         test_duplicated_with_added_blank, // #309
         toml_array_table_made_table_below_comment,
+        toml_empty_table_deleted_above_comment,
         toml_first_key_added_below_comment,
         toml_first_key_replaced_with_array_table,
         toml_header_added_above_first_comment,

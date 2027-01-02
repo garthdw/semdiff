@@ -284,6 +284,94 @@ fn a_twin_left_by_its_group_pairs_in_order() {
     );
 }
 
+#[test]
+fn edited_twins_pair_by_their_blocks() {
+    let changes = changes(
+        "const a = 1;\nif (b) {\n  const a = 2;\n}\n",
+        "if (b) {\n  const a = 2;\n}\nconst a = 3;\n",
+    );
+    assert_eq!(
+        changes,
+        [(ChangeKind::Modified, "a.ts::variable::a#2".to_owned())]
+    );
+}
+
+/// The statements above a twin in its block are no part of what names the
+/// block, also where no brace opens it.
+#[test]
+fn twins_pair_by_their_blocks_below_an_edited_statement() {
+    let (old, new) = (
+        "if a:\n    go(1)\n    def x():\n        return 1\nif b:\n    go(2)\n    def x():\n        return 2\n",
+        "if b:\n    go(3)\n    def x():\n        return 2\nif a:\n    go(4)\n    def x():\n        return 5\n",
+    );
+    assert_eq!(
+        functions_changed("a.py", old, new),
+        [(ChangeKind::Modified, "a.py::function::x#2".to_owned())]
+    );
+}
+
+/// What names a block can start with a node of its own: a tag, a call's
+/// arguments, a label.
+#[test]
+fn twins_move_with_blocks_of_any_header() {
+    let swapped = |path: &str, block: &dyn Fn(&str, u8) -> String| {
+        functions_changed(
+            path,
+            &(block("a", 1) + &block("b", 2)),
+            &(block("b", 2) + &block("a", 1)),
+        )
+    };
+    let html = swapped("a.html", &|name, value| {
+        format!("<div class=\"{name}\">\n  <form>{value}</form>\n</div>\n")
+    });
+    assert!(
+        html.iter()
+            .all(|(change, _)| *change != ChangeKind::Modified),
+        "{html:?}"
+    );
+    let swift = swapped("a.swift", &|name, value| {
+        format!("describe(\"{name}\") {{\n  func x() -> Int {{\n    return {value}\n  }}\n}}\n")
+    });
+    assert_eq!(
+        swift,
+        [(ChangeKind::Moved, "a.swift::function::x()#2".to_owned())]
+    );
+}
+
+#[test]
+fn a_twin_wrapped_in_a_block_leaves_the_other_alone() {
+    let changes = changes(
+        "function x() { return 1; }\nfunction x() { return 2; }\n",
+        "if (c) {\n  function x() { return 1; }\n}\nfunction x() { return 2; }\n",
+    );
+    assert!(
+        changes.iter().all(|(_, id)| !id.contains("function::x#2")),
+        "{changes:?}"
+    );
+}
+
+fn functions_changed(path: &str, old: &str, new: &str) -> Vec<(ChangeKind, String)> {
+    let file = |text: &str| Some((path.to_owned(), text.as_bytes().to_vec()));
+    diff_contents(&every_language(), file(old), file(new))
+        .entities
+        .into_iter()
+        .filter(|entity| entity.kind != "module")
+        .map(|entity| (entity.change, entity.id))
+        .collect()
+}
+
+#[test]
+fn twins_that_their_blocks_leave_pair_in_order() {
+    let changes = changes(
+        "if (a) {\n  function x() { return 1; }\n  function x() { return 2; }\n}\nif (b) {\n  function x() { return 3; }\n}\n",
+        "if (b) {\n  function x() { return 3; }\n  function x() { return 4; }\n}\nif (a) {\n  function x() { return 1; }\n}\n",
+    );
+    assert!(
+        changes.contains(&(ChangeKind::Modified, "a.ts::function::x#2".to_owned())),
+        "{changes:?}"
+    );
+}
+
 fn deleted_ids_that_survive(old: &str, new: &str) -> Vec<String> {
     let typescript = semdiff_languages::ALL.by_path("a.ts").expect("TypeScript");
     let new_ids: Vec<String> = entities(typescript, "a.ts", new)

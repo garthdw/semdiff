@@ -28,6 +28,7 @@ static INFO: LanguageInfo = LanguageInfo {
     string_text_kinds: &["string_content"],
     identifier_kinds: &["identifier"],
     indented_block: Some("block"),
+    bare_block_kinds: &["block"],
     // tree-sitter-python leaves the text of a string around its escape
     // sequences, and of an f-string's format spec, without a node.
     text_gap_kinds: &["string_content", "format_specifier"],
