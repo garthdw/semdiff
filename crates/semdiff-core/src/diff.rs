@@ -715,15 +715,7 @@ fn dissolve_wrappers(old: &mut Parsed, new: &mut Parsed, pairs: &[Pair]) -> bool
     let (old_lines, new_lines) = (lines_by_owner(old), lines_by_owner(new));
     let keep_old = kept_entities(old, &old_lines, &new_lines, &new_of_old);
     let keep_new = kept_entities(new, &new_lines, &old_lines, &old_of_new);
-    let mut dissolved = false;
-    for (side, keep) in [(old, keep_old), (new, keep_new)] {
-        if keep.iter().all(|&kept| kept) {
-            continue;
-        }
-        dissolved = true;
-        side.retain_entities(&keep);
-    }
-    dissolved
+    retain_entities(old, &keep_old) | retain_entities(new, &keep_new)
 }
 
 /// How often each line of text, without its indentation, occurs among the
@@ -824,10 +816,16 @@ fn unfold_reflowed(side: &mut Parsed, other: &Parsed) {
             None => true,
         });
     }
-    if keep.iter().all(|&kept| kept) {
-        return;
+    retain_entities(side, &keep);
+}
+
+/// Returns whether `keep` leaves any out.
+fn retain_entities(side: &mut Parsed, keep: &[bool]) -> bool {
+    let leaves_out = keep.iter().any(|&kept| !kept);
+    if leaves_out {
+        side.retain_entities(keep);
     }
-    side.retain_entities(&keep);
+    leaves_out
 }
 
 /// Leaves out of an entity the first of the comments right above it, as many
