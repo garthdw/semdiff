@@ -396,9 +396,11 @@ fn check_diffed(
                 // with the other one's: rows with no line records are
                 // accepted then.
                 let aligned_elsewhere = entity.id.contains('#')
-                    && shown
-                        .iter()
-                        .all(|lines| lines.old.is_empty() && lines.new.is_empty());
+                    && shown.iter().all(|lines| {
+                        Side::BOTH
+                            .iter()
+                            .all(|&side| lines.changed(side).next().is_none())
+                    });
                 // A move stands on the header row, whose spans cover the
                 // whole entity: it changes some of what the row shows.
                 let moves = units.first().is_some_and(|&index| {
@@ -478,8 +480,23 @@ struct Shown {
     /// a unit's own patch, as git aligns that diff on its own.
     context_old: BTreeSet<usize>,
     context_new: BTreeSet<usize>,
+    /// The change lines of the entity's own headings, which restate those of
+    /// the rows below.
+    heading: Sides<BTreeSet<usize>>,
     /// One of the rows is below a heading of the entity itself.
     in_own_block: bool,
+}
+
+impl Shown {
+    fn changed(&self, side: Side) -> impl Iterator<Item = &usize> {
+        side.pick(&self.old, &self.new)
+            .iter()
+            .chain(self.heading.get(side))
+    }
+
+    fn changes(&self, side: Side, line: usize) -> bool {
+        side.pick(&self.old, &self.new).contains(&line) || self.heading.get(side).contains(&line)
+    }
 }
 
 fn percent_decode(text: &str) -> String {
@@ -693,7 +710,9 @@ fn shown_rows(rendered: &str, old: &str, new: &str) -> BTreeMap<RowKey, Shown> {
         let context = body.starts_with("  ")
             && !matches!(marker, Some('-' | '+' | '~' | '‹' | '›'))
             && !body.trim().is_empty();
-        let (old_lines, new_lines) = if context {
+        let (old_lines, new_lines) = if is_heading && in_own_block {
+            (&mut shown.heading.old, &mut shown.heading.new)
+        } else if context {
             (&mut shown.context_old, &mut shown.context_new)
         } else {
             (&mut shown.old, &mut shown.new)
@@ -702,6 +721,31 @@ fn shown_rows(rendered: &str, old: &str, new: &str) -> BTreeMap<RowKey, Shown> {
         new_lines.extend(changed.new);
     }
     rows
+}
+
+/// Adds the lines of a heading to those of the rows below it, `shown`. Of two
+/// lines with the same text, the heading names the one that git changes, and a
+/// row can name the other. The rows then say which copies change.
+fn add_heading(
+    shown: &mut Sides<BTreeSet<usize>>,
+    heading: &Sides<BTreeSet<usize>>,
+    lines: &Sides<&[&str]>,
+) {
+    let text = |side: Side, line: usize| lines.get(side).get(line - 1).copied();
+    let named_by_rows: BTreeSet<_> = Side::BOTH
+        .into_iter()
+        .flat_map(|side| {
+            (shown.get(side) - heading.get(side))
+                .into_iter()
+                .map(move |line| text(side, line))
+        })
+        .collect();
+    for side in Side::BOTH {
+        let named_by_heading = heading.get(side).iter();
+        shown
+            .get_mut(side)
+            .extend(named_by_heading.filter(|&&line| !named_by_rows.contains(&text(side, line))));
+    }
 }
 
 /// A line of closers alone (`}`, `})`, `],`, `</ul>`, `end)`, `fi`), which git
@@ -805,7 +849,7 @@ fn shared_lines(
         let with_unit = |own: bool| -> BTreeSet<usize> {
             rows.iter()
                 .filter(|((entity, unit), _)| (entity == id) == own && !unit.is_empty())
-                .flat_map(|(_, shown)| side.pick(&shown.old, &shown.new))
+                .flat_map(|(_, shown)| shown.changed(side))
                 .copied()
                 .collect()
         };
@@ -825,9 +869,8 @@ fn shared_lines(
             .filter(|(code, _)| code.is_some_and(|code| code.chars().any(char::is_alphanumeric)))
             .map(|(_, line)| line)
             .filter(|line| {
-                rows.iter().any(|((other, _), shown)| {
-                    other != id && side.pick(&shown.old, &shown.new).contains(line)
-                })
+                rows.iter()
+                    .any(|((other, _), shown)| other != id && shown.changes(side, *line))
             })
             .chain(with_two_units)
             .collect()
@@ -864,21 +907,33 @@ fn check_shown<'a>(
 ) -> Result<()> {
     let (old_lines, new_lines): (Vec<&str>, Vec<&str>) =
         (old.lines().collect(), new.lines().collect());
-    let (mut shown_old, mut shown_new) = (BTreeSet::new(), BTreeSet::new());
+    let mut shown_lines = Sides::<BTreeSet<usize>>::default();
     let (mut along_old, mut along_new) = (BTreeSet::new(), BTreeSet::new());
     let mut unidentified = Vec::new();
     let (mut context_old, mut context_new): (BTreeSet<usize>, BTreeSet<usize>) =
         (BTreeSet::new(), BTreeSet::new());
+    let mut heading = Sides::<BTreeSet<usize>>::default();
     for rows in shown {
-        shown_old.extend(&rows.old);
-        shown_new.extend(&rows.new);
+        heading.old.extend(&rows.heading.old);
+        heading.new.extend(&rows.heading.new);
+        shown_lines.old.extend(&rows.old);
+        shown_lines.new.extend(&rows.new);
         unidentified.extend(&rows.unidentified);
         context_old.extend(&rows.context_old);
         context_new.extend(&rows.context_new);
     }
+    let lines = Sides {
+        old: old_lines.as_slice(),
+        new: new_lines.as_slice(),
+    };
+    add_heading(&mut shown_lines, &heading, &lines);
+    let Sides {
+        old: shown_old,
+        new: shown_new,
+    } = shown_lines;
     for rows in along {
-        along_old.extend(&rows.old);
-        along_new.extend(&rows.new);
+        along_old.extend(rows.changed(Side::Old));
+        along_new.extend(rows.changed(Side::New));
     }
     let moved_along = !along_old.is_empty() || !along_new.is_empty();
     let texts = |lines: &[&str], numbers: &BTreeSet<usize>| -> Vec<String> {
@@ -4002,6 +4057,7 @@ replayed!(
         const_moved_below_new_import,
         const_moved_between_added_functions,
         const_moved_from_deleted_ifs_into_next_if,
+        const_moved_into_empty_twin_if,
         const_reindented_and_twin_added,
         const_replaced_by_twin_below,
         const_swapped_with_call,
@@ -4103,6 +4159,7 @@ replayed!(
         if_moved_into_sibling_if,
         if_moved_to_added_function,
         if_twin_deleted_and_parameter_added,
+        if_with_const_moved_below_twin_ifs,
         ifs_swapped_above_twin_in_function,
         import_and_call_swapped_around_const,
         import_and_const_added_around_unterminated_line,
@@ -4166,6 +4223,7 @@ replayed!(
         md_subheading_splits_section,
         md_subheadings_added_above_last_paragraph,
         md_subheadings_swapped_above_paragraph,
+        md_table_cell_deleted_above_its_twin,
         member_moved_into_one_line_class,
         member_moved_out_of_one_line_class,
         method_became_function,
@@ -4307,7 +4365,6 @@ replayed!(
         class_moved_above_const_and_if_added,
         classes_swapped_and_method_deleted_and_filled,
         const_added_to_function_swapped_with_namesake,
-        const_moved_into_empty_twin_if,
         const_moved_into_if_beside_twin, // #305
         const_moved_out_of_if_below_blank_line,
         crlf_became_lf,
@@ -4321,7 +4378,6 @@ replayed!(
         function_replaced_by_one_above_statement,
         if_deleted_below_swapped_statements, // #306
         if_duplicated_above_at_other_depth,
-        if_with_const_moved_below_twin_ifs,
         indented_class_swapped_and_method_deleted, // #247
         interface_moved_above_function_and_documented,
         interface_renamed_and_twin_moved, // #308
