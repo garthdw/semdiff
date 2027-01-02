@@ -486,12 +486,6 @@ fn pair_sides(
     let (Some(mut old), Some(mut new)) = sides else {
         return (change, None);
     };
-    if language.info().is_data
-        && let (Some(old), Some(new)) = (old.as_mut(), new.as_mut())
-    {
-        unfold_reflowed(old, new);
-        unfold_reflowed(new, old);
-    }
     let parse_errors = [&old, &new]
         .into_iter()
         .flatten()
@@ -499,6 +493,9 @@ fn pair_sides(
     let pairs = match (&mut old, &mut new) {
         (Some(old), Some(new)) => {
             let mut pairs = pair_file(old, new, parse_errors);
+            if language.info().is_data && unfold_reflowed(old, new, &pairs) {
+                pairs = pair_file(old, new, parse_errors);
+            }
             if language.info().wraps_entities && dissolve_wrappers(old, new, &pairs) {
                 pairs = pair_file(old, new, parse_errors);
             }
@@ -715,15 +712,7 @@ fn dissolve_wrappers(old: &mut Parsed, new: &mut Parsed, pairs: &[Pair]) -> bool
     let (old_lines, new_lines) = (lines_by_owner(old), lines_by_owner(new));
     let keep_old = kept_entities(old, &old_lines, &new_lines, &new_of_old);
     let keep_new = kept_entities(new, &new_lines, &old_lines, &old_of_new);
-    let mut dissolved = false;
-    for (side, keep) in [(old, keep_old), (new, keep_new)] {
-        if keep.iter().all(|&kept| kept) {
-            continue;
-        }
-        dissolved = true;
-        side.retain_entities(&keep);
-    }
-    dissolved
+    retain_entities(old, &keep_old) | retain_entities(new, &keep_new)
 }
 
 /// How often each line of text, without its indentation, occurs among the
@@ -796,38 +785,57 @@ fn kept_entities(
         .collect()
 }
 
-/// Leaves out the descendants of `side`'s entities whose value is on one
-/// line on the `other` side: a one-line array or object is one value there,
-/// so laying it out over several lines is its formatting, not new entries.
-fn unfold_reflowed(side: &mut Parsed, other: &Parsed) {
-    let inline: FastSet<&str> = other
-        .entities
-        .iter()
-        .enumerate()
-        .filter(|(index, entity)| {
-            other.children.get(*index).is_none_or(Vec::is_empty)
-                && other
-                    .syntax
-                    .past_comments(entity.span.start_byte)
-                    .and_then(|start| other.syntax.source().get(start..entity.span.end_byte))
-                    .is_some_and(|value| !value.contains('\n'))
-        })
-        .map(|(_, entity)| entity.id.as_str())
-        .collect();
-    let mut keep: Vec<bool> = Vec::with_capacity(side.entities.len());
-    for entity in &side.entities {
-        let parent = entity
-            .parent
-            .and_then(|parent| Some((side.entities.get(parent)?, *keep.get(parent)?)));
-        keep.push(match parent {
-            Some((parent, parent_kept)) => parent_kept && !inline.contains(parent.id.as_str()),
-            None => true,
-        });
+/// Leaves out the descendants of an entity whose value is on one line on the
+/// other side: a one-line array or object is one value there, so laying it
+/// out over several lines is its formatting, not new entries. Returns whether
+/// there were any.
+fn unfold_reflowed(old: &mut Parsed, new: &mut Parsed, pairs: &[Pair]) -> bool {
+    let is_inline = |side: &Parsed, index: usize| {
+        side.children.get(index).is_none_or(Vec::is_empty)
+            && side
+                .entities
+                .get(index)
+                .and_then(|entity| {
+                    let start = side.syntax.past_comments(entity.span.start_byte)?;
+                    side.syntax.source().get(start..entity.span.end_byte)
+                })
+                .is_some_and(|value| !value.contains('\n'))
+    };
+    let without_descendants = |side: &Parsed, reflowed: FastSet<usize>| {
+        let mut keep: Vec<bool> = Vec::with_capacity(side.entities.len());
+        for entity in &side.entities {
+            keep.push(entity.parent.is_none_or(|parent| {
+                !reflowed.contains(&parent) && keep.get(parent).is_some_and(|&kept| kept)
+            }));
+        }
+        keep
+    };
+    let keep_old = without_descendants(
+        old,
+        pairs
+            .iter()
+            .filter(|pair| is_inline(new, pair.new))
+            .map(|pair| pair.old)
+            .collect(),
+    );
+    let keep_new = without_descendants(
+        new,
+        pairs
+            .iter()
+            .filter(|pair| is_inline(old, pair.old))
+            .map(|pair| pair.new)
+            .collect(),
+    );
+    retain_entities(old, &keep_old) | retain_entities(new, &keep_new)
+}
+
+/// Returns whether `keep` leaves any out.
+fn retain_entities(side: &mut Parsed, keep: &[bool]) -> bool {
+    let leaves_out = keep.iter().any(|&kept| !kept);
+    if leaves_out {
+        side.retain_entities(keep);
     }
-    if keep.iter().all(|&kept| kept) {
-        return;
-    }
-    side.retain_entities(&keep);
+    leaves_out
 }
 
 /// Leaves out of an entity the first of the comments right above it, as many

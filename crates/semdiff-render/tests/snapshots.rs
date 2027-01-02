@@ -257,6 +257,7 @@ snapshot_case!(ferric_fields);
 rendered_case!(ferric_moves);
 rendered_case!(ferric_list_moves);
 rendered_case!(ferric_repeated_kinds);
+rendered_case!(ferric_repeated_kinds_one_line);
 rendered_case!(ferric_bookshop);
 
 #[test]

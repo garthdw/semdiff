@@ -1846,6 +1846,7 @@ per_fixture! {
     ferric_moves: 1, 1;
     ferric_list_moves: 2, 1;
     ferric_repeated_kinds: 1, 1;
+    ferric_repeated_kinds_one_line: 1, 1;
     ferric_bookshop: 8, 6;
     json_dependency_bump: 2, 1;
     json_keys: 9, 6;
