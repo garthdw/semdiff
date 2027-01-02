@@ -1,0 +1,8 @@
+[cart]
+currency = "EUR"
+discount = 5
+items = 3
+
+[cart.'shipping-rates'] # per kg
+abroad = 4
+local = 1
