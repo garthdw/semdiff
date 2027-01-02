@@ -194,6 +194,23 @@ mod tests {
     }
 
     #[test]
+    fn prefixed_abstract_and_placed_entries_are_named_by_their_id() {
+        let source = "ui {\n    abstract shop.Panel : base.Panel {\n        gap: 8;\n    }\n    patch Menu {\n        Mods before Exit {\n            gap: 4;\n        }\n        shop.Ice after base.Ore: 40;\n    }\n}\n";
+        assert_eq!(
+            breadcrumbs(&FerricContent, "screens.cfg", source),
+            [
+                "ui",
+                "ui > shop.Panel",
+                "ui > shop.Panel > gap",
+                "ui > Menu",
+                "ui > Menu > Mods",
+                "ui > Menu > Mods > gap",
+                "ui > Menu > shop.Ice",
+            ]
+        );
+    }
+
+    #[test]
     fn a_one_line_body_is_one_value() {
         let source = "styles {\n    patch Screen { align: \"stretch\"; gap: 4; }\n    new Choice : Button {\n        selected { background: \"Fill\"; }\n    }\n}\n";
         assert_eq!(
