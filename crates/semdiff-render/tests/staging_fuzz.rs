@@ -344,7 +344,7 @@ fn check_diffed(
     on_failure: OnFailure,
 ) -> Result<()> {
     let joints = joints(path);
-    let rows = shown_rows(rendered);
+    let rows = shown_rows(rendered, old, new);
     // An entity and its only unit stage the same text.
     let mut unstaged = BTreeSet::new();
 
@@ -540,9 +540,73 @@ fn range_of(field: &str) -> Vec<usize> {
     }
 }
 
-fn shown_rows(rendered: &str) -> BTreeMap<(String, Vec<usize>), Shown> {
-    let mut rows: BTreeMap<(String, Vec<usize>), Shown> = BTreeMap::new();
+/// The number of lines that a `⋯ 3 unchanged lines` row stands for.
+fn elided_count(row: &str) -> Option<usize> {
+    let (_, text) = row.split_once("⋯ ")?;
+    let (count, _) = text.split_once(" unchanged line")?;
+    count.parse().ok()
+}
+
+/// The entity and unit of an `s` record.
+type RowKey = (String, Vec<usize>);
+
+/// The lines of git's diff that the records of a row name.
+fn changed_lines(records: &[Vec<&str>]) -> Sides<Vec<usize>> {
+    let mut changed = Sides::<Vec<usize>>::default();
+    for record in records {
+        let (old, new) = match record.as_slice() {
+            ["d", _, old, _] => (*old, ""),
+            ["a", new, _, _] => ("", *new),
+            ["e", new, old, _] => (*old, *new),
+            _ => continue,
+        };
+        changed.old.extend(range_of(old));
+        changed.new.extend(range_of(new));
+    }
+    changed
+}
+
+/// The new line of a row that git's diff leaves alone.
+fn unchanged_line(records: &[Vec<&str>]) -> Option<usize> {
+    records.iter().find_map(|record| match record.as_slice() {
+        ["c", new, _, _] => new.parse().ok(),
+        _ => None,
+    })
+}
+
+/// The row above: the last line on each side that it, or a row of the same
+/// entity before it, shows.
+struct Above {
+    key: RowKey,
+    last: Sides<Option<usize>>,
+}
+
+impl Above {
+    /// Goes past `count` hidden lines, and gives their numbers on both sides.
+    fn skip(&mut self, count: usize) -> Vec<(usize, usize)> {
+        let (Some(old), Some(new)) = (&mut self.last.old, &mut self.last.new) else {
+            return Vec::new();
+        };
+        let hidden = (*old + 1..=*old + count).zip(*new + 1..).collect();
+        *old += count;
+        *new += count;
+        hidden
+    }
+}
+
+fn shown_rows(rendered: &str, old: &str, new: &str) -> BTreeMap<RowKey, Shown> {
+    let mut rows: BTreeMap<RowKey, Shown> = BTreeMap::new();
     let mut heading = None;
+    let changes = LineChanges::between(old, new);
+    let (old_lines, new_lines): (Vec<&str>, Vec<&str>) =
+        (old.lines().collect(), new.lines().collect());
+    let is_indented_anew = |&(old, new): &(usize, usize)| {
+        old_lines
+            .get(old - 1)
+            .zip(new_lines.get(new - 1))
+            .is_some_and(|(old, new)| old != new && old.trim() == new.trim())
+    };
+    let mut above: Option<Above> = None;
     for row in rendered.lines() {
         let records: Vec<Vec<&str>> = row
             .split("\x1b]1717;1;")
@@ -554,8 +618,38 @@ fn shown_rows(rendered: &str) -> BTreeMap<(String, Vec<usize>), Shown> {
             ["s", unit, id, _] => Some((percent_decode(id), unit.parse().into_iter().collect())),
             _ => None,
         }) else {
+            // Code that is only indented anew is hidden as unchanged too, so
+            // the row can hide the other end of a copy that is shown.
+            if let Some(count) = elided_count(&strip_colors(row))
+                && let Some(above) = &mut above
+            {
+                let hidden = above.skip(count);
+                let shown = rows.entry(above.key.clone()).or_default();
+                for (old, new) in hidden.into_iter().filter(is_indented_anew) {
+                    shown.context_old.insert(old);
+                    shown.context_new.insert(new);
+                }
+            }
             continue;
         };
+        let text = row.rsplit('\x07').next().unwrap_or_default();
+        let plain = strip_colors(text);
+        let is_heading = plain.trim_start().starts_with("──");
+        let changed = changed_lines(&records);
+        let mut last = above
+            .take()
+            .filter(|above| above.key.0 == key.0)
+            .map_or_else(Sides::default, |above| above.last);
+        if !is_heading {
+            let unchanged = unchanged_line(&records);
+            let old = unchanged.and_then(|new| changes.other_of_unchanged(Side::New, new));
+            last.old = changed.old.last().copied().or(old).or(last.old);
+            last.new = changed.new.last().copied().or(unchanged).or(last.new);
+        }
+        above = Some(Above {
+            key: key.clone(),
+            last,
+        });
         if let Some(named) = records.iter().find_map(|record| match record.as_slice() {
             ["b", id, _, _] => Some(percent_decode(id)),
             _ => None,
@@ -565,9 +659,7 @@ fn shown_rows(rendered: &str) -> BTreeMap<(String, Vec<usize>), Shown> {
         let in_own_block = heading.as_ref() == Some(&key.0);
         let shown = rows.entry(key).or_default();
         shown.in_own_block |= in_own_block;
-        let text = row.rsplit('\x07').next().unwrap_or_default();
         // The row's marker follows the unit column (`u1 ┌ `, `   │ `), if any.
-        let plain = strip_colors(text);
         let body = plain
             .char_indices()
             .take(8)
@@ -606,17 +698,8 @@ fn shown_rows(rendered: &str) -> BTreeMap<(String, Vec<usize>), Shown> {
         } else {
             (&mut shown.old, &mut shown.new)
         };
-        for record in &records {
-            match record.as_slice() {
-                ["d", _, old, _] => old_lines.extend(range_of(old)),
-                ["a", new, _, _] => new_lines.extend(range_of(new)),
-                ["e", new, old, _] => {
-                    new_lines.extend(range_of(new));
-                    old_lines.extend(range_of(old));
-                }
-                _ => {}
-            }
-        }
+        old_lines.extend(changed.old);
+        new_lines.extend(changed.new);
     }
     rows
 }
@@ -711,7 +794,7 @@ fn has_other_depth(file: &FileChange, chosen: impl Fn(&EntityChange) -> bool) ->
 /// gives a line that is on neither side.
 fn shared_lines(
     file: &FileChange,
-    rows: &BTreeMap<(String, Vec<usize>), Shown>,
+    rows: &BTreeMap<RowKey, Shown>,
     id: &str,
 ) -> Sides<BTreeSet<usize>> {
     Sides::of(|side| {
@@ -4015,6 +4098,7 @@ replayed!(
         if_holding_twin_moved_below_const,
         if_moved_above_function_and_import_deleted,
         if_moved_below_type_and_import,
+        if_moved_into_block_below,
         if_moved_into_emptied_class,
         if_moved_into_sibling_if,
         if_moved_to_added_function,
@@ -4237,7 +4321,6 @@ replayed!(
         function_replaced_by_one_above_statement,
         if_deleted_below_swapped_statements, // #306
         if_duplicated_above_at_other_depth,
-        if_moved_into_block_below,
         if_with_const_moved_below_twin_ifs,
         indented_class_swapped_and_method_deleted, // #247
         interface_moved_above_function_and_documented,
