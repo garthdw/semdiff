@@ -3091,7 +3091,7 @@ dependencies = [
 [[package]]
 name = "tree-sitter-ferric-content"
 version = "0.1.0"
-source = "git+https://github.com/garthdw/tree-sitter-ferric-content#27c747b1f23686510259a6cc44df30cf2abafe19"
+source = "git+https://github.com/garthdw/tree-sitter-ferric-content#20641102d970fb61bfabb42a9e887293a04fe4d7"
 dependencies = [
  "cc",
  "tree-sitter-language",
