@@ -652,21 +652,6 @@ fn shown_rows(rendered: &str, old: &str, new: &str) -> BTreeMap<RowKey, Shown> {
         let text = row.rsplit('\x07').next().unwrap_or_default();
         let plain = strip_colors(text);
         let is_heading = plain.trim_start().starts_with("──");
-        let changed = changed_lines(&records);
-        let mut last = above
-            .take()
-            .filter(|above| above.key.0 == key.0)
-            .map_or_else(Sides::default, |above| above.last);
-        if !is_heading {
-            let unchanged = unchanged_line(&records);
-            let old = unchanged.and_then(|new| changes.other_of_unchanged(Side::New, new));
-            last.old = changed.old.last().copied().or(old).or(last.old);
-            last.new = changed.new.last().copied().or(unchanged).or(last.new);
-        }
-        above = Some(Above {
-            key: key.clone(),
-            last,
-        });
         if let Some(named) = records.iter().find_map(|record| match record.as_slice() {
             ["b", id, _, _] => Some(percent_decode(id)),
             _ => None,
@@ -674,7 +659,7 @@ fn shown_rows(rendered: &str, old: &str, new: &str) -> BTreeMap<RowKey, Shown> {
             heading = Some(named);
         }
         let in_own_block = heading.as_ref() == Some(&key.0);
-        let shown = rows.entry(key).or_default();
+        let shown = rows.entry(key.clone()).or_default();
         shown.in_own_block |= in_own_block;
         // The row's marker follows the unit column (`u1 ┌ `, `   │ `), if any.
         let body = plain
@@ -717,6 +702,30 @@ fn shown_rows(rendered: &str, old: &str, new: &str) -> BTreeMap<RowKey, Shown> {
         } else {
             (&mut shown.old, &mut shown.new)
         };
+        let mut changed = changed_lines(&records);
+        let mut last = above
+            .take()
+            .filter(|above| above.key.0 == key.0)
+            .map_or_else(Sides::default, |above| above.last);
+        if !is_heading {
+            // Where git matches one end of an unmarked row with a copy
+            // elsewhere, the row names only the other. The end left out is the
+            // line below the last one shown on its side.
+            let ends = match (changed.old.last(), changed.new.last()) {
+                (Some(&old), None) => last.new.map(|new| (old, new + 1)),
+                (None, Some(&new)) => last.old.map(|old| (old + 1, new)),
+                _ => None,
+            };
+            if let Some((old, new)) = ends.filter(|ends| context && is_indented_anew(ends)) {
+                changed.old.push(old);
+                changed.new.push(new);
+            }
+            let unchanged = unchanged_line(&records);
+            let old = unchanged.and_then(|new| changes.other_of_unchanged(Side::New, new));
+            last.old = changed.old.last().copied().or(old).or(last.old);
+            last.new = changed.new.last().copied().or(unchanged).or(last.new);
+        }
+        above = Some(Above { key, last });
         old_lines.extend(changed.old);
         new_lines.extend(changed.new);
     }
@@ -4183,6 +4192,7 @@ replayed!(
         interfaces_reversed_with_twin,
         js_blank_line_added_above_crlf_one,
         js_comment_swaps_with_statement,
+        js_if_moved_up_to_its_twin_else,
         js_module_statement_block_changed,
         js_test_call_added_around_kept_line,
         json_array_emptied_beside_twin,
@@ -4258,6 +4268,7 @@ replayed!(
         name_added_to_shared_export_line,
         one_line_method_deleted,
         overloads_do_not_converge,
+        py_twin_if_moved_out_of_else,
         python_nested_def_wrapped_in_if,
         reexport_added,
         reexport_tail_taken_by_deleted_function,
@@ -4266,6 +4277,7 @@ replayed!(
         py_blank_line_added_after_method,
         reflow_row_other_unit,
         reflowed_line_split_across_units,
+        reindented_if_unchanged_twin,
         rust_comment_added_above_edited_one_line_function,
         rust_comment_after_added_module,
         rust_attribute_above_doc_comment,
@@ -4388,7 +4400,6 @@ replayed!(
         method_moved_to_renamed_class,
         methods_sharing_a_line_moved, // #253
         object_tail_row_without_unit,
-        reindented_if_unchanged_twin, // #1
         statement_added_beside_closing_brace,
         statement_added_beside_variable_on_its_line,
         swift_struct_became_class_with_member_added,
