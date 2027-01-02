@@ -1,0 +1,7 @@
+  - item:
+      - a:
+          - load: 2
+  - a:
+        - total
+        - load
+    a2: 2

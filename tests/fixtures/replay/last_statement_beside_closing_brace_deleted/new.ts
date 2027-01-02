@@ -1,0 +1,2 @@
+export function total(items: Item[]): number {
+  if (items.length === 0) return 0.0; }
